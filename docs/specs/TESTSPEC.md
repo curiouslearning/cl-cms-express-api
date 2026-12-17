@@ -1,6 +1,6 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.36 (Publish reads the language manifests; after `develop`'s v0.35) · **Last updated:** 2026-12-17
+**Status:** v0.38 (MCP tokens read the clock once; after v0.37, held by open work) · **Last updated:** 2026-12-18
 **Trace targets:** PRD v0.22 · DEVSPEC v0.34 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
@@ -28,6 +28,8 @@ feature file and rewrote one, counted the same way (sections 1, 18, 33, 39 and 4
 Postgres tests in four shards (Git Issue #131), were recounted the same way on the merged tree (sections 1, 20 and 42).
 The review of Manifests in the API pull request 2 (Git Issue #121, 2026-12-17) added one feature file and scenarios
 to three more, counted the same way on `121-manifests-publish` (sections 1, 15, 39, 42 and 46).
+One clock read per MCP token (Git Issue #142, 2026-12-18) added one scenario to `mcp-tokens.service.feature`,
+counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 
 ---
 
@@ -38,7 +40,7 @@ to three more, counted the same way on `121-manifests-publish` (sections 1, 15, 
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 283 (`src/**/__tests__/*.feature`; none under `test/`): 266, plus 2 from Git Issue #111, plus 2 from Git Issue #113, plus 6 from Git Issue #121, plus 1 from Git Issue #131, plus 4 from Git Issue #114 (one from the review of pull request #134), plus 1 from Git Issue #121 part 2, plus 1 from the review of its pull request |
-| Scenario lines | 3213 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 10 from Git Issue #117; none from Git Issue #71, which rewrote one; 3047 with the 44 of Git Issue #113; 3131 with the 84 of Git Issue #121, its review included; 3144 with the 13 of Git Issue #131, the review of its pull request #135 included; 3167 with the 23 of Git Issue #114, the review of pull request #134 included; 3206 with the 39 of Git Issue #121 part 2, which rewrote 13 and removed none; 3213 with the 7 of its review), of which 443 are `Scenario Outline` (437 before Git Issue #131 and Git Issue #114, which add 2 and 4) (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 3213 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 10 from Git Issue #117; none from Git Issue #71, which rewrote one; 3047 with the 44 of Git Issue #113; 3131 with the 84 of Git Issue #121, its review included; 3144 with the 13 of Git Issue #131, the review of its pull request #135 included; 3167 with the 23 of Git Issue #114, the review of pull request #134 included; 3206 with the 39 of Git Issue #121 part 2, which rewrote 13 and removed none; 3213 with the 7 of its review; 3214 with the 1 of Git Issue #142), of which 443 are `Scenario Outline` (437 before Git Issue #131 and Git Issue #114, which add 2 and 4) (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 310 `*.steps.ts`: 267 run in `npm test`, 150 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -191,7 +193,7 @@ Deactivation on removal, the stable id and re-adding the same email are in `user
 check the two fields too) and `users.service.feature` (5). The repository contract's deactivation scenario checks that
 `findAll` keeps the deactivated row (mock and Postgres).
 
-## 9. MCP tokens (R-04, R-05) · 38 scenarios [auto]
+## 9. MCP tokens (R-04, R-05) · 39 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -199,7 +201,7 @@ check the two fields too) and `users.service.feature` (5). The repository contra
 | `mcp-tokens.delegated.service.feature` | 4 | test | R-04, R-39 |
 | `mcp-tokens.principal.service.feature` | 6 (2 outlines) | test | R-04 |
 | `mcp-tokens.repository.feature` | 7 | test, db | R-04 |
-| `mcp-tokens.service.feature` | 3 | test | R-04 |
+| `mcp-tokens.service.feature` | 4 | test | R-04 |
 
 ## 10. Shared auth and access levels (R-02, R-05) [auto]
 
@@ -832,6 +834,13 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 ## 42. Current pass count [auto]
 
+**One clock read per MCP token (Git Issue #142, branch `142-token-clock-once`), 2026-12-18.** On `f5d208a`, in the
+gate container (`node:22-bookworm-slim`, `node_modules` in a volume) with a throwaway `postgres:16`: fast mode at each
+commit, then the full gates once: typecheck, lint and build pass; `test:coverage` (2 workers) 267 of 267 suites, 4934
+of 4934 tests (95.78%, 88.29%, 94.46%, 97.25%); `test:db` 150 of 150 suites, 2776 of 2776 tests (96.89%, 87.87%,
+97.02%, 98.4%). All pass. The new scenario failed before the fix (the token ended 1 ms late) and passes after it. The
+commit after it changes only this document.
+
 **The review of Manifests in the API pull request 2 (Git Issue #121, T050 to T056), 2026-12-17.** On `bbee0d1`, in the
 gate container (`node:22-bookworm-slim`, `node_modules` in a volume) with a throwaway `postgres:16`: fast mode at
 each commit, then the full gates once: typecheck, lint and build pass; `test:coverage` (2 workers) 267 of 267 suites,
@@ -1226,3 +1235,4 @@ before `develop` goes into `main`).
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (`7eda2ae`, Git Issue #136, workflow rules, pull request #138) into the syllable and sentence references branch (Git Issue #114): both sides kept (#136's sections 40 and 43 as written; sections 1, 13, 18, 20, 33, 39 and 42 of #114); #136 changed documents only, so section 1's counts are unchanged on the merged tree (281 feature files, 3167 scenario lines of which 443 outlines, 308 step files); section 42 records the merge's checks (CI is the full run); stays v0.35, after `develop`'s v0.34.
 - 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 2 (Git Issue #121): sections 1, 15, 19, 20, 21, 24, 34 and 46 count the 39 added scenarios (13 rewritten, none removed) and the new `game-manifests.expand.db.feature`; section 42 gives the full gates on `3a65a58` (4930 and 2771 tests); v0.36, above `develop`'s v0.35 after merging `63df276` (#114), replacing the v0.33 this branch first planned.
 - 2026-12-17 — George Dzavashvili — Review of Manifests in the API pull request 2 (Git Issue #121, T050 to T057): sections 1, 15, 39 and 46 count the 7 added scenarios (none rewritten or removed) and the new `game-manifests.pin-lock.db.feature`; section 42 gives the full gates on `bbee0d1` (4933 and 2776 tests); still v0.36.
+- 2026-12-18 — George Dzavashvili — One clock read per MCP token (Git Issue #142): sections 1 and 9 count the 1 added scenario of `mcp-tokens.service.feature` (none rewritten or removed; 3214 scenario lines); section 42 gives the full gates on `f5d208a` (4934 and 2776 tests); v0.38, after the v0.37 held by open work (#121 documents).

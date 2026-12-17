@@ -23,7 +23,7 @@ and the tests of the files the commit touches; a documents-only commit runs lint
 
 ## Phase 2: Living documents
 
-- [ ] T002 `docs/specs/TESTSPEC.md`: section 9's counts (`mcp-tokens.service.feature` 4, the section's 39), section 1's
+- [X] T002 `docs/specs/TESTSPEC.md`: section 9's counts (`mcp-tokens.service.feature` 4, the section's 39), section 1's
   scenario lines, the counting note, section 42's full gates, the version (v0.38), date and change-log line.
 
 `PRD.md`, `DEVSPEC.md` and `UISPEC.md` are unchanged: R-04 and DEVSPEC section 11.2 already say a token ends 90 days
