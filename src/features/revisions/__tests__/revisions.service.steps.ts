@@ -216,6 +216,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         warnings: [],
         error: state === 'failed' ? { code: 'NOTHING_TO_PUBLISH', message: 'seeded' } : null,
         rollbackOf: null,
+        manifests: null,
       };
     });
   });
@@ -246,6 +247,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       warnings: [],
       error: null,
       rollbackOf: null,
+      manifests: null,
     });
     // Its packs and icons are in the bucket, whatever the CMS has now.
     for (const key of published.languages.flatMap((entry) => entry.apps.apps.flatMap(referencedPaths))) preloaded.set(key, '{}');

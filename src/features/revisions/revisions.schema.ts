@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { check, integer, json, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import { instant } from '@/shared/db/columns';
-import type { RevisionError, RevisionFile, RevisionState, RevisionSummary, RevisionWarning } from './revisions.types';
+import type { RevisionError, RevisionFile, RevisionManifestRef, RevisionState, RevisionSummary, RevisionWarning } from './revisions.types';
 
 /**
  * One row per publish attempt (spec 032, CLT-209). The number orders rows; at most one row is `running` (the partial
@@ -25,6 +25,8 @@ export const revisionsTable = pgTable(
     error: json('error').$type<RevisionError>(),
     /** The revision this one put back (spec 036, CLT-220); null for a publish. No foreign key. */
     rollbackOf: integer('rollback_of'),
+    /** The manifest and manifest version behind each language file (#121), in file order; null before #121. */
+    manifests: json('manifests').$type<RevisionManifestRef[]>(),
   },
   (table) => [
     check('revisions_state_check', sql`${table.state} in ('running', 'published', 'failed')`),

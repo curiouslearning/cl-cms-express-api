@@ -199,6 +199,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       requirement_activations: 0,
       revisions: 0,
       manifests: 4,
+      game_manifests: 0,
+      game_manifest_entries: 0,
       content_items: 13,
       content_item_versions: 0,
       upload_claims: 0,

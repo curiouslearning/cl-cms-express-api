@@ -17,6 +17,7 @@ const headColumns = {
   warnings: revisions.warnings,
   error: revisions.error,
   rollbackOf: revisions.rollbackOf,
+  manifests: revisions.manifests,
 };
 
 const isRunning = eq(revisions.state, 'running');

@@ -253,6 +253,13 @@
       "when": 1797225414987,
       "tag": "0035_language-status-draft",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797509446285,
+      "tag": "0036_game-manifests",
+      "breakpoints": true
     }
   ]
 }
