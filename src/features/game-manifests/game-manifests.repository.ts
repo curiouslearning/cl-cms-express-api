@@ -1,0 +1,78 @@
+import { compareText } from '@/shared/data/collation';
+import type { gameManifestEntriesTable, gameManifestsTable } from './game-manifests.schema';
+import type { GameManifestPurpose } from './game-manifests.types';
+
+/** A stored manifest: the table row without its insertion order (constitution II). */
+export type GameManifestRecord = Omit<typeof gameManifestsTable.$inferSelect, 'seq'>;
+
+/** A stored game of a manifest: the table row. */
+export type GameManifestEntryRecord = typeof gameManifestEntriesTable.$inferSelect;
+
+/** A manifest with its games, in position order. */
+export interface StoredGameManifest {
+  manifest: GameManifestRecord;
+  entries: GameManifestEntryRecord[];
+}
+
+export interface GameManifestFilter {
+  langCode?: string | undefined;
+  purpose?: GameManifestPurpose | undefined;
+}
+
+/**
+ * List order shared by every implementation (data-model.md): language code in the root collation, the language
+ * manifest first, then name in the root collation, then insertion order (`seq`).
+ */
+export const byListOrder = (
+  a: Pick<GameManifestRecord, 'langCode' | 'purpose' | 'name'> & { seq: number },
+  b: Pick<GameManifestRecord, 'langCode' | 'purpose' | 'name'> & { seq: number },
+): number => {
+  const byLanguage = compareText(a.langCode, b.langCode);
+  if (byLanguage !== 0) return byLanguage;
+  if (a.purpose !== b.purpose && (a.purpose === 'language' || b.purpose === 'language')) return a.purpose === 'language' ? -1 : 1;
+  const byName = compareText(a.name, b.name);
+  if (byName !== 0) return byName;
+  return a.seq - b.seq;
+};
+
+/** Entry order: by manifest id (plain string order), then position. */
+export const byManifestThenPosition = (a: GameManifestEntryRecord, b: GameManifestEntryRecord): number => {
+  if (a.manifestId !== b.manifestId) return a.manifestId < b.manifestId ? -1 : 1;
+  return a.position - b.position;
+};
+
+/**
+ * The manifests (#121). Implementations: `game-manifests.repository.mock.ts` and
+ * `game-manifests.repository.postgres.ts`; both pass `__tests__/game-manifests.repository.feature`.
+ */
+export interface GameManifestsRepository {
+  /** Every manifest, or those of one language and/or purpose, in list order. */
+  findAll: (filter?: GameManifestFilter) => Promise<GameManifestRecord[]>;
+  findById: (id: string) => Promise<GameManifestRecord | undefined>;
+  /** The language manifest of a language. */
+  findLanguageManifest: (langCode: string) => Promise<GameManifestRecord | undefined>;
+  /** The games of the given manifests, by manifest id then position. */
+  findEntries: (manifestIds: readonly string[]) => Promise<GameManifestEntryRecord[]>;
+  /**
+   * Stores a new manifest with its games, atomically. `'language-taken'` when it is a language manifest and its
+   * language already has one (nothing is stored); `'id-taken'` when the id is in use.
+   */
+  insert: (stored: StoredGameManifest) => Promise<StoredGameManifest | 'language-taken' | 'id-taken'>;
+  /**
+   * Read-modify-write under a lock on the manifest: `apply` gets the stored manifest and returns its new state, or
+   * nothing to leave it as it is. The new state is stored atomically, its games replacing every stored game. An error
+   * thrown by `apply` stores nothing and is rethrown. Answers the stored state after the write; undefined for an
+   * unknown id. The manifest's id and language are kept whatever `apply` returns.
+   */
+  write: (
+    id: string,
+    apply: (current: StoredGameManifest) => Promise<StoredGameManifest | undefined>,
+  ) => Promise<StoredGameManifest | undefined>;
+  /**
+   * Deletes a manifest and its games under the same lock, once `check` (given the stored manifest) has not thrown;
+   * false for an unknown id.
+   */
+  remove: (id: string, check: (current: StoredGameManifest) => void) => Promise<boolean>;
+  /** Deletes a language's manifests and their games (when the language is deleted); how many manifests. */
+  deleteByLanguage: (langCode: string) => Promise<number>;
+}

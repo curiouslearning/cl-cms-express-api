@@ -2,3 +2,12 @@
 export { GAME_MANIFEST_PURPOSES } from './game-manifests.types';
 export type { GameManifestPurpose } from './game-manifests.types';
 export { gameManifestEntriesTable, gameManifestsTable } from './game-manifests.schema';
+export type {
+  GameManifestEntryRecord,
+  GameManifestFilter,
+  GameManifestRecord,
+  GameManifestsRepository,
+  StoredGameManifest,
+} from './game-manifests.repository';
+export { gameManifestsFixtures } from './game-manifests.fixtures';
+export { createMockGameManifestsRepository } from './game-manifests.repository.mock';

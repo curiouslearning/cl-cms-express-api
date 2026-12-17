@@ -56,7 +56,7 @@ list worked out from the uploads); pull request 2 switches them.
 
 ### Phase 2: Repository
 
-- [ ] T002 Repository interface, mock and contract. `game-manifests.repository.ts`: `GameManifestRecord` (the row
+- [X] T002 Repository interface, mock and contract. `game-manifests.repository.ts`: `GameManifestRecord` (the row
   without `seq`), `GameManifestEntryRecord`, `StoredGameManifest { manifest, entries }`, the shared list order
   (language code in the root collation, the language manifest first, then name in the root collation, then insertion
   order) and the interface: `findAll({ langCode?, purpose? })`, `findById`, `findLanguageManifest(langCode)`,
