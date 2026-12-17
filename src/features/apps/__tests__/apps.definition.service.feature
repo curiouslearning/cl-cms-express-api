@@ -195,8 +195,18 @@ Feature: Schema definitions: the format and its structural checks (spec 017, con
       | []                       |
       | ["grapheme", "grapheme"] |
       | ["phoneme"]              |
+      | ["ui_text"]              |
+      | ["sentence", "sentence"] |
 
-  Scenario Outline: Every combination of grapheme, word and sound is a valid reference
+  Scenario: An unknown kind's message names the five allowed kinds (Git Issue #114)
+    Given a definition whose root has the fields:
+      """
+      [{ "key": "r", "node": { "type": "reference", "to": ["ui_text"] } }]
+      """
+    When I check its structure
+    Then the first problem's message should be "Unknown reference kind \"ui_text\" (allowed: grapheme, word, sound, syllable, sentence)"
+
+  Scenario Outline: Every combination of grapheme, word, sound, syllable and sentence is a valid reference
     Given a definition whose root has the fields:
       """
       [{ "key": "r", "node": { "type": "reference", "to": <to> } }]
@@ -213,6 +223,10 @@ Feature: Schema definitions: the format and its structural checks (spec 017, con
       | ["sound", "grapheme"]         |
       | ["word", "sound"]             |
       | ["sound", "word", "grapheme"] |
+      | ["syllable"]                  |
+      | ["sentence"]                  |
+      | ["sentence", "syllable"]      |
+      | ["sentence", "word", "grapheme", "syllable", "sound"] |
 
   Scenario: PICK_FROM_INVALID for an empty or repeated list, and on a ref whose definition is not a string
     Given a definition whose root has the fields:

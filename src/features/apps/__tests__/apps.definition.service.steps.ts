@@ -74,6 +74,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(problems.map((p) => p.code)).toEqual(list(codes));
   });
 
+  then(/^the first problem's message should be "(.*)"$/, (message: string) => {
+    expect(problems[0]?.message).toBe(message.replaceAll('\\"', '"'));
+  });
+
   then(/^the problems should be at "(.*)"$/, (ats: string) => {
     expect(problems.map((p) => p.at)).toEqual(list(ats));
   });

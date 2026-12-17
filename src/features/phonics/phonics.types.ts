@@ -1,4 +1,5 @@
 // Public API types of contract v1 (specs/009-phonics/contracts/graphemes-words-contract.md).
+import type { ReferenceKind } from '@/features/apps';
 
 /** A phoneme as a sound carries it. */
 export interface PhonemeRef {
@@ -60,7 +61,7 @@ export interface Usage {
   /** That schema version is the app's active one. */
   active: boolean;
   /** By path. */
-  references: { path: string; type: 'grapheme' | 'word' | 'sound'; id: string }[];
+  references: { path: string; type: ReferenceKind; id: string }[];
 }
 
 export interface Word {

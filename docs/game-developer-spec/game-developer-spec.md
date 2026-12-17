@@ -1,13 +1,13 @@
 ---
 id: game-developer-spec
 title: Curious Learning game developer specification
-version: 2.1
-updated: 2026-12-11
+version: 2.2
+updated: 2026-12-17
 ---
 
 # Curious Learning game developer specification
 
-**Version 2.1 · 2026-12-11** · Owner: Curious Learning engineering · Source: `docs/game-developer-spec/` in the CMS API
+**Version 2.2 · 2026-12-17** · Owner: Curious Learning engineering · Source: `docs/game-developer-spec/` in the CMS API
 repository · Public copy: `GET /api/public/developer-spec/game-developer-spec` on the CMS API · MCP tool:
 `developer_spec_get`
 
@@ -577,14 +577,15 @@ what it needs from that library (section 9). Exporting library content into your
 today (how to get it: ask Curious Learning; an export format is **to confirm**).
 
 8.4 **Language asset sets.** Each published language file lists `assets[]`: `{ key, type, size }` for every library
-item that a published app's requirements rule matches, and every letter or word a gameplay data document of that
-language references. `key` is `<lang>.<type>.<slug>`; `type` is `grapheme`, `phoneme`, `syllable`, `word` or
+item that a published app's requirements rule matches, and every letter, syllable, word or sentence a gameplay data
+document of that language references. `key` is `<lang>.<type>.<slug>`; `type` is `grapheme`, `phoneme`, `syllable`, `word` or
 `sentence`. It informs only; nothing is downloaded from it in Manifest v2.0.
 
 8.5 **Gameplay data and phonics media come from your language pack.** Games MUST read app contents (levels, texts) and
 phonics media from their own language pack, never live from the CMS API, so they work offline. Note: the CMS still
-serves gameplay data documents (`/api/public/contents/<id>`) and phonics audio (`/api/public/graphemes/…`,
-`/api/public/words/…`) publicly for existing web games, and how gameplay data edited in the CMS gets into a language
+serves gameplay data documents (`/api/public/contents/<id>`) and the recordings they reference
+(`/api/public/graphemes/…`, `/api/public/words/…`, `/api/public/syllables/…`, `/api/public/sentences/…`) publicly for
+existing web games, and how gameplay data edited in the CMS gets into a language
 pack is an open question (CLT-226): **to confirm** before you build anything that depends on it.
 
 ---
@@ -1062,6 +1063,8 @@ Statements Curious Learning has not verified against the current CMS and parent 
 
 ## Changelog
 
+- **2.2 — 2026-12-17** — Gameplay data documents can reference syllables and sentences of the language library (issue
+  #114): 8.4 lists them in the language asset set, and 8.5 names their public recording URLs.
 - **2.1 — 2026-12-11** — Added the companion document `parent-app-contract` (how the parent app reads the Manifest v2
   files, with sample files); named in the header and in 11.8 (issue #87). 11.9 lists `requirements_list_missing`: what
   a game still needs in a language's library (issue #86).
