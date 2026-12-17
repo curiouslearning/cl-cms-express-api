@@ -5,7 +5,7 @@ import { isUniqueViolation } from '@/shared/db/rows';
 import { asTransaction, BatchError } from '@/shared/data/unit-of-work';
 import type { RegistryFacts } from './library.facts';
 import { byTextThenId, type NoLanguage, type NotFound, type Referenced, type Taken, type TextAssetRepository } from './library.repository';
-import type { sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
+import { sentencesTable, syllablesTable, type uiTextsTable } from './library.schema';
 
 /** The row shape every text asset shares (syllable, sentence, UI text). */
 interface TextRow {
@@ -129,4 +129,20 @@ export function createPostgresTextAssets<R extends TextRow>(
       return wanted.length === 0 ? [] : ((await asTransaction(handle).select().from(t).where(inArray(t.id, wanted))) as unknown as R[]);
     },
   };
+}
+
+/**
+ * Locks the referenced syllable and sentence rows `FOR SHARE` (ids sorted, syllables then sentences) inside the
+ * caller's transaction and returns the keys (`type:id`) of those that exist; other kinds are ignored (Git Issue #114).
+ * The apps repository calls it, next to phonics' lock, before storing a content version's references, so a delete
+ * (which locks its row `FOR UPDATE`) and the save cannot both succeed (spec 019 R6a).
+ */
+export async function lockLibraryReferenceTargets(tx: DbTx, targets: readonly { type: string; id: string }[]): Promise<Set<string>> {
+  const found = new Set<string>();
+  for (const [type, table] of [['syllable', syllablesTable], ['sentence', sentencesTable]] as const) {
+    const ids = [...new Set(targets.filter((t) => t.type === type).map((t) => t.id))].sort();
+    if (ids.length === 0) continue;
+    for (const row of await tx.select({ id: table.id }).from(table).where(inArray(table.id, ids)).orderBy(table.id).for('share')) found.add(`${type}:${row.id}`);
+  }
+  return found;
 }

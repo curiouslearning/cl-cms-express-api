@@ -44,7 +44,7 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
 - [X] T002 [US1] Reserved public definitions `cms-syllable` and `cms-sentence` (contract §2.1, §2.2). Update the
   fixture `cms-public-defs.json` first and see the byte-for-byte scenario fail; then add them to `CmsPublicDefName`,
   `CMS_PUBLIC_DEFS` and `CMS_DEF_ORDER` in `apps.compile.ts`.
-- [ ] T003 [US2] The library's projector and locks. Write `library.projection.service.feature` (+ steps) on mock
+- [X] T003 [US2] The library's projector and locks. Write `library.projection.service.feature` (+ steps) on mock
   repositories: a syllable and a sentence project to `{ type, id, text, audioUrl }` (audio URL with the base, null
   without a recording, origin-relative with an empty base); an unknown id is `not-found`; a row of another language is
   `wrong-language`; the mock locker returns the keys of the rows that exist and ignores other kinds. See them fail.
