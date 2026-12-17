@@ -16,7 +16,7 @@ the branch, in the gate containers.
 
 ## Phase 1: Behaviour
 
-- [ ] T001 [US2, US3] The coverage merge. `scripts/coverage-merge.ts` (find the `coverage-final.json` files under a
+- [X] T001 [US2, US3] The coverage merge. `scripts/coverage-merge.ts` (find the `coverage-final.json` files under a
   folder, refuse a count other than the one expected, merge them with `istanbul-lib-coverage`, compare the four totals
   with a threshold and name each one below it), `scripts/merge-db-coverage.ts` (entry: reads the threshold from
   `jest.db.config.ts`, writes `<dir>/merged/coverage-final.json`, prints the totals, exit 1 on a failure),

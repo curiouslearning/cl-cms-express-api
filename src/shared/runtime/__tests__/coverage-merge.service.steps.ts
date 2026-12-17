@@ -1,0 +1,130 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { FileCoverageData, Range } from 'istanbul-lib-coverage';
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { repoRoot } from '@test/support/bash';
+import { featurePath } from '@test/support/test-app';
+import {
+  COVERAGE_METRICS,
+  dbCoverageThreshold,
+  mergeCoverageReports,
+  type CoverageMetric,
+  type MergeResult,
+} from '../../../../scripts/coverage-merge';
+
+const line = (n: number): Range => ({ start: { line: n, column: 0 }, end: { line: n, column: 10 } });
+
+/** A file of two statements (lines 1 and 2), one function (on line 1, run when statement 1 is) and one branch. */
+function fileCoverage(file: string, covered: number[], paths: number[]): FileCoverageData {
+  return {
+    path: file,
+    statementMap: { '0': line(1), '1': line(2) },
+    s: { '0': covered.includes(1) ? 1 : 0, '1': covered.includes(2) ? 1 : 0 },
+    fnMap: { '0': { name: 'f', decl: line(1), loc: line(1), line: 1 } },
+    f: { '0': covered.includes(1) ? 1 : 0 },
+    branchMap: { '0': { loc: line(1), type: 'if', locations: [line(1), line(1)], line: 1 } },
+    b: { '0': paths },
+  };
+}
+
+const numbers = (list: string): number[] => list.split(',').map((value) => Number(value.trim()));
+const quoted = (list: string): string[] => [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1] as string);
+
+const steps: StepDefinitions = ({ given, when, then, and }) => {
+  let dir: string;
+  let reports = 0;
+  let result: MergeResult | undefined;
+  let refusal: string | undefined;
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), 'coverage-merge-'));
+    reports = 0;
+    result = undefined;
+    refusal = undefined;
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  given(
+    /^a shard report where "(.*)" covers statements "(.*)" and branch paths "(.*)"$/,
+    (file: string, statements: string, paths: string) => {
+      reports += 1;
+      // As actions/download-artifact lays them out: one folder per artifact.
+      const folder = path.join(dir, `test-db-coverage-${String(reports)}`);
+      mkdirSync(folder);
+      writeFileSync(
+        path.join(folder, 'coverage-final.json'),
+        JSON.stringify({ [file]: fileCoverage(file, numbers(statements), numbers(paths)) }),
+      );
+    },
+  );
+
+  const merge = (expected: number, threshold: number): void => {
+    const at = threshold;
+    try {
+      result = mergeCoverageReports(dir, expected, { branches: at, functions: at, lines: at, statements: at });
+    } catch (error: unknown) {
+      refusal = error instanceof Error ? error.message : String(error);
+    }
+  };
+
+  when(/^the (\d+) reports? (?:is|are) merged against a threshold of (\d+)$/, (expected: string, threshold: string) => {
+    merge(Number(expected), Number(threshold));
+  });
+
+  when(/^the reports are merged expecting (\d+) against a threshold of (\d+)$/, (expected: string, threshold: string) => {
+    merge(Number(expected), Number(threshold));
+  });
+
+  const merged = (): MergeResult => {
+    expect(refusal).toBeUndefined();
+    expect(result).toBeDefined();
+    return result as MergeResult;
+  };
+
+  then(/^the merged totals should be (\d+)% for (.*)$/, (pct: string, list: string) => {
+    const totals = merged().totals;
+    expect(Object.fromEntries(quoted(list).map((metric) => [metric, totals[metric as CoverageMetric]]))).toEqual(
+      Object.fromEntries(quoted(list).map((metric) => [metric, Number(pct)])),
+    );
+  });
+
+  and(/^the merged total for "(.*)" should be (\d+)%$/, (metric: string, pct: string) => {
+    expect(merged().totals[metric as CoverageMetric]).toBe(Number(pct));
+  });
+
+  then('the merge should pass', () => {
+    expect(merged().below).toEqual([]);
+  });
+
+  then(/^the merge should fail naming (.*)$/, (list: string) => {
+    expect(merged().below).toEqual(quoted(list));
+  });
+
+  then(/^the merge should be refused with "(.*)"$/, (message: string) => {
+    expect(result).toBeUndefined();
+    expect(refusal).toContain(message);
+  });
+
+  then(/^the merge threshold should be (\d+)% for (.*)$/, (pct: string, list: string) => {
+    expect(quoted(list)).toEqual([...COVERAGE_METRICS]);
+    expect(dbCoverageThreshold()).toEqual(Object.fromEntries(COVERAGE_METRICS.map((metric) => [metric, Number(pct)])));
+  });
+
+  const scripts = (): Record<string, string> =>
+    (JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as { scripts: Record<string, string> })
+      .scripts;
+
+  then(/^the "(.*)" script should be "(.*)"$/, (name: string, command: string) => {
+    expect(scripts()[name]).toBe(command);
+  });
+
+  and(/^the "(.*)" script should run "(.*)"$/, (name: string, file: string) => {
+    expect(scripts()[name]).toContain(file);
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'coverage-merge.service.feature'))], [steps]);
