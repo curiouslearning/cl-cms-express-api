@@ -226,7 +226,8 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     Then it should exit 0 printing "spec documents: ok"
 
   Scenario: The entry's check fails on a wrong count
-    Given the TESTSPEC row "MCP tools" says "70"
+    Given the repository is committed in git as "develop"
+    And the TESTSPEC row "MCP tools" says "70"
     When "npm run specs" is run with "check"
     Then it should exit 1 printing "count \"MCP tools\": written \"70\", counted \"2 (entries"
 
@@ -285,18 +286,21 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     Then it should exit 1 printing "unknown base \"no-such-branch\""
 
   Scenario: A pull request into main refuses a fragment that was not stamped (--require-stamped)
-    Given a fragment "137-devspec.md" with "- A Person — A change."
+    Given the repository is committed in git as "develop"
+    And a fragment "137-devspec.md" with "- A Person — A change."
     When "npm run specs" is run with "check --require-stamped"
     Then it should exit 1 printing "docs/specs/changes/137-devspec.md: not stamped; a pull request into main carries no fragment (run npm run specs:stamp on the branch before it merges into develop)"
 
   Scenario: --require-stamped checks the counts even with a TESTSPEC fragment pending
-    Given a feature file "src/b/__tests__/b.service.feature" with 2 scenarios and a row in section 3
+    Given the repository is committed in git as "develop"
+    And the TESTSPEC row "MCP tools" says "70"
     And a fragment "137-testspec.md" with "- A Person — A change."
     When "npm run specs" is run with "check --require-stamped"
-    Then it should exit 1 printing "count \"Scenario lines\": written \"3, of which 1"
+    Then it should exit 1 printing "count \"MCP tools\": written \"70\", counted \"2 (entries"
 
   Scenario: --require-stamped passes with only the README in the fragments folder
-    Given a fragment "README.md" with "# Change-log fragments"
+    Given the repository is committed in git as "develop"
+    And a fragment "README.md" with "# Change-log fragments"
     When "npm run specs" is run with "check --require-stamped"
     Then it should exit 0 printing "spec documents: ok"
 
@@ -337,6 +341,16 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
       | zone       |
       | Etc/GMT-14 |
       | Etc/GMT+12 |
+
+  Scenario: The entry counts only the files git tracks, so a stray untracked feature file changes nothing
+    Given the repository is committed in git as "develop"
+    And a feature file "src/b/__tests__/b.service.feature" with 2 scenarios
+    When "npm run specs" is run with "check"
+    Then it should exit 0 printing "spec documents: ok"
+
+  Scenario: Outside a git repository the entry's check is refused
+    When "npm run specs" is run with "check"
+    Then it should exit 1 printing "not in a git repository: the counts are taken from the files git tracks"
 
   Scenario: The npm scripts run the entry
     Then the "specs:stamp" script should be "tsx scripts/specs.ts stamp"

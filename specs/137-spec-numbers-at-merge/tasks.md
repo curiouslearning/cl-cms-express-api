@@ -83,7 +83,7 @@ One task per finding, test first (the red result is in each commit body). Fast m
 - [X] T015 [Review 6] The stamp date is UTC.
 - [X] T016 [Review 7] On a branch with any fragment, a Status line or change log changed against the base fails the
   check for every document.
-- [ ] T017 [Review 8] The entry counts only the files git tracks.
+- [X] T017 [Review 8] The entry counts only the files git tracks.
 - [ ] T018 [Review 9] CRLF and a `?`-ending sentence: still refused, the messages say what to do.
 
 ## Phase 5: Living documents after the review (fragments, no version)

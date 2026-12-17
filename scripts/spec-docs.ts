@@ -13,6 +13,8 @@ export interface RepoReader {
   read(file: string): string | undefined;
   /** Every file under `dir`, recursively (`node_modules` and dot folders left out); empty when there is no `dir`. */
   list(dir: string): string[];
+  /** The files under `dir` that are counted: those git tracks (the entry), or every file (a plain folder). */
+  tracked(dir: string): string[];
 }
 
 /** One row of the counts table: its first cell is `label`, its value is written by `value`. */
@@ -92,7 +94,7 @@ const TRACE_LINE = /^\*\*Trace targets:\*\* .*$/m;
 const CHANGE_LOG_HEADING = /^## \d+\. Change log\s*$/m;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** A reader over a folder on disk. */
+/** A reader over a folder on disk; every file counts as tracked. */
 export function fileSystem(root: string): RepoReader {
   const walk = (dir: string): string[] =>
     readdirSync(path.join(root, dir)).flatMap((name) => {
@@ -100,9 +102,11 @@ export function fileSystem(root: string): RepoReader {
       const file = `${dir}/${name}`;
       return statSync(path.join(root, file)).isDirectory() ? walk(file) : [file];
     });
+  const list = (dir: string): string[] => (existsSync(path.join(root, dir)) ? walk(dir) : []);
   return {
     read: (file) => (existsSync(path.join(root, file)) ? readFileSync(path.join(root, file), 'utf8') : undefined),
-    list: (dir) => (existsSync(path.join(root, dir)) ? walk(dir) : []),
+    list,
+    tracked: list,
   };
 }
 
@@ -490,9 +494,9 @@ export function check(repo: RepoReader, config: SpecDocsConfig, options: CheckOp
 
 // Counting helpers for the configuration.
 
-/** Files under `dirs` whose path matches `pattern`. */
+/** Tracked files under `dirs` whose path matches `pattern`. */
 export const filesMatching = (repo: RepoReader, dirs: readonly string[], pattern: RegExp): string[] =>
-  dirs.flatMap((dir) => repo.list(dir)).filter((file) => pattern.test(file));
+  dirs.flatMap((dir) => repo.tracked(dir)).filter((file) => pattern.test(file));
 
 /** Lines matching `pattern` across `files`. */
 export const linesMatching = (repo: RepoReader, files: readonly string[], pattern: RegExp): number =>

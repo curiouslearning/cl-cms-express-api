@@ -5,7 +5,7 @@
 //     --require-stamped (a pull request into `main`) refuses any fragment left and always checks the counts.
 // The work is in spec-docs.ts; this repository's settings in spec-docs.config.ts.
 import { spawnSync } from 'node:child_process';
-import { rmSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { SpecDocsError, check, fileSystem, stamp, type RepoReader } from './spec-docs';
 import { GIT_MISSING, specDocsConfig } from './spec-docs.config';
@@ -64,6 +64,24 @@ function gitReader(root: string, ref: string): RepoReader {
       return shown.status === 0 ? shown.stdout : undefined;
     },
     list: () => [],
+    tracked: () => [],
+  };
+}
+
+/** The repository on disk, counting only the files git tracks, so a stray untracked file changes no count. */
+function trackedRepository(root: string): RepoReader {
+  return {
+    ...fileSystem(root),
+    tracked: (dir) => {
+      const listed = git(root, ['ls-files', '-z', '--', dir]);
+      if (listed.status !== 0) {
+        throw new SpecDocsError(['not in a git repository: the counts are taken from the files git tracks']);
+      }
+      return listed.stdout
+        .split('\0')
+        .filter((file) => file !== '' && existsSync(path.join(root, file)))
+        .sort();
+    },
   };
 }
 
@@ -88,7 +106,7 @@ function run(args: readonly string[], root: string): number {
     console.error(USAGE);
     return 1;
   }
-  const repo = fileSystem(root);
+  const repo = trackedRepository(root);
   try {
     if (options.command === 'check') {
       const problems = check(repo, specDocsConfig, {
