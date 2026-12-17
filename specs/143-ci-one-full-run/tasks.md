@@ -33,4 +33,4 @@ branch in the gate containers.
   date, change-log line.
 - [X] T005 `docs/specs/TESTSPEC.md` sections 40 (independent review row) and 43 (fast mode the default, CI the one
   full run, the migration exception, the release check, full local mode); v0.37 → v0.38, date, change-log line.
-- [ ] T006 `docs/specs/TESTSPEC.md` section 42: the full gates once at the end of the branch; change-log line.
+- [X] T006 `docs/specs/TESTSPEC.md` section 42: the full gates once at the end of the branch; change-log line.

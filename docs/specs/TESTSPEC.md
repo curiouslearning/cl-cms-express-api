@@ -1018,6 +1018,12 @@ typecheck and lint pass; `test:coverage` (2 workers) 262 of 262 suites, 4822 of 
 After the fixes of the independent review of pull request #130 (T037 to T045; `develop` had not moved), the same way
 on `b0f1951` (the next commit changes only this document): typecheck and lint pass; `test:coverage` (2 workers) 262
 of 262 suites, 4832 of 4832 tests (95.82%, 88.24%, 94.38%, 97.29%); build passes; `test:db` 146 of 146 suites, 2724 of 2724 tests (96.93%, 87.82%, 97.07%, 98.42%). All pass.
+CI is the one full test run (Git Issue #143, documents only), the last branch under the earlier rules: fast mode at
+each commit (lint and the `env-docs`, `developer-spec.service` and `architecture` tests: 3 of 3 suites, 51 of 51
+tests), then the full gates once on `6915e41` (the next commit changes only this document) in the gate container
+(`node:22-bookworm-slim`, arm64, `node_modules` in a volume) with a throwaway `postgres:16`: typecheck and lint pass;
+`test:coverage` (2 workers) 267 of 267 suites, 4933 of 4933 tests (95.78%, 88.29%, 94.46%, 97.25%); `test:db` 150 of
+150 suites, 2776 of 2776 tests (96.89%, 87.87%, 97.02%, 98.4%). All pass.
 
 Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `test:db` (section 6).
 
@@ -1251,3 +1257,4 @@ before `develop` goes into `main`).
 - 2026-12-17 — George Dzavashvili — Review of Manifests in the API pull request 2 (Git Issue #121, T050 to T057): sections 1, 15, 39 and 46 count the 7 added scenarios (none rewritten or removed) and the new `game-manifests.pin-lock.db.feature`; section 42 gives the full gates on `bbee0d1` (4933 and 2776 tests); still v0.36.
 - 2026-12-18 — George Dzavashvili — Manifests in the API, pull request 3 (Git Issue #121): the version scenarios of `developer-spec` move to `game-developer-spec` 2.3 and `parent-app-contract` 1.2 (section 29); no scenario added or removed, counts recounted and unchanged; the full gates on `92b81ae` (section 42); v0.37.
 - 2026-12-18 — George Dzavashvili — CI is the one full test run (Git Issue #143, `specs/143-ci-one-full-run`): section 43 makes fast mode the default at every commit, CI on the pull request a branch's one full run (a red check fixed one commit per failure), runs `test:db` locally once for a migration branch, names the release check's three results and keeps full local mode for when a person asks; section 40's independent review starts once the branch's task commits are in.
+- 2026-12-18 — George Dzavashvili — Full gates of the CI-is-the-one-full-run branch (Git Issue #143, `specs/143-ci-one-full-run` T006): section 42 gives them for `6915e41` (typecheck, lint, `test:coverage` 4933 tests, `test:db` 2776 tests, all pass).
