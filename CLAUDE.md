@@ -119,7 +119,7 @@ relevant sections before a task and update them in the same pull request (see "S
   unless `--date`. Only
   the branch's own issue's fragments unless `--all`
 - `npm run specs:check [-- --base <git ref>] [-- --require-stamped]` — fragments well formed, TESTSPEC counts match
-  the code (unless a TESTSPEC fragment is pending), no version or change log edited by hand next to fragments; CI runs
+  the code (unless a TESTSPEC fragment is pending), on a branch with any fragment no document's Status line or change log edited by hand; CI runs
   it in `gates`, with `--require-stamped` (no fragment left, counts always checked) when the base is `main`
 - `npm run test:db` — repository contracts and every API scenario on Postgres, in a throwaway database it creates
   and drops (needs the local Postgres; not part of `npm test`; CI runs it as the `test-db` job). Run it before every commit too.

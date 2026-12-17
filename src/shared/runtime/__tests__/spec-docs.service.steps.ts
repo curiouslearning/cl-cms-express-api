@@ -377,6 +377,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     writeFileSync(path.join(root, file), read(file).replace(/^(\*\*Status:\*\* )v\d+\.\d+/m, `$1${version}`));
   });
 
+  and(/^on a branch, "(.*)" has the Status line "(.*)"$/, (file: string, line: string) => {
+    onBranch();
+    writeFileSync(path.join(root, file), read(file).replace(/^\*\*Status:\*\* .*$/m, line));
+  });
+
   and(/^on a branch, "(.*)" has the change-log line "(.*)"$/, (file: string, line: string) => {
     onBranch();
     writeFileSync(path.join(root, file), `${read(file).trimEnd()}\n${line}\n`);

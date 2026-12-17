@@ -251,6 +251,27 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     When "npm run specs" is run with "check --base develop"
     Then it should exit 1 printing "docs/specs/DEVSPEC.md: the change log was edited by hand next to fragments"
 
+  Scenario: On a branch with fragments, a Status version changed by hand in a document with no fragment fails the check
+    Given the repository is committed in git as "develop"
+    And on a branch, "docs/specs/PRD.md" is at "v0.23"
+    And a fragment "137-devspec.md" with "- A Person — A change."
+    When "npm run specs" is run with "check --base develop"
+    Then it should exit 1 printing "docs/specs/PRD.md: the **Status:** version was changed by hand (v0.22 → v0.23) next to fragments"
+
+  Scenario: On a branch with fragments, a Status note changed by hand in a document with no fragment fails the check
+    Given the repository is committed in git as "develop"
+    And on a branch, "docs/specs/UISPEC.md" has the Status line "**Status:** v0.1 (another note) · **Last updated:** 2026-12-18"
+    And a fragment "137-devspec.md" with "- A Person — A change."
+    When "npm run specs" is run with "check --base develop"
+    Then it should exit 1 printing "docs/specs/UISPEC.md: the **Status:** line was changed by hand next to fragments"
+
+  Scenario: On a branch with fragments, a change log edited by hand in a document with no fragment fails the check
+    Given the repository is committed in git as "develop"
+    And on a branch, "docs/specs/PRD.md" has the change-log line "- 2026-12-18 — A Person — A change."
+    And a fragment "137-devspec.md" with "- A Person — A change."
+    When "npm run specs" is run with "check --base develop"
+    Then it should exit 1 printing "docs/specs/PRD.md: the change log was edited by hand next to fragments"
+
   Scenario: A branch under the old rule (hand edits, no fragments) passes the check against the base
     Given the repository is committed in git as "develop"
     And on a branch, "docs/specs/DEVSPEC.md" is at "v0.35"

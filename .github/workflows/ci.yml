@@ -41,7 +41,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      - name: Spec documents (fragments well formed, the TESTSPEC's counts, no version or change log edited by hand next to fragments; into main, every fragment stamped; Git Issue #137)
+      - name: Spec documents (fragments well formed, the TESTSPEC's counts, with fragments, no Status line or change log edited by hand; into main, every fragment stamped; Git Issue #137)
         env:
           BASE_REF: ${{ github.base_ref }} # empty on a push to main: no base to compare with
         run: |

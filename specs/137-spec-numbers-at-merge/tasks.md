@@ -81,7 +81,7 @@ One task per finding, test first (the red result is in each commit body). Fast m
 - [X] T014 [Review 5] The stamp changes only documents it stamps with a fragment (trace targets, counts); counts
   that would change with no TESTSPEC fragment are refused; the rules for an old-rule branch follow.
 - [X] T015 [Review 6] The stamp date is UTC.
-- [ ] T016 [Review 7] On a branch with any fragment, a Status line or change log changed against the base fails the
+- [X] T016 [Review 7] On a branch with any fragment, a Status line or change log changed against the base fails the
   check for every document.
 - [ ] T017 [Review 8] The entry counts only the files git tracks.
 - [ ] T018 [Review 9] CRLF and a `?`-ending sentence: still refused, the messages say what to do.

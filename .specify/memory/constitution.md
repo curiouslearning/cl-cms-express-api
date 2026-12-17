@@ -30,6 +30,7 @@ Review fixes (same version, after the independent review of the #137 branch):
     not reviewed again; "pushed once" is one push for the reviewed work plus the stamp push.
   - The stamp changes only documents it stamps with a fragment (trace targets, counts); a branch
     under the old rule writes its counts by hand and does not stamp.
+  - On a branch with any fragment, the check covers every document's Status line and change log.
 
 Previous change: 1.8.0 (record kept as written)
 Version change: 1.7.1 → 1.8.0 (MINOR, Git Issue #136, review before the pull request and a daily
@@ -607,8 +608,8 @@ by another branch is never relabelled. If `develop` moves before the merge, reve
   refused. What it does not write (prose, the section tables' rows) is still resolved by keeping
   both sides when merging `develop` conflicts there. CI does not write to
   branches; it runs `npm run specs:check` in `gates`, which fails on a malformed fragment, on
-  counts that differ from the code (unless a TESTSPEC fragment is pending) and on a document
-  whose version or change log was edited by hand next to fragments. A branch started before
+  counts that differ from the code (unless a TESTSPEC fragment is pending) and, on a branch
+  with any fragment, on any document whose Status line or change log was edited by hand. A branch started before
   this rule that already edited a version or a change log by hand finishes under the old rule:
   it resolves the documents by hand when it merges `develop` (the higher version, every
   change-log line), adds no fragments and does not stamp: it writes the counts by hand, as

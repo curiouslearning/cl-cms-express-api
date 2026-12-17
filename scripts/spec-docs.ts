@@ -87,6 +87,7 @@ const DATED_TITLE = /\d{4}-\d{2}-\d{2}$/;
 const FRAGMENT_LINE = /^- (\S.*?) — (\S.*\.)$/;
 const DATED_LINE = /^- \d{4}-\d{2}-\d{2} — /;
 const STATUS_LINE = /^\*\*Status:\*\* v(\d+)\.(\d+) \((.*)\) · \*\*Last updated:\*\* (\d{4}-\d{2}-\d{2})$/m;
+const STATUS_ANY = /^\*\*Status:\*\* .*$/m;
 const TRACE_LINE = /^\*\*Trace targets:\*\* .*$/m;
 const CHANGE_LOG_HEADING = /^## \d+\. Change log\s*$/m;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -428,8 +429,8 @@ export interface CheckOptions {
 /**
  * The problems `npm run specs:check` reports: malformed fragments and documents; counts that differ from the code
  * unless a fragment of the counts document is pending (the stamp will write them) and stamping is not required; with
- * `requireStamped`, every fragment left; and, given the base branch's reader, a document with fragments whose Status
- * version or change log was changed by hand.
+ * `requireStamped`, every fragment left; and, given the base branch's reader on a branch with any fragment, a
+ * document whose Status line or change log was changed by hand.
  */
 export function check(repo: RepoReader, config: SpecDocsConfig, options: CheckOptions = {}): string[] {
   const { base, requireStamped = false } = options;
@@ -463,8 +464,10 @@ export function check(repo: RepoReader, config: SpecDocsConfig, options: CheckOp
     const pending = fragments.some((fragment) => fragment.document === config.scenarioTables?.document);
     if (requireStamped || !pending) problems.push(...tables.differences);
   }
-  if (base) {
-    for (const name of new Set(fragments.map((fragment) => fragment.document))) {
+  // A branch with any fragment is under the new rule: no document's Status line or change log is edited by hand,
+  // whether or not that document has a fragment.
+  if (base && fragments.length > 0) {
+    for (const name of config.documents) {
       const file = documentPath(config, name);
       const before = base.read(file);
       const now = repo.read(file);
@@ -474,6 +477,8 @@ export function check(repo: RepoReader, config: SpecDocsConfig, options: CheckOp
         problems.push(
           `${file}: the **Status:** version was changed by hand (${was ?? '?'} → ${is ?? '?'}) next to fragments; leave it to npm run specs:stamp`,
         );
+      } else if (STATUS_ANY.exec(before)?.[0] !== STATUS_ANY.exec(now)?.[0]) {
+        problems.push(`${file}: the **Status:** line was changed by hand next to fragments; leave it to npm run specs:stamp`);
       }
       if (changeLog(before) !== changeLog(now)) {
         problems.push(`${file}: the change log was edited by hand next to fragments; write the line in a fragment`);
