@@ -188,6 +188,14 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     Then the check should fail with "src/b/__tests__/b.service.feature: no row in a TESTSPEC section table (add one; the stamp writes its count)"
     And stamping on "2026-12-18" should be refused with "src/b/__tests__/b.service.feature: no row in a TESTSPEC section table"
 
+  Scenario: A feature file with two rows fails the check
+    Given the TESTSPEC's section 4 has a row for "a.api.feature"
+    Then the check should fail with "src/a/__tests__/a.api.feature: 2 rows in the TESTSPEC section tables; keep one"
+
+  Scenario: A row by base name that two feature files share fails the check, asking for the path
+    Given a feature file "src/b/__tests__/a.service.feature" with 1 scenarios and a row in section 3
+    Then the check should fail with "docs/specs/TESTSPEC.md: section 4, `a.service.feature`: names several files; write its path"
+
   Scenario: A row naming no feature file fails the check
     Given the TESTSPEC's section 3 has a row for "gone.feature"
     Then the check should fail with "docs/specs/TESTSPEC.md: section 3, `gone.feature`: no such feature file"
