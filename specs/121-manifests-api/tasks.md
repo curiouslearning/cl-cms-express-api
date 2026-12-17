@@ -376,8 +376,10 @@ list still reads the old choices, so both agree at every commit; T018 then switc
   documents are pull request 3). The release gate between the two pull requests is lifted in section 39 and in the
   0036 row of `docs/migrations.md` (same commit): Publish now reads the manifests, the untouched ones are rebuilt
   first (T042), pins are protected (T025) and the previous image's list stays equal (T024).
-- [ ] T030 `docs/specs/TESTSPEC.md`: the new and changed scenarios, counts, full gates; version, date, change-log
+- [X] T030 `docs/specs/TESTSPEC.md`: the new and changed scenarios, counts, full gates; version, date, change-log
   line.
+  *Built:* v0.36 (develop reached v0.35 with #114 before this pull request; v0.33 was taken meanwhile). The counts
+  and the full gates are of `3a65a58`, the merge of `develop` at `63df276`.
 
 ---
 
