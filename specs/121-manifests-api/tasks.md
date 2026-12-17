@@ -462,6 +462,9 @@ finding; documents only, the document versions stay as they are.
   21.2 already says so.
 - [X] T061 What `available` lists (review finding 4, low): `game-developer-spec` 11.7 says the games with a ready
   (fully stored) language pack, as `availableOf` in `game-manifests.view.ts` and DEVSPEC 39 do.
+- [X] T062 The pull request description (review finding 5, low), outside the repository: Release says staff add a game
+  with Re-add on the Apps tab (or the REST route), the rollback bullet points to `docs/migrations.md` 0036 for language
+  deletes; a Review section and a plain list of what to tell staff and game teams before the release.
 
 ---
 
