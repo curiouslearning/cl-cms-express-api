@@ -1002,6 +1002,12 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(await storedOverride(key)).toBeUndefined();
   });
 
+  // #121 Story 8, scenario 5: a token's change publishes nothing (no revision, no v2 file).
+  then('nothing should have been published', async () => {
+    expect(await ctx.repositories.revisions.findByNumber(1)).toBeUndefined();
+    expect(await ctx.repositories.contentObjects.exists('static/v2/index.json')).toBe(false);
+  });
+
   // ---- The admin tools (Git Issue #113) ----
   /** FTM's schema definition as JSON text, so `{{name}}` puts it into a tool call. */
   given(/^I remember FTM's schema definition as "(.*)"$/, (name: string) => {

@@ -284,8 +284,12 @@ versions; the content copy moves manifests.
   Reset keeps the app's place (spec A6): the REST AC5 and MCP AC6 reset scenarios now expect the saved order kept, and
   `reset` takes who (the manifest records it). Story 8 scenario 1 (the list from the manifest) moves to T018, which
   switches the reads.
-- [ ] T023 [US8] The language app tools. `language_apps_*` through the adapters, descriptions updated; Story 8 scenarios
+- [X] T023 [US8] The language app tools. `language_apps_*` through the adapters, descriptions updated; Story 8 scenarios
   2 and 5 in `language-apps.write.mcp.feature` and `language-apps.mcp.feature`.
+  *Built:* both scenarios are in `language-apps.write.mcp.feature` (the writes and what they publish: nothing); the
+  descriptions now say the list is the language manifest, that `removed` takes an app out of it (its saved title kept,
+  its order not: it comes back at the end) and that reset keeps the place. The list tool's own scenario of the manifest
+  read lands with T018.
 - [ ] T024 [US8] The previous image. `__tests__/game-manifests.expand.db.feature`: after manifest edits through the
   Apps tab, the old builder on the overrides alone gives the same apps, titles and order (versions aside).
 
