@@ -14,3 +14,5 @@ export { createMockGameManifestsRepository } from './game-manifests.repository.m
 export { createPostgresGameManifestsRepository, deleteGameManifestsOfLanguage } from './game-manifests.repository.postgres';
 export { ensureLanguageManifests } from './game-manifests.adopt';
 export type { EnsureLanguageManifestsDeps } from './game-manifests.adopt';
+export { createGameManifestsService } from './game-manifests.service';
+export type { GameManifestsDeps, GameManifestsService } from './game-manifests.service';

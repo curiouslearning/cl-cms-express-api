@@ -165,3 +165,10 @@ Feature: Changing manifests (#121)
   Scenario: A two-part game has no book to pin; an unknown game is not found (Story 5, scenario 6)
     Then pinning the "core" of "ftm" in "m-sw" to "core-crwp-the-cat-v1" should raise a BadRequestError
     And pinning the "engine" of "crwp:the-dog" in "m-sw" to "engine-crwp-v4" should raise a NotFoundError
+
+  Scenario: A new language gets an empty language manifest named after it; asking again keeps it (Story 3, scenario 8)
+    When the language manifest of "en" is made
+    Then the language manifest of "en" should be "m-1", empty, named "EN" at version 1 by "system"
+    When the language manifest of "en" is made
+    Then the language manifest of "en" should be "m-1", empty, named "EN" at version 1 by "system"
+    And the manifests of "en" should be "m-1"

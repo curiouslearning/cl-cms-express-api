@@ -10,7 +10,7 @@ import { requirementsModule, requirementsTools } from '@/features/requirements';
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
-import { ensureLanguageManifests } from '@/features/game-manifests';
+import { createGameManifestsService, ensureLanguageManifests } from '@/features/game-manifests';
 import {
   createMcpRegistry,
   DEFAULT_MAX_RESULT_BYTES,
@@ -460,8 +460,19 @@ export function buildCms({
     words: phonics.templateWords,
     sentences: library.templateSentences,
   });
+  // #121: manifests, per language lists of games with a pinned version of each part.
+  const gameManifests = createGameManifestsService({
+    repository: repos.gameManifests,
+    language: (code) => repos.languages.findByCode(code),
+    slots: (langCodes) =>
+      loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes),
+    findItem: (id) => repos.contentItems.findById(id),
+  });
   const languagesDeps: LanguagesServiceDeps = {
     repository: repos.languages,
+    onCreated: async (code) => {
+      await gameManifests.createLanguageManifest(code);
+    },
     listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
     countPhonics: phonics.countForLanguage,
     countLibrary: library.countForLanguage,

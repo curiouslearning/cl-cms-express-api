@@ -3,6 +3,7 @@ import type { LanguageAppsInputs } from '@/features/language-apps';
 import type { ContentItemRecord } from '@/features/content-items';
 import { BadRequestError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
 import type { GameManifestEntryRecord, GameManifestFilter, GameManifestsRepository, StoredGameManifest } from './game-manifests.repository';
+import { ADOPT_ACTOR } from './game-manifests.adopt';
 import type { GameManifest, GameManifestPackKind, GameManifestSummary } from './game-manifests.types';
 import { manifestNameSchema, type CreateGameManifestInput, type UpdateGameManifestInput } from './game-manifests.validation';
 import { newestReadyOf, slotsOf, summarizeGameManifest, viewGameManifest, type Slots } from './game-manifests.view';
@@ -33,6 +34,8 @@ export interface GameManifestsService {
   /** The language manifest of a language. */
   getLanguage: (code: string) => Promise<GameManifest>;
   create: (input: CreateGameManifestInput, by: string) => Promise<GameManifest>;
+  /** A new language's empty language manifest, by `system`, named after the language; an existing one is kept. */
+  createLanguageManifest: (code: string) => Promise<GameManifest>;
   update: (id: string, input: UpdateGameManifestInput, by: string) => Promise<GameManifest>;
   remove: (id: string, expectedVersion: number | undefined) => Promise<void>;
   /** Adds a game at the end, on, pinned to the newest ready version of each part. */
@@ -162,6 +165,12 @@ export function createGameManifestsService({
     return view(stored);
   };
 
+  const getLanguageView = async (code: string): Promise<GameManifest> => {
+    const manifest = await repository.findLanguageManifest(code);
+    if (!manifest) throw new NotFoundError(`The language "${code}" has no language manifest yet; it is made at the next start`);
+    return view({ manifest, entries: await repository.findEntries([manifest.id]) });
+  };
+
   const load = async (id: string): Promise<StoredGameManifest> => {
     const manifest = await repository.findById(id);
     if (!manifest) throw notFound(id);
@@ -206,9 +215,7 @@ export function createGameManifestsService({
 
     getLanguage: async (code) => {
       if (!(await language(code))) throw new NotFoundError(`Language "${code}" not found`);
-      const manifest = await repository.findLanguageManifest(code);
-      if (!manifest) throw new NotFoundError(`The language "${code}" has no language manifest yet; it is made at the next start`);
-      return view({ manifest, entries: await repository.findEntries([manifest.id]) });
+      return getLanguageView(code);
     },
 
     create: async (input, by) => {
@@ -239,6 +246,32 @@ export function createGameManifestsService({
       // A random id that is taken, or a language manifest, cannot happen here; fail loudly if it ever does.
       if (typeof created === 'string') throw new Error(`Creating a manifest failed: ${created}`);
       return view(created);
+    },
+
+    createLanguageManifest: async (code) => {
+      const target = await language(code);
+      if (!target) throw new NotFoundError(`Language "${code}" not found`);
+      const existing = await repository.findLanguageManifest(code);
+      if (existing) return view({ manifest: existing, entries: await repository.findEntries([existing.id]) });
+      const at = now();
+      const created = await repository.insert({
+        manifest: {
+          id: newId(),
+          purpose: 'language',
+          langCode: code,
+          name: target.displayName,
+          description: '',
+          version: 1,
+          createdAt: at,
+          createdBy: ADOPT_ACTOR,
+          updatedAt: at,
+          updatedBy: ADOPT_ACTOR,
+        },
+        entries: [],
+      });
+      if (created === 'id-taken') throw new Error('Creating a language manifest failed: the id is taken');
+      // Made meanwhile (the start-up step or a second create): that one is the language's.
+      return created === 'language-taken' ? getLanguageView(code) : view(created);
     },
 
     update: (id, input, by) =>

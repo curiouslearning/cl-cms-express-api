@@ -351,6 +351,16 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   then(/^pinning the "(.*)" of "(.*)" in "(.*)" to "(.*)" should raise an? (\w+)$/, async (kind: string, key: string, id: string, item: string, name: string) => {
     expectErrorNamed(await captureError(() => service.pin(id, key, kind as GameManifestPackKind, item, undefined, 'e@x.org')), name);
   });
+
+  // T009: a new language's manifest.
+  when(/^the language manifest of "(.*)" is made$/, async (code: string) => {
+    await service.createLanguageManifest(code);
+  });
+
+  then(/^the language manifest of "(.*)" should be "(.*)", empty, named "(.*)" at version (\d+) by "(.*)"$/, async (code: string, id: string, name: string, version: string, by: string) => {
+    const read = await service.getLanguage(code);
+    expect(read).toMatchObject({ id, purpose: 'language', name, version: Number(version), createdBy: by, updatedBy: by, entries: [] });
+  });
 };
 
 autoBindSteps([loadFeature(featurePath(__dirname, 'game-manifests.service.feature'))], [steps]);

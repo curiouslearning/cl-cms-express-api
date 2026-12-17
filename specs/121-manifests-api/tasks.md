@@ -122,11 +122,12 @@ list worked out from the uploads); pull request 2 switches them.
   makes nothing). `src/app.ts` `startCms` runs it before serving. Scenarios first in
   `__tests__/game-manifests.adopt.service.feature` and its steps: Story 1 scenarios 1, 2, 4, 5 and 6 (scenario 3,
   nothing published, by the API scenario of T010 reading revisions; the byte equality of Publish is T018).
-- [ ] T009 [US3] Language lifecycle. `src/features/languages/languages.service.ts`: an `onCreated(code)` port, called
+- [X] T009 [US3] Language lifecycle. `src/features/languages/languages.service.ts`: an `onCreated(code)` port, called
   after a language is created, makes its empty language manifest (name the display name); wired in `src/app.ts`.
   `src/shared/data/repositories.ts`: the language delete's `deleteDependents` also deletes its manifests and entries
   (mock and Postgres). Scenarios first: Story 3 scenario 8 in `game-manifests.service.feature` (create) and in
   `src/features/languages/__tests__/languages.api.feature` (create, then delete: the manifest is made, then gone).
+  The API scenario lands with T010, which adds the route that reads a language manifest.
 
 ### Phase 4: REST and MCP (US1, US3, US4, US5)
 

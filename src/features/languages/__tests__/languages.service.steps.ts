@@ -43,6 +43,10 @@ defineFeature(feature, (test) => {
         seedCalls.push(code);
         return Promise.resolve(seedResult);
       },
+      onCreated: (code) => {
+        rebuilds.push(`manifest of ${code}`);
+        return Promise.resolve();
+      },
       onChange: (reason) => {
         rebuilds.push(reason);
         return Promise.resolve();
@@ -118,6 +122,15 @@ defineFeature(feature, (test) => {
         expect(created).toMatchObject({ displayNameNative: name, createdAt: iso });
       },
     );
+  });
+
+  test('A created language gets its language manifest before the rebuild is asked (#121)', ({ when, then }) => {
+    when(/^I create the language "(.*)" named "(.*)"$/, async (code: string, displayName: string) => {
+      created = await service().create({ code, displayName, displayNameNative: '', description: '', script: 'Latin', direction: 'ltr' });
+    });
+    then(/^the language manifest of "(.*)" should have been asked for, then the rebuild "(.*)"$/, (code: string, reason: string) => {
+      expect(rebuilds).toEqual([`manifest of ${code}`, reason]);
+    });
   });
 
   test('A new language is a draft with the moves the state machine allows', ({ when, then }) => {
