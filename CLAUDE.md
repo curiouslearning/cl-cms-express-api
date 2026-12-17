@@ -12,7 +12,8 @@ relevant sections before a task and update them in the same pull request (see "S
 - CMS flow, nine steps, ending at the merge into `develop`: roadmap feature → GitHub issue → read
   the four spec documents → Spec Kit plan → Spec Kit implement → update the spec documents →
   review and fix → pull request into `develop` → merge (bring the branch up to date with
-  `develop`, stamp (`npm run specs:stamp`), let CI run, merge; every branch, alone or not). Assign
+  `develop`, stamp (`npm run specs:stamp`) when the branch has fragments, let CI run, merge;
+  alone or not). Assign
   the issue when work starts. Update
   the feature map at the merge: the card says merged, waiting for release. Ask the user when you
   cannot reach the roadmap or the feature map. Small changes follow the CMS flow without the Spec

@@ -98,3 +98,4 @@ One task per finding, test first (the red result is in each commit body). Fast m
 - [X] T022 [Nit A] Outside git as git sees it (a worktree's `.git` outside the container's mount, or "dubious
   ownership"), the entry names both causes and `env.README.md`; `env.README.md` gives a command that works from a
   worktree.
+- [X] T023 [Nit B] Step 9 of the CMS flow: stamp "when the branch has fragments", in `CLAUDE.md` and the constitution.

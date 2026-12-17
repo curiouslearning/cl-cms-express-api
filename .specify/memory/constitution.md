@@ -23,6 +23,7 @@ Follow-up TODOs: the same change in cl-cms-react-app (its own issue).
 Review fixes (same version, after the independent review of the #137 branch):
   - Step 9 of the CMS flow names the stamp, for every branch; the release pull request's `gates`
     runs `specs:check --require-stamped`; a stamp refuses another issue's fragments unless `--all`.
+    (Second review: step 9 stamps a branch that has fragments.)
   - Section 42 entries are fragments; the stamp writes the TESTSPEC's per-section scenario counts;
     prose and section-table rows keep the "keep both sides" rule.
   - The #136 rules: the stamp commit is the one commit allowed after the review, at merge time, with
@@ -469,8 +470,8 @@ that ships, the exploration workflow for a question.
 **CMS flow (order of work).** Nine steps, ending at the merge into `develop`: roadmap feature →
 GitHub issue → read the four living documents → Spec Kit plan → Spec Kit implement → update the
 living documents → review and fix → pull request into `develop` → merge (bring the branch up to
-date with `develop`, stamp with `npm run specs:stamp`, let CI run, merge; this holds for every
-branch, whether or not others are merging). The issue is assigned
+date with `develop`, stamp with `npm run specs:stamp` when the branch has fragments, let CI run,
+merge; this holds whether or not other branches are merging). The issue is assigned
 when work starts. The feature map is updated at the merge: the card says merged, waiting for
 release. The agent asks the user when it cannot reach the roadmap or the feature map. Small
 changes follow the CMS flow without the Spec Kit steps.
