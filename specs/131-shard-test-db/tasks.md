@@ -1,0 +1,52 @@
+# Tasks: Split the Postgres test job across four runners
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [contracts/ci-test-db.md](contracts/ci-test-db.md)
+
+**Tests**: required by the constitution (Principle III). Each behaviour task writes its Gherkin scenarios first, sees
+them fail (red), then implements. One commit per task: its code, its tests and its `[X]`.
+
+**Gates**: fast mode (asked for this work). Before each commit: `npm run typecheck`, `npm run lint` and the tests of
+the files the commit touches; a documents-only commit runs lint and the `env-docs`, `developer-spec.service` and
+`architecture` tests. The full gates (`typecheck`, `lint`, `test:coverage`, build, `test:db`) run once at the end of
+the branch, in the gate containers.
+
+## Format: `[ID] [Story] Description`
+
+---
+
+## Phase 1: Behaviour
+
+- [ ] T001 [US2, US3] The coverage merge. `scripts/coverage-merge.ts` (find the `coverage-final.json` files under a
+  folder, refuse a count other than the one expected, merge them with `istanbul-lib-coverage`, compare the four totals
+  with a threshold and name each one below it), `scripts/merge-db-coverage.ts` (entry: reads the threshold from
+  `jest.db.config.ts`, writes `<dir>/merged/coverage-final.json`, prints the totals, exit 1 on a failure),
+  `package.json` (`test:db:merge-coverage`; `istanbul-lib-coverage` 3.2.2 and `@types/istanbul-lib-coverage` 2.0.6,
+  exact, dev) and `package-lock.json`. Scenarios first in
+  `src/shared/runtime/__tests__/coverage-merge.service.feature` (`coverage-merge.service.steps.ts`): two shard reports
+  of the same file add up; totals at the threshold pass; totals below it fail naming each metric; a wrong report
+  count fails; the merge uses `jest.db.config.ts`'s threshold; local `npm run test:db` is unchanged (the script and
+  the 80% threshold).
+- [ ] T002 [US1, US2] The workflow. `.github/workflows/ci.yml`: `test-db-shard` (matrix 1 to 4, own `postgres:16.14`
+  service, `npm run test:db -- --shard="$SHARD/4" --coverageThreshold='{}'`, uploads `test-db-coverage-<i>`) and
+  `test-db` (needs the shards, unless cancelled, fails unless they succeeded, downloads the reports, runs
+  `npm run test:db:merge-coverage -- coverage/db-shards 4`, keeps the merged report); the header comment. Scenarios
+  first in `src/shared/runtime/__tests__/workflows.service.feature` (steps in `workflows.service.steps.ts`): the shard
+  matrix is exactly 1 to 4 with its own Postgres service and passes its shard with the threshold off and keeps its
+  report; `test-db` needs `test-db-shard`, runs unless cancelled, fails unless every shard succeeded and runs the
+  merge for 4 reports; `publish-image` still needs `test-db` (existing scenario).
+
+## Phase 2: Local proof (no commit of its own)
+
+- [ ] T003 In the gate containers, run at least two shards against a throwaway Postgres each and the merge (pass with
+  all reports and the right count; fail on a wrong count; fail below the threshold); record the figures in T006.
+
+## Phase 3: Living documents
+
+- [ ] T004 `.specify/memory/constitution.md`: Principle V's sentence on CI's `test-db` job (four shards, `test-db`
+  merges and applies the threshold); PATCH 1.7.0 → 1.7.1, Sync Impact Report, version line.
+- [ ] T005 `docs/specs/DEVSPEC.md` (v0.30): the CI section's `test-db` row becomes the shard job and the merge job;
+  version, date, change-log line.
+- [ ] T006 `docs/specs/TESTSPEC.md` (v0.32): sections 1, 5 and 6 (the jobs, the per-shard threshold off and the merged
+  threshold), the gates section, the expected wait as an estimate to be measured on the first CI run, T003's local
+  proof, the scenario counts; version, date, change-log line.
+- [ ] T007 `docs/specs/TESTSPEC.md`: the full gates at the end of the branch (after merging `develop` if it moved).
