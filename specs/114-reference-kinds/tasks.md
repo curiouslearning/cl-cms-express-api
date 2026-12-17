@@ -117,6 +117,8 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
   change-log line.
 - [X] T017 `docs/specs/TESTSPEC.md`: section 42's full gates of the merge of `develop` (`2517861`, #121 part 1) on
   `692e2af`; stays v0.31, one change-log line.
+- [X] T018 `docs/specs/TESTSPEC.md`: section 42's full gates of the merge of `develop` (`a779eb5`, #131, pull request
+  #135), which moved this branch's documents to DEVSPEC v0.33 and TESTSPEC v0.35; one change-log line.
 
 ## Dependencies and parallel work
 

@@ -830,7 +830,20 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 ## 42. Current pass count [auto]
 
-The full test of Git Issue #114's branch `114-reference-kinds` after merging `develop` at `2517861` (Git Issue #121
+The full test of Git Issue #114's branch `114-reference-kinds` after merging `develop` at `a779eb5` (Git Issue #131,
+Postgres tests in four shards, pull request #135) on the merge `ebdf628`, on 2026-12-17, in the gate container
+(`node:22-bookworm-slim`, Linux, `node_modules` in a named volume) with a throwaway `postgres:16` (data on a `tmpfs`):
+`npm ci`, then typecheck, lint, `test:coverage` (2 workers), build and `test:db` (one unsharded run, threshold on).
+All pass. The next commit changes only this document. Each side's tests add up: 4874 + 17 and 2747 + 0 (#131 adds no
+`test:db` suite).
+
+| Measure | `npm run test:coverage` | `npm run test:db` |
+|---|---|---|
+| Test suites | 267 passed, 267 total | 148 passed, 148 total |
+| Tests | 4891 passed, 4891 total | 2747 passed, 2747 total |
+| Coverage (statements, branches, functions, lines) | 95.78%, 88.3%, 94.34%, 97.26% | 96.93%, 87.82%, 97.07%, 98.42% |
+
+Before that, the full test of Git Issue #114's branch `114-reference-kinds` after merging `develop` at `2517861` (Git Issue #121
 part 1, pull request #130) on the merge `692e2af`, on 2026-12-17, in the gate container (`node:22-bookworm-slim`,
 Linux, `node_modules` in a named volume) with a throwaway `postgres:16` (data on a `tmpfs`): `npm ci`, then typecheck,
 lint, `test:coverage` (2 workers), build and `test:db`. All pass. The next commit changes only this document. Each
@@ -1157,3 +1170,4 @@ before `develop` goes into `main`).
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (`2517861`, Git Issue #121 part 1, pull request #130) into the syllable and sentence references branch (Git Issue #114): both sides' changes kept (sections 11, 20, 21, 27, 34, 39, 42 and 46 of #121; sections 13, 18, 20, 33, 39 and 42 of #114); section 20 counts 30 (`language-assets.api` 9, `language-assets.service` 21); section 1 recounted on the merged tree: 280 feature files, 3154 scenario lines of which 441 outlines, 307 step files (266 in `npm test`, 148 in `test:db`); stays v0.31, above `develop`'s v0.30; the trace targets cite PRD v0.21 and DEVSPEC v0.29.
 - 2026-12-17 — George Dzavashvili — Full gates of the merge of `develop` (`2517861`, Git Issue #121 part 1) into `114-reference-kinds` (Git Issue #114): section 42 gives them for `692e2af` (266 and 148 suites, 4874 and 2747 tests); stays v0.31.
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (`a779eb5`, Git Issue #131, Postgres tests in four shards, pull request #135) into the syllable and sentence references branch (Git Issue #114): both sides' changes kept (sections 1, 4, 5, 6, 35, 42 and 43 of #131; sections 13, 18, 20, 33, 39 and 42 of #114); this branch's changes, written above as v0.31, now land as v0.35, because `develop` moved past them to v0.32 and v0.33 and v0.34 are held by other open work (#121 part 2, #136); section 1 recounted on the merged tree: 281 feature files, 3167 scenario lines of which 443 outlines, 308 step files (267 in `npm test`, 148 in `test:db`); 69 MCP tools and migration head `0036_game-manifests` unchanged (#131 adds neither); section 42 gives the merge's full gates; the trace targets cite PRD v0.21 and DEVSPEC v0.33.
+- 2026-12-17 — George Dzavashvili — Full gates of the merge of `develop` (`a779eb5`, Git Issue #131) into `114-reference-kinds` (Git Issue #114): section 42 gives them for `ebdf628` (267 and 148 suites, 4891 and 2747 tests); stays v0.35.
