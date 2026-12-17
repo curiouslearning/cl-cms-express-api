@@ -67,7 +67,10 @@ relevant sections before a task and update them in the same pull request (see "S
   that no longer exists or can no longer be reached. The pull request says how many tests it
   added and removed, and the TESTSPEC counts are updated to match.
 - Fast mode, the default: before each commit run typecheck, lint and the tests for the files the
-  commit touches, and add `Gates (fast mode): <what was run>` to the commit body. The touched files' tests are `npx jest --findRelatedTests <changed files>`; a change to a
+  commit touches, and add `Gates (fast mode): <what was run>` to the commit body. The touched files' tests are the tests of each touched file's own folder: `npx jest <folder>`
+  for every `src/features/<name>` touched (its `__tests__`), and for a file under `src/shared/<area>`,
+  `scripts/` or `test/`, that area's own tests. Never `--findRelatedTests`: every API steps file
+  imports the whole app, so it runs the full suite; effects across features are CI's to catch. A change to a
   `*.postgres.ts` file or under `src/shared/db/` also runs its `*.db.steps.ts` files with
   `npm run test:db -- <paths> --coverageThreshold='{}'` (a subset cannot meet the global threshold). A commit
   that changes only documents runs lint and the tests that read those documents

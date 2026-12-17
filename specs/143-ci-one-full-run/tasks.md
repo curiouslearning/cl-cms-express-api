@@ -57,3 +57,8 @@ branch in the gate containers.
 - [X] T017 The full gates list includes `npm run build` everywhere it is listed.
 - [X] T018 A documents-only commit that changes `docs/openapi.yaml` also runs the contract test. With it, one change-log line
   each in the DEVSPEC and the TESTSPEC for the review fixes.
+- [X] T019 Finding 2 corrected: `--findRelatedTests` ran all 4933 tests for one service file (every API steps file
+  imports the whole app), which defeats fast mode. The touched files' tests are each touched file's own folder
+  (`npx jest <folder>` for every `src/features/<name>`, that area's tests for `src/shared/<area>`, `scripts/`,
+  `test/`), never `--findRelatedTests`; the Postgres sentence stays. In `CLAUDE.md`, the constitution and TESTSPEC 43,
+  with the TESTSPEC change-log line adjusted.

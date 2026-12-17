@@ -615,7 +615,11 @@ again, then merge.
   `036` and `037`, two each) and keep their names, because commits cite their paths.
 - **Fast mode.** The default. Before each commit: typecheck, lint and the tests for the files
   the commit touches, with the line `Gates (fast mode): <what was run>` in the commit body.
-  The tests for the files it touches are `npx jest --findRelatedTests <changed files>`; a change to a
+  The tests for the files it touches are the tests of each touched file's own folder:
+  `npx jest <folder>` for every `src/features/<name>` touched (its `__tests__`), and for a file
+  under `src/shared/<area>`, `scripts/` or `test/`, that area's own tests. `--findRelatedTests`
+  is not used: every API steps file imports the whole app, so it runs the full suite; effects
+  across features are CI's to catch. A change to a
   `*.postgres.ts` file or under `src/shared/db/` also runs its `*.db.steps.ts` files with
   `npm run test:db -- <paths> --coverageThreshold='{}'` (a subset cannot meet the global threshold). A
   commit that changes only documents runs lint and the tests that read those documents
