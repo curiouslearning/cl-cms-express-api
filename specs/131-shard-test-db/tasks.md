@@ -26,7 +26,7 @@ the branch, in the gate containers.
   of the same file add up; totals at the threshold pass; totals below it fail naming each metric; a wrong report
   count fails; the merge uses `jest.db.config.ts`'s threshold; local `npm run test:db` is unchanged (the script and
   the 80% threshold).
-- [ ] T002 [US1, US2] The workflow. `.github/workflows/ci.yml`: `test-db-shard` (matrix 1 to 4, own `postgres:16.14`
+- [X] T002 [US1, US2] The workflow. `.github/workflows/ci.yml`: `test-db-shard` (matrix 1 to 4, own `postgres:16.14`
   service, `npm run test:db -- --shard="$SHARD/4" --coverageThreshold='{}'`, uploads `test-db-coverage-<i>`) and
   `test-db` (needs the shards, unless cancelled, fails unless they succeeded, downloads the reports, runs
   `npm run test:db:merge-coverage -- coverage/db-shards 4`, keeps the merged report); the header comment. Scenarios
