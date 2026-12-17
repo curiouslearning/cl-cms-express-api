@@ -1,0 +1,100 @@
+---
+description: "Tasks for spec 114, new reference kinds: syllables and sentences (API)"
+---
+
+# Tasks: New reference kinds: syllables and sentences (API)
+
+**Issue**: [#114](https://github.com/curiouslearning/cl-cms-express-api/issues/114)
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md),
+[contracts/reference-kinds.md](contracts/reference-kinds.md), [quickstart.md](quickstart.md)
+
+**Prerequisites**: branch `114-reference-kinds` from `origin/develop` (`0a5a16f`), worktree
+`wt/api-114-reference-kinds`.
+
+**Tests**: MANDATORY (constitution Principle III). Each task writes its scenarios first and sees them fail (red).
+
+## Commits (constitution Principle VIII)
+
+- One task = one commit: its code, its tests and its `[X]` here.
+- Subject `<type>(114-reference-kinds): <TaskID> <summary>`; body `Spec: specs/114-reference-kinds/tasks.md#<TaskID>`,
+  `Refs #114` and `Gates (fast mode): <what was run>`.
+- Fast mode (the user asked for it): before each commit `npm run typecheck`, `npm run lint` and the tests of the files
+  the commit touches (Jest at two workers); a documents-only commit runs lint and `env-docs`,
+  `developer-spec.service`, `architecture`. The full gates (typecheck, lint, `test:coverage`, build, `test:db`) run
+  once at the end of the branch, in containers.
+
+---
+
+## Phase 1: Spec
+
+- [X] T000 Spec artifacts in `specs/114-reference-kinds/`, one `docs(114-reference-kinds)` commit.
+
+## Phase 2: Foundation (blocks the kinds)
+
+- [ ] T001 [US3] Public audio for syllables and sentences. Write
+  `src/features/library/__tests__/library.public-audio.api.feature` (+ steps): anyone fetches a syllable's and a
+  sentence's recording without credentials from any origin (bytes, type, `Access-Control-Allow-Origin: *`, no
+  credentials header, `Cache-Control: no-cache`, strong ETag); a matching `If-None-Match` is 304; no recording or an
+  unknown id 404 (still with the CORS and cache headers); a non-UUID id 400. See them fail. Then move
+  `sendPublicFile` from `phonics.routes.ts` to `src/shared/http/media-types.ts` (phonics imports it),
+  add `createPublicTextAssetAudioRouter` in `library.textassets.routes.ts`, the module's `publicSyllableAudio` and
+  `publicSentenceAudio`, `PUBLIC_SYLLABLE_AUDIO_PATH` and `PUBLIC_SENTENCE_AUDIO_PATH`, the two mounts in `src/app.ts`
+  and the two operations in `docs/openapi.yaml` (the contract test).
+- [ ] T002 [US1] Reserved public definitions `cms-syllable` and `cms-sentence` (contract §2.1, §2.2). Update the
+  fixture `cms-public-defs.json` first and see the byte-for-byte scenario fail; then add them to `CmsPublicDefName`,
+  `CMS_PUBLIC_DEFS` and `CMS_DEF_ORDER` in `apps.compile.ts`.
+- [ ] T003 [US2] The library's projector and locks. Write `library.projection.service.feature` (+ steps) on mock
+  repositories: a syllable and a sentence project to `{ type, id, text, audioUrl }` (audio URL with the base, null
+  without a recording, origin-relative with an empty base); an unknown id is `not-found`; a row of another language is
+  `wrong-language`; the mock locker returns the keys of the rows that exist and ignores other kinds. See them fail.
+  Then `library.projection.ts` (`projectLibraryReferences`, `mockLibraryReferenceLocker`), the Postgres
+  `lockLibraryReferenceTargets` (`FOR SHARE`, id order) in `library.textassets.postgres.ts`, exports and the module's
+  `projectReferences`.
+
+## Phase 3: The kinds (US1, US2, US4)
+
+- [ ] T004 [US1][US2][US4] Add `syllable` and `sentence` to `REFERENCE_KINDS`. Scenarios first: in
+  `apps.definition.service.feature` a reference to `syllable` and `sentence` is valid and `ui_text` is refused naming
+  the five kinds; in `apps.compile.service.feature` the public schema of such a reference is the `anyOf` of the two
+  reserved definitions and `$defs` holds just them; a new `src/features/apps/__tests__/apps.reference-kinds.api.feature`
+  (+ steps): a document referencing a syllable and a sentence saves, is served resolved and valid against the public
+  schema, and its `audioUrl` plays without credentials; `REFERENCE_NOT_FOUND` and `REFERENCE_WRONG_LANGUAGE`; a text
+  change flags the reference `changed` and a re-resolve serves the new text; usages of each kind list the document
+  with its path, the library detail's `usedBy` names the app; a delete of a referenced syllable or sentence is 409
+  `REFERENCED` `{ contentCount: 1 }` and the row stays; after the document is deleted the delete is 204. See them fail.
+  Then `REFERENCE_KINDS`; `apps.references.ts` reads it; the staleness filter in `apps.service.ts` keeps every kind;
+  the reference type unions in `apps.types.ts` and `phonics.types.ts`; the outdated reference enum in
+  `apps.tool-schemas.ts`; the composed projector in `src/app.ts` (`buildCms` and `startCms`); the lock split in
+  `src/shared/data/repositories.ts`; the three `type` enums in `docs/openapi.yaml`.
+
+## Phase 4: Asset sets and MCP (US5)
+
+- [ ] T005 [US5] Referenced syllables and sentences join the language asset set. Scenario first in
+  `language-assets.api.feature`: a live document referencing a sentence puts its key, with type `sentence`, in
+  `GET /api/languages/:code/assets`; see it fail. Then `REFERENCED_TYPES` in `language-assets.service.ts` and
+  `docs/language-asset-sets.md`.
+- [ ] T006 [US5] MCP: the apps tools' descriptions that name the reference kinds name the five; scenario first in
+  `apps.mcp.feature` (`app_contents_get` returns an outdated `sentence` reference that passes the output schema); see
+  it fail where it does. Then the descriptions, and `docs/mcp-tools.md` where it lists reference kinds.
+- [ ] T007 Game developer spec (`docs/game-developer-spec/game-developer-spec.md`): 8.4 and 8.5 name syllable and
+  sentence references and their public audio routes; version 2.2, changelog line. Documents only.
+
+## Phase 5: Living documents (one commit each)
+
+- [ ] T008 `docs/specs/PRD.md`: R-11, R-24, R-28 (and R-23's note); v0.21 (v0.20 is claimed by #121), date, trace
+  targets, one change-log line.
+- [ ] T009 `docs/specs/DEVSPEC.md`: sections 6 (served at once), 13 or 14 (public audio routes), 19 (kinds, reserved
+  definitions, projection), 22 (asset set), 28.5 and the public route list; v0.29 (v0.28 claimed by #121), date, one
+  change-log line.
+- [ ] T010 `docs/specs/TESTSPEC.md`: new feature files and changed counts (sections 1, 13, 18, 20, 27, 42), the
+  requirement rows; v0.31 (v0.30 claimed by #121), date, one change-log line. UISPEC unchanged (no screen in this repo).
+
+## Dependencies and parallel work
+
+No task runs in parallel (one agent, shared files). T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 →
+T010. T004 needs T002 (definitions) and T003 (projector, locks); T005 and T006 need T004.
+
+## Implementation strategy
+
+MVP: T001 to T004 (a game can reference, play and keep syllables and sentences). Then asset sets, MCP and documents.
