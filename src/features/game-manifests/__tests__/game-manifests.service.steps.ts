@@ -6,7 +6,7 @@ import { featurePath } from '@test/support/test-app';
 import type { GameManifestsRepository } from '../game-manifests.repository';
 import { createMockGameManifestsRepository } from '../game-manifests.repository.mock';
 import { createGameManifestsService, type GameManifestsService } from '../game-manifests.service';
-import type { GameManifest, GameManifestEntry, GameManifestPurpose, GameManifestSummary } from '../game-manifests.types';
+import type { GameManifest, GameManifestEntry, GameManifestPackKind, GameManifestPurpose, GameManifestSummary } from '../game-manifests.types';
 import { entryOf, inputsOf, list, packId, packRecord } from './game-manifests.test-data';
 
 const at = (time: string): Date => new Date(`2026-12-16T${time}:00.000Z`);
@@ -46,6 +46,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         return Promise.resolve(status === undefined ? undefined : { code, displayName: code.toUpperCase(), status });
       },
       slots: () => Promise.resolve(inputsOf(packs)),
+      findItem: (id) => Promise.resolve(packs.find((item) => item.id === id)),
       now: () => clock,
       newId: () => `m-${String((ids += 1))}`,
     });
@@ -325,6 +326,30 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   then(/^ordering "(.*)" as "(.*)" should raise a BadRequestError$/, async (id: string, keys: string) => {
     expectErrorNamed(await captureError(() => service.order(id, list(keys), undefined, 'e@x.org')), 'BadRequestError');
+  });
+
+  // T007: moving a pin.
+  when(/^"(.*)" pins the "(.*)" of "(.*)" in "(.*)" to "(.*)" at (\S+)$/, async (by: string, kind: string, key: string, id: string, item: string, time: string) => {
+    clock = at(time);
+    await attempt(() => service.pin(id, key, kind as GameManifestPackKind, item, undefined, by));
+    expect(raised).toBeUndefined();
+  });
+
+  and(/^the part "(.*)" of "(.*)" in the answer should pin "(.*)", (newer available|not newer)$/, (kind: string, key: string, item: string, newer: string) => {
+    expect(game(key).packs.find((pack) => pack.kind === kind)).toMatchObject({ pinned: { id: item }, newerAvailable: newer === 'newer available' });
+  });
+
+  and(/^the part "(.*)" of "(.*)" in "(.*)" should pin "(.*)"$/, async (kind: string, key: string, id: string, item: string) => {
+    const read = await service.get(id);
+    expect(read.entries.find((entry) => entry.appKey === key)?.packs.find((pack) => pack.kind === kind)?.pinned?.id).toBe(item);
+  });
+
+  then(/^pinning the "(.*)" of "(.*)" in "(.*)" to "(.*)" should raise the refusal "(.*)"$/, async (kind: string, key: string, id: string, item: string, code: string) => {
+    expectCode(await captureError(() => service.pin(id, key, kind as GameManifestPackKind, item, undefined, 'e@x.org')), code);
+  });
+
+  then(/^pinning the "(.*)" of "(.*)" in "(.*)" to "(.*)" should raise an? (\w+)$/, async (kind: string, key: string, id: string, item: string, name: string) => {
+    expectErrorNamed(await captureError(() => service.pin(id, key, kind as GameManifestPackKind, item, undefined, 'e@x.org')), name);
   });
 };
 

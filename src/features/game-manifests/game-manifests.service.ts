@@ -20,6 +20,8 @@ export interface GameManifestsDeps {
   language: (code: string) => Promise<ManifestLanguage | undefined>;
   /** The loaded packs, engines and books the given languages' manifests are shown from (the language apps inputs). */
   slots: (langCodes: readonly string[]) => Promise<LanguageAppsInputs>;
+  /** A content item (pack version) by id, whatever its kind and language. */
+  findItem: (id: string) => Promise<ContentItemRecord | undefined>;
   now?: () => Date;
   newId?: () => string;
 }
@@ -38,6 +40,15 @@ export interface GameManifestsService {
   /** Switches a game on or off and/or sets its title (empty or null = the default). */
   changeEntry: (id: string, appKey: string, change: EntryChange, expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
   removeEntry: (id: string, appKey: string, expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
+  /** Moves one part's pin of a game to another existing, ready version of the same part. */
+  pin: (
+    id: string,
+    appKey: string,
+    kind: GameManifestPackKind,
+    itemId: string,
+    expectedVersion: number | undefined,
+    by: string,
+  ) => Promise<GameManifest>;
   /** Puts the games in this order; it must name every game of the manifest exactly once. */
   order: (id: string, appKeys: readonly string[], expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
 }
@@ -114,6 +125,7 @@ export function createGameManifestsService({
   repository,
   language,
   slots,
+  findItem,
   now = () => new Date(),
   newId = randomUUID,
 }: GameManifestsDeps): GameManifestsService {
@@ -287,6 +299,30 @@ export function createGameManifestsService({
         if (!current.entries.some((entry) => entry.appKey === key)) throw entryNotFound(key);
         return current.entries.filter((entry) => entry.appKey !== key);
       }),
+
+    pin: async (id, key, kind, itemId, expectedVersion, by) => {
+      const [stored, item] = await Promise.all([load(id), findItem(itemId)]);
+      const target = stored.entries.find((entry) => entry.appKey === key);
+      if (!target) throw entryNotFound(key);
+      if (kind === 'core' && target.bookSlug === '') throw new BadRequestError(`"${key}" is a two-part game: it has no book to pin`);
+      if (!item) throw new UnprocessableEntityError('UNKNOWN_VERSION', `There is no version "${itemId}"`);
+      const fits =
+        item.kind === kind &&
+        item.engineSlug === target.engineSlug &&
+        (kind === 'engine' || item.bookSlug === target.bookSlug) &&
+        (kind !== 'lang' || item.langCode === stored.manifest.langCode);
+      if (!fits) {
+        throw new UnprocessableEntityError('PIN_WRONG_SLOT', `"${itemId}" is not a version of the ${kind} part of "${key}" in "${stored.manifest.langCode}"`);
+      }
+      if (item.packBytes === null) {
+        throw new UnprocessableEntityError('PACK_NOT_READY', `Version ${String(item.version)} is not stored yet; pin it once its upload finished`);
+      }
+      const field = kind === 'engine' ? 'engineItemId' : kind === 'core' ? 'coreItemId' : 'langItemId';
+      return changeEntries(id, expectedVersion, by, (current) => {
+        if (!current.entries.some((entry) => entry.appKey === key)) throw entryNotFound(key);
+        return current.entries.map((entry) => (entry.appKey === key ? { ...entry, [field]: item.id } : entry));
+      });
+    },
 
     order: (id, appKeys, expectedVersion, by) =>
       changeEntries(id, expectedVersion, by, (current) => {

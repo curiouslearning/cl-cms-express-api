@@ -109,7 +109,7 @@ list worked out from the uploads); pull request 2 switches them.
   once, else 400 `BAD_REQUEST`; off entries keep their place); every change + 1 version and records who, unchanged
   → no bump, 404 for an unknown entry. Scenarios first in `game-manifests.service.feature`: Story 3 scenarios 2, 3 and
   4; Story 4 scenarios 1 to 3; the 500 limit.
-- [ ] T007 [US5] Moving a pin. Service: `pin(id, appKey, kind, itemId)`: the item must exist (422
+- [X] T007 [US5] Moving a pin. Service: `pin(id, appKey, kind, itemId)`: the item must exist (422
   `UNKNOWN_VERSION`), belong to the entry's slot (kind, engine, book, and for `lang` the manifest's language; else 422
   `PIN_WRONG_SLOT`) and be ready (422 `PACK_NOT_READY`); `core` on a two-part game is 400 `BAD_REQUEST`; only that
   entry changes. Scenarios first in `game-manifests.service.feature`: Story 5 scenarios 2 to 6.

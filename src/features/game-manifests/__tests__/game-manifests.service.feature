@@ -128,3 +128,40 @@ Feature: Changing manifests (#121)
   Scenario: A game change based on an old version is refused
     Given "admin@curiouslearning.org" switches "ftm" in "m-sw" off at 11:00
     Then removing "ftm" from "m-sw" based on version 1 should raise the conflict "MANIFEST_CHANGED"
+
+  Scenario: Moving a pin to a newer version changes only that game of that manifest (Story 5, scenario 2)
+    Given "editor@curiouslearning.org" creates a "study" manifest "Reading study" for "sw" described ""
+    And "editor@curiouslearning.org" adds "ftm" to "m-1" at 10:50
+    When "admin@curiouslearning.org" pins the "engine" of "ftm" in "m-sw" to "engine-ftm-v12" at 11:00
+    Then the answer should list the games "ftm, crwp:the-cat" at version 2
+    And the part "engine" of "ftm" in the answer should pin "engine-ftm-v12", not newer
+    And the part "engine" of "ftm" in "m-1" should pin "engine-ftm-v12"
+    When "admin@curiouslearning.org" pins the "engine" of "ftm" in "m-1" to "engine-ftm-v11" at 11:05
+    Then the part "engine" of "ftm" in "m-sw" should pin "engine-ftm-v12"
+
+  Scenario: A pin moves back to an older version (Story 5, scenario 3)
+    When "admin@curiouslearning.org" pins the "lang" of "crwp:the-cat" in "m-sw" to "lang-crwp-the-cat-sw-v1" at 11:00
+    Then the part "lang" of "crwp:the-cat" in the answer should pin "lang-crwp-the-cat-sw-v1", newer available
+    And the answer should list the games "ftm, crwp:the-cat" at version 2
+
+  Scenario Outline: A pin must name an existing, ready version of the same part (Story 5, scenarios 4 and 5)
+    Given the packs of "ftm" in "en" are a language pack only
+    Then pinning the "<kind>" of "<game>" in "m-sw" to "<item>" should raise the refusal "<code>"
+    And the manifest "m-sw" should be named "Swahili" at version 1
+
+    Examples:
+      | kind   | game         | item                    | code            |
+      | engine | ftm          | engine-crwp-v4          | PIN_WRONG_SLOT  |
+      | core   | crwp:the-cat | core-crwp-the-dog-v1    | PIN_WRONG_SLOT  |
+      | lang   | crwp:the-cat | lang-crwp-the-dog-sw-v1 | PIN_WRONG_SLOT  |
+      | lang   | ftm          | lang-ftm-en-v1          | PIN_WRONG_SLOT  |
+      | lang   | ftm          | engine-ftm-v12          | PIN_WRONG_SLOT  |
+      | engine | ftm          | engine-ftm-v99          | UNKNOWN_VERSION |
+
+  Scenario: A version that is not stored yet cannot be pinned (Story 5, scenario 5)
+    Given the pack "engine" of "ftm" in "sw" v12 is not ready
+    Then pinning the "engine" of "ftm" in "m-sw" to "engine-ftm-v12" should raise the refusal "PACK_NOT_READY"
+
+  Scenario: A two-part game has no book to pin; an unknown game is not found (Story 5, scenario 6)
+    Then pinning the "core" of "ftm" in "m-sw" to "core-crwp-the-cat-v1" should raise a BadRequestError
+    And pinning the "engine" of "crwp:the-dog" in "m-sw" to "engine-crwp-v4" should raise a NotFoundError
