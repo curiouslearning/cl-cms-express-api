@@ -104,8 +104,10 @@ const readyPart = (
   if (slots.versions(kind, engineSlug, bookSlug).length > 0) {
     throw new UnprocessableEntityError('PACK_NOT_READY', `"${key}" has ${what}, but none of its versions is stored yet; try again once its upload finished`);
   }
-  const code = kind === 'lang' ? 'NO_LANGUAGE_PACK' : kind === 'engine' ? 'NO_ENGINE_PACK' : 'NO_BOOK_PACK';
-  throw new UnprocessableEntityError(code, `"${key}" has no ${what.replace(/^an? /u, '')}; upload one first`);
+  const message = `"${key}" has no ${what.replace(/^an? /u, '')}; upload one first`;
+  if (kind === 'lang') throw new UnprocessableEntityError('NO_LANGUAGE_PACK', message);
+  if (kind === 'engine') throw new UnprocessableEntityError('NO_ENGINE_PACK', message);
+  throw new UnprocessableEntityError('NO_BOOK_PACK', message);
 };
 
 const notFound = (id: string): NotFoundError => new NotFoundError(`Manifest "${id}" not found`);
