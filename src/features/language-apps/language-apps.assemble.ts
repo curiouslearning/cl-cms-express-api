@@ -1,6 +1,6 @@
 import type { ContentItemRecord } from '@/features/content-items';
 import type { EngineRecord } from '@/features/engines';
-import { APP_URL_PATTERN, USER_TYPES, appId, appKey, iconPath, type UserType } from '@/features/v2-format';
+import { APP_URL_PATTERN, USER_TYPES, appId, appKey, iconPath, type PackKind, type UserType } from '@/features/v2-format';
 import { compareText } from '@/shared/data/collation';
 import type { LanguageAppsInputs } from './language-apps.inputs';
 import { pickLiveVersion } from './language-apps.live-version';
@@ -9,9 +9,11 @@ import type {
   AppEngineSettings,
   AppIcon,
   AppProblem,
+  AppState,
   ChosenPack,
   LanguageApp,
   LanguageAppList,
+  ManifestEntryPins,
   PackRef,
 } from './language-apps.types';
 
@@ -80,13 +82,88 @@ const group = <K, V>(values: readonly V[], key: (value: V) => K): Map<K, V[]> =>
   return groups;
 };
 
+/** What every app is described from: the engine records and the book titles of the loaded inputs. */
+interface Catalogue {
+  engines: Map<string, EngineRecord>;
+  bookTitles: Map<string, string>;
+}
+
+const catalogueOf = (inputs: LanguageAppsInputs): Catalogue => ({
+  engines: new Map(inputs.engines.map((engine) => [engine.slug, engine])),
+  bookTitles: new Map(inputs.cores.map((core) => [`${core.engineSlug}|${core.slug}`, core.title])),
+});
+
+/** One slot's pack, or the id of a pinned pack that no longer exists (#121). */
+interface Slot {
+  item: ContentItemRecord | undefined;
+  missingId?: string;
+}
+
+interface AppParts {
+  engineSlug: string;
+  bookSlug: string | null;
+  engine: Slot;
+  core: Slot;
+  lang: Slot;
+  state: AppState;
+  savedTitle: string;
+  order: number | null;
+}
+
+/** One app from its chosen (or pinned) packs, with its problems in the fixed order of spec 029 FR-004. */
+const describeApp = (catalogue: Catalogue, langCode: string, parts: AppParts): LanguageApp => {
+  const { engineSlug, bookSlug, state, savedTitle } = parts;
+  const engine = catalogue.engines.get(engineSlug);
+  const enginePack = parts.engine.item;
+  const corePack = bookSlug === null ? undefined : parts.core.item;
+  const lang = parts.lang.item;
+  const packs = [enginePack, corePack, lang].filter((item): item is ContentItemRecord => item !== undefined);
+  const icon = lang === undefined ? null : iconOf(lang);
+  const missing = (kind: PackKind, slot: Slot): AppProblem[] =>
+    slot.missingId === undefined ? [] : [{ code: 'pinned-version-missing', kind, itemId: slot.missingId }];
+
+  // Problems in a fixed order (spec 029 FR-004): runtime, engine settings, book pack, (#121) the language pack, icon,
+  // packs not ready. A pinned version that no longer exists takes the place of its slot's "missing" problem.
+  const problems: AppProblem[] = [];
+  if (engine === undefined) problems.push({ code: 'missing-runtime', missing: 'engine-record' });
+  else if (parts.engine.missingId !== undefined) problems.push(...missing('engine', parts.engine));
+  else if (enginePack === undefined) problems.push({ code: 'missing-runtime', missing: 'engine-pack' });
+  const settings = engine === undefined ? undefined : engineSettings(engine, langCode, bookSlug);
+  problems.push(...(settings?.problems ?? []));
+  if (bookSlug !== null && parts.core.missingId !== undefined) problems.push(...missing('core', parts.core));
+  else if (bookSlug !== null && corePack === undefined) problems.push({ code: 'missing-book-pack', bookSlug });
+  problems.push(...missing('lang', parts.lang));
+  if (lang !== undefined && icon === null) problems.push({ code: 'missing-icon', pack: ref(lang) });
+  for (const item of packs) if (item.packBytes === null) problems.push({ code: 'pack-not-ready', pack: ref(item) });
+
+  const defaultTitle =
+    bookSlug === null
+      ? (engine?.title ?? engineSlug)
+      : (catalogue.bookTitles.get(`${engineSlug}|${bookSlug}`) ?? bookSlug);
+  return {
+    appKey: appKey(engineSlug, bookSlug),
+    appId: appId(engineSlug, bookSlug, langCode),
+    engineSlug,
+    bookSlug,
+    state,
+    title: savedTitle === '' ? defaultTitle : savedTitle,
+    defaultTitle,
+    isDefaultTitle: savedTitle === '',
+    order: parts.order,
+    packs: packs.map(chosen),
+    icon,
+    engine: settings?.settings ?? null,
+    problems,
+    visible: state === 'on' && problems.length === 0,
+  };
+};
+
 /**
  * The app list of one language from loaded inputs (spec 029). Pure: no reads, no writes, no clock. Unknown language →
  * empty list. The language's status plays no part.
  */
 export function assembleLanguageApps(inputs: LanguageAppsInputs, langCode: string): LanguageAppList {
-  const engines = new Map(inputs.engines.map((engine) => [engine.slug, engine]));
-  const bookTitles = new Map(inputs.cores.map((core) => [`${core.engineSlug}|${core.slug}`, core.title]));
+  const catalogue = catalogueOf(inputs);
   const enginePacks = group(inputs.enginePacks, (item) => item.engineSlug);
   const corePacks = group(inputs.corePacks, (item) => `${item.engineSlug}|${item.bookSlug}`);
   const overrides = new Map<string, LanguageAppOverrideRecord>(
@@ -103,50 +180,58 @@ export function assembleLanguageApps(inputs: LanguageAppsInputs, langCode: strin
     if (lang === undefined) continue;
     const engineSlug = lang.engineSlug;
     const bookSlug = lang.bookSlug === '' ? null : lang.bookSlug;
-    const key = appKey(engineSlug, bookSlug);
-    const engine = engines.get(engineSlug);
-    const enginePack = pickLiveVersion(enginePacks.get(engineSlug) ?? []);
-    const corePack = bookSlug === null ? undefined : pickLiveVersion(corePacks.get(`${engineSlug}|${bookSlug}`) ?? []);
-    const packs = [enginePack, corePack, lang].filter((item): item is ContentItemRecord => item !== undefined);
-    const icon = iconOf(lang);
-
-    // Problems in a fixed order (spec 029 FR-004): runtime, engine settings, book pack, icon, packs not ready.
-    const problems: AppProblem[] = [];
-    if (engine === undefined) problems.push({ code: 'missing-runtime', missing: 'engine-record' });
-    else if (enginePack === undefined) problems.push({ code: 'missing-runtime', missing: 'engine-pack' });
-    const settings = engine === undefined ? undefined : engineSettings(engine, langCode, bookSlug);
-    problems.push(...(settings?.problems ?? []));
-    if (bookSlug !== null && corePack === undefined) problems.push({ code: 'missing-book-pack', bookSlug });
-    if (icon === null) problems.push({ code: 'missing-icon', pack: ref(lang) });
-    for (const item of packs) if (item.packBytes === null) problems.push({ code: 'pack-not-ready', pack: ref(item) });
-
-    const defaultTitle =
-      bookSlug === null
-        ? (engine?.title ?? engineSlug)
-        : (bookTitles.get(`${engineSlug}|${bookSlug}`) ?? bookSlug);
     // Overrides (spec 029): state, a non-blank title and a saved order. A row without a language pack makes no app.
-    const override = overrides.get(key);
-    const savedTitle = override?.title?.trim() ?? '';
-    const state = override?.state ?? 'on';
-
-    apps.push({
-      appKey: key,
-      appId: appId(engineSlug, bookSlug, langCode),
-      engineSlug,
-      bookSlug,
-      state,
-      title: savedTitle === '' ? defaultTitle : savedTitle,
-      defaultTitle,
-      isDefaultTitle: savedTitle === '',
-      order: override?.sortOrder ?? null,
-      packs: packs.map(chosen),
-      icon,
-      engine: settings?.settings ?? null,
-      problems,
-      visible: state === 'on' && problems.length === 0,
-    });
+    const override = overrides.get(appKey(engineSlug, bookSlug));
+    apps.push(
+      describeApp(catalogue, langCode, {
+        engineSlug,
+        bookSlug,
+        engine: { item: pickLiveVersion(enginePacks.get(engineSlug) ?? []) },
+        core: { item: bookSlug === null ? undefined : pickLiveVersion(corePacks.get(`${engineSlug}|${bookSlug}`) ?? []) },
+        lang: { item: lang },
+        state: override?.state ?? 'on',
+        savedTitle: override?.title?.trim() ?? '',
+        order: override?.sortOrder ?? null,
+      }),
+    );
   }
 
   apps.sort(byListOrder);
+  return { langCode, apps, visibleCount: apps.filter((app) => app.visible).length };
+}
+
+/**
+ * The apps of a manifest's entries (#121): one per entry, in position order, with the packs the entry pins (looked up
+ * by id in the loaded inputs), state `on`/`off` from `enabled`, and the problems of {@link assembleLanguageApps} plus
+ * `pinned-version-missing` for a pinned id with no item. Pure, like the automatic list.
+ */
+export function assembleManifestApps(
+  inputs: LanguageAppsInputs,
+  langCode: string,
+  entries: readonly ManifestEntryPins[],
+): LanguageAppList {
+  const catalogue = catalogueOf(inputs);
+  const items = new Map(
+    [...inputs.enginePacks, ...inputs.corePacks, ...inputs.langPacks.filter((item) => item.langCode === langCode)].map((item) => [item.id, item]),
+  );
+  const slot = (id: string | null): Slot => {
+    if (id === null) return { item: undefined };
+    const item = items.get(id);
+    return item === undefined ? { item, missingId: id } : { item };
+  };
+  const apps = [...entries]
+    .sort((a, b) => a.position - b.position)
+    .map((entry) =>
+      describeApp(catalogue, langCode, {
+        engineSlug: entry.engineSlug,
+        bookSlug: entry.bookSlug === '' ? null : entry.bookSlug,
+        engine: slot(entry.engineItemId),
+        core: slot(entry.coreItemId),
+        lang: slot(entry.langItemId),
+        state: entry.enabled ? 'on' : 'off',
+        savedTitle: entry.title?.trim() ?? '',
+        order: entry.position,
+      }),
+    );
   return { langCode, apps, visibleCount: apps.filter((app) => app.visible).length };
 }

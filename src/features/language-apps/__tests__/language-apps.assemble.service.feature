@@ -439,3 +439,83 @@ Feature: Assembling a language's app list (spec 029, CLT-206)
     Then the visible apps should pass the v2 language schema
     And the visible count should be 3
     And the apps "spaced, upper, teach" should not be visible
+
+  Scenario: A manifest's entries are its apps, in position order, with the pinned versions (#121)
+    Given the packs:
+      | kind   | engine | book    | lang | version | ready | icon      |
+      | engine | ftm    |         |      | 1       | 10    |           |
+      | engine | ftm    |         |      | 2       | 20    |           |
+      | lang   | ftm    |         | en   | 1       | 30    | 5:abc     |
+      | engine | crwp   |         |      | 1       | 40    |           |
+      | core   | crwp   | the-cat |      | 1       | 50    |           |
+      | lang   | crwp   | the-cat | en   | 1       | 60    | 6:def     |
+    When the manifest list of "en" is built from the entries:
+      | appKey       | position | engine         | core               | lang                   | title     | enabled |
+      | ftm          | 2        | engine-ftm-v1  |                    | lang-ftm-en-v1         |           | true    |
+      | crwp:the-cat | 1        | engine-crwp-v1 | core-crwp-the-cat-v1 | lang-crwp-the-cat-en-v1 | The Paka | true    |
+    Then the apps should be "crwp:the-cat, ftm"
+    And the app "ftm" should have the packs "engine-ftm-v1 engine v1 10, lang-ftm-en-v1 lang v1 30"
+    And the app "ftm" should have no problems and be visible
+    And the app "crwp:the-cat" should match:
+      """
+      { "state": "on", "order": 1, "title": "The Paka", "defaultTitle": "The Cat", "isDefaultTitle": false, "appId": "crwp:the-cat::en" }
+      """
+    And the visible count should be 2
+
+  Scenario: An entry that is off is listed and not visible (#121)
+    Given the packs:
+      | kind   | engine | lang | version | ready | icon  |
+      | engine | ftm    |      | 1       | 10    |       |
+      | lang   | ftm    | en   | 1       | 30    | 5:abc |
+    When the manifest list of "en" is built from the entries:
+      | appKey | position | engine        | core | lang           | title | enabled |
+      | ftm    | 1        | engine-ftm-v1 |      | lang-ftm-en-v1 |       | false   |
+    Then the app "ftm" should match:
+      """
+      { "state": "off", "order": 1, "title": "Feed The Monster", "isDefaultTitle": true, "problems": [], "visible": false }
+      """
+    And the visible count should be 0
+
+  Scenario: A pinned version that no longer exists is a problem; a missing part is the same problem as today (#121)
+    Given the packs:
+      | kind   | engine | book    | lang | version | ready | icon  |
+      | lang   | ftm    |         | en   | 1       | 30    | 5:abc |
+      | engine | crwp   |         |      | 1       | 40    |       |
+      | lang   | crwp   | the-cat | en   | 1       | 60    | 6:def |
+    When the manifest list of "en" is built from the entries:
+      | appKey       | position | engine         | core      | lang                    | title | enabled |
+      | ftm          | 1        | engine-ftm-v9  |           | lang-ftm-en-v1          |       | true    |
+      | crwp:the-cat | 2        | engine-crwp-v1 |           | lang-crwp-the-cat-en-v1 |       | true    |
+      | crwp:the-dog | 3        | engine-crwp-v1 | core-gone | lang-gone               |       | true    |
+    Then the app "ftm" should have the problems:
+      """
+      [{ "code": "pinned-version-missing", "kind": "engine", "itemId": "engine-ftm-v9" }]
+      """
+    And the app "crwp:the-cat" should have the problems:
+      """
+      [{ "code": "missing-book-pack", "bookSlug": "the-cat" }]
+      """
+    And the app "crwp:the-dog" should have the problems:
+      """
+      [
+        { "code": "pinned-version-missing", "kind": "core", "itemId": "core-gone" },
+        { "code": "pinned-version-missing", "kind": "lang", "itemId": "lang-gone" }
+      ]
+      """
+    And the app "crwp:the-dog" should have the packs "engine-crwp-v1 engine v1 40"
+    And the visible count should be 0
+
+  Scenario: An entry with no engine pin and a pinned pack that is not ready keeps today's problems (#121)
+    Given the packs:
+      | kind | engine | lang | version | icon  |
+      | lang | ftm    | en   | 1       | 5:abc |
+    When the manifest list of "en" is built from the entries:
+      | appKey | position | engine | core | lang           | title | enabled |
+      | ftm    | 1        |        |      | lang-ftm-en-v1 |       | true    |
+    Then the app "ftm" should have the problems:
+      """
+      [
+        { "code": "missing-runtime", "missing": "engine-pack" },
+        { "code": "pack-not-ready", "pack": { "id": "lang-ftm-en-v1", "kind": "lang", "version": 1 } }
+      ]
+      """

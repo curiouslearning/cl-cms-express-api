@@ -80,7 +80,7 @@ list worked out from the uploads); pull request 2 switches them.
 
 ### Phase 3: Rules (US3, US4, US5, US6)
 
-- [ ] T004 [US3, US5] Entry views and problems (pure, before the service that uses them).
+- [X] T004 [US3, US5] Entry views and problems (pure, before the service that uses them).
   `src/features/language-apps/language-apps.assemble.ts`: `assembleManifestApps(inputs, langCode, entries)`, exported from the feature's `index.ts`: one app per entry in
   position order, the pinned items looked up by id, state `on`/`off` from `enabled`, `order` = position, title the
   entry's or the default, problems as `assembleLanguageApps` plus `{ code: 'pinned-version-missing', kind, itemId }`
