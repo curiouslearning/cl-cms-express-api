@@ -242,3 +242,38 @@ Feature: Publishing v2 content through the API (spec 032, CLT-209)
     And the content store file "static/v2/languages/es.json" field "schemaVersion" should equal 2
     And the content store file "static/v2/languages/es.json" field "apps.0.id" should equal "ftm::es"
     And the content store file "static/v2/languages/es.json" field "apps.0.title" should not equal "Study only"
+
+  # #121 Story 7 (T019): a revision records the manifest (and its version) each language file was made from; a
+  # rollback puts the files back, records the target's manifests, and leaves the manifests alone.
+  Scenario: Each revision records its manifests; a rollback puts the files back and leaves the pins (#121 Story 7, scenarios 1 to 3)
+    Given the language "es" can be published with the app "ftm"
+    And I am signed in as an editor
+    And I GET "/api/game-manifests/language/es"
+    And I remember the response field "id" as "es"
+    When I POST "/api/revisions"
+    Then the response status should be 201
+    And the response field "manifests" should be a list of 1 item
+    And the response field "manifests.0.langCode" should equal "es"
+    And the response field "manifests.0.manifestId" should be the remembered "es"
+    And the response field "manifests.0.version" should equal 1
+    Given a new ready version of the "ftm" engine pack is uploaded as "newEngine"
+    And I send PUT "/api/game-manifests/{{es}}/entries/ftm/pins/engine" with the body { "itemId": "{{newEngine}}" }
+    When I POST "/api/revisions"
+    Then the response field "number" should equal 2
+    And the response field "manifests.0.version" should equal 2
+    And the content store file "static/v2/languages/es.json" field "apps.0.packs.0.id" should be the remembered "newEngine"
+    When I POST "/api/revisions/1/rollback"
+    Then the response status should be 201
+    And the response field "number" should equal 3
+    And the response field "rollbackOf" should equal 1
+    And the response field "manifests.0.version" should equal 1
+    And the content store file "static/v2/languages/es.json" field "apps.0.packs.0.id" should not be the remembered "newEngine"
+    When I GET "/api/revisions/3"
+    Then the response field "manifests.0.manifestId" should be the remembered "es"
+    When I GET "/api/game-manifests/language/es"
+    Then the response field "version" should equal 2
+    And the pinned "engine" version of the game "ftm" in the response should be the remembered "newEngine"
+    When I GET "/api/revisions/preview"
+    Then the response field "changes.0.langCode" should equal "es"
+    And the response field "changes.0.apps.0.packs.0.kind" should equal "engine"
+    And the response field "changes.0.apps.0.packs.0.to.version" should be one more than the response field "changes.0.apps.0.packs.0.from.version"

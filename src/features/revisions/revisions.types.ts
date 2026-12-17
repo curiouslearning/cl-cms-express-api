@@ -50,6 +50,11 @@ export interface Revision {
   warnings: RevisionWarning[];
   /** The revision a rollback put back (spec 036); null for a publish. */
   rollbackOf: number | null;
+  /**
+   * #121 FR-019: the manifest (and its version) each language file was made from, in file order; a rollback records
+   * its target's. Absent for revisions published before #121 pull request 2 and for failed ones.
+   */
+  manifests?: RevisionManifestRef[];
 }
 
 /** A revision in the history (spec 036): its error's code and message when it failed, never the stored details. */

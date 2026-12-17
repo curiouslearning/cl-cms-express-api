@@ -262,10 +262,14 @@ versions; the content copy moves manifests.
   uploaded a version and expected it to ship now move the pin first (preview AC2, `revisions_get_status`, delete
   AC11); scenarios that deleted a pinned version now expect `pinned-version-missing` on the app list (delete AC11
   force, AC12, clean-up AC13) until T025 refuses that delete and keeps pinned versions.
-- [ ] T019 [US7] Revisions record their manifests. `revisions.service.ts` fills `manifests` (one
+- [X] T019 [US7] Revisions record their manifests. `revisions.service.ts` fills `manifests` (one
   `{ langCode, manifestId, version }` per language file, in file order) on Publish and copies the target's on a
   rollback; `Revision`/`RevisionDetail` gain optional `manifests`; OpenAPI. Scenarios first: Story 7 scenarios 1 to 3
   in `revisions.api.feature` (and the service feature).
+  *Built:* one API scenario covers Story 7 scenarios 1 to 3 (publish, pin move, publish, rollback: files back, the
+  target's manifests recorded, the manifest still pinning the new version, the preview showing it again); the
+  repository contract records `manifests` on finish. A publish whose lists were not built from manifests (the builder
+  without its port, as in the service scenarios' fakes) records null, so `manifests` is left out.
 - [ ] T020 [US7] The preview's rollback warning, rules. `RevisionPreview.rollbackWarning` (`REPUBLISHES_CURRENT_PINS`,
   `liveRevision`, `rollbackOf`, `message`, `apps[]` by language then file order, capped at 200 with `appsTotal`) from
   the preview's own comparison. Scenarios first in the revisions service feature: rollback live and pins equal → none;

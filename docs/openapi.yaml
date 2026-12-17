@@ -6255,6 +6255,18 @@ components:
             - $ref: '#/components/schemas/RevisionSummary'
             - type: 'null'
         warnings: { type: array, items: { $ref: '#/components/schemas/RevisionWarning' } }
+        manifests:
+          type: array
+          description: >-
+            #121: the manifest (and its version) each language file was made from, in file order; a rollback records
+            its target's. Absent for revisions published before #121 and for failed ones.
+          items:
+            type: object
+            required: [langCode, manifestId, version]
+            properties:
+              langCode: { $ref: '#/components/schemas/LanguageCode' }
+              manifestId: { type: string }
+              version: { type: integer, minimum: 1 }
     RevisionListItem:
       allOf:
         - $ref: '#/components/schemas/Revision'

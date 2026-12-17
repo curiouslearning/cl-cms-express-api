@@ -42,6 +42,7 @@ import type {
   PackSide,
   PreviewProblem,
   RevisionFile,
+  RevisionManifestRef,
   RevisionSummary,
   RevisionWarning,
 } from './revisions.types';
@@ -107,6 +108,8 @@ interface Produced {
   files: GeneratedFile[];
   summary: RevisionSummary;
   warnings: RevisionWarning[];
+  /** #121: the manifest each language file was made from, in file order (null when not known). */
+  manifests: RevisionManifestRef[] | null;
 }
 
 /**
@@ -128,6 +131,7 @@ const toRevision = (head: RevisionHead): Revision => ({
   summary: head.summary,
   warnings: head.warnings,
   rollbackOf: head.rollbackOf,
+  ...(head.manifests === null ? {} : { manifests: head.manifests }),
 });
 
 const toListItem = (head: RevisionHead): RevisionListItem => ({
@@ -255,6 +259,20 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     appCount: index.languages.reduce((sum, entry) => sum + entry.appCount, 0),
   });
 
+  /**
+   * #121 FR-019: the manifest each written language file was made from, in file order; null when the lists were not
+   * built from manifests (the builder without its manifests port: nothing to record).
+   */
+  const manifestsOf = (files: readonly GeneratedFile[], snapshot: V2Snapshot): RevisionManifestRef[] | null => {
+    if (snapshot.languages.every((entry) => entry.apps.manifest === undefined)) return null;
+    const byCode = new Map(snapshot.languages.map((entry) => [entry.language.code, entry.apps.manifest]));
+    return files.flatMap((file): RevisionManifestRef[] => {
+      const code = LANGUAGE_FILE.exec(file.path)?.[1];
+      const manifest = code === undefined ? undefined : byCode.get(code);
+      return code === undefined || manifest === undefined || manifest === null ? [] : [{ langCode: code, manifestId: manifest.id, version: manifest.version }];
+    });
+  };
+
   /** Publish's producer: the current CMS data through the generator; an empty index is refused (AC10). */
   const fromCms: Producer = async (number, startedAt, record) => {
     const snapshot = await loadSnapshot({ revision: number, publishedAt: iso(startedAt) });
@@ -270,7 +288,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
         { revision: number },
       );
     }
-    return { files, summary, warnings: [] };
+    return { files, summary, warnings: [], manifests: manifestsOf(files, snapshot) };
   };
 
   /** One stored file with `revision` (and the index's `publishedAt`) set to the new revision's, keys kept in place (R2). */
@@ -324,7 +342,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
 
   /** Rollback's producer: the target's stored files, restamped with the new number and time, index last (R2). */
   const fromRevision =
-    (stored: readonly RevisionFile[]): Producer =>
+    (stored: readonly RevisionFile[], manifests: RevisionManifestRef[] | null): Producer =>
     async (number, startedAt, record) => {
       checkStoredSet(stored, number);
       const ordered = [...stored.filter((file) => file.path !== indexPath()), ...stored.filter((file) => file.path === indexPath())];
@@ -333,7 +351,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       const index = files[files.length - 1]?.json as V2Index;
       const summary = summaryOf(index);
       record.summary = summary;
-      return { files, summary, warnings: await inactiveLanguages(index) };
+      return { files, summary, warnings: await inactiveLanguages(index), manifests };
     };
 
   /**
@@ -369,7 +387,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     } catch (error: unknown) {
       warnings.push({ code: 'CDN_PURGE_FAILED', message: `The CDN cache could not be cleared: ${messageOf(error)}` });
     }
-    return { files, summary: produced.summary, warnings };
+    return { files, summary: produced.summary, warnings, manifests: produced.manifests };
   };
 
   /** Why a language would leave the index, from the current data (spec 036 I6). */
@@ -489,7 +507,13 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     const written = outcome.files.slice(0, -1).map((file) => file.path);
     let head: RevisionHead | undefined;
     try {
-      head = await repository.finish(number, { finishedAt: now(), files, summary: outcome.summary, warnings: outcome.warnings });
+      head = await repository.finish(number, {
+        finishedAt: now(),
+        files,
+        summary: outcome.summary,
+        warnings: outcome.warnings,
+        manifests: outcome.manifests,
+      });
     } catch (error: unknown) {
       logger.error('a publish wrote its files but its revision could not be recorded', { revision: number, ...errorFields(error, false) });
       return notRecorded(number, written, record, rollbackOf);
@@ -520,7 +544,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       if (target.state !== 'published' || target.files === null) throw new RollbackTargetNotPublishedError(number, target.state);
       // A target that is not live now cannot become live before the rollback starts: only higher numbers go live.
       if ((await repository.findLive())?.number === number) throw new RollbackTargetLiveError(number);
-      return run(startedBy, number, fromRevision(target.files));
+      return run(startedBy, number, fromRevision(target.files, target.manifests));
     },
 
     preview: async () => {

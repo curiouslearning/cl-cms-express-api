@@ -55,8 +55,8 @@ export function createMockRevisionsRepository(seed: RevisionRecord[] = revisions
 
     holds: (number) => Promise.resolve(rows.get(number)?.state === 'running'),
 
-    finish: (number, { finishedAt, files, summary, warnings }) =>
-      update(number, { state: 'published', finishedAt, files, summary, warnings }),
+    finish: (number, { finishedAt, files, summary, warnings, manifests }) =>
+      update(number, { state: 'published', finishedAt, files, summary, warnings, manifests }),
 
     fail: (number, { finishedAt, error, files, summary }) => update(number, { state: 'failed', finishedAt, error, files, summary }),
 
