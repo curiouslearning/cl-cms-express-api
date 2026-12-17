@@ -1059,7 +1059,16 @@ Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
 - **Superseded**: status `development`, not one of the 2 newest of its slot (ties by id), not pinned by any manifest
   (section 39), and not used by the live revision or the last 10 revisions. Removal records pending deletions, deletes rows and private files, then, unless a
   publish is running, deletes public files no recent revision uses, and sweeps older pending deletions.
-  `freedBytes` sums ZIP sizes.
+  `freedBytes` sums ZIP sizes. A version a manifest pinned after the scan stays: it is not deleted, its pending
+  deletion is taken back and the answer leaves it out.
+- **Pins and deletes are atomic** (review of #121 pull request 2): both deletes go through the repository's
+  `deleteUnpinned(ids)`, which reads the pins and deletes only the ids no manifest pins in one step, answering
+  `{ deleted, pinned }`. On Postgres it is one transaction: the rows are locked `for update` in id order, the pins
+  are read (game-manifests' `pinnedItemIdsIn`), the rest are deleted. Every manifest write locks the versions it newly
+  pins `for key share` in its own transaction (39.2), so a pin and the delete of its version wait for each other: a
+  pin that comes first keeps the version (409 `VERSION_IS_PINNED` on a single delete, even when the service's own
+  check found no pin), and a delete that comes first makes the pin 422 `UNKNOWN_VERSION`. On the mock nothing is
+  awaited between the pin check and the delete. No foreign keys.
 - **Delete one version**: refused with 409 `VERSION_IS_PINNED` `{ manifests: [{ id, name, langCode }] }` when a
   manifest of any purpose pins it, checked first and whatever `force` says (move the pin first); then refused with
   `VERSION_IS_LIVE` when the live revision uses it, unless `force=true`. Public
@@ -2185,6 +2194,12 @@ session-only is an open question for the product owner (review of pull request #
   naming the game, nothing stored). On Postgres an insert's unique violation is told apart by its constraint:
   `game_manifests_pkey` is `id-taken`, `game_manifests_one_language_manifest` is `language-taken`, any other is
   thrown.
+- Pins and deletes (16.3): on Postgres, `insert` and `write` lock the versions their games newly pin (not those the
+  manifest already pinned) through the repository's `lockPins` port (content items' `lockContentItemsIn`,
+  `select … for key share` in id order, wired in `src/shared/data/repositories.ts`) inside their transaction; a
+  version already gone is 422 `UNKNOWN_VERSION` and nothing is stored. This covers adding a game, moving a pin, the
+  Apps tab, the start-up step and its refresh. The content copy loads into an empty database with its content items
+  in one transaction, so it locks nothing. The mock checks nothing (its writes never interleave with a delete).
 - Ports: `repository`, `language(code)`, `slots(langCodes)` (the language apps inputs, `loadLanguageAppsInputs`),
   `findItem(id)` (`contentItems.findById`), `checkApps(apps, code)` (`languageAssets.checkMany`), `now`, `newId`.
 - Served to other features (wired in `buildCms`): `publishedManifests(langCodes)` (the language manifests with their
@@ -2314,3 +2329,4 @@ change the language manifest (21.2).
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (`a779eb5`, Git Issue #131, Postgres tests in four shards, pull request #135) into the syllable and sentence references branch (Git Issue #114): both sides' changes kept (34.1's `test-db-shard` and `test-db` of #131; sections 6, 14, 19, 22 and 32 of #114); this branch's changes, written above as v0.29, now land as v0.33, because `develop` moved past them to v0.30 and v0.31 and v0.32 are held by other open work (#121 part 2); the trace targets cite PRD v0.21 (R-01…R-53) and TESTSPEC v0.35.
 - 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 2 (Git Issue #121): Publish, the preview, the language assets and the Apps tab read the language manifests (sections 21, 22, 24, 25, 39); the Apps tab and `language_apps_*` write them; revisions record their manifests and the preview warns after a rollback (25); `VERSION_IS_PINNED` and `pinnedBy` (16.3, 28.5); table `game_manifest_steps` and the one-time refresh of untouched language manifests (8.2, 33, 39.4); the copy moves the manifests (33.1); the release gate between the two pull requests is lifted.
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (`63df276`, Git Issue #114, pull request #134) into Manifests in the API part 2 (Git Issue #121): both sides kept (section 19's reference kinds and #121's sections 8.2, 16, 21 to 25, 28.5, 33, 39); v0.34, one above `develop`'s v0.33, replacing the v0.31 this branch first took.
+- 2026-12-17 — George Dzavashvili — Review of Manifests in the API part 2 (Git Issue #121, T050 to T056): a pin and the delete of its version are atomic (16.3, 39.2: `deleteUnpinned`, the pin writes' `for key share` locks); rolling forward after the previous image and which edits it publishes (39, 39.4); the Apps tab's separate writes and retitling an app not in the manifest (21.2); still v0.34.

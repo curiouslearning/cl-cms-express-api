@@ -420,6 +420,9 @@ The independent review of `535ee80` (APPROVE WITH NITS). Ids continue after T049
   the title used to be saved on the override. The web app (`origin/main` and `origin/develop`, read only) shows
   "Edit title" only on apps that are not removed (`LanguageAppRow.tsx`), so no screen sends it: the change is
   documented in DEVSPEC 21.2 and `docs/openapi.yaml` (`setLanguageAppTitle`) instead of restored.
+- [X] T056 `docs/specs/DEVSPEC.md` for T050 and T052: section 16.3 (pins and deletes are atomic, the clean-up keeps
+  a version pinned after its scan) and 39.2 (the pin writes' locks); still v0.34, one change-log line for T050 to
+  T056 (T051, T053 to T055 edited their sections in their own commits).
 
 ---
 
