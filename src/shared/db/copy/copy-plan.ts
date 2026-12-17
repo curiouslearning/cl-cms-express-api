@@ -63,6 +63,10 @@ export const LEFT_BEHIND: Readonly<Record<string, string>> = {
   revisions: 'publish history: prod publishes its own first revision',
   publishing_state: 'old-model delivery status',
   manifests: 'old-model curated manifests',
+  // #121: until the copy moves them (its pull request 2, T027), the target's start-up step makes each language's
+  // manifest from the copied app list, as it did on the source.
+  game_manifests: 'manifests (#121): made on the target at start-up from the copied app lists, until T027 moves them',
+  game_manifest_entries: 'the games of those manifests (#121), with them',
 };
 
 /** The public content store's keys of a content item's pack (a prefix) and icon (spec 028). */

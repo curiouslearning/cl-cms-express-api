@@ -31,6 +31,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let status: 'active' | 'draft' = 'active';
   let result: LanguageAssets | undefined;
   let one: AppAssetCheck | undefined;
+  let many: AppAssetCheck[] | undefined;
   let error: unknown;
 
   const ruleOf = (assetType: GameAssetType, keys: string[]): CheckedRule => {
@@ -175,6 +176,38 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     } catch (caught) {
       error = caught;
     }
+  });
+
+  when(/^the checks of the apps "(.*)" are worked out together in English$/, async (keys: string) => {
+    many = undefined;
+    error = undefined;
+    const chosen = listOf(keys).map((appKey) => {
+      const app = apps.find((entry) => entry.appKey === appKey);
+      if (app === undefined) throw new Error(`No app ${appKey} in the background`);
+      return app;
+    });
+    try {
+      many = await service().checkMany(chosen, 'en');
+    } catch (caught) {
+      error = caught;
+    }
+  });
+
+  then(/^those checks should be "(.*)"$/, (expected: string) => {
+    expect(many?.map((check) => `${check.appId} ${check.status}`).join(', ')).toBe(expected);
+  });
+
+  then(/^the check of "(.+)" among them should have the message "(.*)"$/, (appId: string, message: string) => {
+    expect(many?.find((check) => check.appId === appId)).toMatchObject({ status: 'check-failed', message, rules: [] });
+  });
+
+  then('the library should not have been opened', () => {
+    expect(opens).toEqual([]);
+  });
+
+  then(/^every one of the (\d+) checks should have read the opened library$/, (count: string) => {
+    expect(readers).toHaveLength(Number(count));
+    expect(readers.every((reader) => reader === handle)).toBe(true);
   });
 
   then(/^that check should be "(.+)" for "(.+)", with "(.+)" failing "(\w+)"$/, (status: string, appId: string, key: string, type: string) => {

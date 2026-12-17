@@ -20,6 +20,7 @@ import { requirementsModule, requirementsTools, requirementsWriteTools } from '@
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
+import { createGameManifestsService, ensureLanguageManifests, gameManifestsModule, gameManifestsTools } from '@/features/game-manifests';
 import {
   createMcpRegistry,
   DEFAULT_MAX_RESULT_BYTES,
@@ -31,7 +32,14 @@ import {
 } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, createTokenVerifier, mcpTokensModule } from '@/features/mcp-tokens';
 import { mcpOAuthModule, OAUTH_ACCESS_PREFIX, resourceMetadataUrl } from '@/features/mcp-oauth';
-import { createLanguageAppsBuilder, languageAppsModule, languageAppsTools, pickLiveVersion, type LanguageAppOverridesDeps } from '@/features/language-apps';
+import {
+  createLanguageAppsBuilder,
+  languageAppsModule,
+  languageAppsTools,
+  loadLanguageAppsInputs,
+  pickLiveVersion,
+  type LanguageAppOverridesDeps,
+} from '@/features/language-apps';
 import { languageAssetsModule } from '@/features/language-assets';
 import {
   createApplyGate,
@@ -502,8 +510,21 @@ export function buildCms({
     words: phonics.templateWords,
     sentences: library.templateSentences,
   });
+  // #121: manifests, per language lists of games with a pinned version of each part.
+  const gameManifests = createGameManifestsService({
+    repository: repos.gameManifests,
+    language: (code) => repos.languages.findByCode(code),
+    slots: (langCodes) =>
+      loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes),
+    findItem: (id) => repos.contentItems.findById(id),
+    // The language assets' batch check (built below; only called on a request): one library read per manifest read.
+    checkApps: async (apps, code) => (await languageAssets.checkMany(apps, code)).map(({ status, message }) => ({ status, message })),
+  });
   const languagesDeps: LanguagesServiceDeps = {
     repository: repos.languages,
+    onCreated: async (code) => {
+      await gameManifests.createLanguageManifest(code);
+    },
     listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
     countPhonics: phonics.countForLanguage,
     countLibrary: library.countForLanguage,
@@ -550,6 +571,16 @@ export function buildCms({
     now: revisionsDeps?.now ?? (() => new Date()),
   };
   mcp.register(languageAppsTools(languageAppsDeps));
+  // #121: the manifest read tools; writes stay on REST until #122.
+  mcp.register(
+    gameManifestsTools({
+      service: gameManifests,
+      personOf: async (email) => {
+        const row = await repos.users.findByEmail(email);
+        return row === undefined ? undefined : { userId: row.id, role: row.role, active: row.deactivatedAt === null };
+      },
+    }),
+  );
   // CLT-130 (F25): each language's asset set and its visible apps' checks, from exactly what Publish ships.
   const languageAssets = languageAssetsModule({
     language: (code) => repos.languages.findByCode(code),
@@ -662,6 +693,8 @@ export function buildCms({
       access: 'signed-in',
       router: languageAppsModule(languageAppsDeps),
     },
+    // #121: manifests, each language's list of games with a pinned version of each part; editors change.
+    { path: '/api/game-manifests', access: 'signed-in', router: gameManifestsModule(gameManifests) },
     { path: '/api/content-items', access: 'signed-in', router: contentItemsModule(contentItemsDeps) },
     // CLT-132 (F6): the uploads as a three-tier tree, with each engine's and language tier's detail. Reads only, every
     // signed-in role; the page's changes go through the existing editor-only routes.
@@ -824,6 +857,14 @@ export async function startCms({
   logger = createLogger(),
 }: Pick<AppDeps, 'repositories' | 'publicApiBase' | 'logger'> & { seedTestAllowlist?: boolean }): Promise<void> {
   if (seedTestAllowlist) await ensureTestAllowlist(repos.users);
+  // #121: every language has its language manifest before anything is served (the change-over at the first start).
+  await ensureLanguageManifests({
+    repository: repos.gameManifests,
+    languages: () => repos.languages.findAll(),
+    slots: (langCodes) =>
+      loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes),
+    logger,
+  });
   await manifestsModule({
     repository: repos.manifests,
     engines: repos.engines,

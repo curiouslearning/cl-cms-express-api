@@ -12,6 +12,13 @@ export interface RevisionFile {
   json: unknown;
 }
 
+/** The manifest a language file was made from (#121 FR-019): filled from pull request 2 of #121 on. */
+export interface RevisionManifestRef {
+  langCode: string;
+  manifestId: string;
+  version: number;
+}
+
 export interface RevisionSummary {
   languageCount: number;
   appCount: number;

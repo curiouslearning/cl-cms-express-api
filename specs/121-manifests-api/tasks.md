@@ -1,0 +1,326 @@
+# Tasks: Manifests in the API (games list, pinned versions, Publish from manifests)
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md),
+[contracts/rest-api.md](contracts/rest-api.md), [contracts/mcp-tools.md](contracts/mcp-tools.md),
+[quickstart.md](quickstart.md). GitHub issue #121.
+
+**Tests**: mandatory (constitution Principle III; the Spec Kit template's "optional" does not apply). Each behaviour
+task writes its Gherkin scenarios and step definitions first, sees them fail (red), then implements; the scenarios are
+committed with the code that makes them pass. Tests are not split into tasks of their own.
+
+**Commits**: one task = one commit (its code, its tests, its `[X]`). Subject
+`<type>(121-manifests-api): <TaskID> <summary>`; body `Spec: specs/121-manifests-api/tasks.md#<TaskID>`.
+
+**Gates**: fast mode, asked for by the user for this work: before each commit typecheck, lint and the tests of the
+files the commit touches (`Gates (fast mode): …` in the body); a documents-only commit runs lint and the `env-docs`,
+`developer-spec.service` and `architecture` tests. The full gates (typecheck, lint, `test:coverage` ≥ 80%, build,
+`test:db`) run once at the end of each pull request's branch, before it is opened.
+
+**Pull requests**: three, all into `develop`, all merged before the next `develop` into `main` (nothing is deployed
+from `develop`, so the in-between states reach no server). Each pull request updates the living documents
+(`docs/specs/`) for what it adds, in its last tasks, one commit per document. `UISPEC.md` (API) is unchanged by all
+three: the screens are the web repository's (#123, #124).
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: can run in parallel (different files, no dependency on an unfinished task). Machine load allows at most
+  two agents; the tasks are written to be done in order.
+- **[Story]**: the spec's user story (US1 … US8).
+
+---
+
+## Pull request 1: Manifest foundation (plan steps 1–4)
+
+Manifests exist, are made at start-up and when a language is created, and can be read and edited over REST and read
+over MCP. Publish, the preview, the Apps tab and the `language_apps_*` tools are unchanged (they still read the app
+list worked out from the uploads); pull request 2 switches them.
+
+### Phase 1: Storage
+
+- [X] T001 Tables and migration. `src/features/game-manifests/game-manifests.schema.ts`: `gameManifestsTable`
+  (`game_manifests`: `id` text PK; `purpose` text not null, check in (`language`, `study`, `pilot`, `other`);
+  `lang_code` text not null; `name` text not null; `description` text not null default `''`; `version` integer not
+  null default 1; `created_at`/`updated_at` `instant()` not null; `created_by`/`updated_by` text not null; `seq`
+  bigserial; unique index on `lang_code` where `purpose = 'language'`; index on `lang_code`) and
+  `gameManifestEntriesTable` (`game_manifest_entries`: `manifest_id`, `app_key`, `engine_slug` text not null;
+  `book_slug` text not null default `''`; `position` integer not null; `engine_item_id`, `core_item_id` text null;
+  `lang_item_id` text not null; `title` text null; `enabled` boolean not null default true; `updated_at` instant
+  not null; `updated_by` text not null; PK (`manifest_id`, `app_key`); indexes on `engine_item_id`, `core_item_id`,
+  `lang_item_id`). `src/features/revisions/revisions.schema.ts`: nullable `manifests json`
+  (`[{ langCode, manifestId, version }]`, unused until T019); the revisions mock writes `manifests: null`.
+  `src/features/game-manifests/index.ts` exports the tables; `src/shared/db/schema.ts` re-exports them.
+  `npm run db:generate -- --name game-manifests` → `drizzle/0036_game-manifests.sql` (0036 is the next free number;
+  no other branch uses it) and the hand-written `drizzle/down/0036_game-manifests.sql` (drop the column, then the
+  two tables, each with its `-- guard:`). Red first: the down check of `migrations.service.feature` fails until the
+  down exists; `test:db` round-trips it (`rollback.db.feature`).
+
+### Phase 2: Repository
+
+- [X] T002 Repository interface, mock and contract. `game-manifests.repository.ts`: `GameManifestRecord` (the row
+  without `seq`), `GameManifestEntryRecord`, `StoredGameManifest { manifest, entries }`, the shared list order
+  (language code in the root collation, the language manifest first, then name in the root collation, then insertion
+  order) and the interface: `findAll({ langCode?, purpose? })`, `findById`, `findLanguageManifest(langCode)`,
+  `findEntries(manifestIds)` (by manifest, then position), `insert(stored)` (atomic; `'language-taken'` when the
+  language already has its language manifest), `write(id, apply)` (reads the manifest and its entries under a lock,
+  lets `apply` return the new state or nothing; stores the new state atomically, replacing every entry; an error
+  thrown by `apply` stores nothing; undefined for an unknown id), `remove(id, check)` (deletes the manifest and its
+  entries under the same lock after `check` passes) and `deleteByLanguage(langCode)`.
+  `game-manifests.repository.mock.ts` (a keyed lock per manifest) and `game-manifests.fixtures.ts` (empty: language
+  manifests are made by the start-up step, T008, on mocks and Postgres alike; `db:seed` loads none). Scenarios first
+  in `__tests__/game-manifests.repository.feature` with `game-manifests.repository.contract.ts` and
+  `game-manifests.repository.steps.ts` (mock): list order and filters; find by id and by language; insert and the one
+  language manifest per language; write replaces entries and keeps positions as written; a write that returns nothing
+  changes nothing; a failing write stores nothing; two concurrent writes both apply, one after the other; remove and
+  its refusal; delete by language leaves other languages; returned rows are copies.
+- [X] T003 Postgres repository and registration. `game-manifests.repository.postgres.ts`
+  (`createPostgresGameManifestsRepository(db)`: `select … for update` on the manifest row inside one transaction per
+  write; `deleteGameManifestsOfLanguage(tx, code)` for the language delete), `__tests__/game-manifests.repository.db.steps.ts`
+  (the same contract on Postgres), `src/shared/data/repositories.ts` (`gameManifests` in `Repositories`, the mock and
+  the Postgres one). Red first: the db steps fail until the repository exists.
+
+### Phase 3: Rules (US3, US4, US5, US6)
+
+- [X] T004 [US3, US5] Entry views and problems (pure, before the service that uses them).
+  `src/features/language-apps/language-apps.assemble.ts`: `assembleManifestApps(inputs, langCode, entries)`, exported from the feature's `index.ts`: one app per entry in
+  position order, the pinned items looked up by id, state `on`/`off` from `enabled`, `order` = position, title the
+  entry's or the default, problems as `assembleLanguageApps` plus `{ code: 'pinned-version-missing', kind, itemId }`
+  for a pinned id with no item (`AppProblem` gains the member). `src/features/game-manifests/game-manifests.view.ts`
+  (`viewGameManifest(stored, inputs)`, pure): per entry the `GameManifestEntry` of `contracts/rest-api.md` (`packs[]` with `pinned { id, version, ready }`, `newest { id,
+  version }` from `pickLiveVersion`, `newerAvailable`), `visible`; the manifest's `available[]` (games with a ready
+  language pack in the manifest's language that are not entries, with the newest ready version of each part); the
+  summary counts. Scenarios first in `language-apps.assemble.service.feature` (entries in position order; off entry;
+  own title; a missing pinned version; a pinned pack not ready) and `__tests__/game-manifests.view.service.feature`
+  (Story 5 scenarios 1 and 7: newer version shown, an upload changes no manifest; available games; Story 6 scenario 3).
+- [X] T005 [US3] Manifest records. `game-manifests.service.ts` (`createGameManifestsService(deps)`; deps: repository,
+  `language(code)`, `slots(langCode)` (the language-apps inputs), `findItem(id)`, `now`, `newId`),
+  `game-manifests.types.ts` (`GameManifestSummary`, `GameManifest`, `GameManifestEntry`, `AvailableGame`, purposes),
+  `game-manifests.validation.ts` (name trimmed, 1 to 200 characters; description up to 2000; purpose of a new
+  manifest `study`, `pilot` or `other`; `expectedVersion` a positive integer). Uses the view of T004. Rules: create
+  (version 1, created and updated by the editor; 404 unknown language; 409 `LANGUAGE_RETIRED`; 422 `LANGUAGE_PURPOSE` for `language`);
+  rename and re-describe (version + 1, who and when; a change that changes nothing does not bump); `expectedVersion`
+  that is not the current version → 409 `MANIFEST_CHANGED` `{ version }`, nothing saved; delete (409
+  `LANGUAGE_MANIFEST` for the language manifest); list (filters by language and purpose) and get, by id or the
+  language manifest of a code (404 unknown language). Scenarios first in `__tests__/game-manifests.service.feature`
+  and `game-manifests.service.steps.ts` (fakes: mock repository, fixed clock and ids): Story 3 scenarios 1, 5 and 7.
+- [X] T006 [US3, US4] Entry changes. Service: add a game (`appKey`; at the end, on, pinned to the newest ready
+  version of each part; 409 `ENTRY_EXISTS`, `MANIFEST_FULL` at 500; 422 `NO_LANGUAGE_PACK`, `NO_ENGINE_PACK`,
+  `NO_BOOK_PACK` when the part has no ready version), remove a game (positions closed up), switch on/off and retitle
+  (title trimmed, at most 200 characters, empty or null = the default), reorder (`appKeys` naming every entry exactly
+  once, else 400 `BAD_REQUEST`; off entries keep their place); every change + 1 version and records who, unchanged
+  → no bump, 404 for an unknown entry. Scenarios first in `game-manifests.service.feature`: Story 3 scenarios 2, 3 and
+  4; Story 4 scenarios 1 to 3; the 500 limit.
+- [X] T007 [US5] Moving a pin. Service: `pin(id, appKey, kind, itemId)`: the item must exist (422
+  `UNKNOWN_VERSION`), belong to the entry's slot (kind, engine, book, and for `lang` the manifest's language; else 422
+  `PIN_WRONG_SLOT`) and be ready (422 `PACK_NOT_READY`); `core` on a two-part game is 400 `BAD_REQUEST`; only that
+  entry changes. Scenarios first in `game-manifests.service.feature`: Story 5 scenarios 2 to 6.
+- [X] T008 [US1] The change-over. `game-manifests.adopt.ts` (`ensureLanguageManifests`): for each language without
+  a language manifest, today's app list (`assembleLanguageApps` on the loaded inputs) becomes its manifest (version 1,
+  created and updated by `system`, named after the language's display name): one entry per app that is not
+  `removed`, positions in list order, the override title (null when default), `enabled` = state `on`, pins = the
+  chosen pack ids (a missing slot pinned null; a not-ready pack pinned as it is); logs `game manifest made` per
+  language with its entry count; a failure stops the start-up; a language that has one is left alone (a second run
+  makes nothing). `src/app.ts` `startCms` runs it before serving. Scenarios first in
+  `__tests__/game-manifests.adopt.service.feature` and its steps: Story 1 scenarios 1, 2, 4, 5 and 6 (scenario 3,
+  nothing published, by the API scenario of T010 reading revisions; the byte equality of Publish is T018).
+- [X] T009 [US3] Language lifecycle. `src/features/languages/languages.service.ts`: an `onCreated(code)` port, called
+  after a language is created, makes its empty language manifest (name the display name); wired in `src/app.ts`.
+  `src/shared/data/repositories.ts`: the language delete's `deleteDependents` also deletes its manifests and entries
+  (mock and Postgres). Scenarios first: Story 3 scenario 8 in `game-manifests.service.feature` (create) and in
+  `src/features/languages/__tests__/languages.api.feature` (create, then delete: the manifest is made, then gone).
+  The API scenario lands with T010, which adds the route that reads a language manifest.
+
+### Phase 4: REST and MCP (US1, US3, US4, US5)
+
+- [X] T010 [US1, US3] Read routes. `game-manifests.routes.ts`, `index.ts` (`gameManifestsModule(deps)`), mount
+  `{ path: '/api/game-manifests', access: 'signed-in' }` in `src/app.ts`; `GET /`, `GET /:id`, `GET /language/:code`
+  (`?include=checks` accepted, see T013); `docs/openapi.yaml` (tag `game-manifests`, the operations, 400s, schemas
+  `GameManifestSummary`, `GameManifest`, `GameManifestEntry`, `AvailableGame`, `AppProblem`'s new member). Scenarios
+  first in `__tests__/game-manifests.api.feature` (+ `game-manifests.api.steps.ts`): every language has its manifest
+  after start-up with today's apps; a contributor and a read token read them; filters; 404; 400 bad id; signed out
+  401; the start-up published nothing (no revision). The contract test (`contract.feature`) passes.
+- [X] T011 [US3] Manifest writes over REST. `POST /`, `PATCH /:id`, `DELETE /:id` (`?expectedVersion=`), editors only
+  (`requireRole(EDITOR_ROLES)`); 201 with `Location`; the error codes in OpenAPI's `Error` enum. Scenarios first in
+  `game-manifests.api.feature`: create, rename with and without a stale version, delete a study, refuse the language
+  manifest's delete, a contributor and an upload token refused (403).
+- [X] T012 [US3, US4, US5] Entry writes over REST. `POST /:id/entries` (201, `Location: …/entries/<appKey>`),
+  `PATCH /:id/entries/:appKey`, `PUT /:id/entries/:appKey/pins/:kind`, `DELETE /:id/entries/:appKey` (200 with the
+  manifest), `PUT /:id/order`; OpenAPI. Scenarios first in `game-manifests.api.feature`: add, retitle, switch off, move
+  a pin back and forward, remove, reorder, each with its version; the refusals of `contracts/rest-api.md`; 403 for a
+  contributor.
+- [X] T013 [US6] Asset checks in the view. `?include=checks` adds each entry's `check { status, message }`
+  (`complete`, `warnings`, `blocking`, `no-requirements`, `check-failed`) from the requirements check against the
+  manifest's language library (a `checkApp` port wired in `src/app.ts`, the language assets' check); it blocks
+  nothing. Scenarios first: Story 6 scenario 4 in `game-manifests.service.feature` (each status; a failing check is
+  `check-failed`) and one API scenario.
+- [X] T014 [US3] MCP read tools. `mcp/game-manifests.tools.ts` and `mcp/game-manifests.tool-schemas.ts`:
+  `game_manifests_list` (`language?`, `purpose?`, `maxItems?` 1–200, default 50 → `{ items, total, truncated }`) and
+  `game_manifests_get` (exactly one of `id` or `language`; `includeChecks?`; `maxItems?` caps `entries` and
+  `available` with their totals), `read`; people as `{ userId, role, active } | null` through `personOf`; registered
+  after `language-apps` in `src/app.ts`. `docs/mcp-tools.md`: the two catalogue entries (the contract check needs
+  them; the rest of the document is T033). Scenarios first in `__tests__/game-manifests.mcp.feature` (tagged
+  `@tool:game_manifests_list`, `@tool:game_manifests_get`): an upload token lists and reads; by language; unknown id
+  `NOT_FOUND`; both `id` and `language` `VALIDATION`; no email in the output. The MCP authorization counts move by two.
+
+### Phase 5: Living documents (pull request 1)
+
+- [X] T015 `docs/specs/PRD.md`: new R-52 (the manifest record) and R-53 (its games list with pinned versions), each
+  marked **Partly built** until pull request 2 makes Publish read them; R-44 gains the change-over step; R-38 the two
+  read tools; traceability rows; version v0.20 (v0.19 is claimed by #129), date, change-log line.
+- [X] T016 `docs/specs/DEVSPEC.md`: a new section for `game-manifests` (tables, rules, routes, errors, the start-up
+  step, the MCP tools), the data model and migration lists, the MCP tool count, `AppProblem`'s new code; version
+  v0.28, date, change-log line.
+- [X] T017 `docs/specs/TESTSPEC.md`: a new section for the game-manifests scenarios, the counts and totals, the full
+  gates of this pull request; version v0.30, date, change-log line.
+
+### Phase 5b: Review fixes (pull request 1)
+
+The independent review of pull request #130 (head `a994cb6`). Each finding is a task with its own commit on this
+branch; ids continue after T036.
+
+- [X] T037 [US6] One library read per manifest read (review finding 1). `language-assets.service.ts`
+  `checkMany(apps, langCode)` opens the language's library once (not at all for no apps) and checks each app against
+  it, as `forList` does; exported from the feature's `index.ts`. `game-manifests.service.ts`: the `checkApp` port
+  becomes `checkApps(apps, langCode)`, called once per read with the checked games; a call that fails marks each of
+  them `check-failed`; `ReadOptions.checkLimit` checks only the first games. MCP `game_manifests_get` passes
+  `checkLimit: maxItems`, so entries `maxItems` drops are not checked. Wired in `src/app.ts`. Scenarios first in
+  `game-manifests.service.feature` (one call for every game; the whole check failing; the limit) and
+  `language-assets.service.feature` (several apps, one open; no apps, no open; other errors thrown).
+- [X] T038 Duplicate games and the insert's unique keys (review finding 3). `game-manifests.repository.ts`
+  `assertDistinctEntries`: a manifest listing a game twice throws, naming it, before anything is stored, on `insert`
+  and `write`, in the mock and Postgres alike. `game-manifests.repository.postgres.ts`: a unique violation on insert
+  is told apart by its constraint (`game_manifests_pkey` → `'id-taken'`, `game_manifests_one_language_manifest` →
+  `'language-taken'`); any other is thrown, never answered `'language-taken'`. Scenario first in
+  `game-manifests.repository.feature` (insert of a study and of a language manifest, and a write, each with a game
+  twice: refused, nothing stored), on both implementations.
+- [X] T039 The change-over reads the language manifests in one query (review finding 5). `game-manifests.adopt.ts`:
+  one `findAll({ purpose: 'language' })` at every start instead of one `findLanguageManifest` per language. Scenario
+  first: Story 1 scenario 5 in `game-manifests.adopt.service.feature` counts the start's reads.
+- [X] T040 Missing scenarios (review finding 4), tests only. `game-manifests.adopt.service.feature`: a language
+  manifest another instance made between the read and the insert (`'language-taken'`) is kept, nothing logged for it,
+  the start goes on; two starts at once make exactly one language manifest per language without an error.
+  `game-manifests.api.feature`: an `edit` token owned by an editor may create, rename, delete a manifest and add,
+  change, pin, reorder and remove its games, as the editor would. This records today's rule (`signed-in` mount,
+  `requireRole(EDITOR_ROLES)`); whether these REST writes should be session-only is a product question for the owner.
+- [X] T041 The release gate between pull requests 1 and 2 (review finding 2), documents only, no behaviour change.
+  The PR 2 task T042 (before T018: rebuild the language manifests nobody has edited at pull request 2's first start);
+  `docs/migrations.md` (the 0036 row) and DEVSPEC section 39 say `develop` must not be released to `main` between
+  the two pull requests, and why.
+- [X] T043 The previous image's language delete (review finding 6), documents only. The 0036 row of
+  `docs/migrations.md` says the previous image's language delete leaves that language's manifests behind, so a
+  language re-created with the same code would take over the old manifest and its stale pins, and how to clear them.
+- [X] T044 `docs/mcp-tools.md`: `game_manifests_get`'s `includeChecks` checks only the entries the answer keeps,
+  reading the library once (T037). `docs/openapi.yaml` is unchanged: no route, field or error code moved.
+- [X] T045 `docs/specs/DEVSPEC.md` for the review fixes: section 22 (`checkOne`, `checkMany`), section 39 (the
+  release gate, one batched check per read and `checkLimit`, duplicate games and the insert's unique keys, the
+  start-up's one query and the `language-taken` skip, the MCP checks, the edit-token question); still v0.28, one
+  change-log line.
+- [X] T046 `docs/specs/TESTSPEC.md` for the review fixes: section 46 (73 scenarios and what the new ones check),
+  section 20 (29, `checkMany`), section 1 (3131 scenario lines), section 42 (the full gates after the fixes); still
+  v0.30, one change-log line.
+
+---
+
+## Pull request 2: Publish from manifests (plan steps 5–8)
+
+The language apps builder reads the language manifests, so Publish, the preview, the asset set, the activity
+library, Home and the requirements tools ship the pinned versions; the Apps tab routes and `language_apps_*` tools
+write the manifest and keep the old choices in step; pinned versions are protected; revisions record the manifest
+versions; the content copy moves manifests.
+
+### Phase 6: Publish and preview (US1, US2, US7)
+
+- [ ] T042 [US1] Refresh the untouched language manifests (review finding 2 of pull request #130; before T018's
+  switch). Pull request 1 makes the manifests once, at the first start, and nothing keeps them in step until this pull
+  request (Apps tab edits, uploads, a new language's packs and version deletes do not touch them), so `develop` is not
+  released to `main` in between. `game-manifests.adopt.ts`: at this pull request's first start, before Publish reads
+  the manifests, every language manifest nobody has edited (`version` = 1 and `createdBy` = `system`) is rebuilt from
+  the app list of that moment, as the change-over makes it (same id, version 1, by `system`); an edited one is left
+  alone; it runs once (a marker, or the rebuild sets something the next start sees). Scenarios first in
+  `game-manifests.adopt.service.feature`: the app list changed after the first build (an app added, one removed from
+  the Apps tab, a newer pack uploaded) and the rebuilt manifest lists the new list with the new pins; an edited
+  manifest is kept; a second start rebuilds nothing.
+- [ ] T018 [US1, US2] Builder from manifests. `src/features/game-manifests` `publishedManifestOf(langCode)` (the seam
+  for #122: the language manifest); `src/features/language-apps/language-apps.builder.ts` and `.inputs.ts`: lists
+  come from `assembleManifestApps` over the published manifest's entries (a port wired in `src/app.ts`), then the
+  games available to add as `state: 'removed'`; `LanguageApp` lists gain optional `manifest { id, version }` and per
+  pack `newest`. Scenarios first: the change-over equality (`game-manifests.adopt.service.feature`: for the fixtures
+  and generated sets of packs and overrides, the preview and the generated v2 files after the start-up step equal
+  those of the old builder byte for byte); Story 2 scenarios 1 to 7 in `revisions.api.feature`; the asset set and
+  the requirements tool's app entry come from the manifest (one scenario each).
+- [ ] T019 [US7] Revisions record their manifests. `revisions.service.ts` fills `manifests` (one
+  `{ langCode, manifestId, version }` per language file, in file order) on Publish and copies the target's on a
+  rollback; `Revision`/`RevisionDetail` gain optional `manifests`; OpenAPI. Scenarios first: Story 7 scenarios 1 to 3
+  in `revisions.api.feature` (and the service feature).
+- [ ] T020 [US7] The preview's rollback warning, rules. `RevisionPreview.rollbackWarning` (`REPUBLISHES_CURRENT_PINS`,
+  `liveRevision`, `rollbackOf`, `message`, `apps[]` by language then file order, capped at 200 with `appsTotal`) from
+  the preview's own comparison. Scenarios first in the revisions service feature: rollback live and pins equal → none;
+  pins differ → the app and its pack; ordinary publish live → none; pin moved back → the app gone.
+- [ ] T021 [US7] The rollback warning over HTTP and MCP. `GET /api/revisions/preview` and `revisions_get_status.pending`
+  carry it (apps capped at `maxItems`); OpenAPI. Scenarios first: Story 7 scenarios 4 and 5 in `revisions.api.feature`
+  and the revisions MCP feature.
+
+### Phase 7: Apps tab and tools on the manifest (US8)
+
+- [ ] T022 [US8] Apps tab adapters. `src/features/language-apps/language-apps.overrides.ts` becomes an adapter over the
+  language manifest (ports wired in `src/app.ts`): state `on`/`off` sets `enabled` (a removed app is added at the end,
+  pinned to the newest ready versions), `removed` deletes the entry, title sets the entry's title (404 when not an
+  entry), order reorders the entries, reset switches on and drops the title; each change + 1 version; and in the same
+  write the equivalent `language_app_overrides` rows (research R8). Scenarios first: Story 8 scenarios 1 to 4 in
+  `language-apps.api.feature` and `language-apps.overrides.service.feature`.
+- [ ] T023 [US8] The language app tools. `language_apps_*` through the adapters, descriptions updated; Story 8 scenarios
+  2 and 5 in `language-apps.write.mcp.feature` and `language-apps.mcp.feature`.
+- [ ] T024 [US8] The previous image. `__tests__/game-manifests.expand.db.feature`: after manifest edits through the
+  Apps tab, the old builder on the overrides alone gives the same apps, titles and order (versions aside).
+
+### Phase 8: Pinned versions, copy (US6)
+
+- [ ] T025 [US6] Pinned versions are kept. `game-manifests` `pinnedBy(itemIds)`; `content-items` port: `DELETE
+  /api/content-items/:id` refuses with 409 `VERSION_IS_PINNED` `{ manifests }` before `VERSION_IS_LIVE`, `force`
+  does not skip it; the superseded rule keeps pinned versions; OpenAPI. Scenarios first: Story 6 scenarios 1 and 2 in
+  the content-items service and API features.
+- [ ] T026 [US6] `pinnedBy` on content items. `GET /api/content-items`, `/{id}`, `content_items_list`,
+  `content_items_get`: optional `pinnedBy [{ id, name, langCode }]`; `newest`'s description no longer says "what the
+  next Publish ships". Scenarios first in the content-items API and MCP features.
+- [ ] T027 Content copy. `src/shared/db/copy/copy-plan.ts`: `game_manifests` (language column `lang_code`) and
+  `game_manifest_entries` (parent row) moved after `content_items` and `language_app_overrides`. Scenarios first in
+  the copy-plan scenarios.
+
+### Phase 9: Living documents (pull request 2)
+
+- [ ] T028 `docs/specs/PRD.md`: R-19, R-28, R-29, R-30, R-32, R-33, R-38, R-44, R-50 changed; R-52 and R-53 no
+  longer partly built; traceability; version, date, change-log line.
+- [ ] T029 `docs/specs/DEVSPEC.md`: sections 8.2, 16, 21, 22, 24, 25, 28.5, 30, 32, 33, 33.1, 35 and the
+  game-manifests section; version, date, change-log line.
+- [ ] T030 `docs/specs/TESTSPEC.md`: the new and changed scenarios, counts, full gates; version, date, change-log
+  line.
+
+---
+
+## Pull request 3: Documents for developers (plan step 9)
+
+- [ ] T031 `docs/game-developer-spec/parent-app-contract.md` 1.1 → 1.2: sections 1 and 14 ("each language file is made
+  from that language's manifest; other manifests are not published in this version"), 9.3 (a new pack id appears when
+  staff move a pin); samples unchanged (`developer-spec.samples.feature` passes without `UPDATE_PARENT_APP_SAMPLES`).
+- [ ] T032 `docs/game-developer-spec/game-developer-spec.md`: sections 11.1, 11.7, 11.8 and checklist item 13 (an
+  upload ships once staff add the game or move the pin; `newest`; `pinnedBy`).
+- [ ] T033 `docs/mcp-tools.md`: the changed `language_apps_*`, `content_items_*`, `requirements_list_missing` and
+  `revisions_get_status` entries and the overview; the tool count after #113 merges.
+- [ ] T034 `docs/specs/PRD.md`: R-40 (contract 1.2); version, date, change-log line.
+- [ ] T035 `docs/specs/DEVSPEC.md`: the contract version and the developer spec references; version, date,
+  change-log line.
+- [ ] T036 `docs/specs/TESTSPEC.md`: counts and gates; version, date, change-log line.
+
+---
+
+## Dependencies
+
+- T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013 → T014 → T015–T017.
+- Pull request 2 starts from pull request 1 merged into `develop`: T042, then T018 (everything else reads the builder),
+  then T019–T021, T022–T024, T025–T027 in that order, then T028–T030.
+- Pull request 3 after pull request 2 (it describes the switched behaviour); T033 after #113 merges.
+
+## Implementation strategy
+
+Pull request 1 is the MVP of the data: manifests exist and match today's lists, with no effect on phones. Pull
+request 2 is the behaviour change (pinned versions ship); it must merge before the next `develop` into `main`, or
+editors' pin moves would not reach Publish. Pull request 3 carries the documents game teams read.
