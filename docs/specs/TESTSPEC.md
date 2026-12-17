@@ -1,6 +1,6 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.32 (test-db in four shards, after v0.30; v0.31 is pull request #134's; manifests in the API) · **Last updated:** 2026-12-17
+**Status:** v0.34 (review before the pull request; daily release) · **Last updated:** 2026-12-17
 **Trace targets:** PRD v0.20 · DEVSPEC v0.30 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
@@ -801,7 +801,7 @@ Written procedures only; none runs in CI.
 | Boot check locally (R-45) | `bash scripts/ci/boot-check.sh` from the repository root after `npm ci` (`BOOT_CHECK_PORT=<port>` when 5719 is taken) | `boot check passed`, exit 0, nothing left listening on the port (the `gates` job runs the same) |
 | Workflow lint locally | `docs/deploy.md` "Checking changes locally": `bash -n` on `scripts/ci/*.sh`, `actionlint` in Docker | no findings (CI repeats this in `ci-scripts` and `workflows`) |
 | Dependabot action updates | `.github/dependabot.yml`: a person reviews and merges each pull request after CI | the four checks pass |
-| Independent review | Constitution, "Development Workflow & Quality Gates": a reviewer separate from the author reviews each pull request before it merges into `develop`, started by the session that started the work; each finding becomes a task | findings closed as task commits on the same branch |
+| Independent review | Constitution, "Development Workflow & Quality Gates": once the branch's full gates pass, a reviewer separate from the author reviews the branch locally, before it is pushed and its pull request is opened, started by the session that started the work; each finding becomes a task, and the pull request description lists the findings and the commits that fixed them | findings closed as task commits on the same branch |
 
 The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`deploy-vm.sh`, described in
 `docs/migrations.md`), not in this repo; they were not checked here.
@@ -933,8 +933,8 @@ Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `t
 
 **Fast mode** (constitution, "Living Specs (SDAD) and Spec Kit") is the one exception, used only when the user asks
 for it: a commit runs typecheck, lint and the tests for the files it touches, and its body carries the line
-`Gates (fast mode): <what was run>`. The full gates run once at the end of the branch, before its pull request is
-opened. A commit that changes only documents runs lint and the tests that read those documents (`env-docs`,
+`Gates (fast mode): <what was run>`. The full gates run at the end of the branch, before the review, and again after
+the review's last fix, before the push; when the review has no findings, one run is enough. A commit that changes only documents runs lint and the tests that read those documents (`env-docs`,
 `developer-spec.service`, `architecture`).
 
 A change that needs no feature folder (typos, dependency bumps, configuration, documentation only) runs the same gates.
@@ -950,9 +950,10 @@ enforce it, section 5): `gates` (lint, typecheck,
 merged coverage meets the threshold; Git Issue #131), `ci-scripts`, `workflows`. The constitution (Principle VI)
 also requires that `npm run build` succeeds and the built server boots and serves `/health`; the `gates` job checks
 both with `scripts/ci/boot-check.sh` (section 5). A failing test, type error, lint error or build error blocks the merge.
-A pull request into `develop` is also reviewed by a reviewer separate from its author (section 40), and a person
-reviews every pull request before it merges (constitution, "Development Workflow & Quality Gates"). The pull request
-from `develop` into `main` gets a light final review, runs the checks again, and merges only when a person says so.
+A branch is reviewed by a reviewer separate from its author before it is pushed and its pull request into `develop` is
+opened (section 40), and a person reviews every pull request before it merges (constitution, "Development Workflow &
+Quality Gates"). The release pull request from `develop` into `main`, opened only when a person asks for it (meant once
+each working day), gets a light final review, runs the checks again, and merges only when a person says so.
 
 Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blockers; none exist after the merge of
 `develop` (`6af7a60`) into `issue-72`.
@@ -1105,3 +1106,5 @@ before `develop` goes into `main`).
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (Git Issue #121, manifests in the API part 1, pull request #130) into the Postgres shards branch (Git Issue #131): both sides' changes kept (section 46, R-52, R-53 and the counts of #121; sections 4, 5, 6, 35, 42 and 43 of #131); section 1 recounted on the merged tree (277 feature files, 3140 scenario lines of which 438 outlines, 304 step files: 263 in `npm test`, 146 in `npm run test:db`); section 42 gives the merge's full gates (4842 and 2724 tests); v0.32, above `develop`'s v0.30; the trace targets cite PRD v0.20 and DEVSPEC v0.30.
 - 2026-12-17 — George Dzavashvili — Review of pull request #135 (Git Issue #131): section 5's `test-db` always runs and the shards keep their reports 3 days; section 35 counts `coverage-merge.service.feature` (11: the entry run through tsx, a file one shard never loaded; section now 74); section 1 counts 3144 scenario lines of which 439 outlines; the introduction names section 4; the trace targets cite PRD v0.20 and DEVSPEC v0.30; still v0.32, which follows v0.30 because v0.31 is pull request #134's.
 - 2026-12-17 — George Dzavashvili — Review of pull request #135 (Git Issue #131): section 42 records the full gates after the fixes, on `5b1f860` (4849 and 2724 tests).
+- 2026-12-17 — George Dzavashvili — Workflow rules (Git Issue #136): section 40's independent review happens on the branch before it is pushed and its pull request opened, and section 43 says so, runs fast mode's full gates before the review and again before the push, and calls the pull request from `develop` into `main` a release opened only when a person asks for it, meant once each working day.
+- 2026-12-17 — George Dzavashvili — Merge of `develop` (Git Issue #131, Postgres tests in four shards, pull request #135) into the workflow rules branch (Git Issue #136): both sides kept; v0.34 follows v0.32.
