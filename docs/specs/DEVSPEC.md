@@ -2057,6 +2057,14 @@ Folder `src/features/game-manifests` (Git Issue #121, `specs/121-manifests-api`)
 manifests yet**: until it does (the second pull request of #121), Publish, the preview and the Apps tab still use the
 automatic list of section 21, and editing a manifest changes nothing that ships.
 
+**Release gate:** `develop` must not be released to `main` between the first and the second pull request of #121.
+The manifests are made once, at the first start (39.4), and nothing keeps them in step yet: Apps tab edits, new
+uploads, the packs of a language created later and version deletes (`VERSION_IS_PINNED` comes with the second pull
+request) do not touch them, so they go stale while Publish still ships the app lists. The second pull request, at its
+first start and before Publish reads them, rebuilds every language manifest nobody has edited (`version` 1 and
+`createdBy` `system`) from the app list of that moment (`specs/121-manifests-api/tasks.md#T042`). The 0036 row of
+`docs/migrations.md` says the same.
+
 ### 39.1 Routes
 
 | Method | Path | Roles | Does |

@@ -201,6 +201,10 @@ branch; ids continue after T036.
   `game-manifests.api.feature`: an `edit` token owned by an editor may create, rename, delete a manifest and add,
   change, pin, reorder and remove its games, as the editor would. This records today's rule (`signed-in` mount,
   `requireRole(EDITOR_ROLES)`); whether these REST writes should be session-only is a product question for the owner.
+- [X] T041 The release gate between pull requests 1 and 2 (review finding 2), documents only, no behaviour change.
+  The PR 2 task T042 (before T018: rebuild the language manifests nobody has edited at pull request 2's first start);
+  `docs/migrations.md` (the 0036 row) and DEVSPEC section 39 say `develop` must not be released to `main` between
+  the two pull requests, and why.
 
 ---
 
@@ -213,6 +217,16 @@ versions; the content copy moves manifests.
 
 ### Phase 6: Publish and preview (US1, US2, US7)
 
+- [ ] T042 [US1] Refresh the untouched language manifests (review finding 2 of pull request #130; before T018's
+  switch). Pull request 1 makes the manifests once, at the first start, and nothing keeps them in step until this pull
+  request (Apps tab edits, uploads, a new language's packs and version deletes do not touch them), so `develop` is not
+  released to `main` in between. `game-manifests.adopt.ts`: at this pull request's first start, before Publish reads
+  the manifests, every language manifest nobody has edited (`version` = 1 and `createdBy` = `system`) is rebuilt from
+  the app list of that moment, as the change-over makes it (same id, version 1, by `system`); an edited one is left
+  alone; it runs once (a marker, or the rebuild sets something the next start sees). Scenarios first in
+  `game-manifests.adopt.service.feature`: the app list changed after the first build (an app added, one removed from
+  the Apps tab, a newer pack uploaded) and the rebuilt manifest lists the new list with the new pins; an edited
+  manifest is kept; a second start rebuilds nothing.
 - [ ] T018 [US1, US2] Builder from manifests. `src/features/game-manifests` `publishedManifestOf(langCode)` (the seam
   for #122: the language manifest); `src/features/language-apps/language-apps.builder.ts` and `.inputs.ts`: lists
   come from `assembleManifestApps` over the published manifest's entries (a port wired in `src/app.ts`), then the
@@ -289,7 +303,7 @@ versions; the content copy moves manifests.
 ## Dependencies
 
 - T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013 → T014 → T015–T017.
-- Pull request 2 starts from pull request 1 merged into `develop`: T018 first (everything else reads the builder),
+- Pull request 2 starts from pull request 1 merged into `develop`: T042, then T018 (everything else reads the builder),
   then T019–T021, T022–T024, T025–T027 in that order, then T028–T030.
 - Pull request 3 after pull request 2 (it describes the switched behaviour); T033 after #113 merges.
 
