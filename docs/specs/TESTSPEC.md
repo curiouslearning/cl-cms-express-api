@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.38 (MCP tokens read the clock once; after `develop`'s v0.37) · **Last updated:** 2026-12-18
-**Trace targets:** PRD v0.23 · DEVSPEC v0.35 · UISPEC v0.1
+**Status:** v0.39 (Git Issue #137) · **Last updated:** 2026-12-17
+**Trace targets:** PRD v0.23 · DEVSPEC v0.36 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-53, defined in the PRD) each test group checks, which checks are done by
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 283 (`src/**/__tests__/*.feature`; none under `test/`): 266, plus 2 from Git Issue #111, plus 2 from Git Issue #113, plus 6 from Git Issue #121, plus 1 from Git Issue #131, plus 4 from Git Issue #114 (one from the review of pull request #134), plus 1 from Git Issue #121 part 2, plus 1 from the review of its pull request |
-| Scenario lines | 3214 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 10 from Git Issue #117; none from Git Issue #71, which rewrote one; 3047 with the 44 of Git Issue #113; 3131 with the 84 of Git Issue #121, its review included; 3144 with the 13 of Git Issue #131, the review of its pull request #135 included; 3167 with the 23 of Git Issue #114, the review of pull request #134 included; 3206 with the 39 of Git Issue #121 part 2, which rewrote 13 and removed none; 3213 with the 7 of its review; 3214 with the 1 of Git Issue #142), of which 443 are `Scenario Outline` (437 before Git Issue #131 and Git Issue #114, which add 2 and 4) (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 310 `*.steps.ts`: 267 run in `npm test`, 150 run in `npm run test:db` (some run in both) |
+| Feature files | 284 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3271, of which 449 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 311 `*.steps.ts`: 268 run in `npm test`, 150 run in `npm run test:db` (some run in both) |
 | MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -693,7 +693,7 @@ schema table is neither moved nor left behind. `copy.db.feature` puts a row in e
 rollback, lock, one read snapshot, UTC reads) and the three commands end to end between two databases (with the
 export's typed-link warning and a verify refused for another `PUBLIC_API_BASE`), in `test:db` only.
 
-## 35. Runtime, container and CI scripts (R-40, R-44, R-45) · 74 scenarios in `src/shared/runtime/__tests__/` [auto]
+## 35. Runtime, container and CI scripts (R-40, R-44, R-45) · 131 scenarios in `src/shared/runtime/__tests__/` [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -705,9 +705,9 @@ export's typed-link warning and a verify refused for another `PUBLIC_API_BASE`),
 | `env-file.service.feature` | 8 | test | R-45 |
 | `install.service.feature` | 2 (1 outline) | test | none (constitution: clean install without C++ build tools) |
 | `shutdown.service.feature` | 6 | test | R-45 |
-| `spec-docs.service.feature` | 0 | test | none (constitution: Living Specs, "Numbers at merge") |
+| `spec-docs.service.feature` | 55 (6 outlines) | test | none (constitution: Living Specs, "Numbers at merge") |
 | `vm-env.service.feature` | 2 | test | R-45 |
-| `workflows.service.feature` | 8 | test | R-45 |
+| `workflows.service.feature` | 10 | test | R-45 |
 
 `deploy-scripts.service.feature` runs `scripts/ci/publish-image.sh`, `publish-image-once.sh` and
 `request-test-deploy.sh` under bash with stand-in commands. `boot-check.service.feature` runs
@@ -877,6 +877,15 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 | Content copy on Postgres (R-50) | `copy.db.feature` (with the end-to-end scenario of Git Issue #105) was written without a local Postgres; it runs in CI's `test-db` job only. The stores there are memory stores described as GCS buckets, so the wiring to real GCS buckets is covered only by the trial copy (§40) |
 
 ## 42. Current pass count [auto]
+
+**Spec documents' numbers set at merge, after the review (Git Issue #137, branch `137-spec-numbers-at-merge`), 2026-12-17.** On
+`8de98cf`, before merging `develop`, in the gate container (`node:22-bookworm-slim` with `git` installed, `node_modules`
+in a volume) with a throwaway `postgres:16`: fast mode at each of the review's commits (T010 to T020), then the full
+gates once: typecheck, lint and build pass; `test:coverage` (2 workers) 268 of 268 suites, 5001 of 5001 tests (95.78%,
+88.29%, 94.46%, 97.25%); `test:db` (unsharded, in band) 150 of 150 suites, 2776 of 2776 tests (96.89%, 87.87%, 97.02%,
+98.4%); `npm run specs:check` ok (the TESTSPEC fragment is pending, so the counts are left to the stamp). All pass. The
+earlier run on `f33c3c3`, before the review, also passed (4971 and 2776 tests). The commit after it changes only this
+fragment and `tasks.md`.
 
 **One clock read per MCP token (Git Issue #142, branch `142-token-clock-once`), 2026-12-18.** On `f5d208a`, in the
 gate container (`node:22-bookworm-slim`, `node_modules` in a volume) with a throwaway `postgres:16`: fast mode at each
@@ -1134,10 +1143,10 @@ yet). Placed after section 45 because sections are never renumbered; the change 
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `src/features/game-manifests/__tests__/game-manifests.repository.feature` | 14 | test, db | R-52, R-53 |
+| `src/features/game-manifests/__tests__/game-manifests.repository.feature` | 15 | test, db | R-52, R-53 |
 | `src/features/game-manifests/__tests__/game-manifests.view.service.feature` | 6 | test | R-53 |
-| `src/features/game-manifests/__tests__/game-manifests.service.feature` | 24 (2 outlines) | test | R-52, R-53 |
-| `src/features/game-manifests/__tests__/game-manifests.adopt.service.feature` | 9 | test | R-44, R-52 |
+| `src/features/game-manifests/__tests__/game-manifests.service.feature` | 25 (2 outlines) | test | R-52, R-53 |
+| `src/features/game-manifests/__tests__/game-manifests.adopt.service.feature` | 15 | test | R-44, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.api.feature` | 16 (2 outlines) | test, db | R-02, R-41, R-52, R-53 |
 | `src/features/game-manifests/__tests__/game-manifests.mcp.feature` | 4 | test, db | R-38, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.expand.db.feature` | 1 | db | R-30, R-52 |
@@ -1293,3 +1302,6 @@ before `develop` goes into `main`).
 - 2026-12-18 — George Dzavashvili — Manifests in the API, pull request 3 (Git Issue #121): the version scenarios of `developer-spec` move to `game-developer-spec` 2.3 and `parent-app-contract` 1.2 (section 29); no scenario added or removed, counts recounted and unchanged; the full gates on `92b81ae` (section 42); v0.37.
 - 2026-12-18 — George Dzavashvili — One clock read per MCP token (Git Issue #142): sections 1 and 9 count the 1 added scenario of `mcp-tokens.service.feature` (none rewritten or removed; 3214 scenario lines); section 42 gives the full gates on `f5d208a` (4934 and 2776 tests); v0.38, after the v0.37 held by open work (#121 documents).
 - 2026-12-18 — George Dzavashvili — Merge of `develop` (`1e64688`, Git Issue #121 pull request 3) into the one clock read per MCP token branch (Git Issue #142): both sides kept (#121's sections 29 and 42; sections 1, 9 and 42 of #142); recounted on the merged tree: 283 feature files, 3214 scenario lines of which 443 outlines; #121 added no test, so the totals are develop's plus this branch's one scenario (4934 and 2776 tests); stays v0.38, above `develop`'s v0.37; the trace targets cite PRD v0.23 and DEVSPEC v0.35.
+- 2026-12-17 — George Dzavashvili — Section 1's rows `Feature files`, `Scenario lines`, `Step files` and the new `MCP tools`, the section tables' scenario counts and headings, and section 42's entries are written by `npm run specs:stamp` and checked by `npm run specs:check` (Git Issue #137); sections 5 and 43 add the check to `gates` (with `--require-stamped` into `main`), and section 35 adds `spec-docs.service.feature` and the two scenarios added to `workflows.service.feature`.
+- 2026-12-17 — George Dzavashvili — Section 42 gives the branch's full gates after its review.
+- 2026-12-17 — George Dzavashvili — Section 35 describes the scenarios the second review added: Gherkin synonyms, a singular heading, two rows for one file, a shared base name, and the messages for no repository and a fragment already on `develop`.
