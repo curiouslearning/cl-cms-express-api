@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.36 (Publish reads the language manifests; after `develop`'s v0.35) · **Last updated:** 2026-12-17
-**Trace targets:** PRD v0.22 · DEVSPEC v0.34 · UISPEC v0.1
+**Status:** v0.37 (the developer documents describe the manifests) · **Last updated:** 2026-12-18
+**Trace targets:** PRD v0.23 · DEVSPEC v0.35 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-53, defined in the PRD) each test group checks, which checks are done by
@@ -28,6 +28,9 @@ feature file and rewrote one, counted the same way (sections 1, 18, 33, 39 and 4
 Postgres tests in four shards (Git Issue #131), were recounted the same way on the merged tree (sections 1, 20 and 42).
 The review of Manifests in the API pull request 2 (Git Issue #121, 2026-12-17) added one feature file and scenarios
 to three more, counted the same way on `121-manifests-publish` (sections 1, 15, 39, 42 and 46).
+Manifests in the API pull request 3 (Git Issue #121, 2026-12-18) changed the expected document versions in three
+feature files and added or removed no scenario; recounted the same way on `121-manifests-docs`, every count stands
+(sections 29 and 42).
 
 ---
 
@@ -549,6 +552,10 @@ bytes in a `<!-- bytes: … -->` block, with its size, MD5 and SHA-256). A drift
 `UPDATE_PARENT_APP_SAMPLES=1 npx jest developer-spec.samples` rewrites the samples, then fails on purpose (and is
 refused when `CI` is set), so an update run never passes as a check.
 
+The document versions are pinned by scenarios: `game-developer-spec` 2.3 in `developer-spec.service.feature`,
+`developer-spec.api.feature` and `developer-spec.mcp.feature`; `parent-app-contract` 1.2 in the service and MCP files
+(Git Issue #121 pull request 3, which moved them from 2.2 and 1.1 with no sample change).
+
 ## 30. Health checks (R-45) [auto]
 
 | File | Scenarios | Runs in | R-ids |
@@ -831,6 +838,14 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 | Content copy on Postgres (R-50) | `copy.db.feature` (with the end-to-end scenario of Git Issue #105) was written without a local Postgres; it runs in CI's `test-db` job only. The stores there are memory stores described as GCS buckets, so the wiring to real GCS buckets is covered only by the trial copy (§40) |
 
 ## 42. Current pass count [auto]
+
+**Manifests in the API, pull request 3 (Git Issue #121, branch `121-manifests-docs`, T031 to T036), 2026-12-18.** On
+`92b81ae`, in the gate container (`node:22-bookworm-slim`, `node_modules` in a volume) with a throwaway `postgres:16`:
+fast mode at each commit (the version scenarios red before their document, then green), then the full gates once,
+because three feature files changed: typecheck, lint and build pass; `test:coverage` (2 workers) 267 of 267 suites,
+4933 of 4933 tests (95.78%, 88.29%, 94.46%, 97.25%); `test:db` (unsharded, in band) 150 of 150 suites, 2776 of 2776
+tests (96.89%, 87.87%, 97.02%, 98.4%). All pass; no test added or removed. The commit after it changes only this
+document.
 
 **The review of Manifests in the API pull request 2 (Git Issue #121, T050 to T056), 2026-12-17.** On `bbee0d1`, in the
 gate container (`node:22-bookworm-slim`, `node_modules` in a volume) with a throwaway `postgres:16`: fast mode at
@@ -1226,3 +1241,4 @@ before `develop` goes into `main`).
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (`7eda2ae`, Git Issue #136, workflow rules, pull request #138) into the syllable and sentence references branch (Git Issue #114): both sides kept (#136's sections 40 and 43 as written; sections 1, 13, 18, 20, 33, 39 and 42 of #114); #136 changed documents only, so section 1's counts are unchanged on the merged tree (281 feature files, 3167 scenario lines of which 443 outlines, 308 step files); section 42 records the merge's checks (CI is the full run); stays v0.35, after `develop`'s v0.34.
 - 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 2 (Git Issue #121): sections 1, 15, 19, 20, 21, 24, 34 and 46 count the 39 added scenarios (13 rewritten, none removed) and the new `game-manifests.expand.db.feature`; section 42 gives the full gates on `3a65a58` (4930 and 2771 tests); v0.36, above `develop`'s v0.35 after merging `63df276` (#114), replacing the v0.33 this branch first planned.
 - 2026-12-17 — George Dzavashvili — Review of Manifests in the API pull request 2 (Git Issue #121, T050 to T057): sections 1, 15, 39 and 46 count the 7 added scenarios (none rewritten or removed) and the new `game-manifests.pin-lock.db.feature`; section 42 gives the full gates on `bbee0d1` (4933 and 2776 tests); still v0.36.
+- 2026-12-18 — George Dzavashvili — Manifests in the API, pull request 3 (Git Issue #121): the version scenarios of `developer-spec` move to `game-developer-spec` 2.3 and `parent-app-contract` 1.2 (section 29); no scenario added or removed, counts recounted and unchanged; the full gates on `92b81ae` (section 42); v0.37.

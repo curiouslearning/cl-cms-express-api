@@ -1,13 +1,13 @@
 ---
 id: parent-app-contract
 title: Reading the published content (Manifest v2) - contract for the parent app
-version: 1.1
-updated: 2026-12-14
+version: 1.2
+updated: 2026-12-18
 ---
 
 # Reading the published content (Manifest v2): contract for the parent app
 
-**Version 1.1 · 2026-12-14** · Companion to the **Curious Learning game developer specification**
+**Version 1.2 · 2026-12-18** · Companion to the **Curious Learning game developer specification**
 (`game-developer-spec`, section 11.8) · Public copy: `GET /api/public/developer-spec/parent-app-contract` · MCP tool:
 `developer_spec_get` with `{ "id": "parent-app-contract" }`
 
@@ -32,6 +32,12 @@ part of the contract.
   id**. A pack never changes after it is stored.
 - **App**: one game (or one book of the book player) in one language. It is made of two or three packs.
 - **App id**: the text that names an app, for example `ftm::en` (section 5).
+- **Language manifest**: staff's list, in the CMS, of the apps of one language, in display order, with the version of
+  each pack every app uses (its **pinned** versions). Each language file (section 4) is made from that language's
+  manifest: it lists the manifest's apps that are switched on and have every part they need, each with the packs the
+  manifest pins. A new upload changes no published file until staff add its game to the manifest or move a pin to it.
+  The CMS also keeps other manifests (for a study or a pilot); they are not published in this version. A language
+  manifest is not a pack's `manifest.json` (section 7), and the files do not name it.
 
 ## 2. The files at a glance
 
@@ -480,7 +486,8 @@ the samples list them engine, core, lang: find each pack by its `kind`, never by
      the next successful publish, and it is safe to use: before writing anything, the CMS checked that every pack and
      icon it names exists. Use it.
 3. For each app, compare the pack ids with the ones you installed. **The same pack id means the same files**: do not
-   download them again. A new pack id means new files: fetch its manifest and its files.
+   download them again. A new pack id means new files: fetch its manifest and its files. A new pack id appears when
+   staff move a pin of the language manifest to another version (or add a game); an upload alone changes nothing.
 4. Compare `title`, the app order and the other app fields, and update them; they cost no download.
 5. A new `icon.path` (or `icon.sha256`) means a new icon.
 6. Apply the new revision on the device only when everything it needs is downloaded and checked. Until then, keep
@@ -564,7 +571,7 @@ How the parts of the current parent app (`lib/manifest.ts`, `lib/manifestSlots.t
 
 | Today | In Manifest v2 |
 |---|---|
-| `static/manifests/index.json`: a listing of manifests (`id`, `type`, `langCode`, `displayName`, `devOnly`, `entryCount`, `updatedAt`) | `static/v2/index.json`: one entry per published language (`code`, names, `script`, `direction`, `appCount`). There are no `other` (test or study) manifests and no `devOnly` entries: a language is the manifest. |
+| `static/manifests/index.json`: a listing of manifests (`id`, `type`, `langCode`, `displayName`, `devOnly`, `entryCount`, `updatedAt`) | `static/v2/index.json`: one entry per published language (`code`, names, `script`, `direction`, `appCount`). Each language file is made from that language's manifest in the CMS (section 1); other manifests (study, pilot) are not published in this version, and there are no `devOnly` entries. |
 | `static/manifests/<id>.json` with `web_apps[]` | `static/v2/languages/<code>.json` with `apps[]` |
 | A manifest's `version` text, `updatedAt` | `revision` (an integer that only goes up) and `publishedAt` |
 | Numeric `appId` | Text app id, for example `ftm::en` (section 5) |
@@ -600,6 +607,10 @@ How the parts of the current parent app (`lib/manifest.ts`, `lib/manifestSlots.t
 
 ## Changelog
 
+- **1.2 — 2026-12-18** — The CMS now builds each language file from that language's manifest, which pins the version
+  of each pack (Git Issue #121): section 1 defines the language manifest (other manifests are not published in this
+  version), section 14 no longer says "a language is the manifest", and 9.3 says a new pack id appears when staff move
+  a pin or add a game, not at upload. The files, their fields and the samples are unchanged; `schemaVersion` stays 2.
 - **1.1 — 2026-12-14** — After an independent review (Git Issue #87): packs are ordered by `kind`, not by array
   position (sections 4, 6); what to do when a request fails (section 9.4); the checksum sample's exact bytes and
   hashes on the page (section 8); a missing file answers 403 or 404; a publish still writing makes a language file
