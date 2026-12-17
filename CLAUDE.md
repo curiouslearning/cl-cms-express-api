@@ -93,7 +93,8 @@ relevant sections before a task and update them in the same pull request (see "S
   merge.
 - Machine load: up to five agents at once. Each runs one test, typecheck, lint or build process at
   a time, in the foreground, with Jest at two workers (for example
-  `npm run test:coverage -- --maxWorkers=2`). A full local suite (a migration branch's `test:db`,
+  `npm run test:coverage -- --maxWorkers=2`; `npm run test:db` runs in band, so pass it no worker
+  flag). A full local suite (a migration branch's `test:db`,
   the release check, full local mode) is a heavy job: at most two run at once. Count them as the
   running `cl-cms-gates-pg-*` containers (name each heavy job's throwaway Postgres
   `cl-cms-gates-pg-<issue>`; `docker ps --format '{{.Names}}'`) and wait while two are up. Documents-only work
