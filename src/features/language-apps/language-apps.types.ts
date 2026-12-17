@@ -31,6 +31,11 @@ export interface ChosenPack {
   id: string;
   version: number;
   size: number | null;
+  /**
+   * #121: the newest version of this pack's part (the one live-version rule, ready or not). In a list built from a
+   * manifest the pack is the pinned version, and a newer upload shows here until someone moves the pin.
+   */
+  newest?: { id: string; version: number };
 }
 
 /** The content-store icon of the chosen language pack. */
@@ -75,6 +80,8 @@ export interface LanguageAppList {
   langCode: string;
   apps: LanguageApp[];
   visibleCount: number;
+  /** #121: the language manifest the list was built from; null when the language has none (nothing is published). */
+  manifest?: { id: string; version: number } | null;
 }
 
 /**
@@ -92,4 +99,12 @@ export interface ManifestEntryPins {
   langItemId: string;
   title: string | null;
   enabled: boolean;
+}
+
+/** A language's published manifest as the builder reads it (#121): which manifest, at which version, and its games. */
+export interface PublishedManifest {
+  langCode: string;
+  id: string;
+  version: number;
+  entries: readonly ManifestEntryPins[];
 }

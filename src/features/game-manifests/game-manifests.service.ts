@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { assembleManifestApps, type LanguageApp, type LanguageAppsInputs, type ManifestEntryPins } from '@/features/language-apps';
+import { assembleManifestApps, type LanguageApp, type LanguageAppsInputs, type ManifestEntryPins, type PublishedManifest } from '@/features/language-apps';
 import type { ContentItemRecord } from '@/features/content-items';
 import { BadRequestError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
 import type {
@@ -72,6 +72,11 @@ export interface GameManifestsService {
    * Answers the games after the change, in position order.
    */
   changeLanguageEntries: (code: string, by: string, edit: LanguageEntriesEdit) => Promise<ManifestEntryPins[]>;
+  /**
+   * The manifest Publish writes each of these languages' file from (T018), for those that have one: today the language
+   * manifest. The seam for #122, which chooses by state here and nowhere else. Two reads for any number of languages.
+   */
+  publishedManifests: (langCodes: readonly string[]) => Promise<PublishedManifest[]>;
 }
 
 /**
@@ -486,6 +491,19 @@ export function createGameManifestsService({
         langItemId,
         title,
         enabled,
+      }));
+    },
+
+    publishedManifests: async (langCodes) => {
+      const wanted = new Set(langCodes);
+      const manifests = (await repository.findAll({ purpose: 'language' })).filter((manifest) => wanted.has(manifest.langCode));
+      if (manifests.length === 0) return [];
+      const entries = await repository.findEntries(manifests.map((manifest) => manifest.id));
+      return manifests.map((manifest) => ({
+        langCode: manifest.langCode,
+        id: manifest.id,
+        version: manifest.version,
+        entries: entries.filter((entry) => entry.manifestId === manifest.id),
       }));
     },
 

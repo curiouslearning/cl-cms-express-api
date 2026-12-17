@@ -38,7 +38,7 @@ Feature: Safe clean-up of superseded versions (spec 035, CLT-213 AC13)
     When I GET "/api/content-items/c0000000-0000-4000-8000-000000000006"
     Then the response status should be 404
     When I GET "/api/languages/fr/apps"
-    Then the response field "apps.0.packs.1.version" should equal 4
+    Then the response field "apps.0.problems" should contain an item with "code" equal to "pinned-version-missing"
 
   Scenario: A version a recent revision uses stays, even when it is older than the newest 2
     Given the language "fr" can be published with the app "ftm"

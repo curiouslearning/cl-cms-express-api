@@ -313,8 +313,8 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(
-    /^a new version of the "([^"]*)"(?: "([^"]*)")? language pack of "([^"]*)" is uploaded(, its files not stored yet)?$/,
-    async (engine: string, book: string | undefined, lang: string, notStored: string | undefined) => {
+    /^a new version of the "([^"]*)"(?: "([^"]*)")? language pack of "([^"]*)" is uploaded(, its files not stored yet)?(?:, remembered as "([^"]*)")?$/,
+    async (engine: string, book: string | undefined, lang: string, notStored: string | undefined, name: string | undefined) => {
       const versions = (await ctx.repositories.contentItems.findAll({ kind: 'lang', engineSlug: engine, langCode: lang })).filter(
         (item) => item.bookSlug === (book ?? ''),
       );
@@ -324,6 +324,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       // Its own (absent) stored ZIP, so deleting an older version never touches this one's.
       const files = notStored === undefined ? {} : { packBytes: null, packFileCount: null };
       await ctx.repositories.contentItems.insert({ ...live, ...files, id, version: live.version + 1, storageKey: `zips/${id}.zip`, iconStorageKey: null, createdAt: new Date() });
+      if (name !== undefined) remembered[name] = id;
     },
   );
 
@@ -390,6 +391,21 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     for (const key of keys) await ctx.repositories.contentObjects.putBytes(key, Buffer.from('{}'), 'application/json');
   });
 
+  // #121: a version uploaded after the start is not pinned by any language manifest; ready, its pack manifest stored.
+  given(/^a new ready version of the "(.*)" engine pack is uploaded as "(.*)"$/, async (engine: string, name: string) => {
+    const live = await livePack('engine', engine);
+    const id = randomUUID();
+    await ctx.repositories.contentItems.insert({ ...live, id, version: live.version + 1, storageKey: `zips/${id}.zip`, packBytes: 300, packFileCount: 3, createdAt: new Date() });
+    await ctx.repositories.contentObjects.putBytes(packManifestPath(id), Buffer.from('{}'), 'application/json');
+    remembered[name] = id;
+  });
+
+  given(/^the content item remembered as "(.*)" is gone$/, async (name: string) => {
+    const id = remembered[name];
+    if (id === undefined) throw new Error(`Nothing remembered as "${name}"`);
+    expect(await ctx.repositories.contentItems.deleteByIds([id])).toBe(1);
+  });
+
   given(/^the pack manifest of the "(.*)" "(.*)" (lang|engine) pack is missing from the content store$/, async (lang: string, engine: string, kind: string) => {
     const pack = kind === 'lang' ? await livePack('lang', engine, lang) : await livePack('engine', engine);
     await ctx.repositories.contentObjects.delete(packManifestPath(pack.id));
@@ -440,14 +456,26 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(assets?.[0]).toEqual(JSON.parse(first) as unknown);
   });
 
-  then(/^the content store file "(.*)" field "(.*)" should equal (.+)$/, async (key: string, path: string, json: string) => {
+  const storedField = async (key: string, path: string): Promise<unknown> => {
     const object = await ctx.repositories.contentObjects.get(key);
     if (!object) throw new Error(`The content store has no ${key}`);
-    const value = path.split('.').reduce<unknown>(
+    return path.split('.').reduce<unknown>(
       (at, part) => (at !== null && typeof at === 'object' ? (at as Record<string, unknown>)[part] : undefined),
       JSON.parse(Buffer.from(object.bytes).toString('utf8')),
     );
-    expect(value).toEqual(JSON.parse(json) as unknown);
+  };
+
+  then(/^the content store file "(.*)" field "(.*)" should (not )?equal (.+)$/, async (key: string, path: string, not: string | undefined, json: string) => {
+    const value = await storedField(key, path);
+    if (not === undefined) expect(value).toEqual(JSON.parse(json) as unknown);
+    else expect(value).not.toEqual(JSON.parse(json) as unknown);
+  });
+
+  then(/^the content store file "(.*)" field "(.*)" should (not )?be the remembered "(.*)"$/, async (key: string, path: string, not: string | undefined, name: string) => {
+    const value = await storedField(key, path);
+    if (remembered[name] === undefined) throw new Error(`Nothing remembered as "${name}"`);
+    if (not === undefined) expect(value).toBe(remembered[name]);
+    else expect(value).not.toBe(remembered[name]);
   });
 
   then(/^the content store should not hold "(.*)"$/, async (key: string) => {
@@ -1930,7 +1958,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the response field "(.*)" should include an item matching:$/, (path: string, json: string) => {
-    expect(field(path)).toEqual(expect.arrayContaining([expect.objectContaining(JSON.parse(json) as object)]));
+    expect(field(path)).toEqual(expect.arrayContaining([expect.objectContaining(JSON.parse(fill(json)) as object)]));
   });
 
   then(/^no problem of the response should be for the language "(.*)"$/, (lang: string) => {

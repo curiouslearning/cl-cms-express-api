@@ -46,15 +46,17 @@ Feature: Deleting one pack version (spec 035, CLT-213 AC10-AC12)
     And content item "c0000000-0000-4000-8000-000000000012" should be a pending pack deletion by "editor@curiouslearning.org"
     When I GET "/api/languages/en/apps"
     Then the response field "apps.0.appKey" should equal "ftm"
-    And the response field "apps.0.packs.1.id" should equal "c0000000-0000-4000-8000-000000000003"
-    And the response field "apps.0.packs.1.version" should equal 1
+    And the response field "apps.0.problems" should contain an item with "code" equal to "pinned-version-missing"
 
   Scenario: A version only an older recent revision uses is deleted, and its public files are kept (AC11)
     Given the language "en" can be published with the app "ftm"
     And I am signed in as an editor
     And I POST "/api/revisions"
-    And a new version of the "ftm" language pack of "en" is uploaded
+    And a new version of the "ftm" language pack of "en" is uploaded, remembered as "newLang"
     And the language "en" can be published with the app "ftm"
+    And I GET "/api/game-manifests/language/en"
+    And I remember the response field "id" as "en"
+    And I send PUT "/api/game-manifests/{{en}}/entries/ftm/pins/lang" with the body { "itemId": "{{newLang}}" }
     And I POST "/api/revisions"
     When I DELETE "/api/content-items/c0000000-0000-4000-8000-000000000012"
     Then the response status should be 204
@@ -63,12 +65,13 @@ Feature: Deleting one pack version (spec 035, CLT-213 AC10-AC12)
     When I GET "/api/content-items/c0000000-0000-4000-8000-000000000012"
     Then the response status should be 404
 
-  Scenario: Deleting the newest version makes the app list use the next newest (AC12)
+  Scenario: Deleting the pinned version leaves the app list with nothing to fall back to: it shows the problem (AC12; #121)
+    The language manifests pin a version; the app list no longer falls back to the next newest.
     Given I am signed in as an editor
     When I DELETE "/api/content-items/c0000000-0000-4000-8000-000000000006"
     Then the response status should be 204
     When I GET "/api/languages/fr/apps"
-    Then the response field "apps.0.packs.1.id" should equal "c0000000-0000-4000-8000-000000000005"
+    Then the response field "apps.0.problems" should contain an item with "code" equal to "pinned-version-missing"
 
   Scenario: A contributor may not delete a version (AC10)
     Given I am signed in as a contributor

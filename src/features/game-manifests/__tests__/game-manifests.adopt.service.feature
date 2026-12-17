@@ -128,3 +128,15 @@ Feature: Today's app lists become the language manifests at the first start (#12
     Then the language manifest of "ha" should list ""
     And the game "crwp:the-cat" of "sw" should pin "engine-crwp-v4, core-crwp-the-cat-v2, lang-crwp-the-cat-sw-v7"
     And "game manifest rebuilt" should have been logged only for ""
+
+  # T018 (SC-001): the change-over is byte-safe. The v2 files Publish generates from the freshly made language manifests
+  # equal, byte for byte, those it generated from the app lists before; the preview compares exactly these files with
+  # the live revision, so it is unchanged too.
+  Scenario: Publish from the freshly made manifests writes the same bytes as from the app lists (T018)
+    Given the language pack of "letter-trace" in "sw" v1, removed from the Apps tab
+    And the language pack of "ftm" in "sw" v4, not ready
+    When the language manifests are ensured
+    Then the v2 files from the language manifests should equal those from the app lists, byte for byte, and list 2 apps
+
+  Scenario: The same holds for 300 generated sets of packs, overrides and languages (T018)
+    Then for 300 generated sets of packs and overrides, the v2 files from the freshly made manifests should equal those from the app lists, byte for byte

@@ -209,3 +209,14 @@ Feature: Requirements read tools: a game's list in force and its check in one la
       | {"engineSlug":"ftm","language":"en","maxItemsPerRule":201}   |
       | {"engineSlug":"ftm","language":"en","maxItemsPerRule":1.5}   |
       | {"engineSlug":"ftm","language":"en","rules":[]}              |
+
+  @tool:requirements_list_missing
+  Scenario: The app entry comes from the language manifest (#121 T018)
+    Given an "upload" token owned by a "contributor"
+    And I call the tool "game_manifests_get" with {"language":"en"}
+    And I remember the result field "id" as "en"
+    And an admin sends PATCH "/api/game-manifests/{{en}}/entries/ftm" with {"enabled":false}
+    When I call the tool "requirements_list_missing" with {"engineSlug":"ftm","language":"en"}
+    Then the result "app.appKey" equals "ftm"
+    And the result "app.state" equals "off"
+    And the result "app.visible" equals false

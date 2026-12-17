@@ -245,7 +245,7 @@ versions; the content copy moves manifests.
   start of this version, so manifests made later (a new language's empty one, this start's own) are never rebuilt. The
   repository gains `stepDone` and `recordStep` (contract on mock and Postgres); the content copy leaves the table
   behind.
-- [ ] T018 [US1, US2] Builder from manifests. `src/features/game-manifests` `publishedManifestOf(langCode)` (the seam
+- [X] T018 [US1, US2] Builder from manifests. `src/features/game-manifests` `publishedManifestOf(langCode)` (the seam
   for #122: the language manifest); `src/features/language-apps/language-apps.builder.ts` and `.inputs.ts`: lists
   come from `assembleManifestApps` over the published manifest's entries (a port wired in `src/app.ts`), then the
   games available to add as `state: 'removed'`; `LanguageApp` lists gain optional `manifest { id, version }` and per
@@ -253,6 +253,15 @@ versions; the content copy moves manifests.
   and generated sets of packs and overrides, the preview and the generated v2 files after the start-up step equal
   those of the old builder byte for byte); Story 2 scenarios 1 to 7 in `revisions.api.feature`; the asset set and
   the requirements tool's app entry come from the manifest (one scenario each).
+  *Built* (code on `develop` as the base): the seam is `publishedManifests(langCodes)` (a batch, two reads for any
+  number of languages, so Home's `include=checks` and the snapshot stay one load), not `publishedManifestOf`; the
+  builder's optional port `manifests` is wired in `src/app.ts`, and `assemblePublishedApps` (pure, exported) builds
+  each list. The Apps tab's previous-image builder stays on the automatic rule. The equality scenarios compare
+  `generateV2Files` over 300 seeded random sets; the preview compares exactly those files, so it is covered by them.
+  Story 8 scenario 1 is in `language-apps.api.feature` and `language-apps.mcp.feature`. Existing scenarios that
+  uploaded a version and expected it to ship now move the pin first (preview AC2, `revisions_get_status`, delete
+  AC11); scenarios that deleted a pinned version now expect `pinned-version-missing` on the app list (delete AC11
+  force, AC12, clean-up AC13) until T025 refuses that delete and keeps pinned versions.
 - [ ] T019 [US7] Revisions record their manifests. `revisions.service.ts` fills `manifests` (one
   `{ langCode, manifestId, version }` per language file, in file order) on Publish and copies the target's on a
   rollback; `Revision`/`RevisionDetail` gain optional `manifests`; OpenAPI. Scenarios first: Story 7 scenarios 1 to 3

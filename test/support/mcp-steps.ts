@@ -460,6 +460,14 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(response.status).toBeLessThan(300);
   });
 
+  // #121: a version uploaded later ships only once the language manifest pins it; an admin moves the pin over REST.
+  given(/^the language manifest of "(.*)" pins the "(engine|core|lang)" version "(.*)" of "(.*)"$/, async (lang: string, kind: string, name: string, appKey: string) => {
+    const manifest = await ctx.repositories.gameManifests.findLanguageManifest(lang);
+    if (!manifest) throw new Error(`No language manifest of "${lang}"`);
+    const response = await sendAsAdmin('PUT', `/api/game-manifests/${manifest.id}/entries/${appKey}/pins/${kind}`, `{"itemId":"{{${name}}}"}`);
+    expect(response.status).toBe(200);
+  });
+
   given(/^a new version of the "(.*)" language pack of "(.*)" is uploaded, remembered as "(.*)"$/, async (engine: string, lang: string, name: string) => {
     const newest = await newestPack('lang', engine, lang);
     const id = randomUUID();

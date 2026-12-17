@@ -150,7 +150,7 @@ Feature: A language's apps and their overrides through HTTP (spec 035, CLT-213)
       | PUT    | /api/languages/en/apps/order             | { "appKeys": "ftm" }              |
       | PUT    | /api/languages/en/apps/order             | { "appKeys": ["Not A Key"] }      |
 
-  Scenario: A removed app stays removed, and an off app keeps its title and order, when new versions arrive (AC7)
+  Scenario: A removed app stays removed, and an off app keeps its title and order, when new versions arrive; the pin stays where it was (AC7; #121)
     Given I am signed in as an editor
     When I send PUT "/api/languages/en/apps/ftm/state" with the body { "state": "off" }
     And I send PUT "/api/languages/en/apps/crwp:the-cat/state" with the body { "state": "removed" }
@@ -162,7 +162,8 @@ Feature: A language's apps and their overrides through HTTP (spec 035, CLT-213)
     And the response field "apps.0.state" should equal "off"
     And the response field "apps.0.title" should equal "Feed The Monster (English)"
     And the response field "apps.0.order" should equal 1
-    And the response field "apps.0.packs.1.version" should equal 3
+    And the response field "apps.0.packs.1.version" should equal 2
+    And the response field "apps.0.packs.1.newest.version" should equal 3
     And the response field "apps.1.state" should equal "removed"
     And the response field "apps.1.packs.2.version" should equal 2
 
@@ -195,3 +196,27 @@ Feature: A language's apps and their overrides through HTTP (spec 035, CLT-213)
     And the response field "version" should equal 3
     And the stored override "en/ftm" should be state "on", title "Feed The Monster (English)", order 2, by "editor@curiouslearning.org"
     And the stored override "en/crwp:the-cat" should be state "on", no title, order 1, by "editor@curiouslearning.org"
+
+  # #121 Story 8, scenario 1 (T018): the list is the language manifest. A change made on the manifest itself (not
+  # through the Apps tab) shows at once; the packs are the pinned versions, each with the newest of its part.
+  Scenario: The Apps tab lists the language manifest's games, pinned and newest versions, then the games not in it as removed (#121 Story 8, scenario 1)
+    Given I am signed in as an editor
+    And a new version of the "ftm" language pack of "en" is uploaded
+    And I GET "/api/game-manifests/language/en"
+    And I remember the response field "id" as "en"
+    And I send PUT "/api/game-manifests/{{en}}/order" with the body { "appKeys": ["crwp:the-cat", "ftm"] }
+    And I PATCH "/api/game-manifests/{{en}}/entries/ftm" with:
+      """
+      { "title": "Feed (from the manifest)" }
+      """
+    And I DELETE "/api/game-manifests/{{en}}/entries/crwp:the-cat"
+    When I GET "/api/languages/en/apps"
+    Then the response status should be 200
+    And the response field "manifest.id" should be the remembered "en"
+    And the response field "manifest.version" should equal 4
+    And the response field "apps" should be a list whose "appKey" values are "ftm, crwp:the-cat"
+    And the response field "apps.0.title" should equal "Feed (from the manifest)"
+    And the response field "apps.1.state" should equal "removed"
+    And the response field "apps.1.visible" should equal false
+    And the response field "apps.0.packs.1.kind" should equal "lang"
+    And the response field "apps.0.packs.1.newest.version" should be one more than the response field "apps.0.packs.1.version"

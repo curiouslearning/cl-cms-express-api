@@ -42,10 +42,11 @@ Feature: Publish status read tool: revisions_get_status (spec 085, issue #85)
     And the result "pending.comparedTo" equals {"number":1,"rollbackOf":null}
 
   @tool:revisions_get_status
-  Scenario: A newer language pack is a pending change of its language
+  Scenario: A newer language pack, once pinned, is a pending change of its language (#121)
     Given an "upload" token owned by a "contributor"
     And an admin publishes the language "en" with the app "ftm"
     And a new version of the "ftm" language pack of "en" is uploaded, remembered as "v3"
+    And the language manifest of "en" pins the "lang" version "v3" of "ftm"
     When I call the tool "revisions_get_status" with {}
     Then the result "pending" without its caps matches the REST response of GET "/api/revisions/preview"
     And the result "languages.0.langCode" equals "en"
@@ -81,6 +82,8 @@ Feature: Publish status read tool: revisions_get_status (spec 085, issue #85)
     And an admin publishes the language "fr" with the app "ftm"
     And a new version of the "ftm" language pack of "en" is uploaded, remembered as "v-en"
     And a new version of the "ftm" language pack of "fr" is uploaded, remembered as "v-fr"
+    And the language manifest of "en" pins the "lang" version "v-en" of "ftm"
+    And the language manifest of "fr" pins the "lang" version "v-fr" of "ftm"
     When I call the tool "revisions_get_status" with {"maxItems":1}
     Then the result "languages" has 1 item
     And the result "languagesTotal" equals 2
