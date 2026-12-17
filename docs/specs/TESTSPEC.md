@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.37 (the developer documents describe the manifests) · **Last updated:** 2026-12-18
-**Trace targets:** PRD v0.23 · DEVSPEC v0.35 · UISPEC v0.1
+**Status:** v0.38 (CI is a branch's one full test run) · **Last updated:** 2026-12-18
+**Trace targets:** PRD v0.23 · DEVSPEC v0.36 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-53, defined in the PRD) each test group checks, which checks are done by
@@ -818,7 +818,7 @@ Written procedures only; none runs in CI.
 | Boot check locally (R-45) | `bash scripts/ci/boot-check.sh` from the repository root after `npm ci` (`BOOT_CHECK_PORT=<port>` when 5719 is taken) | `boot check passed`, exit 0, nothing left listening on the port (the `gates` job runs the same) |
 | Workflow lint locally | `docs/deploy.md` "Checking changes locally": `bash -n` on `scripts/ci/*.sh`, `actionlint` in Docker | no findings (CI repeats this in `ci-scripts` and `workflows`) |
 | Dependabot action updates | `.github/dependabot.yml`: a person reviews and merges each pull request after CI | the four checks pass |
-| Independent review | Constitution, "Development Workflow & Quality Gates": once the branch's full gates pass, a reviewer separate from the author reviews the branch locally, before it is pushed and its pull request is opened, started by the session that started the work; each finding becomes a task, and the pull request description lists the findings and the commits that fixed them | findings closed as task commits on the same branch |
+| Independent review | Constitution, "Development Workflow & Quality Gates": once the branch's task commits are in, a reviewer separate from the author reviews the branch locally, before it is pushed and its pull request is opened, started by the session that started the work; each finding becomes a task, and the pull request description lists the findings and the commits that fixed them | findings closed as task commits on the same branch |
 
 The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`deploy-vm.sh`, described in
 `docs/migrations.md`), not in this repo; they were not checked here.
@@ -1023,18 +1023,22 @@ Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `t
 
 ## 43. What counts as passing [auto]
 
-**Before every commit** (`CLAUDE.md`, constitution Principle VIII), each run as its own step and all green:
+**Before every commit**, **fast mode**, the default (`CLAUDE.md`, constitution Principle VIII and "Living Specs (SDAD)
+and Spec Kit"): `npm run typecheck`, `npm run lint` and the tests for the files the commit touches, each run as its own
+step and all green, and the body carries the line `Gates (fast mode): <what was run>`. A commit that changes only
+documents runs lint and the tests that read those documents (`env-docs`, `developer-spec.service`, `architecture`).
+
+**The full gates** are:
 
 1. `npm run typecheck`
 2. `npm run lint`
 3. `npm run test:coverage`, with the 80% threshold met
 4. `npm run test:db`, with its 80% threshold met
 
-**Fast mode** (constitution, "Living Specs (SDAD) and Spec Kit") is the one exception, used only when the user asks
-for it: a commit runs typecheck, lint and the tests for the files it touches, and its body carries the line
-`Gates (fast mode): <what was run>`. The full gates run at the end of the branch, before the review, and again after
-the review's last fix, before the push; when the review has no findings, one run is enough. A commit that changes only documents runs lint and the tests that read those documents (`env-docs`,
-`developer-spec.service`, `architecture`).
+CI on the pull request is a branch's one full run (below); no full local run comes before the push (Git Issue #143).
+A red check is fixed on the branch, one commit per failure, and pushed again. They run locally only: once before the
+push of a branch that adds or changes a migration (`npm run test:db`); in the release check (one full run of
+`develop`, below); and at every commit in **full local mode**, when a person asks for it (for example when CI is down).
 
 A change that needs no feature folder (typos, dependency bumps, configuration, documentation only) runs the same gates.
 
@@ -1052,7 +1056,11 @@ both with `scripts/ci/boot-check.sh` (section 5). A failing test, type error, li
 A branch is reviewed by a reviewer separate from its author before it is pushed and its pull request into `develop` is
 opened (section 40), and a person reviews every pull request before it merges (constitution, "Development Workflow &
 Quality Gates"). The release pull request from `develop` into `main`, opened only when a person asks for it (meant once
-each working day), gets a light final review, runs the checks again, and merges only when a person says so.
+each working day), gets a light final review and its check step: CI on the release pull request; one full local run
+of `develop` in Docker (`test:coverage`, then `test:db`), started when it opens; and, when the release carries a
+migration, the up → down → up round trip (in that `test:db` run) and the previous image's tests on the new schema
+(`env.README.md`, "Local Postgres"). The release pull request lists the three results, and it merges only when a
+person says so.
 
 Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blockers; none exist after the merge of
 `develop` (`6af7a60`) into `issue-72`.
@@ -1242,3 +1250,4 @@ before `develop` goes into `main`).
 - 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 2 (Git Issue #121): sections 1, 15, 19, 20, 21, 24, 34 and 46 count the 39 added scenarios (13 rewritten, none removed) and the new `game-manifests.expand.db.feature`; section 42 gives the full gates on `3a65a58` (4930 and 2771 tests); v0.36, above `develop`'s v0.35 after merging `63df276` (#114), replacing the v0.33 this branch first planned.
 - 2026-12-17 — George Dzavashvili — Review of Manifests in the API pull request 2 (Git Issue #121, T050 to T057): sections 1, 15, 39 and 46 count the 7 added scenarios (none rewritten or removed) and the new `game-manifests.pin-lock.db.feature`; section 42 gives the full gates on `bbee0d1` (4933 and 2776 tests); still v0.36.
 - 2026-12-18 — George Dzavashvili — Manifests in the API, pull request 3 (Git Issue #121): the version scenarios of `developer-spec` move to `game-developer-spec` 2.3 and `parent-app-contract` 1.2 (section 29); no scenario added or removed, counts recounted and unchanged; the full gates on `92b81ae` (section 42); v0.37.
+- 2026-12-18 — George Dzavashvili — CI is the one full test run (Git Issue #143, `specs/143-ci-one-full-run`): section 43 makes fast mode the default at every commit, CI on the pull request a branch's one full run (a red check fixed one commit per failure), runs `test:db` locally once for a migration branch, names the release check's three results and keeps full local mode for when a person asks; section 40's independent review starts once the branch's task commits are in.
