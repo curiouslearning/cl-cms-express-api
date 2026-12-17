@@ -11,3 +11,4 @@ export type {
 } from './game-manifests.repository';
 export { gameManifestsFixtures } from './game-manifests.fixtures';
 export { createMockGameManifestsRepository } from './game-manifests.repository.mock';
+export { createPostgresGameManifestsRepository, deleteGameManifestsOfLanguage } from './game-manifests.repository.postgres';

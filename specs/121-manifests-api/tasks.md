@@ -72,7 +72,7 @@ list worked out from the uploads); pull request 2 switches them.
   language manifest per language; write replaces entries and keeps positions as written; a write that returns nothing
   changes nothing; a failing write stores nothing; two concurrent writes both apply, one after the other; remove and
   its refusal; delete by language leaves other languages; returned rows are copies.
-- [ ] T003 Postgres repository and registration. `game-manifests.repository.postgres.ts`
+- [X] T003 Postgres repository and registration. `game-manifests.repository.postgres.ts`
   (`createPostgresGameManifestsRepository(db)`: `select … for update` on the manifest row inside one transaction per
   write; `deleteGameManifestsOfLanguage(tx, code)` for the language delete), `__tests__/game-manifests.repository.db.steps.ts`
   (the same contract on Postgres), `src/shared/data/repositories.ts` (`gameManifests` in `Repositories`, the mock and

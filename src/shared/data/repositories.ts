@@ -21,6 +21,11 @@ import {
 } from '@/features/content-items';
 import { createMockEnginesRepository, createPostgresEnginesRepository, type EnginesRepository } from '@/features/engines';
 import {
+  createMockGameManifestsRepository,
+  createPostgresGameManifestsRepository,
+  type GameManifestsRepository,
+} from '@/features/game-manifests';
+import {
   createMockLanguageAppOverridesRepository,
   createPostgresLanguageAppOverridesRepository,
   deleteLanguageAppOverrides,
@@ -102,6 +107,8 @@ export interface Repositories {
   /** Per-language overrides of the automatic app list (spec 029); edited through /api/languages/:code/apps (spec 035). */
   languageAppOverrides: LanguageAppOverridesRepository;
   contentItems: ContentItemsRepository;
+  /** Manifests: each language's list of games with a pinned version of each part (#121). */
+  gameManifests: GameManifestsRepository;
   uploadClaims: UploadClaimsRepository;
   /** Deleted versions whose public files are not all deleted yet (spec 035). */
   pendingPackDeletions: PendingPackDeletionsRepository;
@@ -186,6 +193,7 @@ export const createMockRepositories = (): Repositories => {
     languageAppOverrides,
     languages,
     contentItems: createMockContentItemsRepository(),
+    gameManifests: createMockGameManifestsRepository(),
     uploadClaims: createMockUploadClaimsRepository(),
     pendingPackDeletions: createMockPendingPackDeletionsRepository(),
     manifests: createMockManifestsRepository(),
@@ -223,6 +231,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
     },
   }),
   contentItems: createPostgresContentItemsRepository(db),
+  gameManifests: createPostgresGameManifestsRepository(db),
   uploadClaims: createPostgresUploadClaimsRepository(db),
   pendingPackDeletions: createPostgresPendingPackDeletionsRepository(db),
   manifests: createPostgresManifestsRepository(db),
