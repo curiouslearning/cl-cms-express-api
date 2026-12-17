@@ -398,6 +398,17 @@ The independent review of `535ee80` (APPROVE WITH NITS). Ids continue after T049
   0037 rows of `docs/migrations.md` and DEVSPEC 39.4: the Apps-tab edits made on the previous image (written only to
   `language_app_overrides`) are lost when this image runs again; re-apply them by hand, and deleting the
   `game_manifest_steps` row helps only the manifests nobody edited.
+- [X] T052 A pin and the delete of its version wait for each other (automated security check of T050). T050 locked
+  the rows on the delete's side only; a manifest write took no lock on what it pins, so a pin not yet committed when
+  the delete read the pins could still leave a manifest pinning a deleted row. `game-manifests.repository.postgres.ts`:
+  `insert` and `write` lock the versions they newly pin through the `lockPins` port (content items'
+  `lockContentItemsIn`, `select … for key share` in id order, wired in `src/shared/data/repositories.ts`) in their own
+  transaction, and a version already gone is 422 `UNKNOWN_VERSION` with nothing stored; a pin the manifest already held
+  is not checked. This covers every manifest write (adding a game, moving a pin, the Apps tab, the start-up step and
+  its refresh); the content copy loads into an empty database in one transaction with its content items, so it needs
+  none. `deleteUnpinned` locks its rows in id order too. No foreign keys; the mock is unchanged. Scenarios first in
+  `game-manifests.pin-lock.db.feature` (Postgres only), each holding the other side's transaction open by hand, so
+  they fail on every run without the lock.
 
 ---
 

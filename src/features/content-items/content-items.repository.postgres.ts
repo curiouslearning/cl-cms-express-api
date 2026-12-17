@@ -21,6 +21,22 @@ const filterBy = (filter: ContentItemFilter): SQL | undefined =>
     filter.langCode === undefined ? undefined : eq(contentItemsTable.langCode, filter.langCode),
   );
 
+/**
+ * Locks these content items FOR KEY SHARE inside `tx`, in id order, and answers those that exist (#121 review): a
+ * manifest write takes it for the versions it newly pins, so it and a version's delete (which locks the row FOR
+ * UPDATE before reading the pins) wait for each other. Uploads' updates (FOR NO KEY UPDATE) do not wait for it.
+ */
+export async function lockContentItemsIn(tx: DbTx, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await tx
+    .select({ id: contentItemsTable.id })
+    .from(contentItemsTable)
+    .where(inArray(contentItemsTable.id, [...ids]))
+    .orderBy(contentItemsTable.id)
+    .for('key share');
+  return new Set(rows.map((row) => row.id));
+}
+
 export interface PostgresContentItemsOptions {
   /** Which of these ids a manifest pins, read inside the delete's transaction (#121 review; wired in repositories.ts). */
   pinnedIn?: (tx: DbTx, ids: readonly string[]) => Promise<ReadonlySet<string>>;
@@ -66,6 +82,7 @@ export function createPostgresContentItemsRepository(
           .select({ id: contentItemsTable.id })
           .from(contentItemsTable)
           .where(inArray(contentItemsTable.id, distinct))
+          .orderBy(contentItemsTable.id)
           .for('update');
         const existing = new Set(locked.map((row) => row.id));
         const present = distinct.filter((id) => existing.has(id));

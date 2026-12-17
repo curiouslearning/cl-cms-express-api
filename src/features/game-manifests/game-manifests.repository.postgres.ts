@@ -2,6 +2,7 @@ import { and, eq, inArray, or } from 'drizzle-orm';
 import type { DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { uniqueViolationConstraint } from '@/shared/db/rows';
+import { UnprocessableEntityError } from '@/shared/http/errors';
 import {
   assertDistinctEntries,
   byListOrder,
@@ -67,8 +68,35 @@ export async function deleteGameManifestsOfLanguage(tx: DbTx | Queries, langCode
   return deleted.length;
 }
 
+export interface PostgresGameManifestsOptions {
+  /**
+   * Locks the content items a write newly pins inside its transaction and answers those that exist (#121 review;
+   * content items' `lockContentItemsIn`, wired in repositories.ts). Not wired: nothing is locked or checked.
+   */
+  lockPins?: (tx: DbTx, itemIds: readonly string[]) => Promise<ReadonlySet<string>>;
+}
+
+const pinsOf = (entries: readonly GameManifestEntryRecord[]): string[] =>
+  entries.flatMap(({ engineItemId, coreItemId, langItemId }) => [engineItemId, coreItemId, langItemId]).filter((id): id is string => id !== null && id !== '');
+
 /** Postgres implementation of GameManifestsRepository; behaves like the mock (game-manifests.repository.feature). */
-export function createPostgresGameManifestsRepository(db: Database): GameManifestsRepository {
+export function createPostgresGameManifestsRepository(db: Database, { lockPins }: PostgresGameManifestsOptions = {}): GameManifestsRepository {
+  /**
+   * Locks the versions `entries` pin that `before` did not (#121 review), so a version's delete cannot come between
+   * this write and its commit; a version already gone is UNKNOWN_VERSION, as a pin to an unknown version is, and the
+   * transaction stores nothing. A pin the manifest already held is not checked again (it may show
+   * `pinned-version-missing`).
+   */
+  const lockNewPins = async (tx: DbTx, entries: readonly GameManifestEntryRecord[], before: readonly GameManifestEntryRecord[] = []): Promise<void> => {
+    if (lockPins === undefined) return;
+    const held = new Set(pinsOf(before));
+    const wanted = [...new Set(pinsOf(entries))].filter((id) => !held.has(id));
+    if (wanted.length === 0) return;
+    const present = await lockPins(tx, wanted);
+    const missing = wanted.find((id) => !present.has(id));
+    if (missing !== undefined) throw new UnprocessableEntityError('UNKNOWN_VERSION', `There is no version "${missing}"`);
+  };
+
   /** The manifest locked FOR UPDATE inside `tx`, with its games. */
   const locked = async (tx: DbTx, id: string): Promise<StoredGameManifest | undefined> => {
     const [row] = await tx.select().from(gameManifestsTable).where(eq(gameManifestsTable.id, id)).for('update');
@@ -106,6 +134,7 @@ export function createPostgresGameManifestsRepository(db: Database): GameManifes
       if (taken) return 'id-taken';
       try {
         await db.transaction(async (tx) => {
+          await lockNewPins(tx, next.entries);
           await tx.insert(gameManifestsTable).values(next.manifest);
           await insertEntries(tx, next.entries);
         });
@@ -126,6 +155,7 @@ export function createPostgresGameManifestsRepository(db: Database): GameManifes
         const next = await apply(current);
         if (next === undefined) return current;
         assertDistinctEntries({ ...next, manifest: { ...next.manifest, id } });
+        await lockNewPins(tx, next.entries, current.entries);
         const { id: _id, langCode: _langCode, ...fields } = next.manifest;
         await tx.update(gameManifestsTable).set(fields).where(eq(gameManifestsTable.id, id));
         await tx.delete(gameManifestEntriesTable).where(eq(gameManifestEntriesTable.manifestId, id));

@@ -15,6 +15,7 @@ import {
   createPostgresContentItemsRepository,
   createPostgresPendingPackDeletionsRepository,
   createPostgresUploadClaimsRepository,
+  lockContentItemsIn,
   type ContentItemsRepository,
   type PendingPackDeletionsRepository,
   type UploadClaimsRepository,
@@ -246,7 +247,8 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   }),
   // A version a manifest pins is never deleted: the pins are read inside the delete's transaction (#121 review).
   contentItems: createPostgresContentItemsRepository(db, { pinnedIn: pinnedItemIdsIn }),
-  gameManifests: createPostgresGameManifestsRepository(db),
+  // A manifest write locks the versions it newly pins, so it and their delete wait for each other (#121 review).
+  gameManifests: createPostgresGameManifestsRepository(db, { lockPins: lockContentItemsIn }),
   uploadClaims: createPostgresUploadClaimsRepository(db),
   pendingPackDeletions: createPostgresPendingPackDeletionsRepository(db),
   manifests: createPostgresManifestsRepository(db),
