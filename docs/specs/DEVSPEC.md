@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.34 (Publish reads the language manifests; after `develop`'s v0.33) · **Last updated:** 2026-12-17
-**Trace targets:** PRD v0.22 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.36
+**Status:** v0.35 (the developer documents describe the manifests) · **Last updated:** 2026-12-18
+**Trace targets:** PRD v0.23 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.37
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -1351,7 +1351,9 @@ overrides (21.2).
 - Manifest writes (Git Issue #121, `LanguageManifestPort { change, previousList }`, game-manifests
   `changeLanguageEntries`, no version check; a missing language manifest is made first): `on`/`off` sets the game's
   `enabled`; an app turned on (or reset) that the manifest does not list is added at the end, pinned to the newest
-  ready version of each part (else the newest, which then shows its problem), with the title its override kept;
+  ready version of each part (else the newest, which then shows its problem), with the title its override kept; a
+  part with no version at all (a Layout B game's core, when its language pack came first) is left unpinned, no later
+  upload fills that pin, and the game stays out of Publish (its problem shows) until an editor pins the core;
   `removed` takes the game out; a title on an app that is not a game of the manifest (shown as removed) is 404 (before
   #121 it was saved on the override; the web app offers "Edit title" only on apps that are not removed, so it never
   sends one); reorder sets the
@@ -1812,6 +1814,15 @@ no-cache`).
 - Documents live in `docs/game-developer-spec/` (read from the working directory; the image copies them):
   `game-developer-spec` (`game-developer-spec.md`, the default), `asset-requirements` (`asset-requirements.md`) and
   `parent-app-contract` (`parent-app-contract.md`: how the parent app reads the v2 files of sections 23 to 25).
+- Since Git Issue #121 (pull request 3) they describe the manifests of section 39: `game-developer-spec` 2.3 says an
+  upload ships only once staff add the game to the language manifest or move its pin (11.1, 11.8 and item 13 of
+  section 13), how a pin is moved today (the route `PUT /api/game-manifests/:id/entries/:appKey/pins/:kind`, or
+  removing and re-adding the game on the Apps tab, which puts it at the end; the Manifests page is Git Issue #123),
+  `newest`, `pinnedBy` and `game_manifests_get` (11.7, 11.9), `VERSION_IS_PINNED`, a missing pinned version and the
+  rollback warning (11.8); `parent-app-contract` 1.2 says each language file is made from that language's manifest and
+  other manifests are not published (sections 1 and 14), and that a new pack id appears when a pin moves (9.3). The
+  files, their fields and the samples are unchanged. The versions are pinned by `developer-spec.service.feature`,
+  `developer-spec.api.feature` and `developer-spec.mcp.feature`.
 - Each starts with front matter of exactly `id`, `title` (1 to 200), `version` (`major.minor`), `updated`
   (`YYYY-MM-DD`). `loadDeveloperSpec` stops start-up when the folder or a file is missing, the front matter is absent,
   malformed or has other keys, its id differs from the catalogue, a `**Version X · date**` line disagrees with it, or
@@ -2142,7 +2153,8 @@ cannot be deleted (16.3). The previous image still publishes from the overrides.
 `language_apps_*` tools keep them in step, so for their edits the previous image publishes the same lists (T024
 proves the two lists agree); the manifest REST writes of 39.1 (`POST /:id/entries`, `PATCH` and `DELETE
 /:id/entries/:appKey`, `PUT /:id/entries/:appKey/pins/:kind`, `PUT /:id/order`) change only the manifest, so the
-previous image does not publish what they change.
+previous image does not publish what they change. Game teams and the parent app team read this model in the developer
+documents (section 30: `game-developer-spec` 2.3, `parent-app-contract` 1.2) and `docs/mcp-tools.md` ("Manifests").
 
 ### 39.1 Routes
 
@@ -2218,7 +2230,7 @@ session-only is an open question for the product owner (review of pull request #
 | 409 | `ENTRY_EXISTS` | Adding a game the manifest lists |
 | 409 | `MANIFEST_FULL` | Adding a 501st game |
 | 422 | `LANGUAGE_PURPOSE` | Creating a manifest with the purpose `language` |
-| 422 | `NO_LANGUAGE_PACK`, `NO_ENGINE_PACK`, `NO_BOOK_PACK` | Adding a game a part of which has no version (the language pack in the manifest's language) |
+| 422 | `NO_LANGUAGE_PACK`, `NO_ENGINE_PACK`, `NO_BOOK_PACK` | Adding a game a part of which has no version (the language pack in the manifest's language); REST only: the Apps tab adds it with that part unpinned (section 21.2) |
 | 422 | `PACK_NOT_READY` | Adding a game a part of which has no stored version yet, or pinning a version not stored yet |
 | 422 | `UNKNOWN_VERSION`, `PIN_WRONG_SLOT` | Pinning an unknown version, or a version of another part |
 | 400 | `BAD_REQUEST` | An order that does not name every game once; a book pin on a game without a book |
@@ -2330,3 +2342,5 @@ change the language manifest (21.2).
 - 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 2 (Git Issue #121): Publish, the preview, the language assets and the Apps tab read the language manifests (sections 21, 22, 24, 25, 39); the Apps tab and `language_apps_*` write them; revisions record their manifests and the preview warns after a rollback (25); `VERSION_IS_PINNED` and `pinnedBy` (16.3, 28.5); table `game_manifest_steps` and the one-time refresh of untouched language manifests (8.2, 33, 39.4); the copy moves the manifests (33.1); the release gate between the two pull requests is lifted.
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (`63df276`, Git Issue #114, pull request #134) into Manifests in the API part 2 (Git Issue #121): both sides kept (section 19's reference kinds and #121's sections 8.2, 16, 21 to 25, 28.5, 33, 39); v0.34, one above `develop`'s v0.33, replacing the v0.31 this branch first took.
 - 2026-12-17 — George Dzavashvili — Review of Manifests in the API part 2 (Git Issue #121, T050 to T056): a pin and the delete of its version are atomic (16.3, 39.2: `deleteUnpinned`, the pin writes' `for key share` locks); rolling forward after the previous image and which edits it publishes (39, 39.4); the Apps tab's separate writes and retitling an app not in the manifest (21.2); still v0.34.
+- 2026-12-18 — George Dzavashvili — Manifests in the API, pull request 3 (Git Issue #121): section 30 records the developer documents' manifest model (`game-developer-spec` 2.3, `parent-app-contract` 1.2, samples unchanged) and section 39 points to them and to `docs/mcp-tools.md`; no behaviour change; v0.35.
+- 2026-12-18 — George Dzavashvili — Review of Manifests in the API part 3 (Git Issue #121, T059): a game the Apps tab adds before its core has no core pin, which no upload fills, and stays out of Publish until an editor pins the core (21.2); the 422 `NO_BOOK_PACK` row is REST only (39); still v0.35.

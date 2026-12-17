@@ -431,17 +431,40 @@ The independent review of `535ee80` (APPROVE WITH NITS). Ids continue after T049
 
 ## Pull request 3: Documents for developers (plan step 9)
 
-- [ ] T031 `docs/game-developer-spec/parent-app-contract.md` 1.1 → 1.2: sections 1 and 14 ("each language file is made
+- [X] T031 `docs/game-developer-spec/parent-app-contract.md` 1.1 → 1.2: sections 1 and 14 ("each language file is made
   from that language's manifest; other manifests are not published in this version"), 9.3 (a new pack id appears when
   staff move a pin); samples unchanged (`developer-spec.samples.feature` passes without `UPDATE_PARENT_APP_SAMPLES`).
-- [ ] T032 `docs/game-developer-spec/game-developer-spec.md`: sections 11.1, 11.7, 11.8 and checklist item 13 (an
+- [X] T032 `docs/game-developer-spec/game-developer-spec.md`: sections 11.1, 11.7, 11.8 and checklist item 13 (an
   upload ships once staff add the game or move the pin; `newest`; `pinnedBy`).
-- [ ] T033 `docs/mcp-tools.md`: the changed `language_apps_*`, `content_items_*`, `requirements_list_missing` and
+- [X] T033 `docs/mcp-tools.md`: the changed `language_apps_*`, `content_items_*`, `requirements_list_missing` and
   `revisions_get_status` entries and the overview; the tool count after #113 merges.
-- [ ] T034 `docs/specs/PRD.md`: R-40 (contract 1.2); version, date, change-log line.
-- [ ] T035 `docs/specs/DEVSPEC.md`: the contract version and the developer spec references; version, date,
+- [X] T034 `docs/specs/PRD.md`: R-40 (contract 1.2); version, date, change-log line.
+- [X] T035 `docs/specs/DEVSPEC.md`: the contract version and the developer spec references; version, date,
   change-log line.
-- [ ] T036 `docs/specs/TESTSPEC.md`: counts and gates; version, date, change-log line.
+- [X] T036 `docs/specs/TESTSPEC.md`: counts and gates; version, date, change-log line.
+
+### Review of pull request 3
+
+The independent review of `7bfbb04` (CHANGES REQUESTED, wording only). Ids continue after T057; one commit per
+finding; documents only, the document versions stay as they are.
+
+- [X] T058 The overview of `game-developer-spec` (review finding 1, high): "How it reaches children" said a new app is
+  on by default, against 11.1 and 11.8. Staff add the game or move its pins, then press Publish; the 2.3 change-log
+  entry names the overview.
+- [X] T059 A game added before its core (review finding 2, medium). Only REST `POST …/entries` refuses it (422
+  `NO_BOOK_PACK`, `PACK_NOT_READY`); the Apps tab's re-add and `language_apps_set_state` add it with a null core pin
+  (`changeLanguageEntries`), and no upload fills it. `game-developer-spec` 11.6, DEVSPEC 21.2 and the 422 row of 39,
+  `docs/mcp-tools.md` (language apps): it stays out of Publish until staff pin the core; DEVSPEC change-log line.
+- [X] T060 Which version a re-add pins (review finding 3, low). The Apps tab and `language_apps_set_state` pin
+  `newestReady ?? newest` per part: `game-developer-spec` 11.8 (adding a game, and moving a pin by re-adding) and the
+  language apps and Manifests overviews of `docs/mcp-tools.md` add "the newest if none is ready yet, which then shows
+  as a problem". The REST add pins ready versions only, so 11.8's adding sentence scopes it to the Apps tab. DEVSPEC
+  21.2 already says so.
+- [X] T061 What `available` lists (review finding 4, low): `game-developer-spec` 11.7 says the games with a ready
+  (fully stored) language pack, as `availableOf` in `game-manifests.view.ts` and DEVSPEC 39 do.
+- [X] T062 The pull request description (review finding 5, low), outside the repository: Release says staff add a game
+  with Re-add on the Apps tab (or the REST route), the rollback bullet points to `docs/migrations.md` 0036 for language
+  deletes; a Review section and a plain list of what to tell staff and game teams before the release.
 
 ---
 
