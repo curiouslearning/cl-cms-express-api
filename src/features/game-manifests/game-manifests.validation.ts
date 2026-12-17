@@ -46,3 +46,28 @@ export const gameManifestParamsSchema = z.object({ id: z.uuid() });
 
 /** `?expectedVersion=` of a delete. */
 export const expectedVersionQuerySchema = z.object({ expectedVersion: z.coerce.number().pipe(expectedVersionSchema).optional() }).strict();
+
+/** `<engine>` or `<engine>:<book>` (DEVSPEC 21.1). */
+const appKeySchema = z
+  .string()
+  .max(200)
+  .regex(/^[a-z0-9][a-z0-9-]*(?::[a-z0-9][a-z0-9-]*)?$/u, 'An app key is <engine> or <engine>:<book>: lower-case letters, digits and hyphens');
+
+export const gameManifestEntryParamsSchema = gameManifestParamsSchema.extend({ appKey: appKeySchema });
+
+export const gameManifestPinParamsSchema = gameManifestEntryParamsSchema.extend({ kind: z.enum(['engine', 'core', 'lang']) });
+
+export const addGameManifestEntrySchema = z.object({ appKey: appKeySchema, expectedVersion: expectedVersionSchema.optional() }).strict();
+
+/** Null, empty or whitespace only is the default title; at most 200 characters once trimmed. */
+export const changeGameManifestEntrySchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    title: z.string().trim().max(200).nullable().optional(),
+    expectedVersion: expectedVersionSchema.optional(),
+  })
+  .strict();
+
+export const pinGameManifestEntrySchema = z.object({ itemId: z.string().min(1).max(200), expectedVersion: expectedVersionSchema.optional() }).strict();
+
+export const orderGameManifestSchema = z.object({ appKeys: z.array(appKeySchema).max(500), expectedVersion: expectedVersionSchema.optional() }).strict();

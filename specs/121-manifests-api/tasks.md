@@ -142,7 +142,7 @@ list worked out from the uploads); pull request 2 switches them.
   (`requireRole(EDITOR_ROLES)`); 201 with `Location`; the error codes in OpenAPI's `Error` enum. Scenarios first in
   `game-manifests.api.feature`: create, rename with and without a stale version, delete a study, refuse the language
   manifest's delete, a contributor and an upload token refused (403).
-- [ ] T012 [US3, US4, US5] Entry writes over REST. `POST /:id/entries` (201, `Location: …/entries/<appKey>`),
+- [X] T012 [US3, US4, US5] Entry writes over REST. `POST /:id/entries` (201, `Location: …/entries/<appKey>`),
   `PATCH /:id/entries/:appKey`, `PUT /:id/entries/:appKey/pins/:kind`, `DELETE /:id/entries/:appKey` (200 with the
   manifest), `PUT /:id/order`; OpenAPI. Scenarios first in `game-manifests.api.feature`: add, retitle, switch off, move
   a pin back and forward, remove, reorder, each with its version; the refusals of `contracts/rest-api.md`; 403 for a

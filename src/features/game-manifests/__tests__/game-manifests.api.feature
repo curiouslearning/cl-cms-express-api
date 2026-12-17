@@ -131,3 +131,92 @@ Feature: Manifests through HTTP (#121)
     Then the response status should be 403
     When I GET "/api/game-manifests?purpose=study"
     Then the response field "items" should be a list whose "id" values are ""
+
+  Scenario: An editor adds, retitles, switches off, reorders and removes games, each change a new version (Stories 3 and 4)
+    Given I am signed in as an editor
+    And the language "en" can be published with the app "ftm"
+    And the language "en" can be published with the app "crwp:the-cat"
+    When I send POST "/api/game-manifests" with the body { "purpose": "pilot", "langCode": "en", "name": "Pilot" }
+    And I remember the response field "id" as "pilot"
+    Then the response field "available" should be a list whose "appKey" values are "ftm, crwp:the-cat"
+    When I send POST "/api/game-manifests/{{pilot}}/entries" with the body { "appKey": "ftm", "expectedVersion": 1 }
+    Then the response status should be 201
+    And the response header "Location" should match "^/api/game-manifests/[0-9a-f-]{36}/entries/ftm$"
+    And the response field "version" should equal 2
+    And the response field "entries" should be a list whose "appKey" values are "ftm"
+    And the response field "entries.0.enabled" should equal true
+    When I send POST "/api/game-manifests/{{pilot}}/entries" with the body { "appKey": "crwp:the-cat" }
+    Then the response status should be 201
+    When I send POST "/api/game-manifests/{{pilot}}/entries" with the body { "appKey": "ftm" }
+    Then the response status should be 409
+    And the error code should be "ENTRY_EXISTS"
+    When I send PATCH "/api/game-manifests/{{pilot}}/entries/crwp:the-cat" with the body { "title": "The Cat (pilot)", "enabled": false, "expectedVersion": 3 }
+    Then the response status should be 200
+    And the response field "version" should equal 4
+    And the response field "entries.1.title" should equal "The Cat (pilot)"
+    And the response field "entries.1.visible" should equal false
+    When I send PUT "/api/game-manifests/{{pilot}}/order" with the body { "appKeys": ["crwp:the-cat", "ftm"], "expectedVersion": 4 }
+    Then the response status should be 200
+    And the response field "entries" should be a list whose "appKey" values are "crwp:the-cat, ftm"
+    And the response field "version" should equal 5
+    When I send PUT "/api/game-manifests/{{pilot}}/order" with the body { "appKeys": ["ftm"] }
+    Then the response status should be 400
+    When I DELETE "/api/game-manifests/{{pilot}}/entries/crwp:the-cat?expectedVersion=4"
+    Then the response status should be 409
+    And the error code should be "MANIFEST_CHANGED"
+    When I DELETE "/api/game-manifests/{{pilot}}/entries/crwp:the-cat?expectedVersion=5"
+    Then the response status should be 200
+    And the response field "version" should equal 6
+    And the response field "entries" should be a list whose "position" values are "1"
+    And the response field "available" should be a list whose "appKey" values are "crwp:the-cat"
+    When I DELETE "/api/game-manifests/{{pilot}}/entries/crwp:the-cat"
+    Then the response status should be 404
+
+  Scenario: A pin moves to a newer version and back; only that manifest changes (Story 5, scenarios 1 to 3)
+    Given I am signed in as an editor
+    And the language "en" can be published with the app "ftm"
+    When I GET "/api/game-manifests/language/en"
+    And I remember the response field "id" as "en"
+    And I remember the response field "entries.0.packs.1.pinned.id" as "old"
+    Given a new version of the "ftm" language pack of "en" is uploaded
+    When I GET "/api/game-manifests/{{en}}"
+    Then the response field "entries.0.packs.1.pinned.id" should be the remembered "old"
+    And the response field "entries.0.packs.1.newerAvailable" should equal true
+    And I remember the response field "entries.0.packs.1.newest.id" as "new"
+    When I send PUT "/api/game-manifests/{{en}}/entries/ftm/pins/lang" with the body { "itemId": "{{new}}", "expectedVersion": 1 }
+    Then the response status should be 200
+    And the response field "version" should equal 2
+    And the response field "entries.0.packs.1.pinned.id" should be the remembered "new"
+    And the response field "entries.0.packs.1.newerAvailable" should equal false
+    And the response field "updatedBy" should equal "editor@curiouslearning.org"
+    When I send PUT "/api/game-manifests/{{en}}/entries/ftm/pins/lang" with the body { "itemId": "{{old}}" }
+    Then the response status should be 200
+    And the response field "entries.0.packs.1.pinned.id" should be the remembered "old"
+    And the response field "version" should equal 3
+    When I send PUT "/api/game-manifests/{{en}}/entries/ftm/pins/core" with the body { "itemId": "{{old}}" }
+    Then the response status should be 400
+    When I send PUT "/api/game-manifests/{{en}}/entries/ftm/pins/engine" with the body { "itemId": "{{old}}" }
+    Then the response status should be 422
+    And the error code should be "PIN_WRONG_SLOT"
+    When I send PUT "/api/game-manifests/{{en}}/entries/ftm/pins/lang" with the body { "itemId": "no-such-version" }
+    Then the response status should be 422
+    And the error code should be "UNKNOWN_VERSION"
+    When I send PUT "/api/game-manifests/{{en}}/entries/ftm/pins/icon" with the body { "itemId": "{{old}}" }
+    Then the response status should be 400
+
+  Scenario: A game without a ready language pack cannot be added
+    Given I am signed in as an editor
+    When I send POST "/api/game-manifests" with the body { "purpose": "study", "langCode": "en", "name": "Study" }
+    And I remember the response field "id" as "study"
+    And I send POST "/api/game-manifests/{{study}}/entries" with the body { "appKey": "letter-trace" }
+    Then the response status should be 422
+    And the error code should be "NO_LANGUAGE_PACK"
+
+  Scenario: Contributors cannot change games
+    Given I am signed in as a contributor
+    When I GET "/api/game-manifests/language/en"
+    And I remember the response field "id" as "en"
+    And I send PATCH "/api/game-manifests/{{en}}/entries/ftm" with the body { "enabled": false }
+    Then the response status should be 403
+    When I send PUT "/api/game-manifests/{{en}}/order" with the body { "appKeys": ["ftm", "crwp:the-cat"] }
+    Then the response status should be 403

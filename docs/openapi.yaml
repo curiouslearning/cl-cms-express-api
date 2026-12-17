@@ -1062,6 +1062,189 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/ManifestConflict' }
+  /api/game-manifests/{id}/entries:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [game-manifests]
+      operationId: addGameManifestEntry
+      summary: "#121: add a game at the end of a manifest, on, pinned to the newest ready version of each part"
+      description: >-
+        A game the manifest lists is 409 `ENTRY_EXISTS`; a manifest holds at most 500 games (409 `MANIFEST_FULL`). A
+        part with no version is 422 `NO_LANGUAGE_PACK` (in the manifest's language), `NO_ENGINE_PACK` or
+        `NO_BOOK_PACK`; a part none of whose versions is stored yet is 422 `PACK_NOT_READY`. Answers 201 with
+        `Location: /api/game-manifests/{id}/entries/{appKey}` and the manifest.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [appKey]
+              properties:
+                appKey: { $ref: '#/components/schemas/AppKey' }
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: Added.
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+        '422': { $ref: '#/components/responses/ManifestRefused' }
+  /api/game-manifests/{id}/entries/{appKey}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: appKey
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/AppKey' }
+    patch:
+      tags: [game-manifests]
+      operationId: changeGameManifestEntry
+      summary: "#121: switch a game on or off and/or set its title"
+      description: >-
+        `title` is trimmed; null, empty or whitespace only is the default title. Switching off keeps the game's place.
+        A change that changes something raises the manifest's version by one.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                enabled: { type: boolean }
+                title: { type: [string, 'null'], maxLength: 200 }
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+    delete:
+      tags: [game-manifests]
+      operationId: removeGameManifestEntry
+      summary: "#121: remove a game from a manifest; the positions close up"
+      description: >-
+        Answers 200 with the manifest (not 204): the editor needs the new version. A deliberate exception to "deletes
+        answer 204" for this sub-resource.
+      x-roles: [admin, user]
+      parameters:
+        - { name: expectedVersion, in: query, required: false, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+  /api/game-manifests/{id}/entries/{appKey}/pins/{kind}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: appKey
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/AppKey' }
+      - name: kind
+        in: path
+        required: true
+        schema: { type: string, enum: [engine, core, lang] }
+    put:
+      tags: [game-manifests]
+      operationId: pinGameManifestEntry
+      summary: "#121: move one part's pin of a game to another version of the same part, forward or back"
+      description: >-
+        `itemId` must be a version of the game's own part (same kind, game, book and, for a language pack, the
+        manifest's language), or 422 `PIN_WRONG_SLOT`; an unknown id is 422 `UNKNOWN_VERSION`; a version not stored
+        yet is 422 `PACK_NOT_READY`. `core` on a game without a book is 400 `BAD_REQUEST`. Only this game of this
+        manifest changes.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [itemId]
+              properties:
+                itemId: { type: string }
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+        '422': { $ref: '#/components/responses/ManifestRefused' }
+  /api/game-manifests/{id}/order:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [game-manifests]
+      operationId: orderGameManifest
+      summary: "#121: put a manifest's games in this order"
+      description: '`appKeys` must name every game of the manifest exactly once, or 400 `BAD_REQUEST` and nothing changes.'
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [appKeys]
+              properties:
+                appKeys: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/AppKey' } }
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
   /api/content-items:
     get:
       tags: [content]
