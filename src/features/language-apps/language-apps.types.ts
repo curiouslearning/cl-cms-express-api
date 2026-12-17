@@ -20,7 +20,9 @@ export type AppProblem =
   | { code: 'invalid-engine-settings'; field: 'userType' | 'url'; reason: string }
   | { code: 'missing-book-pack'; bookSlug: string }
   | { code: 'missing-icon'; pack: PackRef }
-  | { code: 'pack-not-ready'; pack: PackRef };
+  | { code: 'pack-not-ready'; pack: PackRef }
+  /** #121: the manifest pins a version that no longer exists. */
+  | { code: 'pinned-version-missing'; kind: PackKind; itemId: string };
 export type AppProblemCode = AppProblem['code'];
 
 /** A chosen pack: the v2 `V2Pack` fields plus `version`; `size` is null while the pack has no public files. */
@@ -73,4 +75,21 @@ export interface LanguageAppList {
   langCode: string;
   apps: LanguageApp[];
   visibleCount: number;
+}
+
+/**
+ * One game of a manifest as the assembler reads it (#121): the game, its position, the content item each part pins
+ * (null = no pin), its own title and whether it is on. The game-manifests feature's entry rows have this shape.
+ */
+export interface ManifestEntryPins {
+  appKey: string;
+  engineSlug: string;
+  /** `''` for a two-part game. */
+  bookSlug: string;
+  position: number;
+  engineItemId: string | null;
+  coreItemId: string | null;
+  langItemId: string;
+  title: string | null;
+  enabled: boolean;
 }

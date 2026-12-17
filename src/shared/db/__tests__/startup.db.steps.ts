@@ -58,6 +58,18 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then('the start-up should succeed', () => {
     expect(explanation).toBeUndefined();
   });
+
+  then(/^every language should have one language manifest, made by "(.*)" at version (\d+)$/, async (by: string, version: string) => {
+    expect(explanation).toBeUndefined();
+    if (!client) throw new Error('No client');
+    const repositories = createRepositories('postgres', { db: client.db });
+    const languages = await repositories.languages.findAll();
+    const manifests = await repositories.gameManifests.findAll({ purpose: 'language' });
+    expect(languages.length).toBeGreaterThan(0);
+    expect(manifests.map((row) => row.langCode).sort()).toEqual(languages.map((row) => row.code).sort());
+    expect(new Set(manifests.map((row) => `${row.createdBy}:${String(row.version)}`))).toEqual(new Set([`${by}:${version}`]));
+    expect((await repositories.gameManifests.findEntries(manifests.map((row) => row.id))).length).toBeGreaterThan(0);
+  });
 };
 
 autoBindSteps([loadFeature(featurePath(__dirname, 'startup.db.feature'))], [steps]);

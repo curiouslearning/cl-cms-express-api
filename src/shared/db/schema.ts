@@ -32,3 +32,5 @@ export {
 export { engineRequirementVersionsTable, requirementActivationsTable } from '@/features/requirements';
 // v2 publish attempts (spec 032, CLT-209).
 export { revisionsTable } from '@/features/revisions';
+// Manifests with pinned versions (#121).
+export { gameManifestEntriesTable, gameManifestsTable } from '@/features/game-manifests';

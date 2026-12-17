@@ -17,6 +17,10 @@ Feature: Languages service
     When I create the language "de" named "German"
     Then the created language should have native name "German" and be created at "2026-10-01T09:00:00.000Z"
 
+  Scenario: A created language gets its language manifest before the rebuild is asked (#121)
+    When I create the language "de" named "German"
+    Then the language manifest of "de" should have been asked for, then the rebuild "language created"
+
   Scenario: A new language is a draft with the moves the state machine allows
     When I create the language "de" named "German"
     Then the created language should be a "draft" with allowed transitions "active,retired"

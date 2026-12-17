@@ -58,6 +58,12 @@ export interface LanguageAssetsService {
    * language's library once; a check that answers an API error is `check-failed`, any other error is thrown.
    */
   checkOne: (app: LanguageApp, langCode: string) => Promise<AppAssetCheck>;
+  /**
+   * Several apps' checks in one language, whatever their state, in the given order (#121: a manifest's games). Opens
+   * the language's library once for all of them, and not at all for no apps; a check that answers an API error is
+   * `check-failed`, any other error is thrown.
+   */
+  checkMany: (apps: readonly LanguageApp[], langCode: string) => Promise<AppAssetCheck[]>;
 }
 
 /**
@@ -110,5 +116,10 @@ export function createLanguageAssetsService({ language: findLanguage, apps, chec
     },
     forList,
     checkOne: async (app, langCode) => crossCheck(await check(app, langCode, await library.open(langCode))),
+    checkMany: async (list, langCode) => {
+      if (list.length === 0) return [];
+      const opened = await library.open(langCode);
+      return (await Promise.all(list.map((app) => check(app, langCode, opened)))).map(crossCheck);
+    },
   };
 }
