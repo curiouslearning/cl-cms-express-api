@@ -172,6 +172,20 @@ list worked out from the uploads); pull request 2 switches them.
 - [X] T017 `docs/specs/TESTSPEC.md`: a new section for the game-manifests scenarios, the counts and totals, the full
   gates of this pull request; version v0.30, date, change-log line.
 
+### Phase 5b: Review fixes (pull request 1)
+
+The independent review of pull request #130 (head `a994cb6`). Each finding is a task with its own commit on this
+branch; ids continue after T036.
+
+- [X] T037 [US6] One library read per manifest read (review finding 1). `language-assets.service.ts`
+  `checkMany(apps, langCode)` opens the language's library once (not at all for no apps) and checks each app against
+  it, as `forList` does; exported from the feature's `index.ts`. `game-manifests.service.ts`: the `checkApp` port
+  becomes `checkApps(apps, langCode)`, called once per read with the checked games; a call that fails marks each of
+  them `check-failed`; `ReadOptions.checkLimit` checks only the first games. MCP `game_manifests_get` passes
+  `checkLimit: maxItems`, so entries `maxItems` drops are not checked. Wired in `src/app.ts`. Scenarios first in
+  `game-manifests.service.feature` (one call for every game; the whole check failing; the limit) and
+  `language-assets.service.feature` (several apps, one open; no apps, no open; other errors thrown).
+
 ---
 
 ## Pull request 2: Publish from manifests (plan steps 5–8)

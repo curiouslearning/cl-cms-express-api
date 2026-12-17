@@ -59,7 +59,8 @@ export function gameManifestsTools({ service, personOf }: GameManifestsToolsDeps
           if ((id === undefined) === (language === undefined)) {
             throw new ValidationError('Give exactly one of id or language', [{ path: ['id'], message: 'Give exactly one of id or language' }]);
           }
-          const options = { checks: includeChecks };
+          // Only the entries the answer keeps are checked (maxItems cuts the rest).
+          const options = { checks: includeChecks, checkLimit: maxItems };
           const manifest = id === undefined ? await service.getLanguage(language ?? '', options) : await service.get(id, options);
           const { entries, available, ...rest } = await people(manifest);
           return {

@@ -38,6 +38,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let raised: unknown;
   let ids = 0;
   let checks = new Map<string, GameManifestCheck['status']>();
+  let checkCalls: string[] = [];
+  let broken: string | undefined;
 
   const build = (): void => {
     service = createGameManifestsService({
@@ -48,10 +50,17 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       },
       slots: () => Promise.resolve(inputsOf(packs)),
       findItem: (id) => Promise.resolve(packs.find((item) => item.id === id)),
-      checkApp: (app) => {
-        const status = checks.get(app.appKey);
-        if (status === undefined) return Promise.reject(new Error('library unreachable'));
-        return Promise.resolve({ status, message: null });
+      // The language assets' batch check: one call (one library read) for the games; a game whose check cannot run is
+      // check-failed, and `broken` makes the whole call fail.
+      checkApps: (apps, langCode) => {
+        checkCalls.push(`${apps.map((app) => app.appKey).join(', ')} in ${langCode}`);
+        if (broken !== undefined) return Promise.reject(new Error(broken));
+        return Promise.resolve(
+          apps.map((app): GameManifestCheck => {
+            const status = checks.get(app.appKey);
+            return status === undefined ? { status: 'check-failed', message: 'library unreachable' } : { status, message: null };
+          }),
+        );
       },
       now: () => clock,
       newId: () => `m-${String((ids += 1))}`,
@@ -371,10 +380,29 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   // T013: the asset checks.
   given(/^the asset check answers "(.*)" for "(.*)" and fails for "(.*)"$/, (status: string, key: string, _failing: string) => {
     checks = new Map([[key, status as GameManifestCheck['status']]]);
+    checkCalls = [];
+    broken = undefined;
+  });
+
+  given(/^the asset check itself breaks with "(.*)"$/, (message: string) => {
+    checkCalls = [];
+    broken = message;
   });
 
   when(/^"(.*)" is read( with the checks)?$/, async (id: string, withChecks: string | undefined) => {
     await attempt(() => service.get(id, { checks: withChecks !== undefined }));
+  });
+
+  when(/^"(.*)" is read with the checks of the first (\d+) games?$/, async (id: string, limit: string) => {
+    await attempt(() => service.get(id, { checks: true, checkLimit: Number(limit) }));
+  });
+
+  then(/^the asset check should have been asked once, for "(.*)" in "(.*)"$/, (keys: string, langCode: string) => {
+    expect(checkCalls).toEqual([`${keys} in ${langCode}`]);
+  });
+
+  then(/^the game "(.*)" of the answer should have no check$/, (key: string) => {
+    expect('check' in game(key)).toBe(false);
   });
 
   then(/^the game "(.*)" of the answer should have the check "(.*)" with (?:no message|the message "(.*)")$/, (key: string, status: string, message: string | undefined) => {

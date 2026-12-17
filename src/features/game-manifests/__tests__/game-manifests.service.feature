@@ -180,3 +180,21 @@ Feature: Changing manifests (#121)
     And the game "crwp:the-cat" of the answer should have the check "check-failed" with the message "library unreachable"
     When "m-sw" is read
     Then no game of the answer should have a check
+
+  Scenario: With the checks, the whole manifest is checked in one call, so its library is read once (#121 review)
+    Given the asset check answers "complete" for "ftm" and fails for "crwp:the-cat"
+    When "m-sw" is read with the checks
+    Then the asset check should have been asked once, for "ftm, crwp:the-cat" in "sw"
+
+  Scenario: A check that cannot run at all marks every game check-failed, never fails the read (#121 review)
+    Given the asset check itself breaks with "connection lost"
+    When "m-sw" is read with the checks
+    Then the game "ftm" of the answer should have the check "check-failed" with the message "connection lost"
+    And the game "crwp:the-cat" of the answer should have the check "check-failed" with the message "connection lost"
+
+  Scenario: Checks limited to the first games check only those (MCP maxItems; #121 review)
+    Given the asset check answers "complete" for "ftm" and fails for "crwp:the-cat"
+    When "m-sw" is read with the checks of the first 1 game
+    Then the asset check should have been asked once, for "ftm" in "sw"
+    And the game "ftm" of the answer should have the check "complete" with no message
+    And the game "crwp:the-cat" of the answer should have no check

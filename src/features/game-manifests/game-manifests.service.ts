@@ -23,8 +23,11 @@ export interface GameManifestsDeps {
   slots: (langCodes: readonly string[]) => Promise<LanguageAppsInputs>;
   /** A content item (pack version) by id, whatever its kind and language. */
   findItem: (id: string) => Promise<ContentItemRecord | undefined>;
-  /** The asset check of one game in its language (the language assets' check; `include=checks`). Default: none. */
-  checkApp?: (app: LanguageApp, langCode: string) => Promise<GameManifestCheck>;
+  /**
+   * The asset checks of several games in one language, in the given order, reading the language's library once (the
+   * language assets' batch check; `include=checks`). Default: none.
+   */
+  checkApps?: (apps: readonly LanguageApp[], langCode: string) => Promise<GameManifestCheck[]>;
   now?: () => Date;
   newId?: () => string;
 }
@@ -61,6 +64,8 @@ export interface GameManifestsService {
 export interface ReadOptions {
   /** Adds each game's asset check (it informs only: a check that fails is `check-failed`). */
   checks?: boolean;
+  /** Checks only the first this many games (in position order); the others carry no check. Default: every game. */
+  checkLimit?: number;
 }
 
 export interface EntryChange {
@@ -138,7 +143,7 @@ export function createGameManifestsService({
   language,
   slots,
   findItem,
-  checkApp,
+  checkApps,
   now = () => new Date(),
   newId = randomUUID,
 }: GameManifestsDeps): GameManifestsService {
@@ -146,19 +151,22 @@ export function createGameManifestsService({
     const { langCode } = stored.manifest;
     const inputs = await slots([langCode]);
     const shown = viewGameManifest(stored, inputs);
-    if (!options.checks || checkApp === undefined) return shown;
-    // The same apps the view shows (one per entry, in position order), each checked against the language library.
-    const apps = assembleManifestApps(inputs, langCode, [...stored.entries].sort((a, b) => a.position - b.position)).apps;
-    const checked = await Promise.all(
-      apps.map(async (app): Promise<GameManifestCheck> => {
-        try {
-          return await checkApp(app, langCode);
-        } catch (error: unknown) {
-          return { status: 'check-failed', message: error instanceof Error ? error.message : String(error) };
-        }
-      }),
-    );
-    return { ...shown, entries: shown.entries.map((entry, index) => ({ ...entry, check: checked[index] ?? { status: 'check-failed', message: null } })) };
+    if (!options.checks || checkApps === undefined) return shown;
+    // The same apps the view shows (one per entry, in position order), checked in one call: one library read.
+    const apps = assembleManifestApps(inputs, langCode, [...stored.entries].sort((a, b) => a.position - b.position)).apps.slice(0, options.checkLimit);
+    let checked: GameManifestCheck[];
+    try {
+      checked = await checkApps(apps, langCode);
+    } catch (error: unknown) {
+      const failed: GameManifestCheck = { status: 'check-failed', message: error instanceof Error ? error.message : String(error) };
+      checked = apps.map(() => failed);
+    }
+    return {
+      ...shown,
+      entries: shown.entries.map((entry, index) =>
+        index < apps.length ? { ...entry, check: checked[index] ?? { status: 'check-failed', message: null } } : entry,
+      ),
+    };
   };
 
   /**

@@ -114,3 +114,23 @@ Feature: A language's asset set and its apps' checks (CLT-130, F25)
     Given the check of "ftm" breaks with "connection lost"
     When the check of the app "ftm" alone is worked out in English
     Then it should fail with "connection lost"
+
+  Scenario: Several apps' checks, whatever their state, read the library once (#121 review: a manifest's checks)
+    Given "crwp:my-family" matches the word items "en.word.dog"
+    And "en.word.dog" has no recording
+    And the check of "crwp:the-cat" fails with "Unknown book"
+    When the checks of the apps "ftm, crwp:the-cat, crwp:my-family" are worked out together in English
+    Then those checks should be "ftm::en no-requirements, crwp:the-cat::en check-failed, crwp:my-family::en blocking"
+    And the check of "crwp:the-cat::en" among them should have the message "Unknown book"
+    And the library should have been opened once, for "en"
+    And every one of the 3 checks should have read the opened library
+
+  Scenario: Checking no apps reads nothing (#121 review)
+    When the checks of the apps "" are worked out together in English
+    Then those checks should be ""
+    And the library should not have been opened
+
+  Scenario: Several apps' checks do not hide any other error (#121 review)
+    Given the check of "ftm" breaks with "connection lost"
+    When the checks of the apps "ftm, crwp:the-cat" are worked out together in English
+    Then it should fail with "connection lost"
