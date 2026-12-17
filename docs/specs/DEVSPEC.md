@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.35 (the developer documents describe the manifests) · **Last updated:** 2026-12-18
-**Trace targets:** PRD v0.23 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.37
+**Status:** v0.36 (Git Issue #137) · **Last updated:** 2026-12-17
+**Trace targets:** PRD v0.23 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.39
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -2010,7 +2010,7 @@ From `.github/workflows/ci.yml`, `.github/workflows/dev.yml`, `scripts/ci/`, `Do
 
 | Job | Does |
 |---|---|
-| `gates` | `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:coverage` (80% threshold, JUnit and coverage uploaded 14 days), `scripts/ci/boot-check.sh` (below), `docker build` (not pushed) |
+| `gates` | `npm ci`, the spec-documents check (34.5: on a pull request it fetches the base branch and runs `npm run specs:check -- --base FETCH_HEAD`, adding `--require-stamped` when the base is `main`; on a push to `main`, `npm run specs:check -- --require-stamped`), `npm run lint`, `npm run typecheck`, `npm run test:coverage` (80% threshold, JUnit and coverage uploaded 14 days), `scripts/ci/boot-check.sh` (below), `docker build` (not pushed) |
 | `test-db-shard` | Four jobs (matrix `shard` 1 to 4, checks `test-db (shard i/4)`), each with its own `postgres:16.14` service container: `npm run test:db -- --shard="$SHARD/4" --coverageThreshold='{}'` (Jest's shard `i` of 4, threshold off), then its `coverage/db/coverage-final.json` uploaded as `test-db-coverage-<i>` (3 days; a later re-run of `test-db` alone fails for want of reports, so re-run all jobs) |
 | `test-db` | The Postgres result. Needs `test-db-shard` and always runs, even in a cancelled run; fails unless every shard succeeded (a skipped job, for a failed need or a cancelled run, would read as passing); downloads the four reports and runs `npm run test:db:merge-coverage -- coverage/db-shards 4` (`scripts/merge-db-coverage.ts`: exactly four reports, merged with `istanbul-lib-coverage`, the 80% global threshold read from `jest.db.config.ts`); the merged report uploaded as `test-db-coverage` (14 days) |
 | `ci-scripts` | `bash -n` and `shellcheck` on `scripts/ci/*.sh` |
@@ -2059,6 +2059,54 @@ Mock auth in the image needs `ALLOW_MOCK_AUTH=true`; production also needs `MCP_
 One Compute Engine VM with Docker Compose (Caddy, the web app, this API, Postgres 16 on the VM, uploads in GCS).
 Settings template: `deploy/test-vm.env.example`. The database is marked `test`. Cloud SQL and Cloud Run are a parked
 option (`docs/deploy.md`).
+
+### 34.5 Spec documents' numbers (Git Issue #137)
+
+The four documents in `docs/specs/` carry numbers every branch used to edit by hand: the `**Status:**` version and
+`**Last updated:**` date, the `**Trace targets:**`, the TESTSPEC's counts (section 1's rows, each section table's
+scenario counts and `· N scenarios` headings), section 42's entries and the end of each change log. A script sets
+them when a branch is brought up to date for merging.
+
+- **Fragments.** A branch writes each changed document's change-log lines in
+  `docs/specs/changes/<issue>-<prd|devspec|uispec|testspec>.md`, lines `- <author> — <one sentence>.` with no date,
+  and a TESTSPEC section 42 entry in `docs/specs/changes/<issue>-testspec-42.md`, one paragraph `**<title>.** <text>`
+  with no date, next to a line in the same issue's `testspec` fragment (`docs/specs/changes/README.md`). LF line
+  endings; a sentence ends with a full stop.
+- **`npm run specs:stamp [-- --dry-run] [-- --all] [-- --date YYYY-MM-DD]`** (`scripts/specs.ts`), run by the agent
+  in the branch's stamp commit after merging `develop`. It takes only the fragments of the branch's own issue (the
+  number its name starts with) and refuses any other unless `--all`. Each document with fragments goes to its next
+  version (`v0.36` → `v0.37`, once however many fragments), its Status note becomes `Git Issue #n` (or
+  `Git Issues #a, #b`) and its date the stamp date (today in UTC unless `--date`); the fragments' lines are appended,
+  in issue order, to its numbered `Change log` section as `- YYYY-MM-DD — <author> — <sentence>`; its section 42
+  fragments go to the top of section 42 as `**<title>, YYYY-MM-DD.** <text>`; its `**Trace targets:**` cite the
+  current versions; for the TESTSPEC, section 1's count rows (`Feature files`, `Scenario lines`, `Step files`,
+  `MCP tools`), each section-table row's count (`N` or `N (k outlines)`, the file's scenario lines: `Scenario:`,
+  `Example:`, `Scenario Outline:` and `Scenario Template:`, the last two outlines) and each `· N scenarios` heading
+  (the sum of its rows; `· 1 scenario` for one) are written from the code. A document without a fragment is not
+  changed; counts that would change with no TESTSPEC fragment are refused. The fragments are removed. Nothing else
+  changes, so sections and requirement ids are never renumbered. A second run changes nothing; `--dry-run` prints
+  what would be written and removed. Any problem (a malformed fragment or Status line, CRLF line endings, a missing
+  count row, change log or section, a feature file with no section-table row, a row naming no file, a bad date) exits
+  1 naming it and what to do, and nothing is written.
+- **`npm run specs:check [-- --base <git ref>] [-- --require-stamped]`**: exits 1, one line per problem, on a
+  malformed fragment; on a feature file with no section-table row or a row naming no file; on a count that differs
+  from the code, unless a TESTSPEC fragment is pending (the stamp will write it); given the base branch, on a branch
+  with any fragment, on any document whose Status line or change log differs from the base's (edited by hand); and,
+  with `--require-stamped`, on any file but `README.md` in `docs/specs/changes/`, the counts always checked. CI runs
+  it in `gates` (34.1): against the base on a pull request, with `--require-stamped` when the base is `main` and on a
+  push to `main`. CI never writes to a branch.
+- **Counted files.** The entry counts only the files git tracks (`git ls-files`); fragments are read from the folder.
+  Without `git` on the PATH it stops with "the gate container needs git: …"; where git sees no repository (a
+  worktree's `.git` outside a container's mount, or "dubious ownership") it names both causes (`env.README.md` gives
+  a command that works from a worktree). A fragment found by `--require-stamped` that already reached `develop` is
+  stamped by a fix-up branch from `develop` with `--all`.
+- **What stays by hand.** The documents' prose and the TESTSPEC's section-table rows (a new feature file's row, its
+  count left to the stamp). Two branches that edit one paragraph, or add rows next to each other in one table, still
+  conflict there; they are resolved by keeping both sides. Everything the stamp writes is conflict-free.
+- **Settings.** The engine (`scripts/spec-docs.ts`) is the same in every repository; `scripts/spec-docs.config.ts`
+  names the documents, the fragments folder, the count rows, the section tables and section 42 (the `npm test` and
+  `test:db` step-file selections mirror `jest.config.ts` and `jest.db.config.ts`; a scenario compares them with what
+  Jest lists). No dependency.
 
 ## 35. Out of scope and not built
 
@@ -2344,3 +2392,6 @@ change the language manifest (21.2).
 - 2026-12-17 — George Dzavashvili — Review of Manifests in the API part 2 (Git Issue #121, T050 to T056): a pin and the delete of its version are atomic (16.3, 39.2: `deleteUnpinned`, the pin writes' `for key share` locks); rolling forward after the previous image and which edits it publishes (39, 39.4); the Apps tab's separate writes and retitling an app not in the manifest (21.2); still v0.34.
 - 2026-12-18 — George Dzavashvili — Manifests in the API, pull request 3 (Git Issue #121): section 30 records the developer documents' manifest model (`game-developer-spec` 2.3, `parent-app-contract` 1.2, samples unchanged) and section 39 points to them and to `docs/mcp-tools.md`; no behaviour change; v0.35.
 - 2026-12-18 — George Dzavashvili — Review of Manifests in the API part 3 (Git Issue #121, T059): a game the Apps tab adds before its core has no core pin, which no upload fills, and stays out of Publish until an editor pins the core (21.2); the 422 `NO_BOOK_PACK` row is REST only (39); still v0.35.
+- 2026-12-17 — George Dzavashvili — Section 34.5 describes the spec documents' numbers set at merge by script (Git Issue #137): change-log fragments in `docs/specs/changes/`, `npm run specs:stamp` and `npm run specs:check`, and section 34.1 adds the check to the `gates` job.
+- 2026-12-17 — George Dzavashvili — Sections 34.1 and 34.5 add, after the review of the branch, the `--require-stamped` check on pull requests into main, section 42 fragments, the section tables' counts written by the stamp, only stamped documents changed, the branch's own fragments, the UTC date, tracked files only, and what still stays by hand.
+- 2026-12-17 — George Dzavashvili — Section 34.5 adds, after the second review, the Gherkin synonyms and the singular heading the stamp counts, the message when git sees no repository from a worktree, and the fix-up branch for a fragment already on `develop`.
