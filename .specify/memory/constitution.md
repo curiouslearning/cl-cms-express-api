@@ -31,6 +31,8 @@ Review fixes (same version, after the independent review of the #136 branch):
   - "Pushed once" means once rather than before and after the review, not a ban on later pushes:
     findings from the person's review become task commits, join the description's list and are
     pushed together.
+  - Fast mode: the full gates run before the review and again after its last fix, before the
+    push (one run when the review has no findings).
 
 Previous change: 1.7.0 (record kept as written)
 Version change: 1.6.0 → 1.7.0 (MINOR, Git Issue #38, the workflow rules the user approved)
@@ -517,8 +519,9 @@ again, then merge.
   `036` and `037`, two each) and keep their names, because commits cite their paths.
 - **Fast mode.** Used only when the user asks for it for the work at hand. Before each commit:
   typecheck, lint and the tests for the files the commit touches, with the line
-  `Gates (fast mode): <what was run>` in the commit body. The full gates run once at the end of
-  the branch, before its pull request is opened. A commit that changes only documents runs lint
+  `Gates (fast mode): <what was run>` in the commit body. The full gates run at the end of the
+  branch, before the review, and again after the review's last fix, before the push; when the
+  review has no findings, one run is enough. A commit that changes only documents runs lint
   and the tests that read those documents (`env-docs`, `developer-spec.service`,
   `architecture`). Every other commit rule holds. Without that
   instruction the full gates run locally at every commit.

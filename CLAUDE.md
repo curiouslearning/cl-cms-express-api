@@ -54,7 +54,8 @@ relevant sections before a task and update them in the same pull request (see "S
   added and removed, and the TESTSPEC counts are updated to match.
 - Fast mode, only when the user asks for it: before each commit run typecheck, lint and the tests
   for the files the commit touches, and add `Gates (fast mode): <what was run>` to the commit body.
-  The full gates run once at the end of the branch, before its pull request is opened. A commit
+  The full gates run at the end of the branch, before the review, and again after the review's
+  last fix, before the push; when the review has no findings, one run is enough. A commit
   that changes only documents runs lint and the tests that read those documents
   (`env-docs`, `developer-spec.service`, `architecture`). Otherwise the
   full gates run locally at every commit.
