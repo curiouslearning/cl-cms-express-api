@@ -33,17 +33,23 @@ to three more, counted the same way on `121-manifests-publish` (sections 1, 15, 
 
 ## 1. Summary [auto]
 
-| Item | Value on `110-error-codes` (Git Issue #110, on `develop` at `9d981a3`) |
+| Item | Value |
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 283 (`src/**/__tests__/*.feature`; none under `test/`): 266, plus 2 from Git Issue #111, plus 2 from Git Issue #113, plus 6 from Git Issue #121, plus 1 from Git Issue #131, plus 4 from Git Issue #114 (one from the review of pull request #134), plus 1 from Git Issue #121 part 2, plus 1 from the review of its pull request |
 | Scenario lines | 3213 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 10 from Git Issue #117; none from Git Issue #71, which rewrote one; 3047 with the 44 of Git Issue #113; 3131 with the 84 of Git Issue #121, its review included; 3144 with the 13 of Git Issue #131, the review of its pull request #135 included; 3167 with the 23 of Git Issue #114, the review of pull request #134 included; 3206 with the 39 of Git Issue #121 part 2, which rewrote 13 and removed none; 3213 with the 7 of its review), of which 443 are `Scenario Outline` (437 before Git Issue #131 and Git Issue #114, which add 2 and 4) (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 310 `*.steps.ts`: 267 run in `npm test`, 150 run in `npm run test:db` (some run in both) |
+| MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
 
 Every test is a Gherkin scenario: Jest only picks up `*.steps.ts`, each loading its sibling `.feature`.
+
+The rows `Feature files`, `Scenario lines`, `Step files` and `MCP tools` are written from the code by
+`npm run specs:stamp` when a branch is brought up to date for merging (Git Issue #137; DEVSPEC 34.5), never by hand;
+`npm run specs:check` in the `gates` job fails when they differ from the code, unless a TESTSPEC fragment is pending.
+How they grew is in the change log. The per-section scenario counts below and section 42 are still written by hand.
 
 ## 2. Test layers [auto]
 
@@ -116,7 +122,7 @@ runs on `main` are never cancelled.
 
 | Job | Steps | Environment |
 |---|---|---|
-| `gates` | `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:coverage -- --ci` (JUnit and coverage kept 14 days as artifact `test-results`), `bash scripts/ci/boot-check.sh` (`npm run build`, then boots `dist/server.js` on the mock data source and requires 200 from `/health/live` and `/health/ready` and a clean SIGTERM exit; DEVSPEC 34.1), `docker build` of the image (not pushed) | Ubuntu 24.04, Node 22.23.3, no database |
+| `gates` | `npm ci`, the spec-documents check (on a pull request `git fetch --no-tags --depth=1 origin "$BASE_REF"`, then `npm run specs:check -- --base FETCH_HEAD`; on a push to `main` without a base; DEVSPEC 34.5), `npm run lint`, `npm run typecheck`, `npm run test:coverage -- --ci` (JUnit and coverage kept 14 days as artifact `test-results`), `bash scripts/ci/boot-check.sh` (`npm run build`, then boots `dist/server.js` on the mock data source and requires 200 from `/health/live` and `/health/ready` and a clean SIGTERM exit; DEVSPEC 34.1), `docker build` of the image (not pushed) | Ubuntu 24.04, Node 22.23.3, no database |
 | `test-db-shard` | four jobs, `test-db (shard 1/4)` to `(shard 4/4)`: `npm ci`, `npm run test:db -- --shard="$SHARD/4" --coverageThreshold='{}'` (Jest's shard `i` of 4, coverage threshold off), its `coverage/db/coverage-final.json` kept 3 days as `test-db-coverage-<i>` (a later re-run of `test-db` alone finds fewer than four and fails: use "Re-run all jobs"); `fail-fast: false` | each its own service container `postgres:16.14` (pinned by digest), `DATABASE_URL=postgres://cms:…@localhost:5432/cms` |
 | `test-db` | needs `test-db-shard`, always runs, even in a cancelled run (a skipped job reads as a passing check): fails unless every shard succeeded, then `npm ci`, downloads the four reports and runs `npm run test:db:merge-coverage -- coverage/db-shards 4` (the 80% threshold on the merged coverage); the merged report kept 14 days as `test-db-coverage` | Ubuntu 24.04, Node 22.23.3, no database |
 | `ci-scripts` | `bash -n` and `shellcheck -x` on `scripts/ci/*.sh` (shellcheck installed pinned and checksum-verified by `scripts/ci/install-ci-tools.sh`) | none |
@@ -673,7 +679,7 @@ schema table is neither moved nor left behind. `copy.db.feature` puts a row in e
 rollback, lock, one read snapshot, UTC reads) and the three commands end to end between two databases (with the
 export's typed-link warning and a verify refused for another `PUBLIC_API_BASE`), in `test:db` only.
 
-## 35. Runtime, container and CI scripts (R-40, R-44, R-45) · 74 scenarios in `src/shared/runtime/__tests__/` [auto]
+## 35. Runtime, container and CI scripts (R-40, R-44, R-45) · 101 scenarios in `src/shared/runtime/__tests__/` [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -685,8 +691,9 @@ export's typed-link warning and a verify refused for another `PUBLIC_API_BASE`),
 | `env-file.service.feature` | 8 | test | R-45 |
 | `install.service.feature` | 2 (1 outline) | test | none (constitution: clean install without C++ build tools) |
 | `shutdown.service.feature` | 6 | test | R-45 |
+| `spec-docs.service.feature` | 26 (3 outlines) | test | none (constitution: Living Specs, "Numbers at merge") |
 | `vm-env.service.feature` | 2 | test | R-45 |
-| `workflows.service.feature` | 8 | test | R-45 |
+| `workflows.service.feature` | 9 | test | R-45 |
 
 `deploy-scripts.service.feature` runs `scripts/ci/publish-image.sh`, `publish-image-once.sh` and
 `request-test-deploy.sh` under bash with stand-in commands. `boot-check.service.feature` runs
@@ -706,7 +713,21 @@ threshold passes, totals below it fail naming each metric, a file one shard neve
 when another shard covers it, any other number of reports is refused, an earlier merge's report (in `merged/`) is not
 counted, the threshold is `jest.db.config.ts`'s, and the `test:db` script is unchanged. It also runs the entry
 `scripts/merge-db-coverage.ts` as the npm script does (tsx): a missing or non-integer count and 3 reports of 4 exit 1
-without writing `merged/`, and a passing merge exits 0 and writes `merged/coverage-final.json`. `container.service.feature` reads the `Dockerfile` and `.dockerignore`; it does not build the
+without writing `merged/`, and a passing merge exits 0 and writes `merged/coverage-final.json`.
+`spec-docs.service.feature` (Git Issue #137) builds a small repository in a temporary folder with this repository's
+settings (`scripts/spec-docs.config.ts`): the counts taken from the code; a wrong, stale or missing count row fails the
+check; counts not checked while a TESTSPEC fragment is pending; one fragment, two fragments for one document and a
+fragment of several lines stamped (next version, Status note, date, change-log lines in issue order, trace targets,
+fragments removed); the next version (`v0.9` → `v0.10`); a second stamp changes nothing; only the owned lines change;
+malformed fragments and Status lines and a bad date refused with nothing written; the configured step-file runs equal
+what `jest --listTests` lists for each config. It runs the entry `scripts/specs.ts` as the npm scripts do (tsx): usage
+errors, a dry run that writes nothing, stamp then check, a wrong count, a malformed fragment, and, in a temporary git
+repository, a version or change log edited by hand next to fragments (fails against the base), a branch under the old
+rule (passes) and an unknown base. Its acceptance scenario builds two branches from `develop` in a temporary git
+repository, each changing the DEVSPEC and the TESTSPEC with fragments and a feature file; each merges `develop`, is
+stamped and merges into `develop` with no conflict, and the DEVSPEC ends two versions up with both lines. It needs
+`git` (the gate container installs it: `env.README.md`). `workflows.service.feature` also checks that `gates` runs
+`npm run specs:check -- --base FETCH_HEAD` after fetching the base. `container.service.feature` reads the `Dockerfile` and `.dockerignore`; it does not build the
 image (the `gates` job does).
 
 ## 36. Storage and ZIP reading (R-11, R-18, R-31) [auto]
@@ -1025,11 +1046,12 @@ A change that needs no feature folder (typos, dependency bumps, configuration, d
 
 New scenarios are written first and seen to fail (red) before the code that makes them pass; they are committed with
 that code, never failing on their own. A change that removes code removes that code's tests in the same commit; its
-pull request says how many tests it added and removed, and this document's counts are updated to match. No
+pull request says how many tests it added and removed, and this document's counts are updated to match (section 1's
+by `npm run specs:stamp` in the branch's last commit, Git Issue #137). No
 `--no-verify`, squashing or rebasing.
 
 **Before a merge to `main` or `develop`**: the four CI checks pass on the pull request (by rule; GitHub does not
-enforce it, section 5): `gates` (lint, typecheck,
+enforce it, section 5): `gates` (the spec-documents check, lint, typecheck,
 `test:coverage`, `npm run build`, image build), `test-db` (green only when its four shards passed and their
 merged coverage meets the threshold; Git Issue #131), `ci-scripts`, `workflows`. The constitution (Principle VI)
 also requires that `npm run build` succeeds and the built server boots and serves `/health`; the `gates` job checks
