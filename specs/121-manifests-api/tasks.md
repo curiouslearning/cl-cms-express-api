@@ -436,7 +436,7 @@ The independent review of `535ee80` (APPROVE WITH NITS). Ids continue after T049
   staff move a pin); samples unchanged (`developer-spec.samples.feature` passes without `UPDATE_PARENT_APP_SAMPLES`).
 - [X] T032 `docs/game-developer-spec/game-developer-spec.md`: sections 11.1, 11.7, 11.8 and checklist item 13 (an
   upload ships once staff add the game or move the pin; `newest`; `pinnedBy`).
-- [ ] T033 `docs/mcp-tools.md`: the changed `language_apps_*`, `content_items_*`, `requirements_list_missing` and
+- [X] T033 `docs/mcp-tools.md`: the changed `language_apps_*`, `content_items_*`, `requirements_list_missing` and
   `revisions_get_status` entries and the overview; the tool count after #113 merges.
 - [ ] T034 `docs/specs/PRD.md`: R-40 (contract 1.2); version, date, change-log line.
 - [ ] T035 `docs/specs/DEVSPEC.md`: the contract version and the developer spec references; version, date,
