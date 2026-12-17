@@ -198,3 +198,23 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
   Scenario: The npm scripts run the entry
     Then the "specs:stamp" script should be "tsx scripts/specs.ts stamp"
     And the "specs:check" script should be "tsx scripts/specs.ts check"
+
+  Scenario: Two branches that each change the DEVSPEC and the TESTSPEC merge one after the other with no conflict
+    Given the repository is committed in git as "develop"
+    And branch "140-one" from "develop" changes section 1 of the DEVSPEC and the TESTSPEC, adds a feature file and fragments
+    And branch "141-two" from "develop" changes section 2 of the DEVSPEC and the TESTSPEC, adds a feature file and fragments
+    When "140-one" merges "develop", is stamped on "2026-12-18" and merges into "develop"
+    And "141-two" merges "develop", is stamped on "2026-12-19" and merges into "develop"
+    Then no merge should have had a conflict
+    And on "develop", "docs/specs/DEVSPEC.md" should have the line "**Status:** v0.36 (Git Issue #141) · **Last updated:** 2026-12-19"
+    And on "develop", "docs/specs/TESTSPEC.md" should have the line "**Status:** v0.38 (Git Issue #141) · **Last updated:** 2026-12-19"
+    And the change log of "docs/specs/DEVSPEC.md" should end with:
+      """
+      - 2026-12-18 — A Person — Issue 140 changes section 1.
+      - 2026-12-19 — A Person — Issue 141 changes section 2.
+      """
+    And "docs/specs/DEVSPEC.md" should have the line "Section 1 was changed by issue 140."
+    And "docs/specs/DEVSPEC.md" should have the line "Section 2 was changed by issue 141."
+    And "docs/specs/PRD.md" should have the line "**Trace targets:** DEVSPEC v0.36 · UISPEC v0.1 · TESTSPEC v0.38"
+    And no fragment should be left
+    And the check should pass

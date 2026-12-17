@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -47,6 +47,10 @@ function documentText(name: (typeof DOCS)[number], counts: Map<string, string>):
     ...table,
     'R-01 to R-53 are defined in the PRD; section 34 describes CI.',
     '',
+    '## 2. Details',
+    '',
+    'Section 2 says nothing yet.',
+    '',
     `## ${name === 'TESTSPEC' ? '44' : '9'}. Change log`,
     '',
     '- 2026-12-07 — A Person — First draft.',
@@ -94,11 +98,13 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let repo: RepoReader;
   let before: Map<string, string>;
   let run: { status: number | null; output: string } | undefined;
+  let merges: SpawnSyncReturns<string>[];
 
   beforeEach(() => {
     root = mkdtempSync(path.join(tmpdir(), 'spec-docs-'));
     repo = fileSystem(root);
     run = undefined;
+    merges = [];
   });
 
   afterEach(() => {
@@ -286,6 +292,50 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   and(/^on a branch, "(.*)" has the change-log line "(.*)"$/, (file: string, line: string) => {
     onBranch();
     writeFileSync(path.join(root, file), `${read(file).trimEnd()}\n${line}\n`);
+  });
+
+  given(
+    /^branch "(.*)" from "(.*)" changes section (\d) of the DEVSPEC and the TESTSPEC, adds a feature file and fragments$/,
+    (branch: string, from: string, section: string) => {
+      const issue = branch.split('-')[0] ?? '';
+      gitIn(root, ['checkout', '-q', '-b', branch, from]);
+      const line = section === '1' ? 'R-01 to R-53 are defined in the PRD; section 34 describes CI.' : 'Section 2 says nothing yet.';
+      for (const name of ['DEVSPEC', 'TESTSPEC']) {
+        const file = `docs/specs/${name}.md`;
+        writeFileSync(path.join(root, file), read(file).replace(line, `Section ${section} was changed by issue ${issue}.`));
+        writeFile(root, `docs/specs/changes/${issue}-${name.toLowerCase()}.md`, `- A Person — Issue ${issue} changes section ${section}.\n`);
+      }
+      writeFile(root, `src/b${issue}/__tests__/b.service.feature`, 'Feature: B\n  Scenario: b\n');
+      gitIn(root, ['add', '-A']);
+      gitIn(root, ['commit', '-q', '-m', `issue ${issue}`]);
+    },
+  );
+
+  when(/^"(.*)" merges "(.*)", is stamped on "(.*)" and merges into "(.*)"$/, (branch: string, base: string, date: string) => {
+    // As the rules say: merge the base into the branch, stamp in the branch's last commit, then a merge commit.
+    gitIn(root, ['checkout', '-q', branch]);
+    merges.push(spawnSync('git', ['merge', '-q', '--no-edit', base], { cwd: root, encoding: 'utf8', env: { ...process.env, ...GIT_ENV } }));
+    applyStamp(date);
+    gitIn(root, ['add', '-A']);
+    gitIn(root, ['commit', '-q', '-m', `stamp ${branch}`]);
+    gitIn(root, ['checkout', '-q', base]);
+    merges.push(
+      spawnSync('git', ['merge', '-q', '--no-ff', '--no-edit', branch], { cwd: root, encoding: 'utf8', env: { ...process.env, ...GIT_ENV } }),
+    );
+  });
+
+  then('no merge should have had a conflict', () => {
+    // Git may print "Auto-merging <file>" (a clean three-way merge of a file both sides changed); never "CONFLICT".
+    expect(merges).toHaveLength(4);
+    expect(merges.map((merge) => [merge.status, /CONFLICT/.test(`${merge.stdout}${merge.stderr}`)])).toEqual(
+      merges.map(() => [0, false]),
+    );
+    expect(gitIn(root, ['status', '--porcelain'])).toBe('');
+  });
+
+  and(/^on "(.*)", "(.*)" should have the line "(.*)"$/, (branch: string, file: string, line: string) => {
+    expect(gitIn(root, ['rev-parse', '--abbrev-ref', 'HEAD']).trim()).toBe(branch);
+    expect(read(file).split('\n')).toContain(line);
   });
 
   const scripts = (): Record<string, string> =>

@@ -108,9 +108,13 @@ host). The earlier native install (Laragon on Windows, `localhost:5432`) is no l
   docker run -d --name cl-cms-gates-pg -e POSTGRES_USER=cms -e POSTGRES_PASSWORD=cms -e POSTGRES_DB=cms postgres:16
   docker run --rm --network container:cl-cms-gates-pg -v "$PWD":/app -w /app \
     -e DATABASE_URL=postgres://cms:cms@localhost:5432/cms node:22-bookworm-slim \
-    bash -c 'npm ci && npm run typecheck && npm run lint && npm run test:coverage && npm run build && npm run test:db'
+    bash -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends git >/dev/null &&
+      npm ci && npm run typecheck && npm run lint && npm run test:coverage && npm run build && npm run test:db'
   docker rm -f cl-cms-gates-pg
   ```
+
+  The slim image has no `git`, which the spec-documents scenarios (`spec-docs.service.feature`, Git Issue #137) run
+  in a temporary folder; hence the first line.
 
   `node_modules` must be Linux-built (`npm ci` in the container, as above, or once in WSL). Inside the container the
   database is `localhost`, so the local-only commands (`db:seed`, `db:reset`) and `test:db` accept it.

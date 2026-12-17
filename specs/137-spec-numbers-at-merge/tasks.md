@@ -35,9 +35,11 @@ the branch, in the gate containers.
   Scenarios first, running the entry as npm does (tsx) on temporary trees: usage errors; the check passes, fails on a
   wrong count, skips counts with a TESTSPEC fragment pending, fails on a hand-edited Status line or change log with
   fragments (against a git base), passes an old-rule branch (hand edits, no fragments).
-- [ ] T003 [US4] The two-branch proof. Scenario in `spec-docs.service.feature`: a temporary git repository, two
+- [X] T003 [US4] The two-branch proof. Scenario in `spec-docs.service.feature`: a temporary git repository, two
   branches each changing the DEVSPEC and TESTSPEC bodies and adding fragments; the first is stamped and merged; the
-  second merges the base, is stamped and merged; no conflict; both versions' lines are there.
+  second merges the base, is stamped and merged; no conflict; both versions' lines are there. `env.README.md`: the
+  gate container installs `git` (the slim image has none). Control, not committed: with the change-log lines
+  appended by hand instead of fragments, the same scenario reports a CONFLICT.
 - [ ] T004 [US1] CI. `.github/workflows/ci.yml` `gates`: fetch the pull request's base and run
   `npm run specs:check -- --base FETCH_HEAD` (without a base on a push to `main`). Scenario first in
   `workflows.service.feature`.
