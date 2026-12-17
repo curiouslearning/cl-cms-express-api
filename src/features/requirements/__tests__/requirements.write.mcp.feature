@@ -82,6 +82,13 @@ Feature: Requirements admin tools: save, dry-run, import and activate a game's a
     Then the result is an error "NOT_FOUND"
     And the error message should include "No version 3"
 
+  @tool:requirements_activate
+  Scenario: The activate tool is listed as idempotent and not destructive, as a list in force is never served to the apps
+    Given an "edit" token owned by an "admin"
+    When I list the tools
+    Then the listed tool "requirements_activate" should be annotated idempotent
+    And the listed tool "requirements_activate" should not be annotated destructive
+
   @tool:requirements_dry_run
   Scenario Outline: An unsaved list is checked as POST …/dry-run checks it, and nothing is stored
     Given an "edit" token owned by an "admin"

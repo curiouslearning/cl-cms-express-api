@@ -238,6 +238,13 @@ Feature: Admin tools for schema apps and their schema versions (Git Issue #113)
     And the REST response of GET "/api/apps/40000000-0000-4000-8000-000000000001" has "schemaRevision" equal to 1
 
   @tool:apps_activate_schema_version
+  Scenario: The activate tool is listed as destructive, as it changes what the apps are served at once, and as idempotent
+    Given an "edit" token owned by an "admin"
+    When I list the tools
+    Then the listed tool "apps_activate_schema_version" should be annotated destructive
+    And the listed tool "apps_activate_schema_version" should be annotated idempotent
+
+  @tool:apps_activate_schema_version
   Scenario: The active version again answers it and records nothing; an unknown revision is NOT_FOUND
     Given an "edit" token owned by an "admin"
     When I call the tool "apps_activate_schema_version" with {"appId":"40000000-0000-4000-8000-000000000001","revision":1}

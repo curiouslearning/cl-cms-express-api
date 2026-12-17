@@ -724,7 +724,7 @@ Returns the new version. A stale `baseRevision` is `CONFLICT` (`REQUIREMENTS_REV
 ### `requirements_activate`
 
 - **Requires**: `admin`
-- **Annotations**: readOnly=false, destructive=false, idempotent=false
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
 
 Input `{ engineSlug, coreSlug?, revision }`, as `POST …/versions/:revision/activate`. Returns the version, now in force;
 the version in force again changes nothing.
@@ -965,7 +965,7 @@ once; later ones wait for `apps_activate_schema_version`.
 ### `apps_activate_schema_version`
 
 - **Requires**: `admin`
-- **Annotations**: readOnly=false, destructive=false, idempotent=false
+- **Annotations**: readOnly=false, destructive=true, idempotent=true
 
 Input `{ appId, revision }`, as `POST /api/apps/:id/schema/versions/:revision/activate`. Returns the version. The game
 is served each document's live version for the new schema at once: there is no separate publish step for gameplay

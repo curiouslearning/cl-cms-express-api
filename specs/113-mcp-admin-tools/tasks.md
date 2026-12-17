@@ -101,3 +101,13 @@ T001 → T002 → T003 → T004 → T005 → T006 → T007 (T002 to T004 all edi
 
 MVP: T001 + T002 (the admin level and the schema app tools). Then T003 and T004, then the documents. UISPEC is not
 affected (no screen changes).
+
+## Review of #129
+
+Findings of the independent review of pull request #129, one task and one commit each.
+
+- [X] T008 Annotations: `apps_activate_schema_version` and `requirements_activate` are `idempotentHint: true` (the
+  active version again records nothing). `apps_activate_schema_version` is also `destructiveHint: true`: it changes
+  what the apps are served at once, with no Publish step, so a client asks the user first. `requirements_activate`
+  stays not destructive: a list in force is never served to the apps; the checks and the next Publish read it
+  (DEVSPEC 6.3.1). Scenarios first (listed annotations; red), then the tools and their `docs/mcp-tools.md` entries.

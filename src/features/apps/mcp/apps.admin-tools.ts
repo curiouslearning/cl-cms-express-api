@@ -25,6 +25,8 @@ export interface AppsAdminToolsDeps {
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false } as const;
 /** Stores nothing, so repeating it is safe; REST keeps it for admins, so it is not a `read` tool. */
 const STORES_NOTHING = { readOnlyHint: false, destructiveHint: false, idempotentHint: true } as const;
+/** The active version again records nothing; it changes what the apps are served at once (no Publish), so a client asks first. */
+const SERVED_AT_ONCE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true } as const;
 
 const APP_IDS = 'Call apps_list for the schema app ids.';
 /** What only an admin may do, said in every description (the tools are hidden from everyone else). */
@@ -156,7 +158,7 @@ export function appsAdminTools({ apps, versions, maxDocumentBytes }: AppsAdminTo
         description: `Makes a schema version the app's active one, as POST /api/apps/:id/schema/versions/:revision/activate does: documents are then checked against it on save, and the game is served each document's live version for it at once, with no separate publish step. A version some document has no version for is a CONFLICT listing those documents (prepare and save them with app_contents_prepare_version and app_contents_update first). The active version again answers it and records nothing. ${ADMIN_ONLY} ${NOT_A_LANGUAGE_APP}`,
         inputSchema: inputs.activateVersion,
         outputSchema: schemaVersionOutputSchema,
-        annotations: WRITE,
+        annotations: SERVED_AT_ONCE,
         requires: 'admin',
         handler: async (ctx, { appId, revision }) => {
           touch(ctx, appId);

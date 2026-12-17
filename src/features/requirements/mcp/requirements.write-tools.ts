@@ -63,7 +63,8 @@ export function requirementsWriteTools(service: Pick<RequirementsService, 'save'
         description: `Puts a saved version of an engine's or a book's asset requirements in force, as POST …/versions/:revision/activate does; the version in force again changes nothing. Checks and Publish use the list in force from then on. ${ADMIN_ONLY}`,
         inputSchema: requirementsActivateInput,
         outputSchema: requirementVersionOutput,
-        annotations: WRITE,
+        // The version in force again records nothing; a list in force is never served to the apps (DEVSPEC 6.3.1).
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
         requires: 'admin',
         handler: async (ctx, { engineSlug, coreSlug, revision }) =>
           viewOut(await steered(service.activate(scopeOf(ctx, engineSlug, coreSlug), revision, ctx.user.email))),
