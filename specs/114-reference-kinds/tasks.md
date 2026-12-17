@@ -32,7 +32,7 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
 
 ## Phase 2: Foundation (blocks the kinds)
 
-- [ ] T001 [US3] Public audio for syllables and sentences. Write
+- [X] T001 [US3] Public audio for syllables and sentences. Write
   `src/features/library/__tests__/library.public-audio.api.feature` (+ steps): anyone fetches a syllable's and a
   sentence's recording without credentials from any origin (bytes, type, `Access-Control-Allow-Origin: *`, no
   credentials header, `Cache-Control: no-cache`, strong ETag); a matching `If-None-Match` is 304; no recording or an

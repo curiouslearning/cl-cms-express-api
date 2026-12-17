@@ -52,8 +52,8 @@ other kinds.
 
 | Method | Path | Success | Errors |
 |---|---|---|---|
-| GET | `/api/public/syllables/{syllableId}/audio` | 200 bytes, stored type, strong `ETag`, 304 on `If-None-Match` | 400 non-UUID; 404 unknown or no recording |
-| GET | `/api/public/sentences/{sentenceId}/audio` | same | same |
+| GET | `/api/public/syllables/{id}/audio` | 200 bytes, stored type, strong `ETag`, 304 on `If-None-Match` | 400 non-UUID; 404 unknown or no recording |
+| GET | `/api/public/sentences/{id}/audio` | same | same |
 
 No credential; every response carries `Access-Control-Allow-Origin: *` and `Cache-Control: no-cache` (like
 `/api/public/words/{id}/audio`).

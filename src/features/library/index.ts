@@ -10,7 +10,7 @@ import { createSentencesService, createSyllablesService, type LibraryServiceDeps
 import { createTextAssetMedia, type TextAssetMedia } from './library.media';
 import { createTemplateSentences, type TemplateSentences } from './library.template';
 import type { Sentence, Syllable } from './library.types';
-import { createTextAssetRouter } from './library.textassets.routes';
+import { createPublicTextAssetAudioRouter, createTextAssetRouter } from './library.textassets.routes';
 import { createUiTextsService, type UiTextsService, type UiTextsServiceDeps } from './library.uitexts.service';
 import type { UiText } from './library.types';
 import type { UiTextRecord } from './library.repository';
@@ -38,6 +38,10 @@ export { baseKeyOf, slugOf } from './library.keys';
 export { seedLibrary } from './library.seed';
 export { sentenceFacts, syllableFacts } from './library.facts';
 export { LIBRARY_OBJECT_PREFIXES } from './library.media';
+
+/** Where games fetch syllable and sentence recordings (Git Issue #114): public, any origin. */
+export const PUBLIC_SYLLABLE_AUDIO_PATH = '/api/public/syllables';
+export const PUBLIC_SENTENCE_AUDIO_PATH = '/api/public/sentences';
 export type { AssetSource, SourceItem } from './library.source';
 export type { TemplateSentence, TemplateSentences } from './library.template';
 export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library.types';
@@ -87,6 +91,9 @@ export interface LibraryModule {
   sentences: Router;
   /** Mounted at /api/ui-texts (Git Issue #43). */
   uiTexts: Router;
+  /** Mounted at PUBLIC_SYLLABLE_AUDIO_PATH and PUBLIC_SENTENCE_AUDIO_PATH: public, any origin (Git Issue #114). */
+  publicSyllableAudio: Router;
+  publicSentenceAudio: Router;
   /** Rows the library owns in a language, for the languages feature's delete guard. */
   countForLanguage: (languageCode: string) => Promise<number>;
   /**
@@ -167,6 +174,8 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
       usages: (id) => references.usages([{ type: 'ui_text', id }]),
       before: uiTextRoutes(uiTexts),
     }),
+    publicSyllableAudio: createPublicTextAssetAudioRouter(syllableMedia),
+    publicSentenceAudio: createPublicTextAssetAudioRouter(sentenceMedia),
     templateSentences: createTemplateSentences(sentences),
     liveCounts: async (languageCodes) => {
       const live = await deps.repository.countLive(languageCodes);

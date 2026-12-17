@@ -23,7 +23,15 @@ import { createBearerStrategy, createTokenPrincipalResolver, createTokenVerifier
 import { mcpOAuthModule, OAUTH_ACCESS_PREFIX, resourceMetadataUrl } from '@/features/mcp-oauth';
 import { createLanguageAppsBuilder, languageAppsModule, languageAppsTools, pickLiveVersion, type LanguageAppOverridesDeps } from '@/features/language-apps';
 import { languageAssetsModule } from '@/features/language-assets';
-import { createApplyGate, libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
+import {
+  createApplyGate,
+  libraryModule,
+  libraryTools,
+  PUBLIC_SENTENCE_AUDIO_PATH,
+  PUBLIC_SYLLABLE_AUDIO_PATH,
+  type LibraryAssetRecord,
+  type RegistryAsset,
+} from '@/features/library';
 import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
 import { previewsModule } from '@/features/previews';
@@ -700,6 +708,9 @@ export function buildCms({
       cacheControl: 'no-cache',
     },
     { path: PUBLIC_WORD_AUDIO_PATH, access: 'public', router: phonics.publicWordAudio, anyOrigin: true, cacheControl: 'no-cache' },
+    // Git Issue #114: syllable and sentence recordings picked into gameplay data, served like a word's.
+    { path: PUBLIC_SYLLABLE_AUDIO_PATH, access: 'public', router: library.publicSyllableAudio, anyOrigin: true, cacheControl: 'no-cache' },
+    { path: PUBLIC_SENTENCE_AUDIO_PATH, access: 'public', router: library.publicSentenceAudio, anyOrigin: true, cacheControl: 'no-cache' },
     { path: '/api/publishing', access: 'signed-in', router: publishing.router },
     // v2 publish (spec 032) and rollback (spec 036): session-only and editor-only on the route; the reads (live,
     // preview, history, one revision) are for anyone signed in.

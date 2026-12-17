@@ -4357,6 +4357,44 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
+  /api/public/syllables/{id}/audio:
+    parameters:
+      - $ref: '#/components/parameters/PublicSyllableId'
+    get:
+      tags: [library]
+      operationId: getPublicSyllableAudio
+      summary: A syllable's recording, for games (no credential, any origin)
+      description: >-
+        Like `getPublicWordAudio`, for a syllable (Git Issue #114); a resolved syllable reference's `audioUrl` points
+        here. 404 when the syllable is unknown or has no recording. Known MVP risk: anyone with the link can fetch the
+        audio (ids are random UUIDs).
+      security: []
+      x-roles: []
+      responses:
+        '200': { $ref: '#/components/responses/PublicAudio' }
+        '304': { $ref: '#/components/responses/PublicAudioNotModified' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/public/sentences/{id}/audio:
+    parameters:
+      - $ref: '#/components/parameters/PublicSentenceId'
+    get:
+      tags: [library]
+      operationId: getPublicSentenceAudio
+      summary: A sentence's recording, for games (no credential, any origin)
+      description: >-
+        Like `getPublicWordAudio`, for a sentence (Git Issue #114); a resolved sentence reference's `audioUrl` points
+        here. 404 when the sentence is unknown or has no recording. Known MVP risk: anyone with the link can fetch the
+        audio (ids are random UUIDs).
+      security: []
+      x-roles: []
+      responses:
+        '200': { $ref: '#/components/responses/PublicAudio' }
+        '304': { $ref: '#/components/responses/PublicAudioNotModified' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/public/developer-spec:
     get:
       tags: [developer-spec]
@@ -4857,6 +4895,16 @@ components:
       schema: { type: string, format: uuid }
     PublicWordId:
       name: wordId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PublicSyllableId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PublicSentenceId:
+      name: id
       in: path
       required: true
       schema: { type: string, format: uuid }

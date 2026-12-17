@@ -1,5 +1,6 @@
 // Media rules shared by the features that store audio and images (phonics, the language library): the accepted types,
 // the per-file limit, and the multipart and download helpers of their routes.
+import { createHash } from 'node:crypto';
 import type { Request, Response } from 'express';
 import type { StoredObject } from '@/shared/storage/object-store';
 import { BadRequestError, UnsupportedMediaTypeError } from './errors';
@@ -93,5 +94,15 @@ export const asBuffer = (bytes: Uint8Array): Buffer => Buffer.from(bytes.buffer,
 /** Files are only for signed-in users and change in place, so browsers revalidate every time. */
 export function sendFile(res: Response, file: StoredObject): void {
   res.setHeader('Cache-Control', 'private, no-cache');
+  res.type(file.contentType).send(asBuffer(file.bytes));
+}
+
+/**
+ * Public files (games, no credential): a strong ETag from the bytes, so it is the same for every object-store driver
+ * and changes with the file. Express's `send` keeps it and answers 304 when `If-None-Match` matches (spec 011 research
+ * R1). The mount sets `Cache-Control: no-cache` and the CORS headers.
+ */
+export function sendPublicFile(res: Response, file: StoredObject): void {
+  res.setHeader('ETag', `"${createHash('sha256').update(file.bytes).digest('base64url')}"`);
   res.type(file.contentType).send(asBuffer(file.bytes));
 }
