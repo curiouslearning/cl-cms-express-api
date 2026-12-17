@@ -26,7 +26,7 @@ export const contentItemOutputSchema = z.object({
   status: z
     .enum(CHANNELS)
     .describe(
-      'The old development/production channel. Publishing no longer uses it (the newest version goes live on the next Publish) and it is being removed: read newest and inLiveRevision instead.',
+      'The old development/production channel. Publishing no longer uses it (a version ships when a manifest pins it) and it is being removed: read pinnedBy, newest and inLiveRevision instead.',
     ),
   size: z.number().describe('The ZIP size in bytes.'),
   filename: z.string().describe(`The uploaded ZIP's file name. ${TYPED_TEXT}`),
@@ -37,10 +37,14 @@ export const contentItemOutputSchema = z.object({
   createdAt: z.string(),
   newest: z
     .boolean()
-    .describe('True for the newest version of its slot: the one the next Publish would ship for that slot, if its app is published (Publish skips an app that is switched off or blocked).'),
+    .describe('True for the newest version of its slot. It ships only once a manifest pins it (pinnedBy); a newer upload is never sent on its own.'),
   inLiveRevision: z
     .boolean()
-    .describe('True when the live (last published) revision uses this version: what devices get now. Before the next Publish it may differ from newest.'),
+    .describe('True when the live (last published) revision uses this version: what devices get now.'),
+  pinnedBy: z
+    .array(z.object({ id: z.string(), name: z.string().describe(TYPED_TEXT), langCode: z.string() }))
+    .optional()
+    .describe('The manifests that pin this version (game_manifests_get shows them); absent when none does. A pinned version cannot be deleted. The language manifest pins what the next Publish ships.'),
 });
 
 /** The REST list filters, with `language` for `langCode` (the server's rule) and no `status` (PIN P5). */

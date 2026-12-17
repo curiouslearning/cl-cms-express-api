@@ -27,6 +27,8 @@ export interface ContentItem {
   promotedBy: string | null;
   promotedAt: string | null;
   createdAt: string;
+  /** #121: the manifests that pin this version; absent when none does (list and get only). */
+  pinnedBy?: PinningManifest[];
 }
 
 export interface PromotionResult {

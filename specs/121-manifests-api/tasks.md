@@ -326,9 +326,12 @@ versions; the content copy moves manifests.
   `pinnedBy`, any purpose, two reads), also read by T026. The scenarios T018 left on `pinned-version-missing` (delete
   AC11 force, AC12, clean-up AC13) now move the pin first or expect the version kept; the old AC11 scenario became the
   pinned refusal, and a new AC11 scenario deletes a live version whose pin was moved.
-- [ ] T026 [US6] `pinnedBy` on content items. `GET /api/content-items`, `/{id}`, `content_items_list`,
+- [X] T026 [US6] `pinnedBy` on content items. `GET /api/content-items`, `/{id}`, `content_items_list`,
   `content_items_get`: optional `pinnedBy [{ id, name, langCode }]`; `newest`'s description no longer says "what the
   next Publish ships". Scenarios first in the content-items API and MCP features.
+  *Built:* the service adds `pinnedBy` in `list`, `get` and `update` (the notes change answers as `get` does, so
+  `content_items_update_notes` keeps REST parity), from the T025 port in one read per call. The `status` and
+  `newest` descriptions of the tools now say a version ships once a manifest pins it.
 - [ ] T027 Content copy. `src/shared/db/copy/copy-plan.ts`: `game_manifests` (language column `lang_code`) and
   `game_manifest_entries` (parent row) moved after `content_items` and `language_app_overrides`. Scenarios first in
   the copy-plan scenarios.

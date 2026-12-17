@@ -7272,6 +7272,18 @@ components:
         promotedBy: { type: [string, 'null'] }
         promotedAt: { $ref: '#/components/schemas/NullableDateTime' }
         createdAt: { $ref: '#/components/schemas/DateTime' }
+        pinnedBy:
+          type: array
+          description: >-
+            #121: the manifests that pin this version (list, get and the notes change only); absent when none does. A
+            pinned version cannot be deleted (409 `VERSION_IS_PINNED`) and is never superseded.
+          items:
+            type: object
+            required: [id, name, langCode]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              langCode: { type: string }
     PromotionResult:
       type: object
       required: [item, replaced]

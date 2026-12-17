@@ -160,6 +160,17 @@ export function createContentItemsService({
     return { scanned: all.length, rows, all };
   };
 
+  /** #121: each pinned version with the manifests that pin it (one read for the whole list). */
+  const withPins = async (items: ContentItem[]): Promise<ContentItem[]> => {
+    const pinned = await pinnedBy(items.map((item) => item.id));
+    return items.map((item) => {
+      const manifests = pinned.get(item.id);
+      return manifests === undefined || manifests.length === 0 ? item : { ...item, pinnedBy: [...manifests] };
+    });
+  };
+
+  const withPinsOf = async (item: ContentItem): Promise<ContentItem> => (await withPins([item]))[0] ?? item;
+
   /** Best effort: a file that cannot be deleted is logged, never surfaced to the caller (FR-011). */
   const deleteObjects = async (rows: ContentItemRecord[]): Promise<void> => {
     const keys = rows.flatMap((row) => [row.storageKey, ...(row.iconStorageKey ? [row.iconStorageKey] : [])]);
@@ -188,16 +199,16 @@ export function createContentItemsService({
   return {
     list: async (filter) => {
       const [rows, present] = await Promise.all([repository.findAll(filter), presenter()]);
-      return rows.map(present);
+      return withPins(rows.map(present));
     },
 
-    get: async (id) => (await presenter())(await requireItem(id)),
+    get: async (id) => withPinsOf((await presenter())(await requireItem(id))),
 
     update: async (id, input) => {
       await requireItem(id);
       const row = await updated(id, { versionNotes: input.versionNotes });
       await onChange('version notes updated');
-      return (await presenter())(row);
+      return withPinsOf((await presenter())(row));
     },
 
     promote: async (id, by) => {
