@@ -24,7 +24,7 @@ branch in the gate containers.
   NON-NEGOTIABLE principles II and III untouched.
 - [X] T002 [US1, US2, US3, US4] `CLAUDE.md`: the Workflow bullets that say the same (release, commits, fast mode,
   review, machine load), the `test:db` command line and step 4 of "Adding a feature".
-- [ ] T003 [US1] `env.README.md` ("Local Postgres": the block is the full local run and when it is used, with the
+- [X] T003 [US1] `env.README.md` ("Local Postgres": the block is the full local run and when it is used, with the
   previous image's run), `README.md` (the gates sentences), `.specify/templates/tasks-template.md` (the gates line).
 
 ## Phase 2: Living documents
