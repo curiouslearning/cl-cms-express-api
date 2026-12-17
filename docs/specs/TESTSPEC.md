@@ -1070,8 +1070,8 @@ Quality Gates"). The release pull request from `develop` into `main`, opened onl
 each working day), gets a light final review and its check step: CI on the release pull request; one full local run
 of `develop` in Docker (`test:coverage`, then `test:db`), started when it opens; and, when the release carries a
 migration, the up → down → up round trip (in that `test:db` run) and the previous image's tests on the new schema
-(`env.README.md`, "Local Postgres"). The release pull request lists the three results, and it merges only when a
-person says so.
+(`env.README.md`, "Local Postgres"). The session that opened the release pull request runs the full local run and the
+migration checks and writes the three results in its description; it merges only when a person says so.
 
 Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blockers; none exist after the merge of
 `develop` (`6af7a60`) into `issue-72`.

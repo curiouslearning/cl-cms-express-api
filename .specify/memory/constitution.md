@@ -489,7 +489,8 @@ release:
    (`npm run test:coverage`, then `npm run test:db`), started when the pull request opens;
    (c) when the release carries a migration, the up → down → up round trip (in that `test:db`
    run) and the previous image's tests on the new schema (the previous release's tree with
-   `develop`'s `drizzle/` folder, `npm run test:db`). The pull request lists the three results.
+   `develop`'s `drizzle/` folder, `npm run test:db`). The session that opened the release pull
+   request runs (b) and (c) and writes the three results in its description.
 3. A person says yes or no, with the three results in front of them. No is a valid answer: on no, the pull request is closed with the
    reason, and the next working day starts again.
 4. It merges into `main` with a merge commit. This publishes the image and opens a pin pull

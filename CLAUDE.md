@@ -25,7 +25,9 @@ relevant sections before a task and update them in the same pull request (see "S
   run of `develop` in Docker (`test:coverage`, then `test:db`), started when the pull request
   opens; and, when the release carries a migration, the up → down → up round trip (in that
   `test:db` run) and the previous image's tests on the new schema (the previous release's tree
-  with `develop`'s `drizzle/` folder, `npm run test:db`). The pull request lists the three results;
+  with `develop`'s `drizzle/` folder, `npm run test:db`). The session that opened the release pull
+  request runs the full local run and the migration checks and writes the three results in its
+  description;
   (3) a person says yes or no with them in front of them, and no is a valid answer: on no, close the pull request with the reason; the next working day starts again;
   (4) merge it into `main` with a merge commit. This publishes the image and opens a pin pull
   request on cl-cms-infra-tofu; when that pull request merges, the live (test) server is deployed.
