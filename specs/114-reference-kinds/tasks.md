@@ -99,7 +99,7 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
   the three ("exactly one wins, 25 times"); `reference-guard.contract.ts` takes the five kinds and creates the
   syllable and sentence through `repos.library`. The mock and the Postgres bindings both run them. Shown able to fail
   by breaking `lockLibraryReferenceTargets` in the working tree (never committed).
-- [ ] T012 NIT: the composed reference projector in `src/app.ts` checks `isReferenceKind` before splitting, so an
+- [X] T012 NIT: the composed reference projector in `src/app.ts` checks `isReferenceKind` before splitting, so an
   unknown kind is a clear error naming it, not a phonics lookup. Scenario first in a new
   `apps.reference-port.service.feature` (+ steps): grapheme, word and sound go to phonics, syllable and sentence to
   the library, and an unknown kind is refused with neither owner asked. See it fail.

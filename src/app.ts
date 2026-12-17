@@ -2,7 +2,17 @@ import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { activityLibraryModule } from '@/features/activity-library';
 import { homeModule } from '@/features/home';
-import { appsAdminTools, appsModule, appsTools, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
+import {
+  appsAdminTools,
+  appsModule,
+  appsTools,
+  createHttpSchemaFetcher,
+  isReferenceKind,
+  PUBLIC_CONTENTS_PATH,
+  REFERENCE_KINDS,
+  startUpSync,
+  type SchemaFetcher,
+} from '@/features/apps';
 import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
 import { DEVELOPER_SPEC_PATH, developerSpecModule, developerSpecTools, loadDeveloperSpec } from '@/features/developer-spec';
 import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features/engines';
@@ -276,11 +286,14 @@ const isLibraryReference = (ref: { type: string; id: string }): ref is { type: L
 
 /**
  * The apps feature's reference port: phonics projects graphemes, words and sounds, the library syllables and sentences
- * (Git Issue #114). Each owner gets only its own kinds; the answers share one map, keyed `type:id`.
+ * (Git Issue #114). Each owner gets only its own kinds; the answers share one map, keyed `type:id`. A kind outside
+ * `REFERENCE_KINDS` is an error naming it, before either owner is asked.
  */
-const referenceProjector =
+export const referenceProjector =
   (phonics: Projector<ReferenceTarget, Projected>, library: Projector<{ type: LibraryReferenceType; id: string }, LibraryProjected>) =>
   async (languageCode: string, refs: readonly { type: string; id: string }[], base: string): Promise<Map<string, Projected | LibraryProjected>> => {
+    const unknown = refs.find((ref) => !isReferenceKind(ref.type));
+    if (unknown) throw new Error(`Unknown reference kind "${unknown.type}" (allowed: ${REFERENCE_KINDS.join(', ')})`);
     const own = refs.filter(isLibraryReference);
     const rest = refs.filter((ref): ref is ReferenceTarget => !isLibraryReference(ref));
     return new Map<string, Projected | LibraryProjected>([...(await phonics(languageCode, rest, base)), ...(await library(languageCode, own, base))]);
