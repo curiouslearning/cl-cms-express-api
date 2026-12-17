@@ -28,6 +28,8 @@ Review fixes (same version, after the independent review of the #137 branch):
   - The #136 rules: the stamp commit is the one commit allowed after the review, at merge time, with
     no TaskID (it is not a task commit, so Principle VIII's wording is unchanged), mechanical and
     not reviewed again; "pushed once" is one push for the reviewed work plus the stamp push.
+  - The stamp changes only documents it stamps with a fragment (trace targets, counts); a branch
+    under the old rule writes its counts by hand and does not stamp.
 
 Previous change: 1.8.0 (record kept as written)
 Version change: 1.7.1 → 1.8.0 (MINOR, Git Issue #136, review before the pull request and a daily
@@ -598,17 +600,19 @@ by another branch is never relabelled. If `develop` moves before the merge, reve
   and commits the result as the branch's last commit: each document with fragments gets its next
   version, the date, and the fragments' lines in its change log
   (`- YYYY-MM-DD — <author> — <one sentence>`), and its section fragments at the top of their
-  section, dated; the trace targets and the TESTSPEC's counts (section 1's rows, each section
-  table's counts and headings) are written from the documents and the code; the fragments are
-  removed. What it does not write (prose, the section tables' rows) is still resolved by keeping
+  section, dated; its trace targets and, for the TESTSPEC, its counts (section 1's rows, each
+  section table's counts and headings) are written from the documents and the code; the fragments
+  are removed. A document without a fragment is not changed (every change to a living document
+  carries its change-log line), so counts that would change with no TESTSPEC fragment are
+  refused. What it does not write (prose, the section tables' rows) is still resolved by keeping
   both sides when merging `develop` conflicts there. CI does not write to
   branches; it runs `npm run specs:check` in `gates`, which fails on a malformed fragment, on
   counts that differ from the code (unless a TESTSPEC fragment is pending) and on a document
   whose version or change log was edited by hand next to fragments. A branch started before
   this rule that already edited a version or a change log by hand finishes under the old rule:
   it resolves the documents by hand when it merges `develop` (the higher version, every
-  change-log line), adds no fragments, then runs the stamp, which writes only the counts and the
-  trace targets. The script never renumbers sections or requirement ids.
+  change-log line), adds no fragments and does not stamp: it writes the counts by hand, as
+  `npm run specs:check` gives them. The script never renumbers sections or requirement ids.
 - **Pull request description.** It lists the changes per document under **Added** and
   **Removed** (**Changed** only where a rewrite is not a clean add or remove), gives each
   change-log line, and names every untouched document as "unchanged".

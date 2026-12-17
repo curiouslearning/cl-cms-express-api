@@ -24,12 +24,14 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     Given the TESTSPEC row "Feature files" says "7 (wrong)"
     Then the check should fail with "docs/specs/TESTSPEC.md: count \"Feature files\": written \"7 (wrong)\", counted \"2 (`*.feature`"
 
-  Scenario: A feature file added since the stamp fails the check until a stamp
+  Scenario: A feature file added since the stamp fails the check until a stamp with a TESTSPEC fragment
     Given a feature file "src/b/__tests__/b.service.feature" with 2 scenarios and a row in section 3
     Then the check should fail with "count \"Scenario lines\": written \"3, of which 1"
+    And stamping on "2026-12-18" should be refused with "docs/specs/TESTSPEC.md: the counts differ from the code and no TESTSPEC fragment is pending; add a line saying so to docs/specs/changes/<issue>-testspec.md"
+    Given a fragment "137-testspec.md" with "- A Person — Section 3 counts the new file."
     When the repository is stamped on "2026-12-18"
     Then the check should pass
-    And "docs/specs/TESTSPEC.md" should still be at "v0.36"
+    And "docs/specs/TESTSPEC.md" should still be at "v0.37"
 
   Scenario: A missing count row fails the check and the stamp
     Given the TESTSPEC has no row "MCP tools"
@@ -50,8 +52,9 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
       - 2026-12-17 — A Person — The last line before.
       - 2026-12-18 — A Person — Section 34 describes the check.
       """
-    And "docs/specs/PRD.md" should have the line "**Trace targets:** DEVSPEC v0.35 · UISPEC v0.1 · TESTSPEC v0.36"
-    And "docs/specs/TESTSPEC.md" should have the line "**Trace targets:** PRD v0.22 (R-01…R-53) · DEVSPEC v0.35 · UISPEC v0.1"
+    And "docs/specs/PRD.md" should have the line "**Trace targets:** DEVSPEC v0.34 · UISPEC v0.1 · TESTSPEC v0.36"
+    And "docs/specs/TESTSPEC.md" should have the line "**Trace targets:** PRD v0.22 (R-01…R-53) · DEVSPEC v0.34 · UISPEC v0.1"
+    And only "docs/specs/DEVSPEC.md" should have changed
     And "docs/specs/PRD.md" should still be at "v0.22"
     And no fragment should be left
     And the check should pass
@@ -102,6 +105,7 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
 
   Scenario: Only the Status, trace targets, count rows and change log change; ids and section numbers stay
     Given a fragment "137-devspec.md" with "- A Person — A change."
+    And a fragment "137-testspec.md" with "- A Person — A change."
     And a feature file "src/b/__tests__/b.service.feature" with 2 scenarios and a row in section 3
     When the repository is stamped on "2026-12-18"
     Then every other line of the documents should be unchanged
@@ -334,6 +338,7 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
 
       **An earlier run, 2026-12-17.** All pass.
       """
-    And "docs/specs/PRD.md" should have the line "**Trace targets:** DEVSPEC v0.36 · UISPEC v0.1 · TESTSPEC v0.38"
+    And "docs/specs/DEVSPEC.md" should have the line "**Trace targets:** PRD v0.22 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.38"
+    And "docs/specs/PRD.md" should have the line "**Trace targets:** DEVSPEC v0.34 · UISPEC v0.1 · TESTSPEC v0.36"
     And no fragment should be left
     And the check should pass

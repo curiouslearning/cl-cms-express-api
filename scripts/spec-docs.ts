@@ -381,7 +381,10 @@ export function stamp(repo: RepoReader, config: SpecDocsConfig, date: string, op
     }
     updated.set(name, stamped);
   }
-  for (const name of config.documents) {
+  // Only a document stamped with a fragment changes (its change has a change-log line): its trace targets and, for
+  // the TESTSPEC, its counts. Counts that would change in a document with no fragment are refused.
+  const stamped = new Set(fragments.map((fragment) => fragment.document));
+  for (const name of stamped) {
     updated.set(
       name,
       (updated.get(name) ?? '').replace(TRACE_LINE, (line) =>
@@ -391,13 +394,21 @@ export function stamp(repo: RepoReader, config: SpecDocsConfig, date: string, op
       ),
     );
   }
+  const recounted = (name: string, text: string): void => {
+    if (stamped.has(name)) updated.set(name, text);
+    else if (text !== updated.get(name)) {
+      throw new SpecDocsError([
+        `${documentPath(config, name)}: the counts differ from the code and no ${name} fragment is pending; add a line saying so to ${config.fragmentsDir}/<issue>-${name.toLowerCase()}.md`,
+      ]);
+    }
+  };
   let countsText = updated.get(config.countsDocument) ?? '';
   for (const [label, value] of countedValues(repo, config)) {
     countsText = countsText.replace(ROW(label), () => `| ${label} | ${value} |`);
   }
-  updated.set(config.countsDocument, countsText);
+  recounted(config.countsDocument, countsText);
   const tables = scenarioTables(repo, config, updated.get(tablesDocument) ?? '');
-  if (tables) updated.set(tablesDocument, tables.text);
+  if (tables) recounted(tablesDocument, tables.text);
 
   const writes = new Map<string, string>();
   for (const name of config.documents) {

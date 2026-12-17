@@ -78,7 +78,7 @@ One task per finding, test first (the red result is in each commit body). Fast m
   naming `env.README.md`.
 - [X] T013 [Review 4] `CLAUDE.md` and the constitution: the stamp commit after the review (no TaskID, mechanical, no
   second review), one push for the reviewed work plus the stamp push at merge time.
-- [ ] T014 [Review 5] The stamp changes only documents it stamps with a fragment (trace targets, counts); counts
+- [X] T014 [Review 5] The stamp changes only documents it stamps with a fragment (trace targets, counts); counts
   that would change with no TESTSPEC fragment are refused; the rules for an old-rule branch follow.
 - [ ] T015 [Review 6] The stamp date is UTC.
 - [ ] T016 [Review 7] On a branch with any fragment, a Status line or change log changed against the base fails the

@@ -97,7 +97,9 @@ relevant sections before a task and update them in the same pull request (see "S
   `git revert` the stamp commit, merge `develop` and stamp again. A branch started before this
   rule (#137) that already edited a version or change log by hand finishes under the old rule:
   resolve the documents by keeping both sides (higher version, every change-log line), add no
-  fragments, then stamp (it writes only the counts and the trace targets).
+  fragments and do not stamp: write the counts by hand as `npm run specs:check` gives them (the
+  stamp changes only documents that have a fragment, and refuses counts it would change in a
+  document without one).
 - Machine load: at most two agents at once. Each runs one test, typecheck, lint or build process at
   a time, in the foreground, with Jest at two workers (for example
   `npm run test:coverage -- --maxWorkers=2`).
@@ -112,7 +114,8 @@ relevant sections before a task and update them in the same pull request (see "S
 - `npm run test:coverage` — the gate: tests plus the 80% coverage threshold
 - `npm run typecheck` / `npm run lint`
 - `npm run specs:stamp [-- --dry-run] [-- --all] [-- --date YYYY-MM-DD]` — at merge time only: next version for each
-  spec document with fragments, their change-log lines, trace targets, TESTSPEC counts; removes the fragments. Only
+  spec document with fragments, their change-log lines, their trace targets, the TESTSPEC's counts (it needs a
+  TESTSPEC fragment to change them); no other document changes; removes the fragments. Only
   the branch's own issue's fragments unless `--all`
 - `npm run specs:check [-- --base <git ref>] [-- --require-stamped]` — fragments well formed, TESTSPEC counts match
   the code (unless a TESTSPEC fragment is pending), no version or change log edited by hand next to fragments; CI runs

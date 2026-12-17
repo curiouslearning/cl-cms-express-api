@@ -274,6 +274,13 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(text.indexOf(heading)).toBe(text.indexOf(changeLog(text) ?? '') + (changeLog(text) ?? '').length);
   });
 
+  and(/^only "(.*)" should have changed$/, (file: string) => {
+    const now = documents();
+    expect([...now].filter(([name, text]) => before.get(name) !== text).map(([name]) => `docs/specs/${name}.md`)).toEqual([
+      file,
+    ]);
+  });
+
   and('no fragment should be left', () => {
     expect(repo.list('docs/specs/changes')).toEqual([]);
   });
