@@ -167,6 +167,21 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     Given a feature file "src/a/__tests__/a.service.feature" with 2 scenarios
     Then the check should fail with "docs/specs/TESTSPEC.md: section 4 heading: written \"· 1 scenario\", counted \"· 2 scenarios\""
 
+  Scenario: "Example:" counts as a scenario and "Scenario Template:" as an outline
+    Given a feature file "src/c/__tests__/c.service.feature" with a row in section 3 and the text:
+      """
+      Feature: C
+        Example: one
+        Scenario Template: two <n>
+          Examples:
+            | n |
+            | 1 |
+      """
+    And a fragment "137-testspec.md" with "- A Person — Section 3 counts the new file."
+    When the repository is stamped on "2026-12-18"
+    Then "docs/specs/TESTSPEC.md" should have the line "| `src/c/__tests__/c.service.feature` | 2 (1 outline) | test |"
+    And "docs/specs/TESTSPEC.md" should have the line "| Scenario lines | 5, of which 2 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |"
+
   Scenario: A feature file with no row in a section table fails the check and the stamp
     Given a feature file "src/b/__tests__/b.service.feature" with 2 scenarios
     And a fragment "137-testspec.md" with "- A Person — A change."

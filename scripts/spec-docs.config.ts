@@ -4,8 +4,9 @@ import { filesMatching, linesMatching, type SpecDocsConfig } from './spec-docs';
 
 const TEST_ROOTS = ['src', 'test'];
 const FEATURES = /\.feature$/;
-const SCENARIO = /^\s*(Scenario|Scenario Outline):/;
-const OUTLINE = /^\s*Scenario Outline:/;
+// Gherkin's synonyms: `Example:` is a scenario, `Scenario Template:` an outline (`Examples:` is neither).
+const SCENARIO = /^\s*(Scenario|Example|Scenario Outline|Scenario Template):/;
+const OUTLINE = /^\s*(Scenario Outline|Scenario Template):/;
 const STEP_FILES = /\.steps\.ts$/;
 // Keep these two in step with jest.config.ts (testMatch, testPathIgnorePatterns) and jest.db.config.ts (testMatch);
 // a scenario compares them with what Jest lists.

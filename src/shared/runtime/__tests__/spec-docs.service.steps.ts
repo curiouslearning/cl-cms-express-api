@@ -185,6 +185,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     if (row) addRow('3', file);
   });
 
+  given(/^a feature file "(.*)" with a row in section 3 and the text:$/, (file: string, text: string) => {
+    writeFile(root, file, `${text}\n`);
+    addRow('3', file);
+  });
+
   /** A row for `name` at the end of the TESTSPEC's section table, its count left to the stamp ("0"). */
   const addRow = (section: string, name: string): void => {
     const file = 'docs/specs/TESTSPEC.md';
