@@ -237,7 +237,8 @@ export function countedValues(repo: RepoReader, config: SpecDocsConfig): Map<str
 
 const TABLE_ROW = /^\| `([^`]+)` \| ([^|]*?) \|(.*)$/;
 const TABLE_CELL = /^\d+(?: \(\d+ outlines?\))?$/;
-const COUNT_HEADING = /^(## (\d+)\. .*· )(\d+)( scenarios.*)$/;
+const COUNT_HEADING = /^(## (\d+)\. .*· )(\d+) (scenarios?)\b(.*)$/;
+const scenarios = (count: number): string => `${String(count)} scenario${count === 1 ? '' : 's'}`;
 
 const countCell = (all: number, outlines: number): string =>
   outlines === 0 ? String(all) : `${String(all)} (${String(outlines)} outline${outlines === 1 ? '' : 's'})`;
@@ -270,11 +271,12 @@ export function scenarioTables(
   const closeSection = (): void => {
     const parts = COUNT_HEADING.exec(lines[heading] ?? '');
     if (!parts) return;
-    const [, start = '', , written = '', end = ''] = parts;
-    if (written !== String(sum)) {
-      differences.push(`${doc}: section ${section} heading: written "· ${written} scenarios", counted "· ${String(sum)} scenarios"`);
+    const [, start = '', , number = '', word = '', end = ''] = parts;
+    const written = `${number} ${word}`;
+    if (written !== scenarios(sum)) {
+      differences.push(`${doc}: section ${section} heading: written "· ${written}", counted "· ${scenarios(sum)}"`);
     }
-    lines[heading] = `${start}${String(sum)}${end}`;
+    lines[heading] = `${start}${scenarios(sum)}${end}`;
   };
   lines.forEach((line, i) => {
     if (line.startsWith('## ')) {

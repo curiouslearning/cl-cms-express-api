@@ -163,6 +163,10 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     Then the check should fail with "docs/specs/TESTSPEC.md: section 4, `a.service.feature`: written \"7\", counted \"1\""
     And the check should fail with "docs/specs/TESTSPEC.md: section 3 heading: written \"· 9 scenarios\", counted \"· 2 scenarios\""
 
+  Scenario: A heading of one scenario (singular) is counted like any other
+    Given a feature file "src/a/__tests__/a.service.feature" with 2 scenarios
+    Then the check should fail with "docs/specs/TESTSPEC.md: section 4 heading: written \"· 1 scenario\", counted \"· 2 scenarios\""
+
   Scenario: A feature file with no row in a section table fails the check and the stamp
     Given a feature file "src/b/__tests__/b.service.feature" with 2 scenarios
     And a fragment "137-testspec.md" with "- A Person — A change."

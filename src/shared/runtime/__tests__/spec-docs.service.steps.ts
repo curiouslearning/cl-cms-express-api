@@ -45,7 +45,7 @@ function documentText(name: (typeof DOCS)[number], counts: Map<string, string>):
           '|---|---|---|',
           '| `a.api.feature` | 2 (1 outline) | test |',
           '',
-          '## 4. More feature files · 1 scenarios [auto]',
+          '## 4. More feature files · 1 scenario [auto]',
           '',
           '| File | Scenarios | Runs in |',
           '|---|---|---|',
