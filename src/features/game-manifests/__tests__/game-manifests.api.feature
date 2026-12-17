@@ -220,3 +220,12 @@ Feature: Manifests through HTTP (#121)
     Then the response status should be 403
     When I send PUT "/api/game-manifests/{{en}}/order" with the body { "appKeys": ["ftm", "crwp:the-cat"] }
     Then the response status should be 403
+
+  Scenario: include=checks adds each game's asset check (Story 6, scenario 4)
+    Given I am signed in as a contributor
+    When I GET "/api/game-manifests/language/en?include=checks"
+    Then the response status should be 200
+    And the response field "entries.0.check.status" should match "^(complete|warnings|blocking|no-requirements|check-failed)$"
+    And the response field "entries.1.check.status" should match "^(complete|warnings|blocking|no-requirements|check-failed)$"
+    When I GET "/api/game-manifests/language/en"
+    Then the response field "entries.0.check" should be absent

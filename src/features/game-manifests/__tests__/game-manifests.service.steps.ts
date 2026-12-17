@@ -6,7 +6,7 @@ import { featurePath } from '@test/support/test-app';
 import type { GameManifestsRepository } from '../game-manifests.repository';
 import { createMockGameManifestsRepository } from '../game-manifests.repository.mock';
 import { createGameManifestsService, type GameManifestsService } from '../game-manifests.service';
-import type { GameManifest, GameManifestEntry, GameManifestPackKind, GameManifestPurpose, GameManifestSummary } from '../game-manifests.types';
+import type { GameManifest, GameManifestCheck, GameManifestEntry, GameManifestPackKind, GameManifestPurpose, GameManifestSummary } from '../game-manifests.types';
 import { entryOf, inputsOf, list, packId, packRecord } from './game-manifests.test-data';
 
 const at = (time: string): Date => new Date(`2026-12-16T${time}:00.000Z`);
@@ -37,6 +37,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let answer: GameManifest | undefined;
   let raised: unknown;
   let ids = 0;
+  let checks = new Map<string, GameManifestCheck['status']>();
 
   const build = (): void => {
     service = createGameManifestsService({
@@ -47,6 +48,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       },
       slots: () => Promise.resolve(inputsOf(packs)),
       findItem: (id) => Promise.resolve(packs.find((item) => item.id === id)),
+      checkApp: (app) => {
+        const status = checks.get(app.appKey);
+        if (status === undefined) return Promise.reject(new Error('library unreachable'));
+        return Promise.resolve({ status, message: null });
+      },
       now: () => clock,
       newId: () => `m-${String((ids += 1))}`,
     });
@@ -360,6 +366,23 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   then(/^the language manifest of "(.*)" should be "(.*)", empty, named "(.*)" at version (\d+) by "(.*)"$/, async (code: string, id: string, name: string, version: string, by: string) => {
     const read = await service.getLanguage(code);
     expect(read).toMatchObject({ id, purpose: 'language', name, version: Number(version), createdBy: by, updatedBy: by, entries: [] });
+  });
+
+  // T013: the asset checks.
+  given(/^the asset check answers "(.*)" for "(.*)" and fails for "(.*)"$/, (status: string, key: string, _failing: string) => {
+    checks = new Map([[key, status as GameManifestCheck['status']]]);
+  });
+
+  when(/^"(.*)" is read( with the checks)?$/, async (id: string, withChecks: string | undefined) => {
+    await attempt(() => service.get(id, { checks: withChecks !== undefined }));
+  });
+
+  then(/^the game "(.*)" of the answer should have the check "(.*)" with (?:no message|the message "(.*)")$/, (key: string, status: string, message: string | undefined) => {
+    expect(game(key).check).toEqual({ status, message: message ?? null });
+  });
+
+  then('no game of the answer should have a check', () => {
+    expect(answer?.entries.some((entry) => 'check' in entry)).toBe(false);
   });
 };
 

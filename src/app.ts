@@ -467,6 +467,11 @@ export function buildCms({
     slots: (langCodes) =>
       loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes),
     findItem: (id) => repos.contentItems.findById(id),
+    // The language assets' check of one game (built below; only called on a request).
+    checkApp: async (app, code) => {
+      const { status, message } = await languageAssets.checkOne(app, code);
+      return { status, message };
+    },
   });
   const languagesDeps: LanguagesServiceDeps = {
     repository: repos.languages,

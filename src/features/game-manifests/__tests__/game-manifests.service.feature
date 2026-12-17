@@ -172,3 +172,11 @@ Feature: Changing manifests (#121)
     When the language manifest of "en" is made
     Then the language manifest of "en" should be "m-1", empty, named "EN" at version 1 by "system"
     And the manifests of "en" should be "m-1"
+
+  Scenario: With the checks, each game shows its asset check; a check that fails is shown, never thrown (Story 6, scenario 4)
+    Given the asset check answers "blocking" for "ftm" and fails for "crwp:the-cat"
+    When "m-sw" is read with the checks
+    Then the game "ftm" of the answer should have the check "blocking" with no message
+    And the game "crwp:the-cat" of the answer should have the check "check-failed" with the message "library unreachable"
+    When "m-sw" is read
+    Then no game of the answer should have a check

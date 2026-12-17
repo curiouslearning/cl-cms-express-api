@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { LanguageAppsInputs } from '@/features/language-apps';
+import { assembleManifestApps, type LanguageApp, type LanguageAppsInputs } from '@/features/language-apps';
 import type { ContentItemRecord } from '@/features/content-items';
 import { BadRequestError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
 import type { GameManifestEntryRecord, GameManifestFilter, GameManifestsRepository, StoredGameManifest } from './game-manifests.repository';
 import { ADOPT_ACTOR } from './game-manifests.adopt';
-import type { GameManifest, GameManifestPackKind, GameManifestSummary } from './game-manifests.types';
+import type { GameManifest, GameManifestCheck, GameManifestPackKind, GameManifestSummary } from './game-manifests.types';
 import { manifestNameSchema, type CreateGameManifestInput, type UpdateGameManifestInput } from './game-manifests.validation';
 import { newestReadyOf, slotsOf, summarizeGameManifest, viewGameManifest, type Slots } from './game-manifests.view';
 
@@ -23,6 +23,8 @@ export interface GameManifestsDeps {
   slots: (langCodes: readonly string[]) => Promise<LanguageAppsInputs>;
   /** A content item (pack version) by id, whatever its kind and language. */
   findItem: (id: string) => Promise<ContentItemRecord | undefined>;
+  /** The asset check of one game in its language (the language assets' check; `include=checks`). Default: none. */
+  checkApp?: (app: LanguageApp, langCode: string) => Promise<GameManifestCheck>;
   now?: () => Date;
   newId?: () => string;
 }
@@ -30,9 +32,9 @@ export interface GameManifestsDeps {
 export interface GameManifestsService {
   /** Every manifest, or those of one language and/or purpose, in list order, as summaries. */
   list: (filter: GameManifestFilter) => Promise<GameManifestSummary[]>;
-  get: (id: string) => Promise<GameManifest>;
+  get: (id: string, options?: ReadOptions) => Promise<GameManifest>;
   /** The language manifest of a language. */
-  getLanguage: (code: string) => Promise<GameManifest>;
+  getLanguage: (code: string, options?: ReadOptions) => Promise<GameManifest>;
   create: (input: CreateGameManifestInput, by: string) => Promise<GameManifest>;
   /** A new language's empty language manifest, by `system`, named after the language; an existing one is kept. */
   createLanguageManifest: (code: string) => Promise<GameManifest>;
@@ -54,6 +56,11 @@ export interface GameManifestsService {
   ) => Promise<GameManifest>;
   /** Puts the games in this order; it must name every game of the manifest exactly once. */
   order: (id: string, appKeys: readonly string[], expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
+}
+
+export interface ReadOptions {
+  /** Adds each game's asset check (it informs only: a check that fails is `check-failed`). */
+  checks?: boolean;
 }
 
 export interface EntryChange {
@@ -131,11 +138,28 @@ export function createGameManifestsService({
   language,
   slots,
   findItem,
+  checkApp,
   now = () => new Date(),
   newId = randomUUID,
 }: GameManifestsDeps): GameManifestsService {
-  const view = async (stored: StoredGameManifest): Promise<GameManifest> =>
-    viewGameManifest(stored, await slots([stored.manifest.langCode]));
+  const view = async (stored: StoredGameManifest, options: ReadOptions = {}): Promise<GameManifest> => {
+    const { langCode } = stored.manifest;
+    const inputs = await slots([langCode]);
+    const shown = viewGameManifest(stored, inputs);
+    if (!options.checks || checkApp === undefined) return shown;
+    // The same apps the view shows (one per entry, in position order), each checked against the language library.
+    const apps = assembleManifestApps(inputs, langCode, [...stored.entries].sort((a, b) => a.position - b.position)).apps;
+    const checked = await Promise.all(
+      apps.map(async (app): Promise<GameManifestCheck> => {
+        try {
+          return await checkApp(app, langCode);
+        } catch (error: unknown) {
+          return { status: 'check-failed', message: error instanceof Error ? error.message : String(error) };
+        }
+      }),
+    );
+    return { ...shown, entries: shown.entries.map((entry, index) => ({ ...entry, check: checked[index] ?? { status: 'check-failed', message: null } })) };
+  };
 
   /**
    * A locked change of the games: `edit` returns the new list (positions are renumbered 1…n here). Changed games are
@@ -165,10 +189,10 @@ export function createGameManifestsService({
     return view(stored);
   };
 
-  const getLanguageView = async (code: string): Promise<GameManifest> => {
+  const getLanguageView = async (code: string, options?: ReadOptions): Promise<GameManifest> => {
     const manifest = await repository.findLanguageManifest(code);
     if (!manifest) throw new NotFoundError(`The language "${code}" has no language manifest yet; it is made at the next start`);
-    return view({ manifest, entries: await repository.findEntries([manifest.id]) });
+    return view({ manifest, entries: await repository.findEntries([manifest.id]) }, options);
   };
 
   const load = async (id: string): Promise<StoredGameManifest> => {
@@ -211,11 +235,11 @@ export function createGameManifestsService({
       );
     },
 
-    get: async (id) => view(await load(id)),
+    get: async (id, options) => view(await load(id), options),
 
-    getLanguage: async (code) => {
+    getLanguage: async (code, options) => {
       if (!(await language(code))) throw new NotFoundError(`Language "${code}" not found`);
-      return getLanguageView(code);
+      return getLanguageView(code, options);
     },
 
     create: async (input, by) => {

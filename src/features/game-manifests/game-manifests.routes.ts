@@ -32,14 +32,14 @@ export function createGameManifestsRouter(service: GameManifestsService): Router
 
   router.get('/language/:code', async (req, res) => {
     const { code } = languageCodeParamsSchema.parse(req.params);
-    readGameManifestQuerySchema.parse(req.query);
-    res.json(await service.getLanguage(code));
+    const { include } = readGameManifestQuerySchema.parse(req.query);
+    res.json(await service.getLanguage(code, { checks: include === 'checks' }));
   });
 
   router.get('/:id', async (req, res) => {
     const { id } = gameManifestParamsSchema.parse(req.params);
-    readGameManifestQuerySchema.parse(req.query);
-    res.json(await service.get(id));
+    const { include } = readGameManifestQuerySchema.parse(req.query);
+    res.json(await service.get(id, { checks: include === 'checks' }));
   });
 
   router.post('/', editorOnly, async (req, res) => {

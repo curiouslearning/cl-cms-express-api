@@ -20,7 +20,8 @@ export interface GameManifestPack {
 /** A requirements check of the game against the manifest's language library (`?include=checks`, T013). */
 export interface GameManifestCheck {
   status: 'complete' | 'warnings' | 'blocking' | 'no-requirements' | 'check-failed';
-  message: string;
+  /** Why the check could not run; null otherwise. */
+  message: string | null;
 }
 
 /** One game of a manifest (contracts/rest-api.md). */

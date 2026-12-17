@@ -147,7 +147,7 @@ list worked out from the uploads); pull request 2 switches them.
   manifest), `PUT /:id/order`; OpenAPI. Scenarios first in `game-manifests.api.feature`: add, retitle, switch off, move
   a pin back and forward, remove, reorder, each with its version; the refusals of `contracts/rest-api.md`; 403 for a
   contributor.
-- [ ] T013 [US6] Asset checks in the view. `?include=checks` adds each entry's `check { status, message }`
+- [X] T013 [US6] Asset checks in the view. `?include=checks` adds each entry's `check { status, message }`
   (`complete`, `warnings`, `blocking`, `no-requirements`, `check-failed`) from the requirements check against the
   manifest's language library (a `checkApp` port wired in `src/app.ts`, the language assets' check); it blocks
   nothing. Scenarios first: Story 6 scenario 4 in `game-manifests.service.feature` (each status; a failing check is
