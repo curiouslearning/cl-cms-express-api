@@ -45,6 +45,9 @@ Review fixes (same version, after the independent review of the #136 branch):
   - Who starts a release (decided by the user on 2026-12-17): only the person, when they ask; no
     agent opens a release pull request on its own. The session says, at most once a working day,
     when `develop` has merged work since the last release and no hold is recorded, and waits.
+  - Two repos (decided by the user on 2026-12-17): each repo releases on its own; when a web change
+    needs an unreleased API change, the API releases first, or the hold is written on the feature
+    map.
 
 Previous change: 1.7.0 (record kept as written)
 Version change: 1.6.0 → 1.7.0 (MINOR, Git Issue #38, the workflow rules the user approved)
@@ -434,7 +437,8 @@ working day, and waits. Step 2 is where the release's checks run:
    the default branch), and the feature map is updated.
 
 An issue closes only when its work is on `main`. At most one release pull request per repo is
-open at a time.
+open at a time. Each repo releases on its own. When a web change needs an unreleased API change,
+the API releases first, or the hold is written on the feature map.
 
 **Every part is releasable.** A multi-part issue is split only into parts that are each safe to
 release alone. When that is not possible, the hold and its reason are written on the feature
