@@ -25,6 +25,7 @@ export function createMockGameManifestsRepository(
 ): GameManifestsRepository {
   const manifests = new Map<string, Row>();
   const entries = new Map<string, GameManifestEntryRecord[]>();
+  const steps = new Map<string, Date>();
   const lock = createKeyedLock();
   let seq = 0;
 
@@ -106,6 +107,13 @@ export function createMockGameManifestsRepository(
         deleted += 1;
       }
       return Promise.resolve(deleted);
+    },
+
+    stepDone: (name) => Promise.resolve(steps.has(name)),
+
+    recordStep: (name, at) => {
+      if (!steps.has(name)) steps.set(name, new Date(at));
+      return Promise.resolve();
     },
   };
 }

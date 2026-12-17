@@ -40,9 +40,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       return repository.findLanguageManifest(code);
     },
   });
-  const ensure = () => {
+  /** `asPullRequest1`: the start-up step as pull request 1 ran it, which knew no rebuild and recorded no step. */
+  const ensure = (asPullRequest1 = false) => {
     starts += 1;
     const seen = counted();
+    const part1 = asPullRequest1 ? { stepDone: () => Promise.resolve(true), recordStep: () => Promise.resolve() } : {};
     const insert: GameManifestsRepository['insert'] = async (stored) => {
       if (stored.manifest.langCode === failFor) throw new Error('disk full');
       if (stored.manifest.langCode === madeMeanwhile) {
@@ -53,7 +55,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       return repository.insert(stored);
     };
     return ensureLanguageManifests({
-      repository: { ...seen, insert },
+      repository: { ...seen, insert, ...part1 },
       languages: () => Promise.resolve(languages),
       slots: () => Promise.resolve(inputs()),
       logger: createLogger({ level: 'info', write: (line) => logs.push(line) }),
@@ -100,9 +102,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     }));
   });
 
-  given(/^the language pack of "(.*)" in "(.*)" v(\d+), (removed from the Apps tab|not ready)$/, (engine: string, code: string, version: string, how: string) => {
+  given(/^the language pack of "(.*)" in "(.*)" v(\d+), (removed from the Apps tab|not ready|added later)$/, (engine: string, code: string, version: string, how: string) => {
     packs.push(packRecord({ kind: 'lang', engine, lang: code, version, ready: how === 'not ready' ? 'no' : 'yes' }));
-    if (how !== 'not ready') {
+    if (how === 'removed from the Apps tab') {
       overrides.push({ langCode: code, appKey: engine, state: 'removed', title: null, sortOrder: null, updatedBy: 'editor@curiouslearning.org', updatedAt: NOW });
     }
   });
@@ -208,10 +210,25 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect((await repository.findAll({ purpose: 'language' })).map((manifest) => manifest.langCode)).toEqual(list(codes));
   });
 
-  then(/^"game manifest made" should have been logged only for "(.*)"$/, (codes: string) => {
+  given('the language manifests were made at a first start of pull request 1', async () => {
+    await ensure(true);
+  });
+
+  given(/^"(.*)" was removed from the Apps tab of "(.*)"$/, (key: string, code: string) => {
+    overrides = [
+      ...overrides.filter((row) => !(row.langCode === code && row.appKey === key)),
+      { langCode: code, appKey: key, state: 'removed', title: null, sortOrder: null, updatedBy: 'editor@curiouslearning.org', updatedAt: NOW },
+    ];
+  });
+
+  given(/^the pack "(.*)" of "(.*)" v(\d+) was uploaded later$/, (kind: string, engine: string, version: string) => {
+    packs.push(packRecord({ kind, engine, version }));
+  });
+
+  then(/^"game manifest (made|rebuilt)" should have been logged only for "(.*)"$/, (what: string, codes: string) => {
     const made = logs
       .map((line) => JSON.parse(line) as { msg: string; langCode?: string })
-      .filter((line) => line.msg === 'game manifest made')
+      .filter((line) => line.msg === `game manifest ${what}`)
       .map((line) => line.langCode);
     expect(made.sort()).toEqual(list(codes));
   });

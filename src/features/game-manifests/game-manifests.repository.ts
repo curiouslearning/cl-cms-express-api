@@ -89,4 +89,8 @@ export interface GameManifestsRepository {
   remove: (id: string, check: (current: StoredGameManifest) => void) => Promise<boolean>;
   /** Deletes a language's manifests and their games (when the language is deleted); how many manifests. */
   deleteByLanguage: (langCode: string) => Promise<number>;
+  /** Whether the one-time start-up step of this name was recorded as done (T042). */
+  stepDone: (name: string) => Promise<boolean>;
+  /** Records a one-time start-up step as done; recording it again changes nothing. */
+  recordStep: (name: string, at: Date) => Promise<void>;
 }

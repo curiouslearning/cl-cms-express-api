@@ -377,6 +377,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
+  // #121 T042: the manifests' one-time start-up step, recorded as done.
+  and(/^the manifests' start-up step "(.*)" is recorded$/, async (name: string) => {
+    await db().execute(sql`insert into game_manifest_steps (name, done_at) values (${name}, now())`);
+  });
+
   and(/^an OAuth client "(.*)" is registered$/, async (id: string) => {
     await db().execute(sql`insert into mcp_oauth_clients (id, client_name, redirect_uris, created_at) values (${id}, 'Claude', '[]', now())`);
   });

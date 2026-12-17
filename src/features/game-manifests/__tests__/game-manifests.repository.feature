@@ -111,3 +111,10 @@ Feature: Manifests repository contract (#121)
     When I change the name of a returned "m-sw" and the title of its first returned game
     Then the manifest "m-sw" should have the purpose "language", the language "sw", the name "Swahili" and the version 1
     And the game "m-sw/ftm" should have the book "", the pins "e-1, -, l-1", no title, on
+
+  Scenario: A start-up step is recorded once (T042)
+    Then the step "refresh" should not be done
+    When I record the step "refresh"
+    And I record the step "refresh"
+    Then the step "refresh" should be done
+    And the step "other" should not be done

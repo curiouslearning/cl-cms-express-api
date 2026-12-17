@@ -229,7 +229,7 @@ versions; the content copy moves manifests.
 
 ### Phase 6: Publish and preview (US1, US2, US7)
 
-- [ ] T042 [US1] Refresh the untouched language manifests (review finding 2 of pull request #130; before T018's
+- [X] T042 [US1] Refresh the untouched language manifests (review finding 2 of pull request #130; before T018's
   switch). Pull request 1 makes the manifests once, at the first start, and nothing keeps them in step until this pull
   request (Apps tab edits, uploads, a new language's packs and version deletes do not touch them), so `develop` is not
   released to `main` in between. `game-manifests.adopt.ts`: at this pull request's first start, before Publish reads
@@ -239,6 +239,12 @@ versions; the content copy moves manifests.
   `game-manifests.adopt.service.feature`: the app list changed after the first build (an app added, one removed from
   the Apps tab, a newer pack uploaded) and the rebuilt manifest lists the new list with the new pins; an edited
   manifest is kept; a second start rebuilds nothing.
+  *Built:* the "once" is a marker: a new table `game_manifest_steps` (`name` PK, `done_at`; migration
+  `0037_game-manifest-steps` with its guarded down) records the step `121-refresh-untouched-language-manifests` after
+  the rebuild; `ensureLanguageManifests` rebuilds only while it is absent, and records it at every database's first
+  start of this version, so manifests made later (a new language's empty one, this start's own) are never rebuilt. The
+  repository gains `stepDone` and `recordStep` (contract on mock and Postgres); the content copy leaves the table
+  behind.
 - [ ] T018 [US1, US2] Builder from manifests. `src/features/game-manifests` `publishedManifestOf(langCode)` (the seam
   for #122: the language manifest); `src/features/language-apps/language-apps.builder.ts` and `.inputs.ts`: lists
   come from `assembleManifestApps` over the published manifest's entries (a port wired in `src/app.ts`), then the

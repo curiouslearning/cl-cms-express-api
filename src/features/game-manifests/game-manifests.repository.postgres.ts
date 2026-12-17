@@ -11,7 +11,7 @@ import {
   type GameManifestsRepository,
   type StoredGameManifest,
 } from './game-manifests.repository';
-import { gameManifestEntriesTable, gameManifestsTable } from './game-manifests.schema';
+import { gameManifestEntriesTable, gameManifestStepsTable, gameManifestsTable } from './game-manifests.schema';
 
 /** The unique keys an insert can hit (drizzle/0036_game-manifests.sql). */
 const MANIFEST_ID_KEY = 'game_manifests_pkey';
@@ -129,5 +129,14 @@ export function createPostgresGameManifestsRepository(db: Database): GameManifes
       }),
 
     deleteByLanguage: (langCode) => db.transaction((tx) => deleteGameManifestsOfLanguage(tx, langCode)),
+
+    stepDone: async (name) => {
+      const [row] = await db.select({ name: gameManifestStepsTable.name }).from(gameManifestStepsTable).where(eq(gameManifestStepsTable.name, name));
+      return row !== undefined;
+    },
+
+    recordStep: async (name, at) => {
+      await db.insert(gameManifestStepsTable).values({ name, doneAt: at }).onConflictDoNothing();
+    },
   };
 }

@@ -67,6 +67,7 @@ export const LEFT_BEHIND: Readonly<Record<string, string>> = {
   // manifest from the copied app list, as it did on the source.
   game_manifests: 'manifests (#121): made on the target at start-up from the copied app lists, until T027 moves them',
   game_manifest_entries: 'the games of those manifests (#121), with them',
+  game_manifest_steps: "the manifests' one-time start-up steps (#121 T042): each environment records its own",
 };
 
 /** The public content store's keys of a content item's pack (a prefix) and icon (spec 028). */
