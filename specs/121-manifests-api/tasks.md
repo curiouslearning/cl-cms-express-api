@@ -80,28 +80,28 @@ list worked out from the uploads); pull request 2 switches them.
 
 ### Phase 3: Rules (US3, US4, US5, US6)
 
-- [ ] T004 [US3] Manifest records. `game-manifests.service.ts` (`createGameManifestsService(deps)`; deps: repository,
+- [ ] T004 [US3, US5] Entry views and problems (pure, before the service that uses them).
+  `src/features/language-apps/language-apps.assemble.ts`: `assembleManifestApps(inputs, langCode, entries)`, exported from the feature's `index.ts`: one app per entry in
+  position order, the pinned items looked up by id, state `on`/`off` from `enabled`, `order` = position, title the
+  entry's or the default, problems as `assembleLanguageApps` plus `{ code: 'pinned-version-missing', kind, itemId }`
+  for a pinned id with no item (`AppProblem` gains the member). `src/features/game-manifests/game-manifests.view.ts`
+  (`viewGameManifest(stored, inputs)`, pure): per entry the `GameManifestEntry` of `contracts/rest-api.md` (`packs[]` with `pinned { id, version, ready }`, `newest { id,
+  version }` from `pickLiveVersion`, `newerAvailable`), `visible`; the manifest's `available[]` (games with a ready
+  language pack in the manifest's language that are not entries, with the newest ready version of each part); the
+  summary counts. Scenarios first in `language-apps.assemble.service.feature` (entries in position order; off entry;
+  own title; a missing pinned version; a pinned pack not ready) and `__tests__/game-manifests.view.service.feature`
+  (Story 5 scenarios 1 and 7: newer version shown, an upload changes no manifest; available games; Story 6 scenario 3).
+- [ ] T005 [US3] Manifest records. `game-manifests.service.ts` (`createGameManifestsService(deps)`; deps: repository,
   `language(code)`, `slots(langCode)` (the language-apps inputs), `findItem(id)`, `now`, `newId`),
   `game-manifests.types.ts` (`GameManifestSummary`, `GameManifest`, `GameManifestEntry`, `AvailableGame`, purposes),
   `game-manifests.validation.ts` (name trimmed, 1 to 200 characters; description up to 2000; purpose of a new
-  manifest `study`, `pilot` or `other`; `expectedVersion` a positive integer). Rules: create (version 1, created and
-  updated by the editor; 404 unknown language; 409 `LANGUAGE_RETIRED`; 422 `LANGUAGE_PURPOSE` for `language`);
+  manifest `study`, `pilot` or `other`; `expectedVersion` a positive integer). Uses the view of T004. Rules: create
+  (version 1, created and updated by the editor; 404 unknown language; 409 `LANGUAGE_RETIRED`; 422 `LANGUAGE_PURPOSE` for `language`);
   rename and re-describe (version + 1, who and when; a change that changes nothing does not bump); `expectedVersion`
   that is not the current version → 409 `MANIFEST_CHANGED` `{ version }`, nothing saved; delete (409
   `LANGUAGE_MANIFEST` for the language manifest); list (filters by language and purpose) and get, by id or the
   language manifest of a code (404 unknown language). Scenarios first in `__tests__/game-manifests.service.feature`
   and `game-manifests.service.steps.ts` (fakes: mock repository, fixed clock and ids): Story 3 scenarios 1, 5 and 7.
-- [ ] T005 [US3, US5] Entry views and problems. `src/features/language-apps/language-apps.assemble.ts`:
-  `assembleManifestApps(inputs, langCode, entries)`, exported from the feature's `index.ts`: one app per entry in
-  position order, the pinned items looked up by id, state `on`/`off` from `enabled`, `order` = position, title the
-  entry's or the default, problems as `assembleLanguageApps` plus `{ code: 'pinned-version-missing', kind, itemId }`
-  for a pinned id with no item (`AppProblem` gains the member). `game-manifests` view: per entry the
-  `GameManifestEntry` of `contracts/rest-api.md` (`packs[]` with `pinned { id, version, ready }`, `newest { id,
-  version }` from `pickLiveVersion`, `newerAvailable`), `visible`; the manifest's `available[]` (games with a ready
-  language pack in the manifest's language that are not entries, with the newest ready version of each part); the
-  summary counts. Scenarios first in `language-apps.assemble.service.feature` (entries in position order; off entry;
-  own title; a missing pinned version; a pinned pack not ready) and `game-manifests.service.feature` (Story 5
-  scenarios 1 and 7: newer version shown, an upload changes no manifest; available games; Story 6 scenario 3).
 - [ ] T006 [US3, US4] Entry changes. Service: add a game (`appKey`; at the end, on, pinned to the newest ready
   version of each part; 409 `ENTRY_EXISTS`, `MANIFEST_FULL` at 500; 422 `NO_LANGUAGE_PACK`, `NO_ENGINE_PACK`,
   `NO_BOOK_PACK` when the part has no ready version), remove a game (positions closed up), switch on/off and retitle
