@@ -82,7 +82,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       snapshotRows.map((row) => {
         const code = row['code'] ?? '';
         const nativeName = row['nativeName'];
-        return snapshotLanguage(code, appsOf(code, row['apps'] ?? '', row['title']), {
+        const enginePack = row['enginePack'];
+        const apps = appsOf(code, row['apps'] ?? '', row['title']).map((app) =>
+          enginePack === undefined ? app : { ...app, packs: app.packs.map((pack) => (pack.kind === 'engine' ? { ...pack, id: enginePack } : pack)) },
+        );
+        return snapshotLanguage(code, apps, {
           status: (row['status'] ?? 'active') as 'active' | 'draft' | 'retired',
           ...(nativeName === undefined ? {} : { nativeName: nativeName === '(empty)' ? '' : nativeName }),
         });
@@ -253,6 +257,40 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     for (const key of published.languages.flatMap((entry) => entry.apps.apps.flatMap(referencedPaths))) preloaded.set(key, '{}');
   });
 
+  /** #121 T020: a rollback that stored its target's files (restamping changes only `revision`, which no diff reads). */
+  given(/^revision (\d+) is a rollback of revision (\d+)$/, (number: string, target: string) => {
+    const from = seed.find((row) => row.number === Number(target));
+    if (!from) throw new Error(`No revision ${target}`);
+    seed.push({ ...structuredClone(from), number: Number(number), rollbackOf: Number(target) });
+  });
+
+  /** #121 T020: many languages, `l001` to `lNNN`, each with "ftm". */
+  given(/^revision (\d+) published (\d+) languages$/, (number: string, count: string) => {
+    const codes = Array.from({ length: Number(count) }, (_, i) => `l${String(i + 1).padStart(3, '0')}`);
+    const published = snapshotOf(codes.map((code) => snapshotLanguage(code, appsOf(code, 'ftm', undefined))), Number(number), at('09:00').toISOString());
+    const files = [...generateV2Files(published).entries()].map(([path, text]) => ({ path, json: JSON.parse(text) as unknown }));
+    seed.push({
+      number: Number(number),
+      state: 'published',
+      startedBy: 'editor@curiouslearning.org',
+      bucket: 'memory',
+      startedAt: at('09:00'),
+      finishedAt: at('09:00'),
+      files: [...files.filter((file) => file.path !== indexPath()), ...files.filter((file) => file.path === indexPath())],
+      summary: { languageCount: codes.length, appCount: codes.length },
+      warnings: [],
+      error: null,
+      rollbackOf: null,
+      manifests: null,
+    });
+    snapshotRows = codes.map((code) => ({ code, status: 'active', apps: 'ftm' }));
+  });
+
+  given(/^those (\d+) languages now pin the engine pack "(.*)"$/, (count: string, id: string) => {
+    expect(snapshotRows).toHaveLength(Number(count));
+    snapshotRows = snapshotRows.map((row) => ({ ...row, enginePack: id }));
+  });
+
   /** Damages a seeded revision's stored files (spec 036 T010). */
   given(/^revision (\d+)'s stored files (also hold "(.*)"|hold "(.*)" for the language "(.*)"|have no index|have two indexes)$/, (number: string, damage: string) => {
     const row = seed.find((candidate) => candidate.number === Number(number));
@@ -340,7 +378,20 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     }
   });
 
-  then('the preview should match:', (json: string) => {
+  then('the preview should have no rollback warning', () => {
+    expect(refusal).toBeUndefined();
+    expect(preview).toBeDefined();
+    expect(preview).not.toHaveProperty('rollbackWarning');
+  });
+
+  then(/^the rollback warning should list (\d+) apps of (\d+), the first for "(.*)"$/, (listed: string, total: string, first: string) => {
+    expect(refusal).toBeUndefined();
+    expect(preview?.rollbackWarning?.apps).toHaveLength(Number(listed));
+    expect(preview?.rollbackWarning?.appsTotal).toBe(Number(total));
+    expect(preview?.rollbackWarning?.apps[0]?.langCode).toBe(first);
+  });
+
+    then('the preview should match:', (json: string) => {
     expect(refusal).toBeUndefined();
     expect(preview).toMatchObject(JSON.parse(json) as object);
   });

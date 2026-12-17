@@ -270,10 +270,13 @@ versions; the content copy moves manifests.
   target's manifests recorded, the manifest still pinning the new version, the preview showing it again); the
   repository contract records `manifests` on finish. A publish whose lists were not built from manifests (the builder
   without its port, as in the service scenarios' fakes) records null, so `manifests` is left out.
-- [ ] T020 [US7] The preview's rollback warning, rules. `RevisionPreview.rollbackWarning` (`REPUBLISHES_CURRENT_PINS`,
+- [X] T020 [US7] The preview's rollback warning, rules. `RevisionPreview.rollbackWarning` (`REPUBLISHES_CURRENT_PINS`,
   `liveRevision`, `rollbackOf`, `message`, `apps[]` by language then file order, capped at 200 with `appsTotal`) from
   the preview's own comparison. Scenarios first in the revisions service feature: rollback live and pins equal → none;
   pins differ → the app and its pack; ordinary publish live → none; pin moved back → the app gone.
+  *Built:* `rollbackWarningOf` in `revisions.service.ts` over the preview's explained `changes` (no extra read); a
+  pack whose pinned side is gone is not listed (the app's other changes are in `changes`). "Pin moved back" is the
+  scenario with two languages, one pinning the live pack again; a fifth scenario checks the cap of 200.
 - [ ] T021 [US7] The rollback warning over HTTP and MCP. `GET /api/revisions/preview` and `revisions_get_status.pending`
   carry it (apps capped at `maxItems`); OpenAPI. Scenarios first: Story 7 scenarios 4 and 5 in `revisions.api.feature`
   and the revisions MCP feature.

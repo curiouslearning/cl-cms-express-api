@@ -38,6 +38,8 @@ import type {
   RevisionList,
   RevisionListItem,
   RevisionPreview,
+  RollbackWarning,
+  RollbackWarningPack,
   LanguageChange,
   PackSide,
   PreviewProblem,
@@ -46,6 +48,39 @@ import type {
   RevisionSummary,
   RevisionWarning,
 } from './revisions.types';
+
+/** The most apps a preview's rollback warning lists (#121 R16); `appsTotal` counts them all. */
+export const ROLLBACK_WARNING_MAX_APPS = 200;
+
+/**
+ * #121 FR-026 (research R16): from the preview's own comparison, the apps present on both sides whose pinned packs
+ * differ from the live files, when the live revision is a rollback. Undefined when it is not, or when none differs.
+ */
+const rollbackWarningOf = (live: { number: number; rollbackOf: number | null } | undefined, changes: readonly LanguageChange[]): RollbackWarning | undefined => {
+  if (live?.rollbackOf === null || live?.rollbackOf === undefined) return undefined;
+  const apps = [...changes]
+    .sort((a, b) => (a.langCode < b.langCode ? -1 : a.langCode > b.langCode ? 1 : 0))
+    .flatMap((language) =>
+      language.apps
+        .filter((app) => app.change === 'changed')
+        .map((app) => ({
+          langCode: language.langCode,
+          appId: app.appId,
+          title: app.title,
+          packs: app.packs.flatMap((pack): RollbackWarningPack[] => (pack.to === null ? [] : [{ kind: pack.kind, live: pack.from, pinned: pack.to }])),
+        }))
+        .filter((app) => app.packs.length > 0),
+    );
+  if (apps.length === 0) return undefined;
+  return {
+    code: 'REPUBLISHES_CURRENT_PINS',
+    liveRevision: live.number,
+    rollbackOf: live.rollbackOf,
+    message: `The live files come from a rollback to revision ${String(live.rollbackOf)}. Publishing now sends the manifests' current pins again.`,
+    apps: apps.slice(0, ROLLBACK_WARNING_MAX_APPS),
+    appsTotal: apps.length,
+  };
+};
 
 /** A running revision older than this is failed by the next publish and no longer reported as running (AC9). */
 export const STALE_AFTER_MS = 600_000;
@@ -555,12 +590,14 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       const files = generate((live?.number ?? 0) + 1, snapshot, false);
       const summary = summaryOf(files[files.length - 1]?.json as V2Index);
       const changes = await explain(diffRevisionFiles(liveRow?.files ?? null, files), snapshot);
+      const rollbackWarning = rollbackWarningOf(live, changes);
       return {
         comparedTo: live === undefined ? null : { number: live.number, rollbackOf: live.rollbackOf },
         summary,
         anythingToPublish: summary.languageCount > 0 && changes.length > 0,
         changes,
         problems: problemsOf(snapshot),
+        ...(rollbackWarning === undefined ? {} : { rollbackWarning }),
       };
     },
 

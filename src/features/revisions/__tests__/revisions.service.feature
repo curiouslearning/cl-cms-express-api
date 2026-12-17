@@ -542,3 +542,56 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
       | hold "static/v2/languages/es.json" for the language "en" | static/v2/languages/es.json         | /langCode |
       | have no index                                           | static/v2/index.json                | /         |
       | have two indexes                                        | static/v2/index.json                | /         |
+
+  # #121 Story 7 (T020): after a rollback the manifests still pin what they pinned, so the preview warns that publishing
+  # sends those pins again, naming each app whose pinned packs differ from the live (rolled-back) files. A row's
+  # "enginePack" is the engine pack its apps now pin.
+
+  Scenario: A rollback live with the same pins: no warning (#121 T020)
+    Given no revision exists
+    And revision 1 published the languages "es"
+    And revision 2 is a rollback of revision 1
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    When the preview is asked for
+    Then the preview should have no rollback warning
+
+  Scenario: A rollback live with other pins: the warning names the app and its pack, and only the apps that differ (#121 T020)
+    Given no revision exists
+    And revision 1 published the languages "en, es"
+    And revision 2 is a rollback of revision 1
+    And the CMS has the languages:
+      | code | status | apps | enginePack    |
+      | en   | active | ftm  | engine-ftm    |
+      | es   | active | ftm  | engine-ftm-12 |
+    When the preview is asked for
+    Then the preview should match:
+      """
+      { "comparedTo": { "number": 2, "rollbackOf": 1 },
+        "rollbackWarning": {
+          "code": "REPUBLISHES_CURRENT_PINS", "liveRevision": 2, "rollbackOf": 1,
+          "message": "The live files come from a rollback to revision 1. Publishing now sends the manifests' current pins again.",
+          "apps": [{ "langCode": "es", "appId": "ftm::es", "title": "Ftm",
+                     "packs": [{ "kind": "engine", "live": { "id": "engine-ftm", "version": null },
+                                 "pinned": { "id": "engine-ftm-12", "version": null } }] }],
+          "appsTotal": 1 } }
+      """
+
+  Scenario: An ordinary publish live: no warning, whatever the pins (#121 T020)
+    Given no revision exists
+    And revision 1 published the languages "es"
+    And the CMS has the languages:
+      | code | status | apps | enginePack    |
+      | es   | active | ftm  | engine-ftm-12 |
+    When the preview is asked for
+    Then the preview should have no rollback warning
+
+  Scenario: The warning lists at most 200 apps, with the total (#121 T020)
+    Given no revision exists
+    And revision 1 published 201 languages
+    And revision 2 is a rollback of revision 1
+    And those 201 languages now pin the engine pack "engine-ftm-12"
+    When the preview is asked for
+    Then the rollback warning should list 200 apps of 201, the first for "l001"
+
