@@ -49,7 +49,7 @@ relevant sections before a task and update them in the same pull request (see "S
   `--number 44` to `/speckit-specify`; an issue whose number is already used, #38 to #42, takes
   the next free one). `spec.md` names the issue and the requirement ids
   (R-01…) it touches. The last tasks in `tasks.md` update the `docs/specs/` documents the change
-  affects, one commit each.
+  affects, one commit each: the body and the document's fragment (see "Spec-driven workflow").
 - Small changes (typos, dependency bumps, config, docs only) need no feature folder; they cite
   the issue in the commit body and still update `docs/specs/` when they change what it says.
 - Commit spec artifacts as `docs(<feature>): ...`, then one commit per task: its code, its
@@ -78,9 +78,14 @@ relevant sections before a task and update them in the same pull request (see "S
   before it merges (constitution, "Development Workflow & Quality Gates"). Findings from the
   person's review of the pull request also become tasks with their own commits on the same branch,
   are added to the description's list, and are pushed together.
-- Merging several branches: one at a time. Merge `develop` into the branch, resolve the spec
-  documents by keeping both sides (higher version, every change-log line), let CI run again, then
-  merge.
+- Merging several branches: one at a time. Merge `develop` into the branch, run
+  `npm run specs:stamp` (after `-- --dry-run` to see it) and commit the result as the branch's
+  last commit, `docs(<feature>): stamp the spec documents`, run `npm run specs:check -- --base
+  origin/develop`, let CI run again, then merge. If `develop` moves before the merge,
+  `git revert` the stamp commit, merge `develop` and stamp again. A branch started before this
+  rule (#137) that already edited a version or change log by hand finishes under the old rule:
+  resolve the documents by keeping both sides (higher version, every change-log line), add no
+  fragments, then stamp (it writes only the counts and the trace targets).
 - Machine load: at most two agents at once. Each runs one test, typecheck, lint or build process at
   a time, in the foreground, with Jest at two workers (for example
   `npm run test:coverage -- --maxWorkers=2`).
@@ -94,6 +99,10 @@ relevant sections before a task and update them in the same pull request (see "S
 - `npm test` — Gherkin scenarios via Jest + jest-cucumber
 - `npm run test:coverage` — the gate: tests plus the 80% coverage threshold
 - `npm run typecheck` / `npm run lint`
+- `npm run specs:stamp [-- --dry-run] [-- --date YYYY-MM-DD]` — at merge time only: next version for each spec
+  document with fragments, their change-log lines, trace targets, TESTSPEC counts; removes the fragments
+- `npm run specs:check [-- --base <git ref>]` — fragments well formed, TESTSPEC counts match the code (unless a
+  TESTSPEC fragment is pending), no version or change log edited by hand next to fragments; CI runs it in `gates`
 - `npm run test:db` — repository contracts and every API scenario on Postgres, in a throwaway database it creates
   and drops (needs the local Postgres; not part of `npm test`; CI runs it as the `test-db` job). Run it before every commit too.
 - `npm run db:migrate` / `db:seed` / `db:reset` — apply migrations, load the fixtures (idempotent), or return the
@@ -198,22 +207,27 @@ CMS; the web repo's PRD points to them. Screens are in the web repo's UISPEC.
 - **Before opening any pull request:** bring the specs up to date as part
   of the same branch. Never leave spec updates for a follow-up task. For
   every spec the change affects:
-  1. Update the spec's `**Status:**` version and `**Last updated:**`
-     date at the top.
-  2. Edit the body of the spec to reflect the new behavior (add, remove
+  1. Edit the body of the spec to reflect the new behavior (add, remove
      or rewrite sections as needed, leaving no drift behind).
-  3. Append one line to the change log at the bottom of each altered
-     spec in the exact format:
-     `- YYYY-MM-DD — <author> — <one-sentence description of change>`
+  2. Write its change-log line(s) in a fragment,
+     `docs/specs/changes/<issue>-<prd|devspec|uispec|testspec>.md`, one
+     file per document per branch, each line
+     `- <author> — <one-sentence description of change>` (no date; a
+     review fix adds a line to the same file).
+  3. Never edit the `**Status:**` version, the `**Last updated:**` date,
+     the `**Trace targets:**`, the TESTSPEC's count rows or the change
+     log by hand: `npm run specs:stamp` writes them, in the exact
+     format `- YYYY-MM-DD — <author> — <sentence>`, when the branch is
+     brought up to date for merging (see "Merging several branches").
 - **In the pull request description (and the final message):** give a
   summary listing every change made, grouped by spec, with two sub-lists
   per spec: **Added** and **Removed** (use "Changed" only if a rewrite
   isn't a clean add/remove). Include the change-log line written to each
-  spec.
+  spec (the fragment's lines, or the stamped lines once stamped).
 - Specs that were not touched by the task must be called out as
   "unchanged" in the summary so the user can confirm nothing was missed.
-- Keep the `**Status:**` line to the version number and one short note.
-  History belongs in the change log.
+- The `**Status:**` line holds the version number and one short note (the
+  stamp writes the issues, `Git Issue #n`). History belongs in the change log.
 - Section numbers and requirement ids (R-01…) are never renumbered. When a
   section is removed, keep its heading with a one-line note.
 - A `specs/<###-feature>/` folder is the working paper for one change, and
