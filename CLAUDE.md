@@ -59,7 +59,8 @@ relevant sections before a task and update them in the same pull request (see "S
   tests and its `[X]` in `tasks.md`. Write the scenarios first and see them fail (red) before
   implementing. `npm run typecheck`, `npm run lint`, `npm run test:coverage` (≥ 80%) and
   `npm run test:db` pass before every commit; run them as their own step. No squashing, rebasing or `--no-verify`.
-  Subject `<type>(<feature>): <TaskID> <summary>`, body `Spec: specs/<feature>/tasks.md#<TaskID>`.
+  Subject `<type>(<feature>): <TaskID> <summary>`, body `Spec: specs/<feature>/tasks.md#<TaskID>`
+  (the stamp commit, below, is not a task and has no TaskID).
 - A change that removes code removes that code's tests in the same commit; no test stays for code
   that no longer exists or can no longer be reached. The pull request says how many tests it
   added and removed, and the TESTSPEC counts are updated to match.
@@ -76,15 +77,19 @@ relevant sections before a task and update them in the same pull request (see "S
 - Review before the pull request: once the branch's full gates pass, a reviewer separate from the
   author reviews the branch locally, before it is pushed; the session that started the work starts
   the review. Each finding becomes a task with its own commit on the same branch. The pull request
-  description lists the findings and the commits that fixed them. Then the branch is pushed, once
-  rather than before and after the review, and CI runs. A person also reviews the pull request
+  description lists the findings and the commits that fixed them. Then the branch is pushed, and
+  CI runs: one push for the reviewed work, rather than before and after the review, plus the stamp
+  push at merge time (below). A person also reviews the pull request
   before it merges (constitution, "Development Workflow & Quality Gates"). Findings from the
   person's review of the pull request also become tasks with their own commits on the same branch,
   are added to the description's list, and are pushed together.
 - Merging several branches: one at a time. Merge `develop` into the branch, run
   `npm run specs:stamp` (after `-- --dry-run` to see it) and commit the result as the branch's
   last commit, `docs(<feature>): stamp the spec documents`, run `npm run specs:check -- --base
-  origin/develop`, let CI run again, then merge. The stamp takes only the branch's own fragments
+  origin/develop`, push, let CI run again, then merge. The stamp commit is the one commit allowed
+  after the review, made when the branch is brought up to date for merging: it has no TaskID, its
+  diff is mechanical (only what the stamp writes) and needs no second review; it runs the gates of a
+  documents-only commit and `npm run specs:check`. The stamp takes only the branch's own fragments
   (the issue its name starts with) and refuses any other, which another branch left; remove it,
   or pass `-- --all` when it is meant. What the stamp does not write stays by hand and can still
   conflict: the documents' prose and the TESTSPEC's section-table rows (two branches adding rows

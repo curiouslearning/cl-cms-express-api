@@ -76,7 +76,7 @@ One task per finding, test first (the red result is in each commit body). Fast m
   two-branch scenario adds section 42 entries and the counts of a section table.
 - [X] T012 [Review 3] `git` missing: the scenarios and the entry stop with "the gate container needs git: …"
   naming `env.README.md`.
-- [ ] T013 [Review 4] `CLAUDE.md` and the constitution: the stamp commit after the review (no TaskID, mechanical, no
+- [X] T013 [Review 4] `CLAUDE.md` and the constitution: the stamp commit after the review (no TaskID, mechanical, no
   second review), one push for the reviewed work plus the stamp push at merge time.
 - [ ] T014 [Review 5] The stamp changes only documents it stamps with a fragment (trace targets, counts); counts
   that would change with no TESTSPEC fragment are refused; the rules for an old-rule branch follow.

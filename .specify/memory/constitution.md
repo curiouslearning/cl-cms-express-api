@@ -25,6 +25,9 @@ Review fixes (same version, after the independent review of the #137 branch):
     runs `specs:check --require-stamped`; a stamp refuses another issue's fragments unless `--all`.
   - Section 42 entries are fragments; the stamp writes the TESTSPEC's per-section scenario counts;
     prose and section-table rows keep the "keep both sides" rule.
+  - The #136 rules: the stamp commit is the one commit allowed after the review, at merge time, with
+    no TaskID (it is not a task commit, so Principle VIII's wording is unchanged), mechanical and
+    not reviewed again; "pushed once" is one push for the reviewed work plus the stamp push.
 
 Previous change: 1.8.0 (record kept as written)
 Version change: 1.7.1 → 1.8.0 (MINOR, Git Issue #136, review before the pull request and a daily
@@ -540,7 +543,8 @@ Reviewability comes from, in order:
   reviews the branch locally, before it is pushed, checking every acceptance criterion in the
   spec and running the gates below. Each finding becomes a task with its own commit on the same
   branch. The pull request description lists the findings and the commits that fixed them. Then
-  the branch is pushed, once rather than before and after the review, and CI runs. Findings from
+  the branch is pushed, and CI runs: one push for the reviewed work, rather than before and after
+  the review, plus the stamp push at merge time (see "Merging several branches"). Findings from
   the person's review of the pull request also become tasks with their own commits on the same
   branch, are added to the description's list, and are pushed together;
 - human review of the branch or pull request before it merges. This is the only mandatory
@@ -557,7 +561,11 @@ Outside fast mode the same gates have also passed locally at every commit (Princ
 
 **Merging several branches.** One at a time: merge `develop` into the branch, run
 `npm run specs:stamp` and commit its result as the branch's last commit (see "Numbers at merge"),
-let CI run again, then merge. The stamp takes only the branch's own fragments (the issue its
+push, let CI run again, then merge. The stamp commit is the one commit allowed after the review,
+made when the branch is brought up to date for merging. It is not a task commit: its subject is
+`docs(<feature>): stamp the spec documents`, with no TaskID; its diff is mechanical (only what the
+stamp writes) and needs no second review; it runs the gates of a documents-only commit and
+`npm run specs:check`. The stamp takes only the branch's own fragments (the issue its
 name starts with) and refuses those of another issue unless `--all` is passed, so a fragment left
 by another branch is never relabelled. If `develop` moves before the merge, revert the stamp commit
 (`git revert`; no history is rewritten), merge `develop` and stamp again.
