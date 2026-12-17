@@ -117,3 +117,7 @@ Findings of the independent review of pull request #129, one task and one commit
   `engines_list_cores`; an unknown language names `languages_list`; an unknown version gets no next step (no MCP tool
   lists a list's versions, and no tool's answer shows its latest version). Scenarios first (an unknown revision on a
   real app, on a real engine and on a real book; an unknown language; red), then `refused` and `steered`.
+- [X] T010 A deactivated admin's `edit` token is refused for an admin tool: a scenario in `mcp.http.api.feature`
+  (an admin tool call through `/api/mcp` succeeds, the owner is deactivated, the next call is 401 and runs nothing).
+  It proves what the review only inferred (that the token's owner must be active, not just allowlisted); no code
+  change unless it fails.
