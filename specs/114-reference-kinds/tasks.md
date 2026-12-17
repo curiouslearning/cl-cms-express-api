@@ -107,9 +107,10 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
   `phonics.types.ts` (`Usage`) use `ReferenceKind` instead of spelling the five kinds: the apps feature's own
   `apps.definition.ts`, and phonics a type-only import from the apps feature's `index.ts` (the architecture test
   allows a feature's public API). Typecheck only; no behaviour changes.
-- [ ] T014 NIT: `cms-public-defs.json` holds six definitions where ftm-cms's `CMS_DEFS` has four: a one-line note in
-  `apps.compile.service.feature` (the scenario that reads it) and in DEVSPEC section 19 says the first four match
-  ftm-cms and the last two are this API's. Documents and a feature-file description only.
+- [X] T014 NIT: `cms-public-defs.json` holds six definitions where ftm-cms's `CMS_DEFS` has four: a note in the two
+  feature files that read it (`apps.compile.service.feature`, `apps.ftm-public-schema.service.feature`) says the first
+  four match ftm-cms and the last two are this API's; the same line goes into DEVSPEC section 19 with T015.
+  Feature-file text only.
 - [ ] T015 `docs/specs/DEVSPEC.md`: sections 14 and 19 for T011 to T014 (the contract's kinds, the projector's
   unknown-kind error, the fixture note); stays v0.29, one change-log line.
 - [ ] T016 `docs/specs/TESTSPEC.md`: the new feature file and the recounted ones, section 42's gates; stays v0.31, one

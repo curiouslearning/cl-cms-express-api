@@ -84,6 +84,7 @@ Feature: Compiling definitions to the authoring and public JSON Schemas (spec 01
     Then the authoring schema should have the keys "$schema, x-schema-version, type, additionalProperties, properties"
     And the public $defs should be "cms-word, cms-grapheme-sound"
 
+  # cms-public-defs.json: the first four definitions match ftm-cms's CMS_DEFS; the last two are this API's (Git Issue #114).
   Scenario: The reserved definitions are the contract's §5.3 JSON and Git Issue #114's two, byte for byte
     Then the reserved public definitions, serialized, should equal the fixture "cms-public-defs.json" byte for byte
     Given a definition whose root has the field "all" with the node {"type":"reference","to":["grapheme","word","sound","syllable","sentence"]}
