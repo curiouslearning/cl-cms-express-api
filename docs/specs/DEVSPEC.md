@@ -869,7 +869,10 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   URL). A missing row is `not-found`, a row of another language `wrong-language`. A gloss is not projected.
   `lockLibraryReferenceTargets` locks referenced rows `FOR SHARE` in id order inside the save
   (`mockLibraryReferenceLocker` on the mocks); `src/shared/data/repositories.ts` runs it after phonics' lock and
-  unions the keys found. Usages and `usedBy` list these references; UI text is never a reference kind.
+  unions the keys found. The reference-guard repository contract (`reference-guard.repository.feature`, mock and
+  Postgres) covers both kinds: a referenced row is refused, a save that references a deleted one is refused, and a
+  delete racing a save has exactly one winner. Usages and `usedBy` list these references; UI text is never a reference
+  kind.
 - Reads list only live registry rows. An asset without a registry row (or the reverse) is a server error (500).
 - **Snapshots**: one transaction with a per-language advisory lock. The digest covers the live rows' ids and
   fingerprints; if it equals the latest snapshot's, that snapshot is returned with `unchanged: true` and nothing is
@@ -1174,7 +1177,8 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   Issue #114). Compiles to an authoring schema (references as `{type, id}` with `x-cms-ref`) and a public schema, whose
   reserved definitions are appended in the order `cms-grapheme`, `cms-word`, `cms-sound`, `cms-grapheme-sound`,
   `cms-syllable`, `cms-sentence` (only those the references need; the last two are `{ type, id, text, audioUrl }`, open
-  objects; the first four are spec 017's contract §5.3, unchanged).
+  objects; the first four are spec 017's contract §5.3, unchanged). The fixture `cms-public-defs.json` holds all six:
+  the first four match ftm-cms's `CMS_DEFS`, the last two are this API's.
 - **Breaking changes** (`apps.versioning.ts`): changes are classed breaking (field removed, now required, type changed,
   constraint tightened, enum value removed, and others) or additive. Suggested bump: `major`, `minor`, `patch` or
   `none` (`initial`, 1.0.0, for the first). A version that bumps less than suggested gets a non-blocking warning.
@@ -1196,7 +1200,8 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   document but need not be the newest (last write wins).
 - **References**: `{type, id}` values at reference nodes. Each is projected in the document's language through the
   `projectReferences` port, which `src/app.ts` composes by kind: phonics for graphemes, words and sounds, the library
-  for syllables and sentences (section 14.2);
+  for syllables and sentences (section 14.2); a kind outside `REFERENCE_KINDS` is an error naming it, before either
+  owner is asked (`apps.reference-port.service.feature`);
   missing gives `REFERENCE_NOT_FOUND`, another language `REFERENCE_WRONG_LANGUAGE` (both inside 422
   `CONTENT_INVALID`). Referenced rows are locked `FOR SHARE` in the write; a reference row with a SHA-256 fingerprint
   is stored per reference. The resolved snapshot replaces each reference with its projection, with `...Url` values
@@ -2119,3 +2124,4 @@ last.
 - 2026-12-16 — George Dzavashvili — MCP admin tools (Git Issue #113, `specs/113-mcp-admin-tools`): 28.2 adds the `admin` level (an `edit` token whose owner is an admin, from the new `ownerRole`, read each call) and the unknown-name rule, 28.5 lists 67 tools with the eleven admin tools for schema apps, schema versions and requirement lists, 6.3.1 and 6.4 say what they reach and that REST is unchanged, and 19 and 20 name them; trace targets PRD v0.19 and TESTSPEC v0.29.
 - 2026-12-17 — George Dzavashvili — Review of pull request #129 (Git Issue #113): 28.5 marks `apps_activate_schema_version` destructive and idempotent and `requirements_activate` idempotent, 28.4 says how the admin tools fit a `NOT_FOUND`'s next step to what was not found, and 6.4 says a deactivated owner's token is refused before any tool runs.
 - 2026-12-17 — George Dzavashvili — Syllable and sentence references (Git Issue #114, `specs/114-reference-kinds`): section 19 adds the reference kinds `syllable` and `sentence` and the reserved definitions `cms-syllable` and `cms-sentence`, resolved through a projector the library owns; 14 adds their public audio routes, the projection and the `FOR SHARE` lock; 6 and 32 name the new public paths and the audio that reaches games at once; 22 puts referenced syllables and sentences in the asset set; no migration; v0.29 (v0.28 is taken by the work of #121).
+- 2026-12-17 — George Dzavashvili — Review of pull request #134 (Git Issue #114): 14 says the reference-guard contract covers syllables and sentences on both data sources, 19 says the composed reference port refuses a kind outside `REFERENCE_KINDS` by name before asking either owner, and that `cms-public-defs.json` holds ftm-cms's four definitions plus this API's two; stays v0.29.

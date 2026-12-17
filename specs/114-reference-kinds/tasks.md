@@ -111,7 +111,7 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
   feature files that read it (`apps.compile.service.feature`, `apps.ftm-public-schema.service.feature`) says the first
   four match ftm-cms and the last two are this API's; the same line goes into DEVSPEC section 19 with T015.
   Feature-file text only.
-- [ ] T015 `docs/specs/DEVSPEC.md`: sections 14 and 19 for T011 to T014 (the contract's kinds, the projector's
+- [X] T015 `docs/specs/DEVSPEC.md`: sections 14 and 19 for T011 to T014 (the contract's kinds, the projector's
   unknown-kind error, the fixture note); stays v0.29, one change-log line.
 - [ ] T016 `docs/specs/TESTSPEC.md`: the new feature file and the recounted ones, section 42's gates; stays v0.31, one
   change-log line.
