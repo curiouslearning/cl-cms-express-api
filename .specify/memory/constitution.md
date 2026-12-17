@@ -1,6 +1,55 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 1.7.1 → 1.8.0 (MINOR, Git Issue #136, review before the pull request and a daily
+  release workflow)
+Bump rationale: MINOR. Guidance is materially expanded: the CMS flow is nine steps and ends at the
+  merge into `develop`; the independent review happens before the pull request; a CMS release
+  workflow, an exploration workflow and the "every part is releasable" rule are added; each issue
+  names its workflow. No principle is removed or redefined.
+Modified principles: none
+Added sections: none (Development Workflow gains the paragraphs Each issue names its workflow, CMS
+  release workflow, Every part is releasable and Exploration workflow; Order of work becomes CMS
+  flow; the `main` paragraph is folded into the CMS release workflow)
+Removed sections: none
+Migration: none needed (process rules only; no code changes).
+Other changes: the independent review reviews the branch locally once its full gates pass, before
+  it is pushed; the pull request description lists the findings and the commits that fixed them;
+  the branch is pushed once. The feature map card says merged, waiting for release, at the merge
+  into `develop`. The pull request from `develop` into `main` is opened once each working day,
+  carries several issues, and closes them at the merge.
+Templates requiring updates:
+  - .specify/templates/*.md ✅ no change needed (none states the order of work or the release)
+  - CLAUDE.md ✅ updated (Workflow)
+  - README.md ✅ no change needed (it says only that branches target `develop` and only `develop`
+    is merged into `main`)
+  - docs/specs/TESTSPEC.md ✅ updated (sections 40 and 43, v0.34)
+Follow-up TODOs: none
+Review fixes (same version, after the independent review of the #136 branch):
+  - A merge into `main` does not deploy directly: it publishes the image and opens a pin pull
+    request on cl-cms-infra-tofu, whose merge deploys the live (test) server (docs/deploy.md).
+  - "Pushed once" means once rather than before and after the review, not a ban on later pushes:
+    findings from the person's review become task commits, join the description's list and are
+    pushed together.
+  - Fast mode: the full gates run before the review and again after its last fix, before the
+    push (one run when the review has no findings).
+  - The release no longer waits for "`develop` is green", which cannot be checked (CI does not run
+    on pushes to `develop`); its checks run in step 2.
+  - At most one release pull request per repo is open at a time; on no, it is closed with the
+    reason and the next working day starts again.
+  - "The only mandatory human gate" is scoped to the CMS flow; the release and exploration
+    workflows each have their own human decision.
+  - Nits: the issue body names its workflow; small changes follow the CMS flow without the Spec
+    Kit steps; the release pull request lists its issues as `Closes #n` lines, so they close on
+    the merge into `main`, the default branch.
+  - Who starts a release (decided by the user on 2026-12-17): only the person, when they ask; no
+    agent opens a release pull request on its own. The session says, at most once a working day,
+    when `develop` has merged work since the last release and no hold is recorded, and waits.
+  - Two repos (decided by the user on 2026-12-17): each repo releases on its own; when a web change
+    needs an unreleased API change, the API releases first, or the hold is written on the feature
+    map.
+
+Previous change: 1.7.1 (record kept as written)
 Version change: 1.7.0 → 1.7.1 (PATCH, Git Issue #131, specs/131-shard-test-db T004)
 Bump rationale: PATCH. A clarification: CI now runs the Postgres suite as four shards, so Principle V's
   sentence naming the `test-db` job is reworded to stay true. No rule is added, removed or redefined.
@@ -382,11 +431,44 @@ reviewer check work task by task, and lets any single task be rolled back withou
 
 ## Development Workflow & Quality Gates
 
-**Order of work.** Roadmap feature → GitHub issue → read the four living documents → Spec Kit
-plan → Spec Kit implement → update the living documents → pull request into `develop` → review,
-then merge → pull request from `develop` into `main` → feature map updated. The issue is
-assigned when work starts and closes when the work is on `main`. The feature map is updated at
-every merge. The agent asks the user when it cannot reach the roadmap or the feature map.
+**Each issue names its workflow** in the issue body before work starts: the CMS flow for code
+that ships, the exploration workflow for a question.
+
+**CMS flow (order of work).** Nine steps, ending at the merge into `develop`: roadmap feature →
+GitHub issue → read the four living documents → Spec Kit plan → Spec Kit implement → update the
+living documents → review and fix → pull request into `develop` → merge. The issue is assigned
+when work starts. The feature map is updated at the merge: the card says merged, waiting for
+release. The agent asks the user when it cannot reach the roadmap or the feature map. Small
+changes follow the CMS flow without the Spec Kit steps.
+
+**CMS release workflow.** Five steps, meant to run once each working day. A release starts only
+when the person asks for it: no agent opens a release pull request on its own. When `develop` has
+merged work since the last release and no hold is recorded, the session says so, at most once a
+working day, and waits. Step 2 is where the release's checks run:
+
+1. Open a pull request from `develop` into `main` that lists the issues it carries as
+   `Closes #n` lines.
+2. It gets a light final review, and CI, the Postgres tests (`test-db`) included, runs again.
+3. A person says yes or no. No is a valid answer: on no, the pull request is closed with the
+   reason, and the next working day starts again.
+4. It merges into `main` with a merge commit. This publishes the image and opens a pin pull
+   request on cl-cms-infra-tofu; when that pull request merges, the live (test) server is
+   deployed. Then someone confirms the pin pull request merged and the server came up.
+5. The carried issues close on the merge into `main`, through their `Closes #n` lines (`main` is
+   the default branch), and the feature map is updated.
+
+An issue closes only when its work is on `main`. At most one release pull request per repo is
+open at a time. Each repo releases on its own. When a web change needs an unreleased API change,
+the API releases first, or the hold is written on the feature map.
+
+**Every part is releasable.** A multi-part issue is split only into parts that are each safe to
+release alone. When that is not possible, the hold and its reason are written on the feature
+map, and no release opens until it lifts.
+
+**Exploration workflow.** Six steps, for an issue that asks a question and ships no code:
+question → investigate (reads and measures only) → findings → check by a second agent → a person
+decides (choosing nothing is valid) → record (the findings on the issue, one new issue per chosen
+option, the feature map, then the issue is closed). No branch, no feature folder, no code change.
 
 **Branches.** A work branch is cut from `develop`, in its own git worktree, and named
 `<issue number>-<short-name>`. Spec Kit creates no branch and assumes the main checkout, so the
@@ -423,12 +505,17 @@ behaviour. Anything they settle is not a reason to stop.
 Reviewability comes from, in order:
 
 - per-task commits (Principle VIII), reviewable and revertable one at a time;
-- an independent review of every pull request before it merges into `develop`: a reviewer
-  separate from the author, started by the session that started the work, checks every
-  acceptance criterion in the spec and runs the gates below. Each finding becomes a task with
-  its own commit on the same branch;
+- an independent review of every branch before its pull request: once the branch's full gates
+  pass, a reviewer separate from the author, started by the session that started the work,
+  reviews the branch locally, before it is pushed, checking every acceptance criterion in the
+  spec and running the gates below. Each finding becomes a task with its own commit on the same
+  branch. The pull request description lists the findings and the commits that fixed them. Then
+  the branch is pushed, once rather than before and after the review, and CI runs. Findings from
+  the person's review of the pull request also become tasks with their own commits on the same
+  branch, are added to the description's list, and are pushed together;
 - human review of the branch or pull request before it merges. This is the only mandatory
-  human gate. Code review verifies constitution compliance; deviations are recorded in the
+  human gate in the CMS flow; the release and exploration workflows each have their own human
+  decision. Code review verifies constitution compliance; deviations are recorded in the
   plan's Complexity Tracking table with justification.
 
 **CI on every pull request.** CI runs on pull requests into `develop` as well as into `main`. A
@@ -436,10 +523,6 @@ pull request merges only when the CI jobs `gates` (lint, typecheck, `test:covera
 `test-db`, `ci-scripts` and `workflows` are green on its head. This is a rule people follow:
 GitHub does not enforce it on either branch. Nothing is published or deployed from `develop`.
 Outside fast mode the same gates have also passed locally at every commit (Principle VIII).
-
-**`main`.** The pull request from `develop` into `main` gets a light final review and runs CI,
-the Postgres tests (`test-db`) included, again. It merges only when they are green and a person
-says so.
 
 **Merging several branches.** One at a time: merge `develop` into the branch, resolve the
 living documents by keeping both sides (the higher version, every change-log line), let CI run
@@ -481,8 +564,9 @@ again, then merge.
   `036` and `037`, two each) and keep their names, because commits cite their paths.
 - **Fast mode.** Used only when the user asks for it for the work at hand. Before each commit:
   typecheck, lint and the tests for the files the commit touches, with the line
-  `Gates (fast mode): <what was run>` in the commit body. The full gates run once at the end of
-  the branch, before its pull request is opened. A commit that changes only documents runs lint
+  `Gates (fast mode): <what was run>` in the commit body. The full gates run at the end of the
+  branch, before the review, and again after the review's last fix, before the push; when the
+  review has no findings, one run is enough. A commit that changes only documents runs lint
   and the tests that read those documents (`env-docs`, `developer-spec.service`,
   `architecture`). Every other commit rule holds. Without that
   instruction the full gates run locally at every commit.
@@ -503,4 +587,4 @@ again, then merge.
   violations block merge.
 - Runtime development guidance for agents lives in `CLAUDE.md`.
 
-**Version**: 1.7.1 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-12-17
+**Version**: 1.8.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-12-17
