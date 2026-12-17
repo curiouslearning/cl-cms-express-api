@@ -368,8 +368,12 @@ list still reads the old choices, so both agree at every commit; T018 then switc
   *Built:* v0.22, the version the brief of pull request 2 sets; R-38 needed no change (no tool was
   added or removed); the traceability rows name `revisions`, `content-items` and `assemblePublishedApps`, and the web
   screen for manifests as #123 (the Manifests page), not #121.
-- [ ] T029 `docs/specs/DEVSPEC.md`: sections 8.2, 16, 21, 22, 24, 25, 28.5, 30, 32, 33, 33.1, 35 and the
+- [X] T029 `docs/specs/DEVSPEC.md`: sections 8.2, 16, 21, 22, 24, 25, 28.5, 30, 32, 33, 33.1, 35 and the
   game-manifests section; version, date, change-log line.
+  *Built:* v0.31. Sections 30, 32 and 35 needed no change (the v2 files keep their format; the developer spec
+  documents are pull request 3). The release gate between the two pull requests is lifted in section 39 and in the
+  0036 row of `docs/migrations.md` (same commit): Publish now reads the manifests, the untouched ones are rebuilt
+  first (T042), pins are protected (T025) and the previous image's list stays equal (T024).
 - [ ] T030 `docs/specs/TESTSPEC.md`: the new and changed scenarios, counts, full gates; version, date, change-log
   line.
 

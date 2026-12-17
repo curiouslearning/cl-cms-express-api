@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.28 (manifests in the API, Publish not switched yet) · **Last updated:** 2026-12-17
-**Trace targets:** PRD v0.20 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.30
+**Status:** v0.31 (Publish reads the language manifests) · **Last updated:** 2026-12-17
+**Trace targets:** PRD v0.22 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.33
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -528,6 +528,7 @@ variable.
 | `language_app_overrides` | `lang_code`, `app_key`, `state` default `on` (check `on`/`off`/`removed`), `title?`, `sort_order?`, `updated_by?`, `updated_at` | PK (`lang_code`, `app_key`). Rows equal to the default are deleted |
 | `game_manifests` | `id`, `purpose` (check `language`/`study`/`pilot`/`other`), `lang_code`, `name`, `description` default `''`, `version` default 1, `created_at`, `created_by`, `updated_at`, `updated_by`, `seq` | Partial unique index on `lang_code` where `purpose = 'language'` (one language manifest per language); index on `lang_code`. No foreign keys (Git Issue #121, section 39) |
 | `game_manifest_entries` | `manifest_id`, `app_key`, `engine_slug`, `book_slug` default `''`, `position`, `engine_item_id?`, `core_item_id?`, `lang_item_id`, `title?`, `enabled` default true, `updated_at`, `updated_by` | PK (`manifest_id`, `app_key`); indexes on the three item columns (which manifests pin a version) |
+| `game_manifest_steps` | `name`, `done_at` | PK `name`. One row per one-time start-up step of the manifests that is done (39.4) |
 
 **Publishing**
 
@@ -1041,20 +1042,25 @@ Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
 
 ### 16.3 Version rules
 
-- **Superseded**: status `development`, not one of the 2 newest of its slot (ties by id), and not used by the live
-  revision or the last 10 revisions. Removal records pending deletions, deletes rows and private files, then, unless a
+- **Superseded**: status `development`, not one of the 2 newest of its slot (ties by id), not pinned by any manifest
+  (section 39), and not used by the live revision or the last 10 revisions. Removal records pending deletions, deletes rows and private files, then, unless a
   publish is running, deletes public files no recent revision uses, and sweeps older pending deletions.
   `freedBytes` sums ZIP sizes.
-- **Delete one version**: refused with `VERSION_IS_LIVE` when the live revision uses it, unless `force=true`. Public
+- **Delete one version**: refused with 409 `VERSION_IS_PINNED` `{ manifests: [{ id, name, langCode }] }` when a
+  manifest of any purpose pins it, checked first and whatever `force` says (move the pin first); then refused with
+  `VERSION_IS_LIVE` when the live revision uses it, unless `force=true`. Public
   files are kept while a publish runs or a recent revision uses the version; otherwise they are removed (manifest
   first, then files, then icon). A pending row stays until all public deletes succeed.
 - **Version notes**: PATCH replaces them (empty clears).
+- **Pinned by**: list, get and the notes update add `pinnedBy [{ id, name, langCode }]` to each version a manifest
+  pins (absent otherwise), from one read of the pins for the whole answer.
 - **Channels (old model)**: promote makes a version `production` and returns the previous production version of its
   slot to `development`; demote cascades (an engine takes its production cores and language packs; a book takes its
   production language packs; `dryRun` only reports). Both call `onChange`.
 - Ports: `packReferences()` (from revisions: live revision, live set, recent set, `publishRunning`),
   `pendingDeletions`, `engines`, `languages`, `objects`, `contentObjects`, `languageExists`, `readPackage`,
-  `createPreview`, `claims`, `packLimits`, `shutdownSignal`, `onChange`, `logger`.
+  `createPreview`, `claims`, `packLimits`, `shutdownSignal`, `onChange`, `logger`, `pinnedBy(itemIds)` (game-manifests,
+  two reads; empty when not wired).
 - `db backfill-packs` (`src/shared/db/backfill-packs.ts`, CLI only) extracts packs and copies icons for older rows
   that lack them.
 - MCP tools: section 28.5 (no upload tool; uploads are REST only).
@@ -1279,13 +1285,23 @@ Folder `src/features/language-apps`. Mount `/api/languages` (signed-in, third ro
 | PUT | `/:code/apps/:appKey/title` `{title (<=200) \| null}` | editor | 200 list | 404 |
 | DELETE | `/:code/apps/:appKey/override` | editor | 204 | 404 |
 
+Since Git Issue #121 the list is the language manifest (section 39) and every write above changes it as well as the
+overrides (21.2).
+
 `appKey` is `<engine>` or `<engine>:<book>` (max 200).
 
 ### 21.2 Rules
 
-- The list is built (`language-apps.builder.ts`, `assemble.ts`) from the language's packs: one app per (engine, book)
-  group of language packs. The live version of each pack (language, engine, book) is the highest version whatever its
-  channel, ties by id (`pickLiveVersion`). An override with no language pack shows no app.
+- The list (`language-apps.builder.ts`, `assemble.ts`) is built from the language manifest when the builder has its
+  `manifests(langCodes)` port (wired in `buildCms`: game-manifests `publishedManifests`, two reads for all languages):
+  `assemblePublishedApps` gives the manifest's games in position order with the versions they pin (state `on`/`off`
+  from `enabled`, its title, `order` = position), each pack with `newest { id, version }` (the newest version of that
+  part, `pickLiveVersion`), then every app of the automatic list that the manifest does not list, as `removed`,
+  not visible, in the automatic order. The list carries `manifest { id, version }` (null when the language has none).
+- The automatic list (`assembleLanguageApps`; the builder without the port, kept for the previous image's rule, the
+  start-up change-over and T024's comparison): one app per (engine, book) group of language packs. The live version
+  of each pack (language, engine, book) is the highest version whatever its channel, ties by id (`pickLiveVersion`).
+  An override with no language pack shows no app.
 - App fields: `appKey`, `appId` (`<engine>[:<book>]::<lang>`), `engine`, `book`, `packs` (only existing slots, with
   `size` = `packBytes`), `icon` (from the language pack: bytes and SHA-256, or null), engine settings (`orientation`,
   `userType` or null, `cacheable`, `urlTemplate`, `url` with `{lang}` and `{book}` filled), `defaultTitle` (engine or
@@ -1296,14 +1312,23 @@ Folder `src/features/language-apps`. Mount `/api/languages` (signed-in, third ro
   `missing-book-pack`; `missing-icon`; `pack-not-ready` (a chosen pack with no `packBytes`). A manifest's games
   (section 39) are built by `assembleManifestApps` from the versions they pin, with the same problems and one more,
   `pinned-version-missing` (`kind`, `itemId`: the pinned version no longer exists), in each part's place of the order.
-- Sort: apps with a saved order first (ascending), then title (shared collation), then key. Removed apps stay listed,
-  not visible.
+- Sort (automatic list): apps with a saved order first (ascending), then title (shared collation), then key. Removed
+  apps stay listed, not visible.
 - Overrides: a change is merged into the stored row; a blank title becomes null; a row equal to the default (on, no
   title, no order) is deleted; otherwise it is upserted with `updatedBy` (email) and `updatedAt`. Reorder must name
   every app that is not removed exactly once; positions become 1, 2, ...; only changed rows are written, in one
   transaction. Reset deletes the row. `updatedBy` and `updatedAt` are not returned by the API.
+- Manifest writes (Git Issue #121, `LanguageManifestPort { change, previousList }`, game-manifests
+  `changeLanguageEntries`, no version check; a missing language manifest is made first): `on`/`off` sets the game's
+  `enabled`; an app turned on (or reset) that the manifest does not list is added at the end, pinned to the newest
+  ready version of each part (else the newest, which then shows its problem), with the title its override kept;
+  `removed` takes the game out; a title on an app that is not a game of the manifest is 404; reorder sets the
+  positions; reset switches the game on with its default title and keeps its place. An app with no language pack
+  changes only its override. The overrides are written right after the manifest (two features, not one transaction),
+  and when the previous image's automatic list would order the games differently every game gets its position as its
+  saved order (`keepOrder`), so the previous image publishes the same list.
 - Ports: builder (`contentItems.findAll`, `engines.findAll`, `engines.findCores`, `overrides.findByLanguages`);
-  overrides (`repository`, `builder.build`, `languageExists`, `now`). The builder's `buildAll` is used by publish and
+  overrides (`repository`, `builder.build`, `languageExists`, `now`, `manifest`). The builder's `buildAll` is used by publish and
   `build` by language assets and the activity library.
 
 ## 22. Language assets (R-28)
@@ -1314,7 +1339,7 @@ Folder `src/features/language-assets`. Mount `/api/languages` (signed-in, second
 |---|---|---|---|---|
 | GET | `/:code/assets` | any | 200 `LanguageAssets` | 404 'Unknown language "x"' |
 
-- Builds the language's app list and checks each **visible** app against its requirements (engine plus book scope),
+- Builds the language's app list (since Git Issue #121 from its language manifest, 21.2) and checks each **visible** app against its requirements (engine plus book scope),
   reading the library once. A check that throws an app error becomes status `check-failed`; other errors propagate.
 - The asset set is the union of the keys matched by any successful check (visible apps only) and every grapheme and
   word that a live gameplay document of the language points at, whichever app the document belongs to; a reference
@@ -1407,7 +1432,10 @@ Folder `src/features/v2-publish` (no routes). `generateV2Files(snapshot: V2Snaps
 
 - Checks the snapshot (codes are slugs, unique, each app list matches its language).
 - Includes a language when `isPublishableLanguage`: status `active` and at least one visible app. Includes only
-  visible apps, in builder order.
+  visible apps, in builder order. Since Git Issue #121 the snapshot's lists are the language manifests' (21.2), so each
+  language file ships the versions its language manifest pins; other manifests are not published. The output for a
+  manifest made from an app list equals the output of that app list (scenarios over the fixtures and 300 seeded random
+  sets in `game-manifests.adopt.service.feature`).
 - A visible app missing engine settings, URL, user type, icon or a pack size raises `V2GenerateError`.
 - Output order: language files in index order, then `index.json`. Every file is validated; the first failure raises
   `V2GenerateError`, which revisions turn into 422 `V2_INVALID_FILE`.
@@ -1452,6 +1480,8 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
 6. **Purge**: `purger.purge([index, ...language paths])`. The only purger is a no-op (CLT-216). A purge error adds a
    `CDN_PURGE_FAILED` warning and does not fail the publish.
 7. **Record**: set `published`, `finishedAt`, `files` (`[{path, json}]` in write order), `summary`, `warnings`,
+   `manifests` (`[{ langCode, manifestId, version }]`, the manifest each written language file came from, in file
+   order; null when the lists were not built from manifests; a rollback copies its target's),
    conditioned on still `running` (else 409 `PUBLISH_TAKEN_OVER`). Any error during the attempt records `failed` with
    `{code, message, details}`; unexpected errors are stored as `INTERNAL_ERROR` and answer 500. If this record itself
    fails (every file is written and live), the revision is recorded `failed` once with `PUBLISH_NOT_RECORDED`, its
@@ -1477,6 +1507,10 @@ problems }`.
   the shared apps' order differs. `revision` and `publishedAt` never count.
 - `problems`: `{langCode, appId, problem}` for each problem of each app with state `on` in an `active` language.
 - `anythingToPublish` = at least one language and at least one change.
+- `rollbackWarning` (Git Issue #121), only when the live revision is a rollback and some app present on both sides has
+  pinned packs that differ from the live files: `{ code: 'REPUBLISHES_CURRENT_PINS', liveRevision, rollbackOf, message,
+  apps [{ langCode, appId, title, packs [{ kind, live, pinned }] }], appsTotal }`, by language code then file order,
+  at most `ROLLBACK_WARNING_MAX_APPS` (200). It informs; Publish never refuses because of it.
 
 ### 25.4 Rollback (R-34)
 
@@ -1494,7 +1528,8 @@ problems }`.
 the 10 highest revisions plus live, used by content-item deletes) and `createV2SnapshotLoader`. `buildCms` builds one
 deps object (with one shared `createV2Validator()`) for the routes and the MCP tool.
 
-- MCP tool `revisions_get_status` (read, spec 085, issue #85; section 28.5): `revisionsTools({ service, personOf,
+- MCP tool `revisions_get_status` (read, spec 085, issue #85; section 28.5; `pending.rollbackWarning` follows
+  `language` and `maxItems`, with `appsTotal`/`appsTruncated`, and is left out when nothing is left): `revisionsTools({ service, personOf,
   languageExists })` with a service built from the routes' deps. It answers `{ live, running, languages, pending,
   pendingError }`: `live` and `running` as `GET /live` with the person as `{ userId, role, active }` (`personOf` reads
   `users.findByEmail`, removed users included; null for an unknown email), never the email; `languages` = each language
@@ -1658,8 +1693,8 @@ tools), language-apps, game-manifests, content-items, developer-spec, revisions.
 | `engine_slugs_create` | engines | upload | Reserves an engine slug |
 | `core_slugs_list` | engines | read | Reserved book slugs |
 | `core_slugs_create` | engines | upload | Reserves a book slug |
-| `content_items_list` | content-items | read | Lists versions (kind, engine, language filters) with `newest` and `inLiveRevision` |
-| `content_items_get` | content-items | read | One version |
+| `content_items_list` | content-items | read | Lists versions (kind, engine, language filters) with `newest`, `inLiveRevision` and `pinnedBy` |
+| `content_items_get` | content-items | read | One version, with `pinnedBy` |
 | `content_items_update_notes` | content-items | edit | Replaces a version's notes |
 | `requirements_get` | requirements | read | The list in force for an engine or book |
 | `requirements_check` | requirements | read | Checks a language against it |
@@ -1669,14 +1704,14 @@ tools), language-apps, game-manifests, content-items, developer-spec, revisions.
 | `requirements_dry_run` | requirements | admin | Checks a language against unsaved rules; stores nothing (idempotent) |
 | `requirements_import` | requirements | admin | Imports an `asset-requirements.json` file, with `created` |
 | `developer_spec_get` | developer-spec | read | A spec document's Markdown, version, URL and the document list |
-| `language_apps_list` | language-apps | read | A language's app list |
-| `language_apps_set_state` | language-apps | edit | Sets on, off or removed |
-| `language_apps_set_title` | language-apps | edit | Sets or clears a title |
-| `language_apps_set_order` | language-apps | edit | Reorders apps |
-| `language_apps_reset` | language-apps | edit | Deletes an app's override (destructive) |
+| `language_apps_list` | language-apps | read | A language's app list: its language manifest |
+| `language_apps_set_state` | language-apps | edit | Sets on, off or removed, in the language manifest |
+| `language_apps_set_title` | language-apps | edit | Sets or clears a title, in the language manifest |
+| `language_apps_set_order` | language-apps | edit | Reorders the language manifest's games |
+| `language_apps_reset` | language-apps | edit | Switches the game back on with its default title, in its place, and deletes its saved title and state (destructive) |
 | `game_manifests_list` | game-manifests | read | Manifests as summaries, filtered by language and purpose, capped at `maxItems`; people by id and role |
 | `game_manifests_get` | game-manifests | read | One manifest by id or language, with its games and the games available to add, capped at `maxItems`; optional asset checks |
-| `revisions_get_status` | revisions | read | The live revision (publisher as id and role), the running publish, each live language and the next Publish's preview |
+| `revisions_get_status` | revisions | read | The live revision (publisher as id and role), the running publish, each live language and the next Publish's preview, with the rollback warning |
 
 Totals: 26 read, 2 upload, 28 edit, 11 admin. No tool uploads packs, publishes, promotes or demotes, reloads a schema
 (deprecated), or manages users or tokens; schema apps, schema versions and requirement lists are managed only by the
@@ -1801,8 +1836,8 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44, R-50)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 37 migrations exist, `0000_engines` to
-  `0036_game-manifests`.
+  <change>`; never edited once applied; never `drizzle-kit push`). 38 migrations exist, `0000_engines` to
+  `0037_game-manifest-steps`.
 - Every migration has a hand-written down `drizzle/down/<tag>.sql`. Downs reverse the up in reverse order, separated by
   `--> statement-breakpoint`. Directives: `-- guard: table <t>`, `-- guard: column <t>.<c> [default '<literal>']`
   (refuse when the object holds data), `-- irreversible: <reason>` plus manual steps. `CASCADE` and `DROP SCHEMA` are
@@ -1841,12 +1876,13 @@ cutover steps `docs/prod-cutover-runbook.md`. **Not yet cleared to run against p
 the review findings (a) to (h) of Git Issue #84, each marked fixed by Git Issue #105; the notice stays until the fixes
 pass a trial into throwaway databases and buckets and that review accepts them.
 
-- **Plan** (`copy-plan.ts`): 27 moved tables in load order, each with how a row belongs to a language (its column, or
+- **Plan** (`copy-plan.ts`): 29 moved tables in load order, each with how a row belongs to a language (its column, or
   its parent row: `grapheme_sounds`, `word_segments`, `library_snapshot_items`, `app_content_versions`,
-  `app_content_references`) and its uploads-store key columns; 14 tables left behind with their reasons (users,
-  sessions, MCP tokens and OAuth, upload claims, pending pack deletions, previews, revisions, publishing state,
-  manifests, and for now `game_manifests` and `game_manifest_entries`: the target's start-up step makes each language's
-  manifest from the copied app list until the copy moves them, Git Issue #121). The requirement lists (`engine_requirement_versions`, `requirement_activations`) move after the engines
+  `app_content_references`, `game_manifest_entries`) and its uploads-store key columns; 13 tables left behind with
+  their reasons (users, sessions, MCP tokens and OAuth, upload claims, pending pack deletions, previews, revisions,
+  publishing state, manifests (old model), `game_manifest_steps`). `game_manifests` (every purpose, by `lang_code`)
+  and `game_manifest_entries` (through their manifest) move last, after the content items they pin and the overrides
+  (Git Issue #121); on the target the start-up step finds each copied language's manifest and makes none. The requirement lists (`engine_requirement_versions`, `requirement_activations`) move after the engines
   and books with no language and no files; their copied `seq` keeps the active version (Git Issue #105). A test fails
   when a schema table is in neither list.
 - **Files**: uploads-store keys of moved rows; per moved content item `static/packs/<id>/` and
@@ -2057,17 +2093,12 @@ last.
 ## 39. Manifests (R-52, R-53)
 
 Folder `src/features/game-manifests` (Git Issue #121, `specs/121-manifests-api`). Mount `/api/game-manifests`
-(signed-in). A manifest is a list of games for one language, each part pinned to one version. **Publish does not read
-manifests yet**: until it does (the second pull request of #121), Publish, the preview and the Apps tab still use the
-automatic list of section 21, and editing a manifest changes nothing that ships.
-
-**Release gate:** `develop` must not be released to `main` between the first and the second pull request of #121.
-The manifests are made once, at the first start (39.4), and nothing keeps them in step yet: Apps tab edits, new
-uploads, the packs of a language created later and version deletes (`VERSION_IS_PINNED` comes with the second pull
-request) do not touch them, so they go stale while Publish still ships the app lists. The second pull request, at its
-first start and before Publish reads them, rebuilds every language manifest nobody has edited (`version` 1 and
-`createdBy` `system`) from the app list of that moment (`specs/121-manifests-api/tasks.md#T042`). The 0036 row of
-`docs/migrations.md` says the same.
+(signed-in). A manifest is a list of games for one language, each part pinned to one version. Since the second pull request of
+#121, Publish, the preview, the language assets and the Apps tab read each language's **language manifest** (21.2,
+24, 25): a pinned version ships, and a new upload ships only once a pin moves to it. Study, pilot and other manifests
+are not published. The Apps tab and the `language_apps_*` tools write the language manifest (21.2); a pinned version
+cannot be deleted (16.3). The previous image still publishes from the overrides, which the Apps tab keeps in step
+(T024 proves the two lists agree).
 
 ### 39.1 Routes
 
@@ -2121,6 +2152,11 @@ session-only is an open question for the product owner (review of pull request #
   thrown.
 - Ports: `repository`, `language(code)`, `slots(langCodes)` (the language apps inputs, `loadLanguageAppsInputs`),
   `findItem(id)` (`contentItems.findById`), `checkApps(apps, code)` (`languageAssets.checkMany`), `now`, `newId`.
+- Served to other features (wired in `buildCms`): `publishedManifests(langCodes)` (the language manifests with their
+  games, for the builder), `pinnedBy(itemIds)` (which manifests pin these versions, for content items),
+  `changeLanguageEntries(code, by, edit)` and `languageManifest(target)` (for the Apps tab; makes a missing language
+  manifest). `getLanguage` also makes a missing language manifest, by `system`, so a language whose create failed to
+  make it recovers without a restart.
 
 ### 39.3 Error codes
 
@@ -2149,6 +2185,11 @@ session-only is an open question for the product owner (review of pull request #
   manifest another instance stored meanwhile (`language-taken`) is kept and the start goes on, so two starts at once
   make one language manifest per language without an error. The fixtures and
   `db:seed` hold no manifests: the step makes them on both data sources.
+- One-time refresh (Git Issue #121 T042): after that, if the step `121-refresh-untouched-language-manifests` is not in
+  `game_manifest_steps`, every language manifest nobody has edited (`version` 1 and `createdBy` `system`) gets its
+  games again from the app list of that moment, as above, and the step is recorded; later starts skip it. A manifest
+  someone edited is left alone. This brings the manifests made by the first pull request's image, which nothing kept
+  in step, up to date before Publish reads them. After a forced down of 0037 the next start refreshes once more.
 - Creating a language makes its empty language manifest (languages port `onCreated`); if that fails, the create
   answers the error and the next start makes the manifest. Deleting a language deletes its manifests and their games.
 
@@ -2156,7 +2197,8 @@ session-only is an open question for the product owner (review of pull request #
 
 `game_manifests_list` and `game_manifests_get` (section 28.5), any token. People are `{ userId, role, active }` or null
 (`system`), never an email. `game_manifests_get` with `includeChecks` checks only the entries its answer keeps
-(`maxItems`). No tool changes a manifest (until Git Issue #122).
+(`maxItems`). No `game_manifests_*` tool changes a manifest (until Git Issue #122); the `language_apps_*` write tools
+change the language manifest (21.2).
 
 ## 37. Change log
 
@@ -2223,3 +2265,4 @@ session-only is an open question for the product owner (review of pull request #
 - 2026-12-17 — George Dzavashvili — Review of pull request #129 (Git Issue #113): 28.5 marks `apps_activate_schema_version` destructive and idempotent and `requirements_activate` idempotent, 28.4 says how the admin tools fit a `NOT_FOUND`'s next step to what was not found, and 6.4 says a deactivated owner's token is refused before any tool runs.
 - 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 1 (Git Issue #121, `specs/121-manifests-api`): new section 39 (`game-manifests`: tables, rules, routes, error codes, the start-up change-over, the two MCP read tools); tables `game_manifests`, `game_manifest_entries` and `revisions.manifests` in 8.2, migration `0036_game-manifests` in 33, the mount in 6.2, 56 error codes in 7.2, `pinned-version-missing` in 21.2, the language create and delete in 12.2, the start-up step in 5.1, 69 tools in 28.2 and 28.5 (with #113's 67 after merging `develop`), the copy leaving the new tables behind for now in 33.1; Publish does not read manifests yet; v0.28, one above `develop`'s v0.27 (#129); trace targets PRD v0.20 and TESTSPEC v0.30.
 - 2026-12-17 — George Dzavashvili — Review of pull request #130 (Git Issue #121): section 39 adds the release gate (no release of `develop` to `main` between the two pull requests; the second rebuilds the untouched language manifests first), checks a manifest's games in one call that reads the library once (`checkApps`, `checkLimit`; 22 gains `checkMany`), refuses a game listed twice and tells the insert's unique keys apart, reads the language manifests in one query at start-up and keeps one another instance made, and names the edit-token question; still v0.28.
+- 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 2 (Git Issue #121): Publish, the preview, the language assets and the Apps tab read the language manifests (sections 21, 22, 24, 25, 39); the Apps tab and `language_apps_*` write them; revisions record their manifests and the preview warns after a rollback (25); `VERSION_IS_PINNED` and `pinnedBy` (16.3, 28.5); table `game_manifest_steps` and the one-time refresh of untouched language manifests (8.2, 33, 39.4); the copy moves the manifests (33.1); the release gate between the two pull requests is lifted.
