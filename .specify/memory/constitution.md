@@ -565,7 +565,8 @@ pull request merges only when the CI jobs `gates` (lint, typecheck, `test:covera
 GitHub does not enforce it on either branch. Nothing is published or deployed from `develop`.
 CI on the pull request is the branch's one full test run: no full local run comes before the
 push. A red check is fixed on the branch, one commit per failure, and pushed again. One
-exception: a branch that adds or changes a migration (anything under `drizzle/`) runs
+exception: a branch that adds or changes a migration (anything under `drizzle/`, or any
+`*.schema.ts`) runs
 `npm run test:db` locally once before its push. In full local mode the same gates have also
 passed locally at every commit (Principle VIII).
 

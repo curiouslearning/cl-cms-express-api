@@ -76,7 +76,7 @@ relevant sections before a task and update them in the same pull request (see "S
 - CI runs on pull requests into `develop` and into `main`, and is a branch's one full test run. A
   pull request merges only when its checks are green (a rule we follow; GitHub does not enforce it
   on either branch). A red check is fixed on the branch, one commit per failure, and pushed again.
-  A branch that adds or changes a migration (anything under `drizzle/`) runs `npm run test:db`
+  A branch that adds or changes a migration (anything under `drizzle/`, or any `*.schema.ts`) runs `npm run test:db`
   locally once before its push. Nothing is published or deployed from `develop`.
 - Review before the pull request: once the branch's task commits are in, a reviewer separate from
   the author reviews the branch locally, before it is pushed; the session that started the work starts
@@ -105,7 +105,7 @@ relevant sections before a task and update them in the same pull request (see "S
 - `npm run test:coverage` — the gate: tests plus the 80% coverage threshold
 - `npm run typecheck` / `npm run lint`
 - `npm run test:db` — repository contracts and every API scenario on Postgres, in a throwaway database it creates
-  and drops (needs the local Postgres; not part of `npm test`; CI runs it as the `test-db` job). Run it locally once before the push of a branch that adds or changes a migration.
+  and drops (needs the local Postgres; not part of `npm test`; CI runs it as the `test-db` job). Run it locally once before the push of a branch that changes anything under `drizzle/` or any `*.schema.ts`.
 - `npm run db:migrate` / `db:seed` / `db:reset` — apply migrations, load the fixtures (idempotent), or return the
   local database to the seeded state (seed and reset refuse a non-local `DATABASE_URL`)
 - `npm run db:generate -- --name <change>` — generate a migration from the schema code; commit it under `drizzle/`.

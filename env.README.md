@@ -116,8 +116,8 @@ host). The earlier native install (Laragon on Windows, `localhost:5432`) is no l
   database is `localhost`, so the local-only commands (`db:seed`, `db:reset`) and `test:db` accept it.
 
   This is the full local run. A branch does not need it: each commit runs fast mode, and CI on the pull request is
-  the branch's full run (constitution, "Development Workflow & Quality Gates"). It is used for a branch that adds or
-  changes a migration (`npm run test:db` once before the push), for the release check (once on `develop`, when the
+  the branch's full run (constitution, "Development Workflow & Quality Gates"). It is used for a branch that changes
+  anything under `drizzle/` or any `*.schema.ts` (`npm run test:db` once before the push), for the release check (once on `develop`, when the
   release pull request opens), and when a person asks for full local mode. For a release that carries a migration,
   the previous image's tests on the new schema run the same way in a worktree of the previous release (`main` before
   the merge) with `develop`'s `drizzle/` folder copied in: `npm ci && npm run test:db`. A full local run is a heavy

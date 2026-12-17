@@ -1046,7 +1046,7 @@ documents runs lint and the tests that read those documents (`env-docs`, `develo
 
 CI on the pull request is a branch's one full run (below); no full local run comes before the push (Git Issue #143).
 A red check is fixed on the branch, one commit per failure, and pushed again. They run locally only: once before the
-push of a branch that adds or changes a migration (`npm run test:db`); in the release check (one full run of
+push of a branch that changes anything under `drizzle/` or any `*.schema.ts` (`npm run test:db`); in the release check (one full run of
 `develop`, below); and at every commit in **full local mode**, when a person asks for it (for example when CI is down).
 
 A change that needs no feature folder (typos, dependency bumps, configuration, documentation only) runs the same gates.
