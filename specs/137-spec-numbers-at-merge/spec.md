@@ -69,6 +69,8 @@ in `CLAUDE.md` and the constitution, and the DEVSPEC and TESTSPEC sections that 
   branch (#121 part 3). Its TESTSPEC fragment is pending, so `specs:check` skips the counts on this branch.
 - Q: Does section 1's table change shape? → A: only its header (`Value`) and one new row (`MCP tools`); the stamp
   rewrites the three count rows' text into the generated form the first time it runs.
+- Q: The first task list split the engine in two tasks (counts; fragments and stamp) in one file. → A: one task
+  (T001), since one file cannot be committed green in halves without rewriting it; the later tasks move up by one.
 
 ## User Scenarios & Testing *(mandatory)*
 
