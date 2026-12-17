@@ -88,7 +88,7 @@ One task per finding, test first (the red result is in each commit body). Fast m
 
 ## Phase 5: Living documents after the review (fragments, no version)
 
-- [ ] T019 `docs/specs/DEVSPEC.md` 34.1 and 34.5; the fragment `137-devspec.md`.
+- [X] T019 `docs/specs/DEVSPEC.md` 34.1 and 34.5; the fragment `137-devspec.md`.
 - [ ] T020 `docs/specs/TESTSPEC.md` sections 1, 5, 35 and 43; section 42's hand-written entry of T009 moved into the
   fragment `137-testspec-42.md`; the fragment `137-testspec.md`.
 - [ ] T021 Section 42 fragment: the branch's full gates after the review.
