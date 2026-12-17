@@ -613,10 +613,10 @@ is `VALIDATION`, and the message points to `engines_list` and the REST upload; a
 
 The inventory tools call the content-items service, so they answer what `GET /api/content-items` answers for the same
 filters, plus two fields (PIN P1, P2). `newest` is true for the newest version of its slot (the same engine, book and
-language): the one the next Publish would ship for that slot, as `pickLiveVersion` decides (spec 029), if its app is
-published (Publish skips an app that is switched off or blocked). `inLiveRevision` is true when the live revision's
-language files list the version: what devices get now. Before the next Publish they can point at
-different versions. `status` is still returned, as REST does, but it is the old development/production channel, which
+language), as `pickLiveVersion` decides (spec 029). Since #121 it is not what ships: a version ships once a manifest
+pins it, and REST's `pinnedBy` (`[{ id, name, langCode }]`, absent when no manifest pins the version) names those
+manifests; the language manifest's pins are what the next Publish ships, and a pinned version cannot be deleted.
+`inLiveRevision` is true when the live revision's language files list the version: what devices get now. `status` is still returned, as REST does, but it is the old development/production channel, which
 publishing no longer uses. Uploads are not a tool (D18): packs go through `POST /api/content-items` with the same token (see "Upload a game
 pack (REST, not a tool)").
 The reads are open to any token; the notes need an `edit` token whose owner is an editor, and each notes edit logs
@@ -630,7 +630,7 @@ file names are text people typed, and the descriptions say so.
 
 Input `{ kind?, engineSlug?, language? }`: REST's filters, with `language` for `langCode` (case-insensitive, as on REST).
 There is no `status` filter (PIN P5). Returns `{ contentItems }`, newest upload first: the array `GET /api/content-items`
-returns, each version with `newest` and `inLiveRevision`. Any other input field is `VALIDATION`. `engineSlug` is
+returns (with `pinnedBy`), each version with `newest` and `inLiveRevision`. Any other input field is `VALIDATION`. `engineSlug` is
 matched exactly, as on REST: `"FTM"` answers an empty list, not `VALIDATION`.
 
 ### `content_items_get`
@@ -638,7 +638,7 @@ matched exactly, as on REST: `"FTM"` answers an empty list, not `VALIDATION`.
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ id }`. One version, as `GET /api/content-items/:id` returns it, with `newest` and `inLiveRevision` (read against
+Input `{ id }`. One version, as `GET /api/content-items/:id` returns it (with `pinnedBy`), with `newest` and `inLiveRevision` (read against
 every version of its slot). An unknown id is `NOT_FOUND`; one that is not a UUID is `VALIDATION`.
 
 ### `content_items_update_notes`
@@ -697,7 +697,7 @@ when they overlap), `missingAudio` (items not fully recorded: they fail an `audi
 is missing) and `failingItems`, each item counted once. Sounds are phonemes, and an item's missing recording is a
 missing sound. A rule's `note` says why it matched nothing and may quote text a person typed. `app` is the language's
 app entry whose key is exactly the engine (`ftm`) or `engine:book` (`crwp:the-cat`) (`appKey`, `appId`, `state`,
-`visible`, `problems`, as `language_apps_list` shows it), or null when the language has no app with exactly that key:
+`visible`, `problems`, as `language_apps_list` shows it: since #121 from the language manifest), or null when the language has no app with exactly that key:
 a book engine's apps are keyed by book, so an engine-level call on one (`{ engineSlug: "crwp" }`) has `app: null`;
 pass `coreSlug` for a book engine. The result is size-limited: at most `maxItemsPerRule` (default 50, at most 200)
 failing items per rule; the rules and types are bounded by the list. No requirement rule checks images, so none are
@@ -979,9 +979,12 @@ The language app tools (spec 039, CLT-236) call the overrides service of the App
 (`/api/languages/:code/apps`, CLT-213), so they answer what REST answers and apply the same rules. A language app is one
 game (`ftm`) or one book of a game (`crwp:the-cat`) in one language; it is not a schema app of `apps_list`. Each tool
 takes `language` (the code, trimmed and lower-cased as on REST) and returns the language's app list as
-`GET /api/languages/:code/apps` does: `{ langCode, apps, visibleCount }`, each app with its `appKey`, `state`, `title`,
-`defaultTitle`, `isDefaultTitle`, `order`, `packs`, `icon`, `engine`, `problems` and `visible`. Titles are text a person
-typed, and the descriptions say so. No tool publishes, rolls back or changes a pack version: a change reaches learners at
+`GET /api/languages/:code/apps` does: `{ langCode, apps, visibleCount, manifest }`, each app with its `appKey`, `state`,
+`title`, `defaultTitle`, `isDefaultTitle`, `order`, `packs`, `icon`, `engine`, `problems` and `visible`. Since #121 the
+list is the language manifest (`manifest: { id, version }`, as `game_manifests_get` reads it): its games in order with
+the versions it pins (each pack with `newest`, the newest version of its part), then the games that have a language
+pack but are not in it, as `removed`. Every write changes the language manifest (a new version, recorded with the
+token's owner) and keeps the old override rows in step. Titles are text a person typed, and the descriptions say so. No tool publishes, rolls back or changes a pack version: a change reaches learners at
 the next Publish, which a person starts in the CMS. The list is open to any token; the writes need an `edit` token whose
 owner is an editor, stamp the row with the owner's email, and log `languageCode` and `appKey` on their write line.
 
@@ -998,9 +1001,10 @@ Input `{ language }`. Returns the language's app list, as `GET /api/languages/:c
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=false, idempotent=true
 
-Input `{ language, appKey, state }`: `state` is `on`, `off` (kept in the list, not published) or `removed` (stays in the
-list, not visible and not published, with its title and saved order; left out of `language_apps_set_order`; set it back
-to `on` to bring it back). The body and the rules of `PUT /api/languages/:code/apps/:appKey/state`.
+Input `{ language, appKey, state }`: `state` is `on`, `off` (kept in the list, not published) or `removed` (taken out of
+the language manifest: it stays in the list, not visible and not published, with its saved title; left out of
+`language_apps_set_order`; set it back to `on` to add it again at the end, pinned to the newest stored version of each
+part, else the newest). The body and the rules of `PUT /api/languages/:code/apps/:appKey/state`.
 Returns the app list after the change. `on` with no saved title and no order deletes the row. An unknown language, or a
 key that is neither in the list nor has a row, is `NOT_FOUND`.
 
@@ -1010,7 +1014,8 @@ key that is neither in the list nor has a row, is `NOT_FOUND`.
 - **Annotations**: readOnly=false, destructive=false, idempotent=true
 
 Input `{ language, appKey, title }`: `title` is trimmed and at most 200 characters; `null`, `""` or blank clears it and
-the default title comes back (`PUT /api/languages/:code/apps/:appKey/title`). Returns the app list after the change.
+the default title comes back (`PUT /api/languages/:code/apps/:appKey/title`). An app shown as removed is not a game of
+the language manifest: `NOT_FOUND` (switch it on first). Returns the app list after the change.
 
 ### `language_apps_set_order`
 
@@ -1027,9 +1032,10 @@ line lists every key given as `appKey`.
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=true, idempotent=true
 
-Input `{ language, appKey }`. Deletes the app's row of overrides (`DELETE /api/languages/:code/apps/:appKey/override`):
-its state goes back to `on`, its title to the default and its saved order away. The saved values are not kept anywhere.
-Returns the app list after it (REST answers `204`). An app with no row that is in the list is reset without change; a
+Input `{ language, appKey }`, as `DELETE /api/languages/:code/apps/:appKey/override`. Since #121 (spec A6) the game is
+switched on in the language manifest with its default title and keeps its place (a game not in it is added at the
+end); its override row keeps that place as its saved order. The saved title and state are not kept anywhere. Returns
+the app list after it (REST answers `204`). An app with nothing saved that is in the list is reset without change; a
 key that is neither in the list nor has a row is `NOT_FOUND`.
 
 ### Publish status
@@ -1058,7 +1064,9 @@ Input `{ language?, maxItems? }` (a language code, trimmed and lower-cased; `max
   would add (`live: null`), by code, with `pendingChange` (`added`, `dropped`, `changed`; null when nothing would
   change, or when the preview failed and `pendingError` is set).
 - `pending`: the preview, as `GET /api/revisions/preview` answers it (`comparedTo`, `summary`, `anythingToPublish`,
-  `changes`, `problems`). When the preview fails with an API error (a 422 `V2_INVALID_FILE`), `pending` is null and
+  `changes`, `problems`, and after a rollback `rollbackWarning`: #121, the apps whose pinned packs differ from the
+  live files, as `{ code: REPUBLISHES_CURRENT_PINS, liveRevision, rollbackOf, message, apps, appsTotal, appsTruncated }`;
+  its apps follow `language` and `maxItems` like the other lists, and it is left out when none is left). When the preview fails with an API error (a 422 `V2_INVALID_FILE`), `pending` is null and
   `pendingError` is `{ code, message }`; the live part is still answered.
 - Size limit (PRD R-38): every list holds at most `maxItems` entries: `live.warnings`, `languages`, each language's
   `live.appIds`, `pending.changes`, each change's `apps` and each side of its `order`, and `pending.problems`. Each has

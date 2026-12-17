@@ -357,7 +357,7 @@ list still reads the old choices, so both agree at every commit; T018 then switc
   pack's `newest`, the Apps tab routes on the manifest (state, title, order, reset), Publish and the preview built from
   the manifests. (`Revision.manifests`, `rollbackWarning`, `VERSION_IS_PINNED` and `pinnedBy` went in with T019,
   T021, T025 and T026.) Added because the brief of pull request 2 asks for it before the four documents.
-- [ ] T049 `docs/mcp-tools.md`: the entries this pull request changed (`language_apps_*`, `content_items_*`,
+- [X] T049 `docs/mcp-tools.md`: the entries this pull request changed (`language_apps_*`, `content_items_*`,
   `requirements_list_missing`, `revisions_get_status`). Pulled forward from T033 at the brief's request; T033 keeps the
   overview and the tool count after #113 merges.
 
