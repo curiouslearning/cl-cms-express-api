@@ -20,7 +20,8 @@ counted the same way (sections 1, 8 and 42). The MCP admin tools (Git Issue #113
 and scenarios to two more, counted the same way on `113-mcp-admin-tools` (sections 1, 18, 19, 27 and 42); the review
 of its pull request #129 (2026-12-17) added scenarios to three of them, counted the same way. Syllable and sentence
 references (Git Issue #114, 2026-12-17) added three feature files and scenarios to four more, counted the same way on
-`114-reference-kinds` (sections 1, 13, 18, 20, 39 and 42).
+`114-reference-kinds` (sections 1, 13, 18, 20, 39 and 42); the review of its pull request #134 (2026-12-17) added one
+feature file and rewrote one, counted the same way (sections 1, 18, 33, 39 and 42).
 
 ---
 
@@ -30,9 +31,9 @@ references (Git Issue #114, 2026-12-17) added three feature files and scenarios 
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 273 (`src/**/__tests__/*.feature`; none under `test/`): 266, plus 2 from Git Issue #111, plus 2 from Git Issue #113, plus 3 from Git Issue #114 |
-| Scenario lines | 3003 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 10 from Git Issue #117; none from Git Issue #71, which rewrote one; 3047 with the 44 of Git Issue #113; 3068 with the 21 of Git Issue #114), of which 435 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 299 `*.steps.ts`: 259 run in `npm test`, 145 run in `npm run test:db` (some run in both) |
+| Feature files | 274 (`src/**/__tests__/*.feature`; none under `test/`): 266, plus 2 from Git Issue #111, plus 2 from Git Issue #113, plus 4 from Git Issue #114 (one from the review of pull request #134) |
+| Scenario lines | 3003 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 10 from Git Issue #117; none from Git Issue #71, which rewrote one; 3047 with the 44 of Git Issue #113; 3068 with the 21 of Git Issue #114; 3070 with the 2 of the review of pull request #134), of which 437 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 300 `*.steps.ts`: 260 run in `npm test`, 145 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
 
@@ -329,7 +330,7 @@ Promote and demote are the old publish model (R-35).
 | `activity-library.api.feature` | 11 (2 outlines) | test, db | R-21 |
 | `activity-library.service.feature` | 20 (1 outline) | test | R-21 |
 
-## 18. Schema apps and gameplay data (R-22 to R-25) · 414 scenarios [auto]
+## 18. Schema apps and gameplay data (R-22 to R-25) · 416 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -352,6 +353,7 @@ Promote and demote are the old publish model (R-35).
 | `apps.outdated.api.feature` | 11 | test, db | R-24 |
 | `apps.pattern.service.feature` | 4 (3 outlines) | test | R-23 |
 | `apps.reference-kinds.api.feature` | 5 | test, db | R-11, R-12, R-24, R-25 (syllable and sentence references: resolved, played, outdated, used, delete-protected; Git Issue #114) |
+| `apps.reference-port.service.feature` | 2 | test | R-24 (the composed reference port in `src/app.ts`: each kind to its owner, an unknown kind refused by name; review of pull request #134) |
 | `apps.references.service.feature` | 6 | test | R-24 |
 | `apps.repository.feature` | 40 | test, db | R-22, R-23, R-24 |
 | `apps.schema-fetcher.service.feature` | 17 (5 outlines) | test | R-22 |
@@ -579,7 +581,7 @@ active there may be unread, and the documented local setup must use containers o
 | `fingerprint.service.feature` | 8 | test | R-14 |
 | `language-delete-dependents.db.feature` | 1 | db | R-09, R-30 |
 | `language-references.repository.feature` | 8 | test, db | R-09 |
-| `reference-guard.repository.feature` | 5 (1 outline) | test, db | R-12 |
+| `reference-guard.repository.feature` | 5 (3 outlines) | test, db | R-12 (words, graphemes and sounds; syllables and sentences since the review of pull request #134: refused when referenced, a save after the delete refused, the delete-save race, 13 tests per data source) |
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
@@ -720,7 +722,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-09 | §11 `languages.api`, `languages.service`; `language-references`, `language-delete-dependents.db`; `library.uitexts.api` and `.repository` (a language with UI text) |
 | R-10 | §12 phonics; §13 library writes, keys, repositories; `register-library.*`, `registry.db` |
 | R-11 | `phonics.api`, `phonics.public-audio.api`; `library.*.audio.api`, `library.public-audio.api` and `apps.reference-kinds.api` (public syllable and sentence audio, Git Issue #114), `library.audio.mcp`, `library.image.mcp`; `media-types.service`, `multipart.service`; object store |
-| R-12 | `phonics.usages.api`, `library.usedby.api`, `library.*.audio.api` (usages), `library.references.service`, `reference-guard`; `apps.reference-kinds.api` (usages and the `REFERENCED` guard of syllables and sentences, Git Issue #114) |
+| R-12 | `phonics.usages.api`, `library.usedby.api`, `library.*.audio.api` (usages), `library.references.service`, `reference-guard` (syllables and sentences too, review of pull request #134); `apps.reference-kinds.api` (usages and the `REFERENCED` guard of syllables and sentences, Git Issue #114) |
 | R-13 | `library.read.api`, `library.detail.api`, `library.read.mcp`, `library.service`, `collation.service`; `library.uitexts.api` (UI text in the lists and the summary). The web app's current-language choice: web repo |
 | R-14 | `library.snapshots.*`, `fingerprint.service`; `library.uitexts.api` (UI text in snapshots) |
 | R-15 | `library.upsert.*`, `batch-writes`; `library.uitexts.mcp` (`ui_text` in the bulk write) |
@@ -732,7 +734,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-21 | §17 `activity-library.*` (API only; there is no web screen) |
 | R-22 | `apps.engine-link.api`, `engines.api` (schema), `apps.api`, `apps.schema-fetcher.service`, `apps.mcp`, `apps.update.service`, `apps.repository` (the change with a version, Git Issue #71); `apps.admin.mcp` (create, change and delete through MCP, Git Issue #113) |
 | R-23 | §18 `apps.definition`, `.versioning`, `.import`, `.compile`, `.guardrails`, `.pattern`, `.activation.api`, `.ftm-public-schema`, `.startup.*`; `apps.admin.mcp` (check, import, save and activate through MCP, Git Issue #113). The builder UI: web repo |
-| R-24 | §18 `apps.api`, `.content-versions.*`, `.references`, `.outdated.api`, `.json-schema`, `.write.mcp`, `.large.mcp`, `.slice`, `.startup.api` (a refused document PATCH adopts nothing, Git Issue #71); `phonics.usages.api`; `apps.reference-kinds.api` and `library.projection.service` (syllable and sentence references, Git Issue #114) |
+| R-24 | §18 `apps.api`, `.content-versions.*`, `.references`, `.outdated.api`, `.json-schema`, `.write.mcp`, `.large.mcp`, `.slice`, `.startup.api` (a refused document PATCH adopts nothing, Git Issue #71); `phonics.usages.api`; `apps.reference-kinds.api`, `library.projection.service` and `apps.reference-port.service` (syllable and sentence references, Git Issue #114) |
 | R-25 | `apps.content-versions.api` (public read, CORS header, `CONTENT_NOT_RESOLVED`), `apps.content-versions.service`, `apps.compile.service` |
 | R-26 | §19 `requirements.api` (every route through HTTP), `requirements.lists`, `requirements.package`, `requirements.repository` (the store, on the mock and on Postgres); `content-items.package.service`; `requirements.write.mcp` (save, activate, dry-run and import through MCP, Git Issue #113) |
 | R-27 | §19 `requirements.api` (check and dry run through HTTP), `requirements.check`, `requirements.lists`, `requirements.mcp`, `requirements.gaps.service` |
@@ -798,7 +800,21 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 ## 42. Current pass count [auto]
 
-The full test of Git Issue #114's branch `114-reference-kinds` (syllable and sentence references, on `develop` at
+The full test of Git Issue #114's branch `114-reference-kinds` with the fixes of the review of pull request #134 (on
+`develop` at `0a5a16f`, which had not moved) on `fca6a71`, the head after its last code and DEVSPEC change, on
+2026-12-17, in the gate container (`node:22-bookworm-slim`, Linux, `node_modules` in a named volume) with a throwaway
+`postgres:16`: `npm ci`, then typecheck, lint, `test:coverage` (2 workers), build and `test:db`. All pass. The commits
+before it ran typecheck, lint and the tests of what each touched (fast mode); the TESTSPEC commit after it changes only
+this document. The review added 2 scenario lines (14 tests across both runs: 8 in `npm test`, 6 in `test:db`) and
+removed none.
+
+| Measure | `npm run test:coverage` | `npm run test:db` |
+|---|---|---|
+| Test suites | 260 passed, 260 total | 145 passed, 145 total |
+| Tests | 4777 passed, 4777 total | 2702 passed, 2702 total |
+| Coverage (statements, branches, functions, lines) | 95.71%, 88.16%, 94.19%, 97.17% | 96.92%, 87.71%, 96.98%, 98.42% |
+
+Before the review, the full test of Git Issue #114's branch `114-reference-kinds` (syllable and sentence references, on `develop` at
 `0a5a16f`, which had not moved) on `b46da61`, the head after its last code and DEVSPEC change, with this document's
 counts already edited, on 2026-12-17, in the gate container (`node:22-bookworm-slim`, Linux, `node_modules` in a
 temporary volume) with a throwaway `postgres:16` (data on a `tmpfs`): `npm ci`, then typecheck, lint, `test:coverage`
@@ -1016,3 +1032,4 @@ the harness seeds the fixtures, whose languages hold content and cannot be delet
 - 2026-12-16 — George Dzavashvili — MCP admin tools (Git Issue #113, `specs/113-mcp-admin-tools`): sections 18 and 19 add `apps.admin.mcp` (25) and `requirements.write.mcp` (11), section 27 recounts `mcp.authorization.mcp` (7) and `mcp.errors.service` (32) and checks the `admin` level and 67 tools, the R-04, R-22, R-23, R-26 and R-38 rows name them, section 1 is recounted, and section 42 gives the full gates of `7d5d086`; trace targets PRD v0.19 and DEVSPEC v0.27.
 - 2026-12-17 — George Dzavashvili — Review of pull request #129 (Git Issue #113): sections 18, 19 and 27 recount `apps.admin.mcp` (27), `requirements.write.mcp` (13) and `mcp.http.api` (20) for the activation annotations, the fitted `NOT_FOUND` next steps and a deactivated admin's token, the R-04 row and the section 27 note name the last, section 1 is recounted (3047 scenario lines, 433 outlines), and section 42 gives the full gates of `16912cd`.
 - 2026-12-17 — George Dzavashvili — Syllable and sentence references (Git Issue #114, `specs/114-reference-kinds`): sections 13, 18 and 20 add `library.projection.service` (6), `library.public-audio.api` (6) and `apps.reference-kinds.api` (5) and recount `apps.compile.service` (14), `apps.definition.service` (20), `apps.mcp` (22) and `language-assets.api` (9); section 1 counts 273 feature files and 3068 scenario lines; section 39 names the new files under R-11, R-12, R-24 and R-28; section 42 gives the branch's full gates; v0.31 (v0.30 is taken by the work of #121).
+- 2026-12-17 — George Dzavashvili — Review of pull request #134 (Git Issue #114): section 18 adds `apps.reference-port.service` (2) and counts 416 scenarios, section 33's `reference-guard.repository` covers syllables and sentences (5 scenario lines, 3 outlines), section 1 counts 274 feature files, 3070 scenario lines and 300 step files, section 39 names both under R-12 and R-24, and section 42 gives the full gates after the fixes; stays v0.31.

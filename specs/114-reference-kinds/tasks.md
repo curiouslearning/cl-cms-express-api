@@ -113,7 +113,7 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
   Feature-file text only.
 - [X] T015 `docs/specs/DEVSPEC.md`: sections 14 and 19 for T011 to T014 (the contract's kinds, the projector's
   unknown-kind error, the fixture note); stays v0.29, one change-log line.
-- [ ] T016 `docs/specs/TESTSPEC.md`: the new feature file and the recounted ones, section 42's gates; stays v0.31, one
+- [X] T016 `docs/specs/TESTSPEC.md`: the new feature file and the recounted ones, section 42's gates; stays v0.31, one
   change-log line.
 
 ## Dependencies and parallel work
