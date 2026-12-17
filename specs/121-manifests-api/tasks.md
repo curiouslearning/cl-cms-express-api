@@ -363,8 +363,11 @@ list still reads the old choices, so both agree at every commit; T018 then switc
 
 ### Phase 9: Living documents (pull request 2)
 
-- [ ] T028 `docs/specs/PRD.md`: R-19, R-28, R-29, R-30, R-32, R-33, R-38, R-44, R-50 changed; R-52 and R-53 no
+- [X] T028 `docs/specs/PRD.md`: R-19, R-28, R-29, R-30, R-32, R-33, R-38, R-44, R-50 changed; R-52 and R-53 no
   longer partly built; traceability; version, date, change-log line.
+  *Built:* v0.22, the version the brief of pull request 2 sets; R-38 needed no change (no tool was
+  added or removed); the traceability rows name `revisions`, `content-items` and `assemblePublishedApps`, and the web
+  screen for manifests as #123 (the Manifests page), not #121.
 - [ ] T029 `docs/specs/DEVSPEC.md`: sections 8.2, 16, 21, 22, 24, 25, 28.5, 30, 32, 33, 33.1, 35 and the
   game-manifests section; version, date, change-log line.
 - [ ] T030 `docs/specs/TESTSPEC.md`: the new and changed scenarios, counts, full gates; version, date, change-log
