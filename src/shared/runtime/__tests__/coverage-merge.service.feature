@@ -39,6 +39,34 @@ Feature: Merging the Postgres shards' coverage (Git Issue #131)
     When the 1 report is merged against a threshold of 80
     Then the merge should pass
 
+  Scenario Outline: The entry refuses a missing or non-integer number of reports
+    Given a shard report where "src/a.ts" covers statements "1, 2" and branch paths "1, 1"
+    When "npm run test:db:merge-coverage" is run on the folder with the count "<count>"
+    Then it should exit 1 printing "usage: npm run test:db:merge-coverage -- <dir> <expected number of reports>"
+    And it should write no merged report
+
+    Examples:
+      | count  |
+      | (none) |
+      | 2.5    |
+      | four   |
+      | 0      |
+
+  Scenario: The entry fails when a shard's report is missing
+    Given a shard report where "src/a.ts" covers statements "1, 2" and branch paths "1, 1"
+    And a shard report where "src/b.ts" covers statements "1, 2" and branch paths "1, 1"
+    And a shard report where "src/c.ts" covers statements "1, 2" and branch paths "1, 1"
+    When "npm run test:db:merge-coverage" is run on the folder with the count "4"
+    Then it should exit 1 printing "expected 4 coverage reports, found 3"
+    And it should write no merged report
+
+  Scenario: The entry writes the merged report and prints the totals when the merge passes
+    Given a shard report where "src/a.ts" covers statements "1" and branch paths "1, 0"
+    And a shard report where "src/a.ts" covers statements "2" and branch paths "0, 1"
+    When "npm run test:db:merge-coverage" is run on the folder with the count "2"
+    Then it should exit 0 printing "branches: 100% (threshold 80%)"
+    And it should write the merged report of "src/a.ts"
+
   Scenario: The merge applies the threshold of jest.db.config.ts
     Then the merge threshold should be 80% for "branches", "functions", "lines" and "statements"
 

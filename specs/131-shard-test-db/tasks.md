@@ -67,3 +67,8 @@ the branch, in the gate containers.
 - [X] T010 [US2] The shards kept their coverage reports for one day, so re-running only `test-db` a day later found
   fewer than four and failed. `.github/workflows/ci.yml`: `retention-days: 3`, with a comment that a later re-run
   needs "Re-run all jobs". Scenario first in `workflows.service.feature`: the shard job keeps its artifacts 3 days.
+- [X] T011 [US2] `scripts/merge-db-coverage.ts` (the entry CI runs) had no tests. Scenarios in
+  `coverage-merge.service.feature` run it as the npm script does (tsx): a missing, fractional, non-numeric or zero
+  count exits 1 with the usage line; 3 reports of 4 exit 1 ("expected 4 coverage reports, found 3"); neither writes
+  `merged/`; a passing merge exits 0, prints the totals and writes `merged/coverage-final.json`. The entry already
+  behaved so, so they pass at once; a mutation of its count check (`expected < 0`) makes two of them fail.

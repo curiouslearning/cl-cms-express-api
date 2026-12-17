@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { FileCoverageData, Range } from 'istanbul-lib-coverage';
@@ -36,12 +37,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let reports = 0;
   let result: MergeResult | undefined;
   let refusal: string | undefined;
+  let run: { status: number | null; output: string } | undefined;
 
   beforeEach(() => {
     dir = mkdtempSync(path.join(tmpdir(), 'coverage-merge-'));
     reports = 0;
     result = undefined;
     refusal = undefined;
+    run = undefined;
   });
 
   afterEach(() => {
@@ -121,6 +124,33 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   then(/^the merge threshold should be (\d+)% for (.*)$/, (pct: string, list: string) => {
     expect(quoted(list)).toEqual([...COVERAGE_METRICS]);
     expect(dbCoverageThreshold()).toEqual(Object.fromEntries(COVERAGE_METRICS.map((metric) => [metric, Number(pct)])));
+  });
+
+  when(/^"npm run test:db:merge-coverage" is run on the folder with the count "(.*)"$/, (count: string) => {
+    // The entry itself, as the npm script runs it (tsx), so its argument checks and the file it writes are covered.
+    const args = count === '(none)' ? [dir] : [dir, count];
+    const tsx = require.resolve('tsx/cli', { paths: [repoRoot] });
+    const result = spawnSync(process.execPath, [tsx, 'scripts/merge-db-coverage.ts', ...args], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+    if (result.error) throw result.error;
+    run = { status: result.status, output: `${result.stdout}${result.stderr}` };
+  });
+
+  then(/^it should exit (\d+) printing "(.*)"$/, (status: string, text: string) => {
+    expect(run).toMatchObject({ status: Number(status), output: expect.stringContaining(text) as unknown });
+  });
+
+  const mergedReport = (): string => path.join(dir, 'merged', 'coverage-final.json');
+
+  and('it should write no merged report', () => {
+    expect(existsSync(mergedReport())).toBe(false);
+  });
+
+  and(/^it should write the merged report of "(.*)"$/, (file: string) => {
+    expect(Object.keys(JSON.parse(readFileSync(mergedReport(), 'utf8')) as Record<string, unknown>)).toEqual([file]);
   });
 
   const scripts = (): Record<string, string> =>
