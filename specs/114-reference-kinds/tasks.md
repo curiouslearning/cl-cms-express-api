@@ -115,6 +115,8 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
   unknown-kind error, the fixture note); stays v0.29, one change-log line.
 - [X] T016 `docs/specs/TESTSPEC.md`: the new feature file and the recounted ones, section 42's gates; stays v0.31, one
   change-log line.
+- [X] T017 `docs/specs/TESTSPEC.md`: section 42's full gates of the merge of `develop` (`2517861`, #121 part 1) on
+  `692e2af`; stays v0.31, one change-log line.
 
 ## Dependencies and parallel work
 

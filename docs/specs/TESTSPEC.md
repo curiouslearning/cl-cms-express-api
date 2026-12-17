@@ -803,7 +803,19 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 ## 42. Current pass count [auto]
 
-The full test of Git Issue #114's branch `114-reference-kinds` with the fixes of the review of pull request #134 (on
+The full test of Git Issue #114's branch `114-reference-kinds` after merging `develop` at `2517861` (Git Issue #121
+part 1, pull request #130) on the merge `692e2af`, on 2026-12-17, in the gate container (`node:22-bookworm-slim`,
+Linux, `node_modules` in a named volume) with a throwaway `postgres:16` (data on a `tmpfs`): `npm ci`, then typecheck,
+lint, `test:coverage` (2 workers), build and `test:db`. All pass. The next commit changes only this document. Each
+side's tests add up: 4832 + 42 and 2724 + 23.
+
+| Measure | `npm run test:coverage` | `npm run test:db` |
+|---|---|---|
+| Test suites | 266 passed, 266 total | 148 passed, 148 total |
+| Tests | 4874 passed, 4874 total | 2747 passed, 2747 total |
+| Coverage (statements, branches, functions, lines) | 95.78%, 88.3%, 94.34%, 97.26% | 96.93%, 87.82%, 97.07%, 98.42% |
+
+Before the merge, the full test of Git Issue #114's branch `114-reference-kinds` with the fixes of the review of pull request #134 (on
 `develop` at `0a5a16f`, which had not moved) on `fca6a71`, the head after its last code and DEVSPEC change, on
 2026-12-17, in the gate container (`node:22-bookworm-slim`, Linux, `node_modules` in a named volume) with a throwaway
 `postgres:16`: `npm ci`, then typecheck, lint, `test:coverage` (2 workers), build and `test:db`. All pass. The commits
@@ -1080,3 +1092,4 @@ before `develop` goes into `main`).
 - 2026-12-17 — George Dzavashvili — Syllable and sentence references (Git Issue #114, `specs/114-reference-kinds`): sections 13, 18 and 20 add `library.projection.service` (6), `library.public-audio.api` (6) and `apps.reference-kinds.api` (5) and recount `apps.compile.service` (14), `apps.definition.service` (20), `apps.mcp` (22) and `language-assets.api` (9); section 1 counts 273 feature files and 3068 scenario lines; section 39 names the new files under R-11, R-12, R-24 and R-28; section 42 gives the branch's full gates; v0.31 (v0.30 is taken by the work of #121).
 - 2026-12-17 — George Dzavashvili — Review of pull request #134 (Git Issue #114): section 18 adds `apps.reference-port.service` (2) and counts 416 scenarios, section 33's `reference-guard.repository` covers syllables and sentences (5 scenario lines, 3 outlines), section 1 counts 274 feature files, 3070 scenario lines and 300 step files, section 39 names both under R-12 and R-24, and section 42 gives the full gates after the fixes; stays v0.31.
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (`2517861`, Git Issue #121 part 1, pull request #130) into the syllable and sentence references branch (Git Issue #114): both sides' changes kept (sections 11, 20, 21, 27, 34, 39, 42 and 46 of #121; sections 13, 18, 20, 33, 39 and 42 of #114); section 20 counts 30 (`language-assets.api` 9, `language-assets.service` 21); section 1 recounted on the merged tree: 280 feature files, 3154 scenario lines of which 441 outlines, 307 step files (266 in `npm test`, 148 in `test:db`); stays v0.31, above `develop`'s v0.30; the trace targets cite PRD v0.21 and DEVSPEC v0.29.
+- 2026-12-17 — George Dzavashvili — Full gates of the merge of `develop` (`2517861`, Git Issue #121 part 1) into `114-reference-kinds` (Git Issue #114): section 42 gives them for `692e2af` (266 and 148 suites, 4874 and 2747 tests); stays v0.31.
