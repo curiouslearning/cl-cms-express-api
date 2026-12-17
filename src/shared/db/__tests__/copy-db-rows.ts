@@ -4,7 +4,7 @@ import * as schema from '@/shared/db/schema';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
 
 /**
- * One coherent source for the Postgres copy scenarios (Git Issue #105, finding (e)): rows in every one of the 27 moved
+ * One coherent source for the Postgres copy scenarios (Git Issue #105, finding (e)): rows in every one of the 29 moved
  * tables, inserted through the typed Drizzle tables (so the compiler checks every column), and the files the rows
  * point to. A step asserts every moved table holds rows, so a table added to the copy plan without rows here fails.
  */
@@ -257,6 +257,33 @@ export async function insertEveryMovedTable(db: Database): Promise<void> {
     fingerprint: 'fp-1',
   });
   await db.insert(schema.languageAppOverridesTable).values({ langCode: 'fr', appKey: 'ftm', state: 'off', title: 'Le monstre', sortOrder: 1, updatedBy: by, updatedAt: at });
+  // #121 T027: French's language manifest, edited once, pinning the two content items above.
+  await db.insert(schema.gameManifestsTable).values({
+    id: 'gm-fr',
+    purpose: 'language',
+    langCode: 'fr',
+    name: 'French',
+    description: 'é',
+    version: 2,
+    createdAt: at,
+    createdBy: 'system',
+    updatedAt: later,
+    updatedBy: by,
+  });
+  await db.insert(schema.gameManifestEntriesTable).values({
+    manifestId: 'gm-fr',
+    appKey: 'ftm',
+    engineSlug: 'ftm',
+    bookSlug: '',
+    position: 1,
+    engineItemId: 'ci-engine',
+    coreItemId: null,
+    langItemId: 'ci-fr',
+    title: 'Le monstre',
+    enabled: false,
+    updatedAt: later,
+    updatedBy: by,
+  });
 }
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);

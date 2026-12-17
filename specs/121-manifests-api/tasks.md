@@ -332,9 +332,12 @@ versions; the content copy moves manifests.
   *Built:* the service adds `pinnedBy` in `list`, `get` and `update` (the notes change answers as `get` does, so
   `content_items_update_notes` keeps REST parity), from the T025 port in one read per call. The `status` and
   `newest` descriptions of the tools now say a version ships once a manifest pins it.
-- [ ] T027 Content copy. `src/shared/db/copy/copy-plan.ts`: `game_manifests` (language column `lang_code`) and
+- [X] T027 Content copy. `src/shared/db/copy/copy-plan.ts`: `game_manifests` (language column `lang_code`) and
   `game_manifest_entries` (parent row) moved after `content_items` and `language_app_overrides`. Scenarios first in
   the copy-plan scenarios.
+  *Built:* both tables move (every purpose), `game_manifest_steps` stays behind; the Postgres copy scenarios get a
+  French language manifest pinning the two copied content items; `docs/content-copy.md` and the cut-over runbook's
+  table count (29) follow.
 
 ### Phase 8b: Added while building pull request 2
 

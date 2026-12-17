@@ -50,8 +50,28 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     }
   });
 
+  const movedAfter = (name: string, before: string): void => {
+    const names = MOVED_TABLES.map((table) => table.name);
+    expect(LEFT_BEHIND[name]).toBeUndefined();
+    expect(names.indexOf(name)).toBeGreaterThan(Math.max(...before.split(', ').map((other) => names.indexOf(other))));
+  };
+
+  then(/^the table "(.*)" should be moved after "(.*)", its language in "(.*)", with no files$/, (name: string, before: string, column: string) => {
+    movedAfter(name, before);
+    expect(MOVED_TABLES.find((table) => table.name === name)).toEqual({ name, language: { column }, files: [] });
+  });
+
+  then(
+    /^the table "(.*)" should be moved after "(.*)", its language from "(.*)" through "(.*)", with no files$/,
+    (name: string, before: string, parent: string, via: string) => {
+      movedAfter(name, before);
+      expect(MOVED_TABLES.find((table) => table.name === name)).toEqual({ name, language: { parent, via }, files: [] });
+    },
+  );
+
   given(/^a "(.*)" row "(.*)" of language "(.*)"$/, (table: string, id: string, language: string) => {
-    parents.set(table, [{ id, language_code: language }]);
+    // Both language column names in use: `language_code` (the library) and `lang_code` (content items, manifests).
+    parents.set(table, [{ id, language_code: language, lang_code: language }]);
   });
 
   then(/^the language of a "(.*)" row with (\w+) "(.*)" should be "(.*)"$/, (table: string, column: string, value: string, language: string) => {

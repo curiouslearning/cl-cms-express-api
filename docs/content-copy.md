@@ -56,6 +56,7 @@ in one of its two lists.
 | Game files | `content_items`, `content_item_versions` |
 | Apps, schemas, gameplay data | `apps`, `app_schema_versions`, `app_schema_activations`, `app_contents`, `app_content_versions`, `app_content_references` |
 | Each language's app list | `language_app_overrides` |
+| Manifests (#121) | `game_manifests`, `game_manifest_entries` (every purpose, with the versions they pin; the target's start-up makes none for a language that already has its language manifest) |
 
 Files that move: every uploads-store file a moved row points to (letter pictures, recordings, uploaded ZIPs, language
 pack icons), and for each moved content item its public pack (`static/packs/<id>/`) and public icon
@@ -64,7 +65,7 @@ writes them.
 
 Stays behind: `users` (staff are invited by hand), `sessions`, `mcp_tokens`, `mcp_oauth_*`, `upload_claims`,
 `pending_pack_deletions`, `previews`, `revisions` (the target publishes its own), `publishing_state` and `manifests`
-(old model).
+(old model), and `game_manifest_steps` (each database records its own start-up steps).
 
 QA data: test has no marker for it. Name each QA language with `--exclude-language <code>`; the language and every
 row and file that belongs to it (its library, gameplay documents, packs, app overrides) stay behind.
