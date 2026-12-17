@@ -7,11 +7,26 @@ relevant sections before a task and update them in the same pull request (see "S
 
 ## Workflow
 
-- Order of work: roadmap feature → GitHub issue → read the four spec documents → Spec Kit plan →
-  Spec Kit implement → update the spec documents → pull request into `develop` → review, then
-  merge → pull request from `develop` into `main` → feature map updated. Assign the issue when
-  work starts; it closes when the work is on `main`. Update the feature map at every merge. Ask the
-  user when you cannot reach the roadmap or the feature map.
+- Each issue names its workflow before work starts: the CMS flow for code that ships, the
+  exploration workflow for a question.
+- CMS flow, nine steps, ending at the merge into `develop`: roadmap feature → GitHub issue → read
+  the four spec documents → Spec Kit plan → Spec Kit implement → update the spec documents →
+  review and fix → pull request into `develop` → merge. Assign the issue when work starts. Update
+  the feature map at the merge: the card says merged, waiting for release. Ask the user when you
+  cannot reach the roadmap or the feature map.
+- CMS release workflow, five steps, once each working day that `develop` is green and has merged
+  work since the last release: (1) open a pull request from `develop` into `main` that lists the
+  issues it carries; (2) it gets a light final review, and CI and the Postgres tests run again;
+  (3) a person says yes or no, and no is a valid answer; (4) merge it into `main` with a merge
+  commit, which deploys to the live server, then confirm the server came up; (5) close the carried
+  issues and update the feature map. An issue closes only when its work is on `main`.
+- Every part is releasable: split a multi-part issue only into parts that are each safe to release
+  alone. When that is not possible, write the hold and its reason on the feature map; no release
+  opens until it lifts.
+- Exploration workflow, six steps, for an issue that asks a question and ships no code: question →
+  investigate (reads and measures only) → findings → check by a second agent → a person decides
+  (choosing nothing is valid) → record (the findings on the issue, one new issue per chosen option,
+  the feature map, then close the issue). No branch, no feature folder, no code change.
 - Branches: cut each work branch from `develop`, in its own git worktree, named
   `<issue number>-<short-name>`. Spec Kit creates no branch, so make the branch and worktree first
   and run Spec Kit inside the worktree. The pull request targets `develop`; only `develop` is
@@ -45,12 +60,12 @@ relevant sections before a task and update them in the same pull request (see "S
 - CI runs on pull requests into `develop` and into `main`. A pull request merges only when its
   checks are green (a rule we follow; GitHub does not enforce it on either branch). Nothing is
   published or deployed from `develop`.
-- Review: a reviewer separate from the author reviews each pull request before it merges into
-  `develop`; the session that started the work starts the review. Each finding becomes a task with
-  its own commit on the same branch. A person also reviews the pull request before it merges
-  (constitution, "Development Workflow & Quality Gates").
-- `main`: the pull request from `develop` into `main` gets a light final review and runs CI and
-  the Postgres tests again. It merges only when they are green and a person says so.
+- Review before the pull request: once the branch's full gates pass, a reviewer separate from the
+  author reviews the branch locally, before it is pushed; the session that started the work starts
+  the review. Each finding becomes a task with its own commit on the same branch. The pull request
+  description lists the findings and the commits that fixed them. Then the branch is pushed once
+  and CI runs. A person also reviews the pull request before it merges (constitution,
+  "Development Workflow & Quality Gates").
 - Merging several branches: one at a time. Merge `develop` into the branch, resolve the spec
   documents by keeping both sides (higher version, every change-log line), let CI run again, then
   merge.
