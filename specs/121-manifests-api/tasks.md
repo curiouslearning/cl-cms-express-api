@@ -413,6 +413,9 @@ The independent review of `535ee80` (APPROVE WITH NITS). Ids continue after T049
   `docs/migrations.md` and the opening of DEVSPEC section 39: the same lists only for the Apps tab's and the
   `language_apps_*` tools' edits; the manifest REST writes (`/entries`, entry `PATCH` and `DELETE`, `/pins`,
   `/order`) change only the manifest.
+- [X] T054 The Apps tab's two writes (review finding 4, nit), documents only. DEVSPEC 21.2: the manifest, the override
+  and `keepOrder` are separate writes; what a failure after the manifest's write leaves, and that sending the same
+  request again is safe.
 
 ---
 

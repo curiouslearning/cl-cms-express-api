@@ -1347,7 +1347,11 @@ overrides (21.2).
   positions; reset switches the game on with its default title and keeps its place. An app with no language pack
   changes only its override. The overrides are written right after the manifest (two features, not one transaction),
   and when the previous image's automatic list would order the games differently every game gets its position as its
-  saved order (`keepOrder`), so the previous image publishes the same list.
+  saved order (`keepOrder`), so the previous image publishes the same list. These are separate writes (the
+  manifest's transaction, then the override, then `keepOrder`'s overrides in one transaction): when a later one fails,
+  the request answers the error and the manifest keeps its change, so this image (and Publish) already shows it while
+  the previous image's overrides lag behind. Sending the same request again is safe: the manifest's side changes
+  nothing the second time (same version), and the overrides are written as they should have been.
 - Ports: builder (`contentItems.findAll`, `engines.findAll`, `engines.findCores`, `overrides.findByLanguages`);
   overrides (`repository`, `builder.build`, `languageExists`, `now`, `manifest`). The builder's `buildAll` is used by publish and
   `build` by language assets and the activity library.
