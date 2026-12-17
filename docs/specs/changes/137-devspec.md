@@ -1,0 +1,1 @@
+- George Dzavashvili — Section 34.5 describes the spec documents' numbers set at merge by script (Git Issue #137): change-log fragments in `docs/specs/changes/`, `npm run specs:stamp` and `npm run specs:check`, and section 34.1 adds the check to the `gates` job.

@@ -54,7 +54,7 @@ the branch, in the gate containers.
 
 ## Phase 3: Living documents (fragments, no version)
 
-- [ ] T007 `docs/specs/DEVSPEC.md` section 34.1 (`gates` runs the spec-documents check) and a new 34.5 (the spec
+- [X] T007 `docs/specs/DEVSPEC.md` section 34.1 (`gates` runs the spec-documents check) and a new 34.5 (the spec
   documents' numbers); fragment `docs/specs/changes/137-devspec.md`.
 - [ ] T008 `docs/specs/TESTSPEC.md`: the introduction (counts by script), section 1 (header `Value`, new row `MCP
   tools`), section 5 (`gates`), section 35 (`spec-docs.service.feature`, `workflows.service.feature`), section 43

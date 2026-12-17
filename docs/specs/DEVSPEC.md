@@ -1999,7 +1999,7 @@ From `.github/workflows/ci.yml`, `.github/workflows/dev.yml`, `scripts/ci/`, `Do
 
 | Job | Does |
 |---|---|
-| `gates` | `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:coverage` (80% threshold, JUnit and coverage uploaded 14 days), `scripts/ci/boot-check.sh` (below), `docker build` (not pushed) |
+| `gates` | `npm ci`, the spec-documents check (34.5: on a pull request it fetches the base branch and runs `npm run specs:check -- --base FETCH_HEAD`; on a push to `main`, `npm run specs:check`), `npm run lint`, `npm run typecheck`, `npm run test:coverage` (80% threshold, JUnit and coverage uploaded 14 days), `scripts/ci/boot-check.sh` (below), `docker build` (not pushed) |
 | `test-db-shard` | Four jobs (matrix `shard` 1 to 4, checks `test-db (shard i/4)`), each with its own `postgres:16.14` service container: `npm run test:db -- --shard="$SHARD/4" --coverageThreshold='{}'` (Jest's shard `i` of 4, threshold off), then its `coverage/db/coverage-final.json` uploaded as `test-db-coverage-<i>` (3 days; a later re-run of `test-db` alone fails for want of reports, so re-run all jobs) |
 | `test-db` | The Postgres result. Needs `test-db-shard` and always runs, even in a cancelled run; fails unless every shard succeeded (a skipped job, for a failed need or a cancelled run, would read as passing); downloads the four reports and runs `npm run test:db:merge-coverage -- coverage/db-shards 4` (`scripts/merge-db-coverage.ts`: exactly four reports, merged with `istanbul-lib-coverage`, the 80% global threshold read from `jest.db.config.ts`); the merged report uploaded as `test-db-coverage` (14 days) |
 | `ci-scripts` | `bash -n` and `shellcheck` on `scripts/ci/*.sh` |
@@ -2048,6 +2048,32 @@ Mock auth in the image needs `ALLOW_MOCK_AUTH=true`; production also needs `MCP_
 One Compute Engine VM with Docker Compose (Caddy, the web app, this API, Postgres 16 on the VM, uploads in GCS).
 Settings template: `deploy/test-vm.env.example`. The database is marked `test`. Cloud SQL and Cloud Run are a parked
 option (`docs/deploy.md`).
+
+### 34.5 Spec documents' numbers (Git Issue #137)
+
+The four documents in `docs/specs/` carry numbers every branch used to edit by hand: the `**Status:**` version and
+`**Last updated:**` date, the `**Trace targets:**`, the TESTSPEC's count rows and the end of each change log. A script
+sets them when a branch is brought up to date for merging, so two open branches no longer conflict there.
+
+- **Fragments.** A branch writes each changed document's change-log lines in
+  `docs/specs/changes/<issue>-<prd|devspec|uispec|testspec>.md`, lines `- <author> — <one sentence>.` with no date
+  (`docs/specs/changes/README.md`).
+- **`npm run specs:stamp [-- --dry-run] [-- --date YYYY-MM-DD]`** (`scripts/specs.ts`), run by the agent in the
+  branch's last commit after merging `develop`: each document with fragments goes to its next version (`v0.36` →
+  `v0.37`, once however many fragments), its Status note becomes `Git Issue #n` (or `Git Issues #a, #b`) and its date
+  the stamp date; the fragments' lines are appended, in issue order, to its numbered `Change log` section as
+  `- YYYY-MM-DD — <author> — <sentence>`; every document's `**Trace targets:**` cites the current versions; the
+  TESTSPEC's count rows (`Feature files`, `Scenario lines`, `Step files`, `MCP tools`) are written from the code; the
+  fragments are removed. Nothing else changes, so sections and requirement ids are never renumbered. A second run
+  changes nothing; `--dry-run` prints what would be written and removed. Any problem (a malformed fragment or
+  Status line, a missing count row or change log, a bad date) exits 1 naming it, and nothing is written.
+- **`npm run specs:check [-- --base <git ref>]`**: exits 1, one line per problem, on a malformed fragment; on a count
+  row that differs from the code, unless a TESTSPEC fragment is pending (the stamp will write it); and, given the base
+  branch, on a document with fragments whose Status version or change log differs from the base's (edited by hand).
+  CI runs it in `gates` (34.1); CI never writes to a branch.
+- **Settings.** The engine (`scripts/spec-docs.ts`) is the same in every repository; `scripts/spec-docs.config.ts`
+  names the documents, the fragments folder and the count rows (the `npm test` and `test:db` step-file selections
+  mirror `jest.config.ts` and `jest.db.config.ts`; a scenario compares them with what Jest lists). No dependency.
 
 ## 35. Out of scope and not built
 
