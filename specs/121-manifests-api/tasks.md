@@ -439,7 +439,7 @@ The independent review of `535ee80` (APPROVE WITH NITS). Ids continue after T049
 - [X] T033 `docs/mcp-tools.md`: the changed `language_apps_*`, `content_items_*`, `requirements_list_missing` and
   `revisions_get_status` entries and the overview; the tool count after #113 merges.
 - [X] T034 `docs/specs/PRD.md`: R-40 (contract 1.2); version, date, change-log line.
-- [ ] T035 `docs/specs/DEVSPEC.md`: the contract version and the developer spec references; version, date,
+- [X] T035 `docs/specs/DEVSPEC.md`: the contract version and the developer spec references; version, date,
   change-log line.
 - [ ] T036 `docs/specs/TESTSPEC.md`: counts and gates; version, date, change-log line.
 
