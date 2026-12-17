@@ -7,11 +7,35 @@ relevant sections before a task and update them in the same pull request (see "S
 
 ## Workflow
 
-- Order of work: roadmap feature → GitHub issue → read the four spec documents → Spec Kit plan →
-  Spec Kit implement → update the spec documents → pull request into `develop` → review, then
-  merge → pull request from `develop` into `main` → feature map updated. Assign the issue when
-  work starts; it closes when the work is on `main`. Update the feature map at every merge. Ask the
-  user when you cannot reach the roadmap or the feature map.
+- Each issue names its workflow in the issue body before work starts: the CMS flow for code that
+  ships, the exploration workflow for a question.
+- CMS flow, nine steps, ending at the merge into `develop`: roadmap feature → GitHub issue → read
+  the four spec documents → Spec Kit plan → Spec Kit implement → update the spec documents →
+  review and fix → pull request into `develop` → merge. Assign the issue when work starts. Update
+  the feature map at the merge: the card says merged, waiting for release. Ask the user when you
+  cannot reach the roadmap or the feature map. Small changes follow the CMS flow without the Spec
+  Kit steps.
+- CMS release workflow, five steps, meant to run once each working day. A release starts only when
+  the person asks for it: no agent opens a release pull request on its own. When `develop` has
+  merged work since the last release and no hold is recorded, the session says so, at most once a
+  working day, and waits. Step 2 is where the release's checks run: (1) open a pull request from
+  `develop` into `main` that lists the issues it carries as `Closes #n` lines; (2) it gets a light
+  final review, and CI and the Postgres tests run again; (3) a person says yes or no, and no is a
+  valid answer: on no, close the pull request with the reason; the next working day starts again;
+  (4) merge it into `main` with a merge commit. This publishes the image and opens a pin pull
+  request on cl-cms-infra-tofu; when that pull request merges, the live (test) server is deployed.
+  Then confirm the pin pull request merged and the server came up; (5) the carried issues close on
+  the merge into `main`, through their `Closes #n` lines; update the feature map. An issue closes
+  only when its work is on `main`. At most one release pull request per repo is open at a time. Each
+  repo releases on its own. When a web change needs an unreleased API change, the API releases
+  first, or the hold is written on the feature map.
+- Every part is releasable: split a multi-part issue only into parts that are each safe to release
+  alone. When that is not possible, write the hold and its reason on the feature map; no release
+  opens until it lifts.
+- Exploration workflow, six steps, for an issue that asks a question and ships no code: question →
+  investigate (reads and measures only) → findings → check by a second agent → a person decides
+  (choosing nothing is valid) → record (the findings on the issue, one new issue per chosen option,
+  the feature map, then close the issue). No branch, no feature folder, no code change.
 - Branches: cut each work branch from `develop`, in its own git worktree, named
   `<issue number>-<short-name>`. Spec Kit creates no branch, so make the branch and worktree first
   and run Spec Kit inside the worktree. The pull request targets `develop`; only `develop` is
@@ -38,19 +62,22 @@ relevant sections before a task and update them in the same pull request (see "S
   added and removed, and the TESTSPEC counts are updated to match.
 - Fast mode, only when the user asks for it: before each commit run typecheck, lint and the tests
   for the files the commit touches, and add `Gates (fast mode): <what was run>` to the commit body.
-  The full gates run once at the end of the branch, before its pull request is opened. A commit
+  The full gates run at the end of the branch, before the review, and again after the review's
+  last fix, before the push; when the review has no findings, one run is enough. A commit
   that changes only documents runs lint and the tests that read those documents
   (`env-docs`, `developer-spec.service`, `architecture`). Otherwise the
   full gates run locally at every commit.
 - CI runs on pull requests into `develop` and into `main`. A pull request merges only when its
   checks are green (a rule we follow; GitHub does not enforce it on either branch). Nothing is
   published or deployed from `develop`.
-- Review: a reviewer separate from the author reviews each pull request before it merges into
-  `develop`; the session that started the work starts the review. Each finding becomes a task with
-  its own commit on the same branch. A person also reviews the pull request before it merges
-  (constitution, "Development Workflow & Quality Gates").
-- `main`: the pull request from `develop` into `main` gets a light final review and runs CI and
-  the Postgres tests again. It merges only when they are green and a person says so.
+- Review before the pull request: once the branch's full gates pass, a reviewer separate from the
+  author reviews the branch locally, before it is pushed; the session that started the work starts
+  the review. Each finding becomes a task with its own commit on the same branch. The pull request
+  description lists the findings and the commits that fixed them. Then the branch is pushed, once
+  rather than before and after the review, and CI runs. A person also reviews the pull request
+  before it merges (constitution, "Development Workflow & Quality Gates"). Findings from the
+  person's review of the pull request also become tasks with their own commits on the same branch,
+  are added to the description's list, and are pushed together.
 - Merging several branches: one at a time. Merge `develop` into the branch, resolve the spec
   documents by keeping both sides (higher version, every change-log line), let CI run again, then
   merge.
