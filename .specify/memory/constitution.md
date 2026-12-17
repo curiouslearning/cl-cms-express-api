@@ -1,6 +1,27 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 1.8.0 → 1.9.0 (MINOR, Git Issue #137, spec documents' numbers set at merge by
+  script)
+Bump rationale: MINOR. Guidance is materially expanded: change-log lines are fragments, the
+  version, date, trace targets and TESTSPEC counts are written by `npm run specs:stamp` in the
+  branch's last commit, and CI's `gates` job runs `npm run specs:check`. No principle is removed
+  or redefined; Principle III (NON-NEGOTIABLE) is unchanged: its "the TESTSPEC counts are updated
+  to match" now happens through the stamp.
+Modified principles: none
+Added sections: none (Living Specs gains the bullet Numbers at merge)
+Removed sections: none
+Migration: a branch in flight under the old rule finishes under it (Numbers at merge).
+Other changes: Merging several branches stamps instead of resolving the documents by hand, and
+  says what to do when `develop` moves after the stamp; Document updates are tasks names the
+  fragment; CI on every pull request names the spec-documents check in `gates`.
+Templates requiring updates:
+  - .specify/templates/tasks-template.md ✅ updated (the documents' final phase: body and fragment)
+  - CLAUDE.md ✅ updated (Workflow, Commands, Spec-driven workflow)
+  - docs/specs/DEVSPEC.md, TESTSPEC.md ✅ updated by fragments (stamped at merge)
+Follow-up TODOs: the same change in cl-cms-react-app (its own issue).
+
+Previous change: 1.8.0 (record kept as written)
 Version change: 1.7.1 → 1.8.0 (MINOR, Git Issue #136, review before the pull request and a daily
   release workflow)
 Bump rationale: MINOR. Guidance is materially expanded: the CMS flow is nine steps and ends at the
@@ -519,14 +540,16 @@ Reviewability comes from, in order:
   plan's Complexity Tracking table with justification.
 
 **CI on every pull request.** CI runs on pull requests into `develop` as well as into `main`. A
-pull request merges only when the CI jobs `gates` (lint, typecheck, `test:coverage`, build),
+pull request merges only when the CI jobs `gates` (the spec-documents check, lint, typecheck,
+`test:coverage`, build),
 `test-db`, `ci-scripts` and `workflows` are green on its head. This is a rule people follow:
 GitHub does not enforce it on either branch. Nothing is published or deployed from `develop`.
 Outside fast mode the same gates have also passed locally at every commit (Principle VIII).
 
-**Merging several branches.** One at a time: merge `develop` into the branch, resolve the
-living documents by keeping both sides (the higher version, every change-log line), let CI run
-again, then merge.
+**Merging several branches.** One at a time: merge `develop` into the branch, run
+`npm run specs:stamp` and commit its result as the branch's last commit (see "Numbers at merge"),
+let CI run again, then merge. If `develop` moves before the merge, revert the stamp commit
+(`git revert`; no history is rewritten), merge `develop` and stamp again.
 
 ## Living Specs (SDAD) and Spec Kit
 
@@ -543,10 +566,24 @@ again, then merge.
   Ids and section numbers are never renumbered; a removed section keeps its heading with a
   one-line note.
 - **Document updates are tasks.** The final phase of `tasks.md` has one task per living document
-  the change affects, each its own commit: the body of the document, its `**Status:**` version
-  and `**Last updated:**` date, and one change-log line
-  (`- YYYY-MM-DD — <author> — <one sentence>`). The documents are updated in the same pull
-  request as the code, never in a follow-up.
+  the change affects, each its own commit: the body of the document and its change-log fragment
+  `docs/specs/changes/<issue>-<document>.md` (lines `- <author> — <one sentence>`, no date). The
+  branch does not edit the `**Status:**` version, the `**Last updated:**` date, the
+  `**Trace targets:**`, the TESTSPEC's count rows or the change log by hand. The documents are
+  updated in the same pull request as the code, never in a follow-up.
+- **Numbers at merge.** When a branch is brought up to date for merging, after `develop` is
+  merged into it, the agent runs `npm run specs:stamp` (`-- --dry-run` shows the changes first)
+  and commits the result as the branch's last commit: each document with fragments gets its next
+  version, the date, and the fragments' lines in its change log
+  (`- YYYY-MM-DD — <author> — <one sentence>`); the trace targets and the TESTSPEC's counts are
+  written from the documents and the code; the fragments are removed. CI does not write to
+  branches; it runs `npm run specs:check` in `gates`, which fails on a malformed fragment, on
+  counts that differ from the code (unless a TESTSPEC fragment is pending) and on a document
+  whose version or change log was edited by hand next to fragments. A branch started before
+  this rule that already edited a version or a change log by hand finishes under the old rule:
+  it resolves the documents by hand when it merges `develop` (the higher version, every
+  change-log line), adds no fragments, then runs the stamp, which writes only the counts and the
+  trace targets. The script never renumbers sections or requirement ids.
 - **Pull request description.** It lists the changes per document under **Added** and
   **Removed** (**Changed** only where a rewrite is not a clean add or remove), gives each
   change-log line, and names every untouched document as "unchanged".
@@ -587,4 +624,4 @@ again, then merge.
   violations block merge.
 - Runtime development guidance for agents lives in `CLAUDE.md`.
 
-**Version**: 1.8.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-12-17
+**Version**: 1.9.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-12-18

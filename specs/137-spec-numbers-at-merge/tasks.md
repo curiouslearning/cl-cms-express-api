@@ -46,9 +46,10 @@ the branch, in the gate containers.
 
 ## Phase 2: Rules
 
-- [ ] T005 [US5] `.specify/memory/constitution.md`: Development Workflow ("Merging several branches") and Living
+- [X] T005 [US5] `.specify/memory/constitution.md`: Development Workflow ("Merging several branches") and Living
   Specs ("Document updates are tasks") say fragments, the stamp at the last commit, the check, in-flight branches and
-  a moved `develop`; MINOR 1.8.0 → 1.9.0, Sync Impact Report, version line. Principle III unchanged.
+  a moved `develop`; MINOR 1.8.0 → 1.9.0, Sync Impact Report, version line. Principle III unchanged. `.specify/templates/tasks-template.md`: the
+  documents' final phase (body and fragment).
 - [ ] T006 [US5] `CLAUDE.md`: Workflow and Commands (`specs:stamp`, `specs:check`), the SDAD section's steps.
 
 ## Phase 3: Living documents (fragments, no version)
