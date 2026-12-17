@@ -39,6 +39,9 @@ Review fixes (same version, after the independent review of the #136 branch):
     reason and the next working day starts again.
   - "The only mandatory human gate" is scoped to the CMS flow; the release and exploration
     workflows each have their own human decision.
+  - Nits: the issue body names its workflow; small changes follow the CMS flow without the Spec
+    Kit steps; the release pull request lists its issues as `Closes #n` lines, so they close on
+    the merge into `main`, the default branch.
 
 Previous change: 1.7.0 (record kept as written)
 Version change: 1.6.0 → 1.7.0 (MINOR, Git Issue #38, the workflow rules the user approved)
@@ -401,26 +404,29 @@ reviewer check work task by task, and lets any single task be rolled back withou
 
 ## Development Workflow & Quality Gates
 
-**Each issue names its workflow** before work starts: the CMS flow for code that ships, the
-exploration workflow for a question.
+**Each issue names its workflow** in the issue body before work starts: the CMS flow for code
+that ships, the exploration workflow for a question.
 
 **CMS flow (order of work).** Nine steps, ending at the merge into `develop`: roadmap feature →
 GitHub issue → read the four living documents → Spec Kit plan → Spec Kit implement → update the
 living documents → review and fix → pull request into `develop` → merge. The issue is assigned
 when work starts. The feature map is updated at the merge: the card says merged, waiting for
-release. The agent asks the user when it cannot reach the roadmap or the feature map.
+release. The agent asks the user when it cannot reach the roadmap or the feature map. Small
+changes follow the CMS flow without the Spec Kit steps.
 
 **CMS release workflow.** Five steps, once each working day that `develop` has merged work
 since the last release; step 2 is where its checks run:
 
-1. Open a pull request from `develop` into `main` that lists the issues it carries.
+1. Open a pull request from `develop` into `main` that lists the issues it carries as
+   `Closes #n` lines.
 2. It gets a light final review, and CI, the Postgres tests (`test-db`) included, runs again.
 3. A person says yes or no. No is a valid answer: on no, the pull request is closed with the
    reason, and the next working day starts again.
 4. It merges into `main` with a merge commit. This publishes the image and opens a pin pull
    request on cl-cms-infra-tofu; when that pull request merges, the live (test) server is
    deployed. Then someone confirms the pin pull request merged and the server came up.
-5. The carried issues are closed and the feature map is updated.
+5. The carried issues close on the merge into `main`, through their `Closes #n` lines (`main` is
+   the default branch), and the feature map is updated.
 
 An issue closes only when its work is on `main`. At most one release pull request per repo is
 open at a time.
