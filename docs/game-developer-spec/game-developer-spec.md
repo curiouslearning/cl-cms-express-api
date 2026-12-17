@@ -895,7 +895,7 @@ curl --fail-with-body -sS --max-time 900 https://<cms-api>/api/content-items \
   language manifest pins is what the next Publish ships for that language.
 - `game_manifests_get` with `{ "language": "<code>" }` (MCP, any token): the language's manifest. Each game shows, per
   part, the `pinned` version, the `newest` version and `newerAvailable` (a newer upload is not pinned yet); `available`
-  lists the games with a language pack in that language that the manifest does not list yet. `game_manifests_list`
+  lists the games with a ready (fully stored) language pack in that language that the manifest does not list yet. `game_manifests_list`
   lists the manifests.
 - `requirements_check` (9.4) for each language you target.
 - Ask Curious Learning staff to preview the app in the CMS: its in-browser preview merges your packs as the phone

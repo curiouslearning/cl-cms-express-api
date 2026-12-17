@@ -460,6 +460,8 @@ finding; documents only, the document versions stay as they are.
   language apps and Manifests overviews of `docs/mcp-tools.md` add "the newest if none is ready yet, which then shows
   as a problem". The REST add pins ready versions only, so 11.8's adding sentence scopes it to the Apps tab. DEVSPEC
   21.2 already says so.
+- [X] T061 What `available` lists (review finding 4, low): `game-developer-spec` 11.7 says the games with a ready
+  (fully stored) language pack, as `availableOf` in `game-manifests.view.ts` and DEVSPEC 39 do.
 
 ---
 
