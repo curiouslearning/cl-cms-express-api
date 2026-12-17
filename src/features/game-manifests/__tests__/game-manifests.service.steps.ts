@@ -6,8 +6,8 @@ import { featurePath } from '@test/support/test-app';
 import type { GameManifestsRepository } from '../game-manifests.repository';
 import { createMockGameManifestsRepository } from '../game-manifests.repository.mock';
 import { createGameManifestsService, type GameManifestsService } from '../game-manifests.service';
-import type { GameManifest, GameManifestPurpose, GameManifestSummary } from '../game-manifests.types';
-import { entryOf, inputsOf, list, packRecord } from './game-manifests.test-data';
+import type { GameManifest, GameManifestEntry, GameManifestPurpose, GameManifestSummary } from '../game-manifests.types';
+import { entryOf, inputsOf, list, packId, packRecord } from './game-manifests.test-data';
 
 const at = (time: string): Date => new Date(`2026-12-16T${time}:00.000Z`);
 
@@ -215,6 +215,116 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and(/^reading the language manifest of "(.*)" should raise a NotFoundError$/, async (code: string) => {
     expectErrorNamed(await captureError(() => service.getLanguage(code)), 'NotFoundError');
+  });
+
+  // T006: games of a manifest.
+  const game = (key: string): GameManifestEntry => {
+    const found = answer?.entries.find((entry) => entry.appKey === key);
+    if (!found) throw new Error(`No game "${key}" in the answer`);
+    return found;
+  };
+  const expectCode = (error: unknown, code: string): void => {
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as AppError).code).toBe(code);
+  };
+
+  given(/^the pack "(.*)" of "(.*)" in "(.*)" v(\d+) is not ready$/, (kind: string, key: string, code: string, version: string) => {
+    const [engine = '', book = ''] = key.split(':');
+    const id = packId(kind, engine, book, kind === 'lang' ? code : '', version);
+    packs = packs.map((item) => (item.id === id ? { ...item, packBytes: null } : item));
+  });
+
+  given(/^the packs of "(.*)" in "(.*)" are (a language pack only|a book and a language pack that is not ready)$/, (key: string, code: string, which: string) => {
+    const [engine = '', book = ''] = key.split(':');
+    packs.push(packRecord({ kind: 'lang', engine, book, lang: code, version: '1', ready: which === 'a language pack only' ? 'yes' : 'no' }));
+    if (which !== 'a language pack only') packs.push(packRecord({ kind: 'core', engine, book, version: '1' }));
+  });
+
+  given(/^the manifest "(.*)" holds (\d+) games$/, async (id: string, count: string) => {
+    await repository.write(id, (current) =>
+      Promise.resolve({
+        manifest: current.manifest,
+        entries: Array.from({ length: Number(count) }, (_, index) => entryOf(id, 'sw', { appKey: `game-${String(index)}` }, index)),
+      }),
+    );
+  });
+
+  when(/^"(.*)" adds "(.*)" to "(.*)" at (\S+)$/, async (by: string, key: string, id: string, time: string) => {
+    clock = at(time);
+    await attempt(() => service.addEntry(id, key, undefined, by));
+    expect(raised).toBeUndefined();
+  });
+
+  then(/^the answer should list the games "(.*)" at version (\d+)$/, (keys: string, version: string) => {
+    expect(raised).toBeUndefined();
+    expect({ games: answer?.entries.map((entry) => entry.appKey), positions: answer?.entries.map((entry) => entry.position), version: answer?.version }).toEqual({
+      games: list(keys),
+      positions: list(keys).map((_, index) => index + 1),
+      version: Number(version),
+    });
+  });
+
+  and(/^the game "(.*)" should pin "(.*)", on, by "(.*)" at (\S+)$/, async (key: string, pins: string, by: string, time: string) => {
+    expect(game(key).packs.map((pack) => pack.pinned?.id)).toEqual(list(pins));
+    expect(game(key)).toMatchObject({ enabled: true, visible: true });
+    const [entry] = (await repository.findEntries([answer?.id ?? ''])).filter((row) => row.appKey === key);
+    expect(entry).toMatchObject({ updatedBy: by, updatedAt: at(time) });
+  });
+
+  and(/^the available games of the answer should be "(.*)"$/, (keys: string) => {
+    expect(answer?.available.map((item) => item.appKey)).toEqual(list(keys));
+  });
+
+  then(/^adding "(.*)" to "(.*)" should raise the (?:refusal|conflict) "(.*)"$/, async (key: string, id: string, code: string) => {
+    expectCode(await captureError(() => service.addEntry(id, key, undefined, 'e@x.org')), code);
+  });
+
+  when(/^"(.*)" switches "(.*)" in "(.*)" (on|off) at (\S+)$/, async (by: string, key: string, id: string, state: string, time: string) => {
+    clock = at(time);
+    await attempt(() => service.changeEntry(id, key, { enabled: state === 'on' }, undefined, by));
+  });
+
+  when(/^"(.*)" retitles "(.*)" in "(.*)" "(.*)" at (\S+)$/, async (by: string, key: string, id: string, title: string, time: string) => {
+    clock = at(time);
+    await attempt(() => service.changeEntry(id, key, { title }, undefined, by));
+  });
+
+  and(/^the game "(.*)" of the answer should be off and not visible$/, (key: string) => {
+    expect(game(key)).toMatchObject({ enabled: false, visible: false });
+  });
+
+  and(/^the game "(.*)" of the answer should be titled "(.*)", (not )?the default$/, (key: string, title: string, not: string | undefined) => {
+    expect(game(key)).toMatchObject({ title, isDefaultTitle: not === undefined });
+  });
+
+  and(/^the game "(.*)" of the answer should be at position (\d+)$/, (key: string, position: string) => {
+    expect(game(key).position).toBe(Number(position));
+  });
+
+  and(/^changing "(.*)" in "(.*)" should raise a NotFoundError$/, async (key: string, id: string) => {
+    expectErrorNamed(await captureError(() => service.changeEntry(id, key, { enabled: false }, undefined, 'e@x.org')), 'NotFoundError');
+  });
+
+  when(/^"(.*)" removes "(.*)" from "(.*)" at (\S+)$/, async (by: string, key: string, id: string, time: string) => {
+    clock = at(time);
+    await attempt(() => service.removeEntry(id, key, undefined, by));
+  });
+
+  and(/^removing "(.*)" from "(.*)" should raise a NotFoundError$/, async (key: string, id: string) => {
+    expectErrorNamed(await captureError(() => service.removeEntry(id, key, undefined, 'e@x.org')), 'NotFoundError');
+  });
+
+  then(/^removing "(.*)" from "(.*)" based on version (\d+) should raise the conflict "(.*)"$/, async (key: string, id: string, version: string, code: string) => {
+    expectCode(await captureError(() => service.removeEntry(id, key, Number(version), 'e@x.org')), code);
+  });
+
+  when(/^"(.*)" orders "(.*)" as "(.*)" at (\S+)$/, async (by: string, id: string, keys: string, time: string) => {
+    clock = at(time);
+    await attempt(() => service.order(id, list(keys), undefined, by));
+  });
+
+  then(/^ordering "(.*)" as "(.*)" should raise a BadRequestError$/, async (id: string, keys: string) => {
+    expectErrorNamed(await captureError(() => service.order(id, list(keys), undefined, 'e@x.org')), 'BadRequestError');
   });
 };
 

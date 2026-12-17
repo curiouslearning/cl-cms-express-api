@@ -102,7 +102,7 @@ list worked out from the uploads); pull request 2 switches them.
   `LANGUAGE_MANIFEST` for the language manifest); list (filters by language and purpose) and get, by id or the
   language manifest of a code (404 unknown language). Scenarios first in `__tests__/game-manifests.service.feature`
   and `game-manifests.service.steps.ts` (fakes: mock repository, fixed clock and ids): Story 3 scenarios 1, 5 and 7.
-- [ ] T006 [US3, US4] Entry changes. Service: add a game (`appKey`; at the end, on, pinned to the newest ready
+- [X] T006 [US3, US4] Entry changes. Service: add a game (`appKey`; at the end, on, pinned to the newest ready
   version of each part; 409 `ENTRY_EXISTS`, `MANIFEST_FULL` at 500; 422 `NO_LANGUAGE_PACK`, `NO_ENGINE_PACK`,
   `NO_BOOK_PACK` when the part has no ready version), remove a game (positions closed up), switch on/off and retitle
   (title trimmed, at most 200 characters, empty or null = the default), reorder (`appKeys` naming every entry exactly

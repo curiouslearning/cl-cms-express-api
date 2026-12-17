@@ -63,3 +63,68 @@ Feature: Changing manifests (#121)
     And reading "nope" should raise a NotFoundError
     And reading the language manifest of "zz" should raise a NotFoundError
     And reading the language manifest of "en" should raise a NotFoundError
+
+  Scenario: Adding a game puts it at the end, on, pinned to the newest ready version of each part (Story 3, scenario 2)
+    Given the pack "lang" of "crwp:the-dog" in "sw" v3 is not ready
+    When "admin@curiouslearning.org" adds "crwp:the-dog" to "m-sw" at 11:00
+    Then the answer should list the games "ftm, crwp:the-cat, crwp:the-dog" at version 2
+    And the game "crwp:the-dog" should pin "engine-crwp-v4, core-crwp-the-dog-v1, lang-crwp-the-dog-sw-v2", on, by "admin@curiouslearning.org" at 11:00
+    And the available games of the answer should be ""
+
+  Scenario: A game without a language pack in the manifest's language, or without a ready part, cannot be added (Story 3, scenario 3)
+    Then adding "letter-trace" to "m-sw" should raise the refusal "NO_LANGUAGE_PACK"
+    Given the packs of "crwp:the-bird" in "sw" are a language pack only
+    Then adding "crwp:the-bird" to "m-sw" should raise the refusal "NO_BOOK_PACK"
+    Given the packs of "word-hunt" in "sw" are a language pack only
+    Then adding "word-hunt" to "m-sw" should raise the refusal "NO_ENGINE_PACK"
+    Given the packs of "crwp:the-owl" in "sw" are a book and a language pack that is not ready
+    Then adding "crwp:the-owl" to "m-sw" should raise the refusal "PACK_NOT_READY"
+    And the manifest "m-sw" should be named "Swahili" at version 1
+
+  Scenario: A game already in the manifest cannot be added again; a manifest holds at most 500 games (Story 3, scenario 4)
+    Then adding "ftm" to "m-sw" should raise the conflict "ENTRY_EXISTS"
+    Given the manifest "m-sw" holds 500 games
+    Then adding "crwp:the-dog" to "m-sw" should raise the conflict "MANIFEST_FULL"
+
+  Scenario: Switching a game off and on, and retitling it, change the manifest's version and record who
+    When "admin@curiouslearning.org" switches "ftm" in "m-sw" off at 11:00
+    Then the answer should list the games "ftm, crwp:the-cat" at version 2
+    And the game "ftm" of the answer should be off and not visible
+    When "admin@curiouslearning.org" switches "ftm" in "m-sw" off at 11:05
+    Then the answer should list the games "ftm, crwp:the-cat" at version 2
+    When "editor@curiouslearning.org" retitles "crwp:the-cat" in "m-sw" "  The Cat (Paka)  " at 11:10
+    Then the answer should list the games "ftm, crwp:the-cat" at version 3
+    And the game "crwp:the-cat" of the answer should be titled "The Cat (Paka)", not the default
+    When "editor@curiouslearning.org" retitles "crwp:the-cat" in "m-sw" "" at 11:15
+    Then the game "crwp:the-cat" of the answer should be titled "The Cat", the default
+    And changing "crwp:the-dog" in "m-sw" should raise a NotFoundError
+
+  Scenario: Removing a game closes up the positions; it becomes available again
+    When "admin@curiouslearning.org" removes "ftm" from "m-sw" at 11:00
+    Then the answer should list the games "crwp:the-cat" at version 2
+    And the game "crwp:the-cat" of the answer should be at position 1
+    And the available games of the answer should be "ftm, crwp:the-dog"
+    And removing "ftm" from "m-sw" should raise a NotFoundError
+
+  Scenario: Saving an order lists the games in that order; off games keep their place (Story 4, scenarios 1 and 3)
+    Given "admin@curiouslearning.org" adds "crwp:the-dog" to "m-sw" at 11:00
+    And "admin@curiouslearning.org" switches "crwp:the-cat" in "m-sw" off at 11:01
+    When "editor@curiouslearning.org" orders "m-sw" as "crwp:the-dog, ftm, crwp:the-cat" at 11:05
+    Then the answer should list the games "crwp:the-dog, ftm, crwp:the-cat" at version 4
+    And the game "crwp:the-cat" of the answer should be off and not visible
+    When "editor@curiouslearning.org" orders "m-sw" as "crwp:the-dog, ftm, crwp:the-cat" at 11:06
+    Then the answer should list the games "crwp:the-dog, ftm, crwp:the-cat" at version 4
+
+  Scenario Outline: An order must name every game of the manifest exactly once (Story 4, scenario 2)
+    Then ordering "m-sw" as "<order>" should raise a BadRequestError
+    And the manifest "m-sw" should be named "Swahili" at version 1
+
+    Examples:
+      | order                        |
+      | ftm                          |
+      | ftm, ftm, crwp:the-cat       |
+      | ftm, crwp:the-cat, crwp:x    |
+
+  Scenario: A game change based on an old version is refused
+    Given "admin@curiouslearning.org" switches "ftm" in "m-sw" off at 11:00
+    Then removing "ftm" from "m-sw" based on version 1 should raise the conflict "MANIFEST_CHANGED"
