@@ -61,10 +61,10 @@ export interface LanguageAssetsService {
 }
 
 /**
- * The library types a content document can point at. A reference to one sound of a letter counts as that letter
- * (PIN P9): the library lists a letter as used when any of its sounds is.
+ * The library types a content document can point at (syllables and sentences since Git Issue #114). A reference to one
+ * sound of a letter counts as that letter (PIN P9): the library lists a letter as used when any of its sounds is.
  */
-const REFERENCED_TYPES: readonly GameAssetType[] = ['grapheme', 'word'];
+const REFERENCED_TYPES: readonly GameAssetType[] = ['grapheme', 'syllable', 'word', 'sentence'];
 
 /** The library list's largest page. */
 const PAGE = 200;

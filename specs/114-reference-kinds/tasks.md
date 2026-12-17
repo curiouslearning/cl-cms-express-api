@@ -70,7 +70,7 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
 
 ## Phase 4: Asset sets and MCP (US5)
 
-- [ ] T005 [US5] Referenced syllables and sentences join the language asset set. Scenario first in
+- [X] T005 [US5] Referenced syllables and sentences join the language asset set. Scenario first in
   `language-assets.api.feature`: a live document referencing a sentence puts its key, with type `sentence`, in
   `GET /api/languages/:code/assets`; see it fail. Then `REFERENCED_TYPES` in `language-assets.service.ts` and
   `docs/language-asset-sets.md`.
