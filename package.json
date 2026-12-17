@@ -12,6 +12,8 @@
     "test:coverage": "jest --coverage",
     "test:db": "jest --config jest.db.config.ts --runInBand --coverage",
     "test:db:merge-coverage": "tsx --tsconfig tsconfig.json scripts/merge-db-coverage.ts",
+    "specs:stamp": "tsx scripts/specs.ts stamp",
+    "specs:check": "tsx scripts/specs.ts check",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --tsconfig tsconfig.json scripts/db.ts migrate",
     "db:seed": "tsx --tsconfig tsconfig.json scripts/db.ts seed",

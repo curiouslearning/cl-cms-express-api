@@ -115,6 +115,11 @@ const steps: StepDefinitions = ({ given, then, and }) => {
     },
   );
 
+  and(/^the job "([^"]*)" should set "([^"]*)" to "(\$\{\{ [^"]* \}\})"$/, (name: string, variable: string, value: string) => {
+    const step = (job(name).steps ?? []).find((candidate) => candidate.run?.includes(`$${variable}`));
+    expect(step?.env?.[variable]).toBe(value);
+  });
+
   and(/^the job "(.*)" should set "(.*)" to the matrix "(.*)"$/, (name: string, variable: string, key: string) => {
     const step = (job(name).steps ?? []).find((candidate) => candidate.run?.includes(`$${variable}`));
     expect(step?.env?.[variable]).toBe(`\${{ matrix.${key} }}`);

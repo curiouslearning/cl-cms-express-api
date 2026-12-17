@@ -11,7 +11,10 @@ relevant sections before a task and update them in the same pull request (see "S
   ships, the exploration workflow for a question.
 - CMS flow, nine steps, ending at the merge into `develop`: roadmap feature → GitHub issue → read
   the four spec documents → Spec Kit plan → Spec Kit implement → update the spec documents →
-  review and fix → pull request into `develop` → merge. Assign the issue when work starts. Update
+  review and fix → pull request into `develop` → merge (bring the branch up to date with
+  `develop`, stamp (`npm run specs:stamp`) when the branch has fragments, let CI run, merge;
+  alone or not). Assign
+  the issue when work starts. Update
   the feature map at the merge: the card says merged, waiting for release. Ask the user when you
   cannot reach the roadmap or the feature map. Small changes follow the CMS flow without the Spec
   Kit steps.
@@ -21,7 +24,9 @@ relevant sections before a task and update them in the same pull request (see "S
   working day, and waits. Step 2 is where the release's checks run, in full, once for the release:
   (1) open a pull request from `develop` into `main` that lists the issues it carries as
   `Closes #n` lines and has a place for the three check results; (2) it gets a light final review,
-  and its checks run: CI on the release pull request (the Postgres tests included); one full local
+  and its checks run: CI on the release pull request (the Postgres tests included; `gates` runs
+  `npm run specs:check -- --require-stamped`, so an unstamped fragment or a wrong count cannot reach
+  `main`); one full local
   run of `develop` in Docker (`test:coverage`, `build`, then `test:db`), started when the pull request
   opens; and, when the release carries a migration, the up → down → up round trip (in that
   `test:db` run) and the previous image's tests on the new schema (the previous release's tree
@@ -56,13 +61,14 @@ relevant sections before a task and update them in the same pull request (see "S
   `--number 44` to `/speckit-specify`; an issue whose number is already used, #38 to #42, takes
   the next free one). `spec.md` names the issue and the requirement ids
   (R-01…) it touches. The last tasks in `tasks.md` update the `docs/specs/` documents the change
-  affects, one commit each.
+  affects, one commit each: the body and the document's fragment (see "Spec-driven workflow").
 - Small changes (typos, dependency bumps, config, docs only) need no feature folder; they cite
   the issue in the commit body and still update `docs/specs/` when they change what it says.
 - Commit spec artifacts as `docs(<feature>): ...`, then one commit per task: its code, its
   tests and its `[X]` in `tasks.md`. Write the scenarios first and see them fail (red) before
   implementing. Fast mode (below) runs before every commit, as its own step. No squashing, rebasing or `--no-verify`.
-  Subject `<type>(<feature>): <TaskID> <summary>`, body `Spec: specs/<feature>/tasks.md#<TaskID>`.
+  Subject `<type>(<feature>): <TaskID> <summary>`, body `Spec: specs/<feature>/tasks.md#<TaskID>`
+  (the stamp commit, below, is not a task and has no TaskID).
 - A change that removes code removes that code's tests in the same commit; no test stays for code
   that no longer exists or can no longer be reached. The pull request says how many tests it
   added and removed, and the TESTSPEC counts are updated to match.
@@ -89,15 +95,31 @@ relevant sections before a task and update them in the same pull request (see "S
 - Review before the pull request: once the branch's commits, living-document updates included, are in, a reviewer separate from
   the author reviews the branch locally, before it is pushed; the session that started the work starts
   the review. Each finding becomes a task with its own commit on the same branch. The pull request
-  description lists the findings and the commits that fixed them. Then the branch is pushed, once
-  rather than before and after the review, and CI runs. Further pushes only fix CI or carry a
-  person's review findings. A person also reviews the pull request
+  description lists the findings and the commits that fixed them. Then the branch is pushed, and
+  CI runs: one push for the reviewed work, rather than before and after the review; further
+  pushes only fix CI, carry a person's review findings, or are the stamp push at merge time
+  (below). A person also reviews the pull request
   before it merges (constitution, "Development Workflow & Quality Gates"). Findings from the
   person's review of the pull request also become tasks with their own commits on the same branch,
   are added to the description's list, and are pushed together.
-- Merging several branches: one at a time. Merge `develop` into the branch, resolve the spec
-  documents by keeping both sides (higher version, every change-log line), let CI run again, then
-  merge.
+- Merging several branches: one at a time. Merge `develop` into the branch, run
+  `npm run specs:stamp` (after `-- --dry-run` to see it) and commit the result as the branch's
+  last commit, `docs(<feature>): stamp the spec documents`, run `npm run specs:check -- --base
+  origin/develop`, push, let CI run again, then merge. The stamp commit is the one commit allowed
+  after the review, made when the branch is brought up to date for merging: it has no TaskID, its
+  diff is mechanical (only what the stamp writes) and needs no second review; it runs the gates of a
+  documents-only commit and `npm run specs:check`. The stamp takes only the branch's own fragments
+  (the issue its name starts with) and refuses any other, which another branch left; remove it,
+  or pass `-- --all` when it is meant (a fragment that reached `develop` unstamped is stamped by a
+  fix-up branch from `develop` with `-- --all`). What the stamp does not write stays by hand and can still
+  conflict: the documents' prose and the TESTSPEC's section-table rows (two branches adding rows
+  next to each other in one table); resolve those by keeping both sides. If `develop` moves before the merge,
+  `git revert` the stamp commit, merge `develop` and stamp again. A branch started before this
+  rule (#137) that already edited a version or change log by hand finishes under the old rule:
+  resolve the documents by keeping both sides (higher version, every change-log line), add no
+  fragments and do not stamp: write the counts by hand as `npm run specs:check` gives them (the
+  stamp changes only documents that have a fragment, and refuses counts it would change in a
+  document without one).
 - Machine load: up to five agents at once. Each runs one test, typecheck, lint or build process at
   a time, in the foreground, with Jest at two workers (for example
   `npm run test:coverage -- --maxWorkers=2`; `npm run test:db` runs in band, so pass it no worker
@@ -116,6 +138,15 @@ relevant sections before a task and update them in the same pull request (see "S
 - `npm test` — Gherkin scenarios via Jest + jest-cucumber
 - `npm run test:coverage` — the gate: tests plus the 80% coverage threshold
 - `npm run typecheck` / `npm run lint`
+- `npm run specs:stamp [-- --dry-run] [-- --all] [-- --date YYYY-MM-DD]` — at merge time only: next version for each
+  spec document with fragments, their change-log lines, their trace targets, the TESTSPEC's counts (it needs a
+  TESTSPEC fragment to change them); no other document changes; removes the fragments. The date is today in UTC
+  unless `--date`. Only
+  the branch's own issue's fragments unless `--all`
+- `npm run specs:check [-- --base <git ref>] [-- --require-stamped]` — fragments well formed, TESTSPEC counts match
+  the code (unless a TESTSPEC fragment is pending), on a branch with any fragment no document's Status line or change log edited by hand; CI runs
+  it in `gates`, with `--require-stamped` (no fragment left, counts always checked) when the base is `main`. Both
+  count only the files git tracks (`git ls-files`), so a new feature file counts once it is added (`git add`)
 - `npm run test:db` — repository contracts and every API scenario on Postgres, in a throwaway database it creates
   and drops (needs the local Postgres; not part of `npm test`; CI runs it as the `test-db` job). Run it locally once before the push of a branch that changes anything under `drizzle/` or any `*.schema.ts`.
 - `npm run db:migrate` / `db:seed` / `db:reset` — apply migrations, load the fixtures (idempotent), or return the
@@ -222,22 +253,34 @@ CMS; the web repo's PRD points to them. Screens are in the web repo's UISPEC.
 - **Before opening any pull request:** bring the specs up to date as part
   of the same branch. Never leave spec updates for a follow-up task. For
   every spec the change affects:
-  1. Update the spec's `**Status:**` version and `**Last updated:**`
-     date at the top.
-  2. Edit the body of the spec to reflect the new behavior (add, remove
+  1. Edit the body of the spec to reflect the new behavior (add, remove
      or rewrite sections as needed, leaving no drift behind).
-  3. Append one line to the change log at the bottom of each altered
-     spec in the exact format:
-     `- YYYY-MM-DD — <author> — <one-sentence description of change>`
+  2. Write its change-log line(s) in a fragment,
+     `docs/specs/changes/<issue>-<prd|devspec|uispec|testspec>.md`, one
+     file per document per branch, each line
+     `- <author> — <one-sentence description of change>` (no date; a
+     review fix adds a line to the same file). A TESTSPEC section 42
+     entry is a fragment too, `docs/specs/changes/<issue>-testspec-42.md`,
+     one paragraph `**<title>.** <text>` (no date), next to a line in the
+     branch's `testspec` fragment.
+  3. Never edit the `**Status:**` version, the `**Last updated:**` date,
+     the `**Trace targets:**`, the TESTSPEC's count rows, the scenario
+     counts of its section tables and their `· N scenarios` headings,
+     section 42 or the change log by hand: `npm run specs:stamp` writes
+     them (the change log in the exact format
+     `- YYYY-MM-DD — <author> — <sentence>`, section 42's entries at its
+     top, dated), when the branch is brought up to date for merging (see
+     "Merging several branches"). A new feature file still gets its row
+     in a TESTSPEC section table by hand (any count; the stamp writes it).
 - **In the pull request description (and the final message):** give a
   summary listing every change made, grouped by spec, with two sub-lists
   per spec: **Added** and **Removed** (use "Changed" only if a rewrite
   isn't a clean add/remove). Include the change-log line written to each
-  spec.
+  spec (the fragment's lines, or the stamped lines once stamped).
 - Specs that were not touched by the task must be called out as
   "unchanged" in the summary so the user can confirm nothing was missed.
-- Keep the `**Status:**` line to the version number and one short note.
-  History belongs in the change log.
+- The `**Status:**` line holds the version number and one short note (the
+  stamp writes the issues, `Git Issue #n`). History belongs in the change log.
 - Section numbers and requirement ids (R-01…) are never renumbered. When a
   section is removed, keep its heading with a one-line note.
 - A `specs/<###-feature>/` folder is the working paper for one change, and

@@ -108,9 +108,28 @@ host). The earlier native install (Laragon on Windows, `localhost:5432`) is no l
   docker run -d --name cl-cms-gates-pg -e POSTGRES_USER=cms -e POSTGRES_PASSWORD=cms -e POSTGRES_DB=cms postgres:16
   docker run --rm --network container:cl-cms-gates-pg -v "$PWD":/app -w /app \
     -e DATABASE_URL=postgres://cms:cms@localhost:5432/cms node:22-bookworm-slim \
-    bash -c 'npm ci && npm run typecheck && npm run lint && npm run test:coverage && npm run build && npm run test:db'
+    bash -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends git >/dev/null &&
+      npm ci && npm run typecheck && npm run lint && npm run test:coverage && npm run build && npm run test:db'
   docker rm -f cl-cms-gates-pg
   ```
+
+  The slim image has no `git`, which the spec-documents scenarios (`spec-docs.service.feature`, Git Issue #137) run
+  in a temporary folder and `npm run specs:stamp` and `specs:check` run in the repository; hence the first line.
+  Without it they stop with "the gate container needs git: …", pointing here.
+
+  From a git worktree (`git worktree add`, as every work branch is), the worktree's `.git` file points into the main
+  repository's `.git`, outside the mount, and git in the container sees no repository; as root, git may also refuse
+  the mounted repository as "dubious ownership". `specs:stamp` and `specs:check` then stop with "not in a git
+  repository as git sees it …". Mount the main repository's `.git` at the same path and trust the mount:
+
+  ```sh
+  docker run --rm -v "$PWD":/app -v "$(git rev-parse --git-common-dir)":"$(git rev-parse --git-common-dir)" -w /app \
+    node:22-bookworm-slim bash -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends git >/dev/null &&
+      git config --global --add safe.directory "*" && npm ci && npm run specs:check'
+  ```
+
+  (`git rev-parse --git-common-dir` gives an absolute path from a worktree; from the main checkout use the command above
+  without the second mount.)
 
   `node_modules` must be Linux-built (`npm ci` in the container, as above, or once in WSL). Inside the container the
   database is `localhost`, so the local-only commands (`db:seed`, `db:reset`) and `test:db` accept it.

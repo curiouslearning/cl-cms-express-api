@@ -51,6 +51,8 @@ export function createMcpTokensService({
         throw new ForbiddenError('Contributors can only create "upload" tokens');
       }
       const token = MCP_TOKEN_PREFIX + generateSecret();
+      // One clock read, so the token always ends exactly 90 days after it was created.
+      const createdAt = now();
       const row = await repository.insert({
         id: generateId(),
         ownerEmail: user.email,
@@ -58,8 +60,8 @@ export function createMcpTokensService({
         permission: input.permission,
         tokenHash: hashToken(token),
         last4: token.slice(-4),
-        createdAt: now(),
-        expiresAt: new Date(now().getTime() + TOKEN_LIFETIME_MS),
+        createdAt,
+        expiresAt: new Date(createdAt.getTime() + TOKEN_LIFETIME_MS),
       });
       return { ...toToken(row), token };
     },
