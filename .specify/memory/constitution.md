@@ -37,6 +37,8 @@ Review fixes (same version, after the independent review of the #136 branch):
     on pushes to `develop`); its checks run in step 2.
   - At most one release pull request per repo is open at a time; on no, it is closed with the
     reason and the next working day starts again.
+  - "The only mandatory human gate" is scoped to the CMS flow; the release and exploration
+    workflows each have their own human decision.
 
 Previous change: 1.7.0 (record kept as written)
 Version change: 1.6.0 → 1.7.0 (MINOR, Git Issue #38, the workflow rules the user approved)
@@ -476,7 +478,8 @@ Reviewability comes from, in order:
   the person's review of the pull request also become tasks with their own commits on the same
   branch, are added to the description's list, and are pushed together;
 - human review of the branch or pull request before it merges. This is the only mandatory
-  human gate. Code review verifies constitution compliance; deviations are recorded in the
+  human gate in the CMS flow; the release and exploration workflows each have their own human
+  decision. Code review verifies constitution compliance; deviations are recorded in the
   plan's Complexity Tracking table with justification.
 
 **CI on every pull request.** CI runs on pull requests into `develop` as well as into `main`. A
