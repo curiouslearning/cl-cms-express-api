@@ -661,3 +661,34 @@ that shape the Manifests page (#123) and the Apps tab (#124):
   the test server's data. Source: none; agent's default, recorded as such.
 - Q: Is `schemaVersion` raised? → A: No (Q0, decided by George), because no field is added, removed or given a new meaning.
   Source: contract section 10, DEVSPEC 23.4.
+
+### Session 2026-12-17 (analyze, answered by the agent from the spec, the plan, the contracts and the code)
+
+`/speckit-analyze` over spec, plan and tasks found no CRITICAL issue (no constitution conflict; every functional
+requirement has a task). Its questions and their answers:
+
+- Q: Which error codes do the 400s of the contract use (an order that does not name every entry once; a book pin on a
+  two-part game)? → A: The existing `BAD_REQUEST` (`BadRequestError`); no new 400 code. A create with purpose
+  `language` is 422 `LANGUAGE_PURPOSE`. Source: contracts/rest-api.md (status only), `src/shared/http/errors.ts`.
+- Q: Does `db:seed` or the mock seed hold manifests? → A: No. Every language manifest is made by the start-up step
+  (T008), on the mocks and on Postgres alike, so a seeded database and the mock data get the same manifests from the
+  same rule. The fixtures file is empty. Source: research R7; plan step 1's "seed" is the registration only.
+- Q: What is `newerAvailable` when the pinned version is missing, or no version was pinned (change-over with a missing
+  part)? → A: False: there is nothing to move from; the entry shows its problem instead. When the pin is present it is
+  true when the newest version (the one rule, `pickLiveVersion`) is another, higher version. Source: FR-010, FR-012.
+- Q: Which version does "add a game" pin when the newest upload is not ready? → A: The newest ready version of each
+  part (FR-008); `newest` in the view is still the newest of all, so the view then shows a newer version that cannot
+  be pinned yet. Source: FR-008, FR-009.
+- Q: Who is recorded for a change through an edit token over REST? → A: The token owner's email, as every other write
+  through a token. Source: DEVSPEC 8.1, the existing editor routes.
+- Q: What if making the empty language manifest fails after a language is created? → A: The create answers the error;
+  the language row exists without a manifest until the next start, when the start-up step makes it. Nothing is
+  published from a new language before then (it starts in setup). Source: FR-002, FR-023, research R7.
+- Q: Where is SC-007 (speed) checked? → A: By hand on a copy of real data before the pull request from `develop` into
+  `main` (quickstart section 2, step 5); no task builds load tooling. Source: quickstart, plan "Performance Goals".
+- Q: Pull request 1 makes manifests but does not switch Publish; is that state safe? → A: Yes, because nothing is
+  deployed from `develop` and pull request 2 merges before the next `develop` into `main` (tasks, "Pull requests").
+  In between, Apps tab changes are not reflected in the manifests; the manifests are only read. Source: plan, spec
+  "Rough size".
+- Q: The plan put the `revisions.manifests` column in the one migration; is it in pull request 1? → A: Yes, as
+  data-model.md says (one migration `0036_game-manifests`); the column stays null until T019 fills it.
