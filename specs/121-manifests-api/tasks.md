@@ -455,6 +455,11 @@ finding; documents only, the document versions stay as they are.
   `NO_BOOK_PACK`, `PACK_NOT_READY`); the Apps tab's re-add and `language_apps_set_state` add it with a null core pin
   (`changeLanguageEntries`), and no upload fills it. `game-developer-spec` 11.6, DEVSPEC 21.2 and the 422 row of 39,
   `docs/mcp-tools.md` (language apps): it stays out of Publish until staff pin the core; DEVSPEC change-log line.
+- [X] T060 Which version a re-add pins (review finding 3, low). The Apps tab and `language_apps_set_state` pin
+  `newestReady ?? newest` per part: `game-developer-spec` 11.8 (adding a game, and moving a pin by re-adding) and the
+  language apps and Manifests overviews of `docs/mcp-tools.md` add "the newest if none is ready yet, which then shows
+  as a problem". The REST add pins ready versions only, so 11.8's adding sentence scopes it to the Apps tab. DEVSPEC
+  21.2 already says so.
 
 ---
 

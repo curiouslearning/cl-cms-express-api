@@ -994,10 +994,10 @@ the versions it pins (each pack with `newest`, the newest version of its part), 
 pack but are not in it, as `removed`. Every write changes the language manifest (a new version, recorded with the
 token's owner) and keeps the old override rows in step. Titles are text a person typed, and the descriptions say so. No tool publishes or rolls back, and none moves a single
 pin: `language_apps_set_state` to `removed` and then `on` adds the game again at the end of the list, pinned to the
-newest ready version of every part, which is the only way a tool changes a pinned version. A game added before its
-core has no core pin, which no later upload fills: it stays out of Publish until it is added again or an editor pins
-the core. A change reaches learners
-at the next Publish, which a person starts in the CMS. The list is open to any token; the writes need an `edit` token whose
+newest ready version of every part (the newest if none is ready yet, which then shows as a problem), which is the
+only way a tool changes a pinned version. A game added before its core has no core pin, which no later upload fills:
+it stays out of Publish until it is added again or an editor pins the core. A change reaches learners at the next
+Publish, which a person starts in the CMS. The list is open to any token; the writes need an `edit` token whose
 owner is an editor, stamp the row with the owner's email, and log `languageCode` and `appKey` on their write line.
 
 ### `language_apps_list`
@@ -1108,7 +1108,8 @@ people as `{ userId, role, active }`, never by email.
 No tool changes a manifest (#122). An editor adds a game or moves a pin with the REST writes (`POST
 /api/game-manifests/:id/entries`, `PUT /api/game-manifests/:id/entries/:appKey/pins/:kind` with `{ itemId }`), or
 through the Apps tab and the language app tools above, which write the language manifest (removing a game and adding
-it back pins the newest ready versions and puts the game at the end). The web app has no Manifests page yet (#123).
+it back pins the newest ready version of every part, the newest if none is ready yet, which then shows as a problem,
+and puts the game at the end). The web app has no Manifests page yet (#123).
 A pinned version cannot be deleted (REST answers 409 `VERSION_IS_PINNED` naming the manifests; `content_items_*` show
 them as `pinnedBy`). After a rollback the next Publish ships the pins again, not the rolled-back versions:
 `revisions_get_status` carries the preview's `rollbackWarning`.

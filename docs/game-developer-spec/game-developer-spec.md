@@ -921,17 +921,19 @@ Each app in a language file has `id` (e.g. `ftm::spanish`), `engine`, `book`, `t
   writes the files for every active language with at least one visible app (in the manifest, switched on, nothing
   missing), then `index.json`. Your upload changes nothing on phones until staff pin it and press Publish.
 - **A game's first language pack in a language** does not add the game to that language. The game is shown to staff
-  as available to add. When staff add it, each part is pinned to its newest ready version and the game goes to the
-  end of the list, switched on; the next Publish ships it if the language is active in the CMS and nothing is missing
-  (the engine and its settings: a filled URL and a user type; the core for a Layout B app; the language pack and its
-  icon). Staff can switch a game off, retitle it or reorder it per language.
+  as available to add. When staff add it, each part is pinned to its newest ready version (on the Apps tab, the
+  newest if none is ready yet, which then shows as a problem) and the game goes to the end of the list, switched on;
+  the next Publish ships it if the language is active in the CMS and nothing is missing (the engine
+  and its settings: a filled URL and a user type; the core for a Layout B app; the language pack and its icon).
+  Staff can switch a game off, retitle it or reorder it per language.
 - **A later upload** (a new engine, core or language pack version) changes no pin, so it does not ship until staff
   move the pin to it. Today staff move a pin in one of two ways:
   - the CMS API route `PUT /api/game-manifests/<manifest id>/entries/<appKey>/pins/<kind>` with
     `{ "itemId": "<version id>" }` (an editor; `kind` is `engine`, `core` or `lang`; the version must be a stored
     version of that same part);
   - on the language's **Apps** tab in the CMS web app, by removing the game and adding it back. That pins the newest
-    ready version of every part, and it moves the game to the end of the list: staff then move it back into place.
+    ready version of every part (the newest if none is ready yet, which then shows as a problem), and it moves the
+    game to the end of the list: staff then move it back into place.
 
   A page in the CMS web app for viewing and moving pins (Git Issue #123) is planned and not built yet.
 - **A pinned version cannot be deleted**: the CMS refuses with `VERSION_IS_PINNED` and names the manifests that pin it.
