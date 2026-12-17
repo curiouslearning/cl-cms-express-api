@@ -934,6 +934,42 @@ paths:
                   items: { type: array, items: { $ref: '#/components/schemas/GameManifestSummary' } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [game-manifests]
+      operationId: createGameManifest
+      summary: "#121: create a study, pilot or other manifest of a language, empty, at version 1"
+      description: >-
+        The name is trimmed (1 to 200 characters); the description is at most 2000. An unknown language is 404; a
+        retired language is 409 `LANGUAGE_RETIRED`; the purpose `language` is 422 `LANGUAGE_PURPOSE` (a language has
+        exactly one, made with it). Answers 201 with `Location` and the manifest.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purpose, langCode, name]
+              properties:
+                purpose: { $ref: '#/components/schemas/GameManifestPurpose' }
+                langCode: { $ref: '#/components/schemas/LanguageCode' }
+                name: { type: string, minLength: 1, maxLength: 200 }
+                description: { type: string, maxLength: 2000 }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+        '422': { $ref: '#/components/responses/ManifestRefused' }
   /api/game-manifests/language/{code}:
     parameters:
       - name: code
@@ -980,6 +1016,52 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [game-manifests]
+      operationId: updateGameManifest
+      summary: "#121: rename or describe a manifest"
+      description: >-
+        A change that changes something raises the version by one and records who and when; one that changes nothing
+        answers the manifest as it is. `expectedVersion`, when sent, must be the current version, or the change is 409
+        `MANIFEST_CHANGED` with `details.version`.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 200 }
+                description: { type: string, maxLength: 2000 }
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+    delete:
+      tags: [game-manifests]
+      operationId: deleteGameManifest
+      summary: "#121: delete a study, pilot or other manifest"
+      description: A language manifest cannot be deleted (409 `LANGUAGE_MANIFEST`); a stale `expectedVersion` is 409 `MANIFEST_CHANGED`.
+      x-roles: [admin, user]
+      parameters:
+        - { name: expectedVersion, in: query, required: false, schema: { type: integer, minimum: 1 } }
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
   /api/content-items:
     get:
       tags: [content]
@@ -5010,6 +5092,21 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     Conflict:
       description: '`CONFLICT`: already exists, protected, wrong state or still in use. `ENGINE_ALREADY_LINKED` (`details.engineSlug`, `appId`, `appName`): the engine is linked to another app (spec 040, `/api/apps`).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ManifestConflict:
+      description: >-
+        #121: `MANIFEST_CHANGED` (`details.version`, the current version: load the manifest again and redo the change),
+        `LANGUAGE_RETIRED`, `LANGUAGE_MANIFEST` (a language manifest cannot be deleted), `ENTRY_EXISTS` or
+        `MANIFEST_FULL` (500 games).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ManifestRefused:
+      description: >-
+        #121: `LANGUAGE_PURPOSE`; adding a game: `NO_LANGUAGE_PACK`, `NO_ENGINE_PACK`, `NO_BOOK_PACK`, `PACK_NOT_READY`;
+        moving a pin: `UNKNOWN_VERSION`, `PIN_WRONG_SLOT`, `PACK_NOT_READY`.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

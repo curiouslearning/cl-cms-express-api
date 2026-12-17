@@ -138,7 +138,7 @@ list worked out from the uploads); pull request 2 switches them.
   first in `__tests__/game-manifests.api.feature` (+ `game-manifests.api.steps.ts`): every language has its manifest
   after start-up with today's apps; a contributor and a read token read them; filters; 404; 400 bad id; signed out
   401; the start-up published nothing (no revision). The contract test (`contract.feature`) passes.
-- [ ] T011 [US3] Manifest writes over REST. `POST /`, `PATCH /:id`, `DELETE /:id` (`?expectedVersion=`), editors only
+- [X] T011 [US3] Manifest writes over REST. `POST /`, `PATCH /:id`, `DELETE /:id` (`?expectedVersion=`), editors only
   (`requireRole(EDITOR_ROLES)`); 201 with `Location`; the error codes in OpenAPI's `Error` enum. Scenarios first in
   `game-manifests.api.feature`: create, rename with and without a stale version, delete a study, refuse the language
   manifest's delete, a contributor and an upload token refused (403).

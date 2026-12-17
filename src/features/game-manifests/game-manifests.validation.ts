@@ -43,3 +43,6 @@ export const listGameManifestsQuerySchema = z
 export const readGameManifestQuerySchema = z.object({ include: z.literal('checks').optional() }).strict();
 
 export const gameManifestParamsSchema = z.object({ id: z.uuid() });
+
+/** `?expectedVersion=` of a delete. */
+export const expectedVersionQuerySchema = z.object({ expectedVersion: z.coerce.number().pipe(expectedVersionSchema).optional() }).strict();

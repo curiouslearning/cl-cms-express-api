@@ -63,3 +63,71 @@ Feature: Manifests through HTTP (#121)
     Given I am not signed in
     When I GET "/api/game-manifests"
     Then the response status should be 401
+
+  Scenario: An editor creates a study manifest, renames it and deletes it (Story 3, scenarios 1 and 7)
+    Given I am signed in as an editor
+    When I POST "/api/game-manifests" with:
+      """
+      { "purpose": "study", "langCode": "sw", "name": " Reading study ", "description": "Pilot in Kenya" }
+      """
+    Then the response status should be 201
+    And the response header "Location" should match "^/api/game-manifests/[0-9a-f-]{36}$"
+    And the response should match:
+      """
+      { "purpose": "study", "langCode": "sw", "name": "Reading study", "description": "Pilot in Kenya", "version": 1,
+        "entries": [], "createdBy": "editor@curiouslearning.org", "updatedBy": "editor@curiouslearning.org" }
+      """
+    And I remember the response field "id" as "study"
+    When I send PATCH "/api/game-manifests/{{study}}" with the body { "name": "Reading study 2", "expectedVersion": 1 }
+    Then the response status should be 200
+    And the response field "version" should equal 2
+    When I send PATCH "/api/game-manifests/{{study}}" with the body { "description": "Old", "expectedVersion": 1 }
+    Then the response status should be 409
+    And the error code should be "MANIFEST_CHANGED"
+    And the response field "error.details.version" should equal 2
+    When I DELETE "/api/game-manifests/{{study}}?expectedVersion=1"
+    Then the response status should be 409
+    And the error code should be "MANIFEST_CHANGED"
+    When I DELETE "/api/game-manifests/{{study}}?expectedVersion=2"
+    Then the response status should be 204
+    When I GET "/api/game-manifests/{{study}}"
+    Then the response status should be 404
+
+  Scenario: The language manifest cannot be deleted; a second one, a retired language and an unknown one are refused
+    Given I am signed in as an admin
+    When I GET "/api/game-manifests/language/sw"
+    And I remember the response field "id" as "sw"
+    And I DELETE "/api/game-manifests/{{sw}}"
+    Then the response status should be 409
+    And the error code should be "LANGUAGE_MANIFEST"
+    When I send POST "/api/game-manifests" with the body { "purpose": "language", "langCode": "sw", "name": "Second" }
+    Then the response status should be 422
+    And the error code should be "LANGUAGE_PURPOSE"
+    When I send POST "/api/game-manifests" with the body { "purpose": "study", "langCode": "zz", "name": "X" }
+    Then the response status should be 404
+    When I send POST "/api/languages/sw/status" with the body { "status": "retired" }
+    And I send POST "/api/game-manifests" with the body { "purpose": "study", "langCode": "sw", "name": "X" }
+    Then the response status should be 409
+    And the error code should be "LANGUAGE_RETIRED"
+
+  Scenario Outline: Manifest bodies are checked
+    Given I am signed in as an editor
+    When I send POST "/api/game-manifests" with the body <body>
+    Then the response status should be 400
+
+    Examples:
+      | body                                                                        |
+      | { "purpose": "study", "langCode": "sw", "name": "   " }                     |
+      | { "purpose": "fun", "langCode": "sw", "name": "X" }                         |
+      | { "purpose": "study", "langCode": "sw", "name": "X", "extra": 1 }           |
+      | { "purpose": "study", "langCode": "sw", "name": "X", "description": 5 }     |
+
+  Scenario: Contributors and upload tokens cannot change manifests
+    Given I am signed in as a contributor
+    When I send POST "/api/game-manifests" with the body { "purpose": "study", "langCode": "sw", "name": "X" }
+    Then the response status should be 403
+    Given I use a bearer "upload" token owned by "contributor@curiouslearning.org"
+    When I send POST "/api/game-manifests" with the body { "purpose": "study", "langCode": "sw", "name": "X" }
+    Then the response status should be 403
+    When I GET "/api/game-manifests?purpose=study"
+    Then the response field "items" should be a list whose "id" values are ""
