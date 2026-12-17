@@ -416,6 +416,10 @@ The independent review of `535ee80` (APPROVE WITH NITS). Ids continue after T049
 - [X] T054 The Apps tab's two writes (review finding 4, nit), documents only. DEVSPEC 21.2: the manifest, the override
   and `keepOrder` are separate writes; what a failure after the manifest's write leaves, and that sending the same
   request again is safe.
+- [X] T055 Retitling an app that is not in the manifest (review finding 5, nit), documents only. It is 404 now where
+  the title used to be saved on the override. The web app (`origin/main` and `origin/develop`, read only) shows
+  "Edit title" only on apps that are not removed (`LanguageAppRow.tsx`), so no screen sends it: the change is
+  documented in DEVSPEC 21.2 and `docs/openapi.yaml` (`setLanguageAppTitle`) instead of restored.
 
 ---
 

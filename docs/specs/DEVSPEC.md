@@ -1343,7 +1343,9 @@ overrides (21.2).
   `changeLanguageEntries`, no version check; a missing language manifest is made first): `on`/`off` sets the game's
   `enabled`; an app turned on (or reset) that the manifest does not list is added at the end, pinned to the newest
   ready version of each part (else the newest, which then shows its problem), with the title its override kept;
-  `removed` takes the game out; a title on an app that is not a game of the manifest is 404; reorder sets the
+  `removed` takes the game out; a title on an app that is not a game of the manifest (shown as removed) is 404 (before
+  #121 it was saved on the override; the web app offers "Edit title" only on apps that are not removed, so it never
+  sends one); reorder sets the
   positions; reset switches the game on with its default title and keeps its place. An app with no language pack
   changes only its override. The overrides are written right after the manifest (two features, not one transaction),
   and when the previous image's automatic list would order the games differently every game gets its position as its

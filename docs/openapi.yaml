@@ -811,7 +811,8 @@ paths:
       description: >-
         The title is trimmed; null, empty or whitespace only clears it and the default title (the book's or engine's)
         applies. #121: the language manifest's game takes the title (a new version); an app that is not a game of the
-        manifest (shown as removed) is 404: switch it on first. Answers the app list.
+        manifest (shown as removed) is 404: switch it on first (before #121 the title was saved on the app's override;
+        the web app offers no title edit on a removed app). Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
