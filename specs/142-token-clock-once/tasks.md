@@ -16,7 +16,7 @@ and the tests of the files the commit touches; a documents-only commit runs lint
 
 ## Phase 1: Behaviour
 
-- [ ] T001 [US1] Service. `src/features/mcp-tokens/mcp-tokens.service.ts`: `create` reads `now()` once and derives
+- [X] T001 [US1] Service. `src/features/mcp-tokens/mcp-tokens.service.ts`: `create` reads `now()` once and derives
   `createdAt` and `expiresAt` from it. Scenario first in `src/features/mcp-tokens/__tests__/mcp-tokens.service.feature`
   (`mcp-tokens.service.steps.ts`): with a clock that moves forward 1 ms on every read, the returned token is created
   at the first read and ends exactly 90 days later, in the answer and in the stored record.

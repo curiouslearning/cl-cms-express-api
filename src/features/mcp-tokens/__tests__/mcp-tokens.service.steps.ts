@@ -54,6 +54,24 @@ defineFeature(feature, (test) => {
     });
   });
 
+  test('A token ends exactly 90 days after it is created when the clock moves while it is made (issue 142)', ({ given, when, then, and }) => {
+    let reads = 0;
+    let start = new Date();
+    given(/^the clock reads "(.*)" and moves forward 1 ms each time it is read$/, (at: string) => {
+      start = new Date(at);
+    });
+    when(/^"(.*)" creates an "(upload|edit)" token named "(.*)"$/, async (email: string, permission: 'upload' | 'edit', name: string) => {
+      const service = createMcpTokensService({ repository, now: () => new Date(start.getTime() + reads++) });
+      created = await service.create({ ...editor, email }, { name, permission });
+    });
+    then(/^the returned token should be created at "(.*)" and end at "(.*)"$/, (createdAt: string, expiresAt: string) => {
+      expect({ createdAt: created.createdAt, expiresAt: created.expiresAt }).toEqual({ createdAt, expiresAt });
+    });
+    and(/^the stored token should end at "(.*)"$/, async (at: string) => {
+      expect((await repository.findById(created.id))?.expiresAt?.toISOString()).toBe(at);
+    });
+  });
+
   test('A token without a stored end is listed as ending 90 days after its creation (spec 070)', ({ given, then }) => {
     given(/^"(.*)" has a token created at "(.*)" without a stored end$/, async (email: string, at: string) => {
       await repository.insert({
