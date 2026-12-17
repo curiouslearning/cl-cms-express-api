@@ -131,7 +131,7 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
 
   Scenario Outline: The entry refuses unknown arguments with its usage
     When "npm run specs" is run with "<arguments>"
-    Then it should exit 1 printing "usage: npm run specs:stamp -- [--dry-run] [--date YYYY-MM-DD] | npm run specs:check -- [--base <git ref>]"
+    Then it should exit 1 printing "usage: npm run specs:stamp -- [--dry-run] [--all] [--date YYYY-MM-DD] | npm run specs:check -- [--base <git ref>] [--require-stamped]"
 
     Examples:
       | arguments            |
@@ -140,9 +140,12 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
       | stamp --date         |
       | check --base         |
       | check --dry-run      |
+      | stamp --require-stamped |
+      | check --all          |
 
   Scenario: A dry run prints what the stamp would change and writes nothing
-    Given a fragment "137-devspec.md" with "- A Person — A change."
+    Given the repository is committed in git as "137-work"
+    And a fragment "137-devspec.md" with "- A Person — A change."
     When "npm run specs" is run with "stamp --dry-run --date 2026-12-18"
     Then it should exit 0 printing "would write docs/specs/DEVSPEC.md"
     And it should have printed "would remove docs/specs/changes/137-devspec.md"
@@ -150,7 +153,8 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     And the fragment "137-devspec.md" should still be there
 
   Scenario: The entry stamps, then the check passes
-    Given a fragment "137-devspec.md" with "- A Person — A change."
+    Given the repository is committed in git as "137-work"
+    And a fragment "137-devspec.md" with "- A Person — A change."
     When "npm run specs" is run with "stamp --date 2026-12-18"
     Then it should exit 0 printing "wrote docs/specs/DEVSPEC.md"
     And "docs/specs/DEVSPEC.md" should still be at "v0.35"
@@ -164,7 +168,8 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     Then it should exit 1 printing "count \"MCP tools\": written \"70\", counted \"2 (entries"
 
   Scenario: The entry's stamp refuses a malformed fragment and writes nothing
-    Given a fragment "137-devspec.md" with "A change."
+    Given the repository is committed in git as "137-work"
+    And a fragment "137-devspec.md" with "A change."
     When "npm run specs" is run with "stamp --date 2026-12-18"
     Then it should exit 1 printing "docs/specs/changes/137-devspec.md:1: expected"
     And "docs/specs/DEVSPEC.md" should still be at "v0.34"
@@ -194,6 +199,38 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     Given the repository is committed in git as "develop"
     When "npm run specs" is run with "check --base no-such-branch"
     Then it should exit 1 printing "unknown base \"no-such-branch\""
+
+  Scenario: A pull request into main refuses a fragment that was not stamped (--require-stamped)
+    Given a fragment "137-devspec.md" with "- A Person — A change."
+    When "npm run specs" is run with "check --require-stamped"
+    Then it should exit 1 printing "docs/specs/changes/137-devspec.md: not stamped; a pull request into main carries no fragment (run npm run specs:stamp on the branch before it merges into develop)"
+
+  Scenario: --require-stamped checks the counts even with a TESTSPEC fragment pending
+    Given a feature file "src/b/__tests__/b.service.feature" with 2 scenarios
+    And a fragment "137-testspec.md" with "- A Person — A change."
+    When "npm run specs" is run with "check --require-stamped"
+    Then it should exit 1 printing "count \"Scenario lines\": written \"3, of which 1"
+
+  Scenario: --require-stamped passes with only the README in the fragments folder
+    Given a fragment "README.md" with "# Change-log fragments"
+    When "npm run specs" is run with "check --require-stamped"
+    Then it should exit 0 printing "spec documents: ok"
+
+  Scenario: A stamp refuses a fragment of another issue than the branch's, unless --all
+    Given the repository is committed in git as "140-other"
+    And a fragment "137-devspec.md" with "- A Person — A change."
+    When "npm run specs" is run with "stamp --date 2026-12-18"
+    Then it should exit 1 printing "docs/specs/changes/137-devspec.md: belongs to issue #137, not to this branch's #140 (left by another branch?); remove it, or pass --all to stamp it"
+    And "docs/specs/DEVSPEC.md" should still be at "v0.34"
+    When "npm run specs" is run with "stamp --all --date 2026-12-18"
+    Then it should exit 0 printing "wrote docs/specs/DEVSPEC.md"
+    And "docs/specs/DEVSPEC.md" should still be at "v0.35"
+
+  Scenario: A stamp on a branch whose name gives no issue is refused unless --all
+    Given the repository is committed in git as "develop"
+    And a fragment "137-devspec.md" with "- A Person — A change."
+    When "npm run specs" is run with "stamp --date 2026-12-18"
+    Then it should exit 1 printing "cannot tell this branch's issue from its name \"develop\" (<issue>-<short-name>); pass --all to stamp every fragment"
 
   Scenario: The npm scripts run the entry
     Then the "specs:stamp" script should be "tsx scripts/specs.ts stamp"

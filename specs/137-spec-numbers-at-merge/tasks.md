@@ -66,7 +66,7 @@ the branch, in the gate containers.
 
 One task per finding, test first (the red result is in each commit body). Fast mode as above.
 
-- [ ] T010 [Review 1] Enforce the stamp: `specs:check --require-stamped` (any file but `README.md` in the fragments
+- [X] T010 [Review 1] Enforce the stamp: `specs:check --require-stamped` (any file but `README.md` in the fragments
   folder fails; counts never skipped); CI runs it when the pull request's base is `main` and on a push to `main`; a
   stamp refuses fragments of another issue than the branch's (`<issue>-…`) unless `--all`; step 9 of the CMS flow in
   `CLAUDE.md` and the constitution names the stamp.

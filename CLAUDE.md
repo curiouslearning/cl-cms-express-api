@@ -11,7 +11,9 @@ relevant sections before a task and update them in the same pull request (see "S
   ships, the exploration workflow for a question.
 - CMS flow, nine steps, ending at the merge into `develop`: roadmap feature → GitHub issue → read
   the four spec documents → Spec Kit plan → Spec Kit implement → update the spec documents →
-  review and fix → pull request into `develop` → merge. Assign the issue when work starts. Update
+  review and fix → pull request into `develop` → merge (bring the branch up to date with
+  `develop`, stamp (`npm run specs:stamp`), let CI run, merge; every branch, alone or not). Assign
+  the issue when work starts. Update
   the feature map at the merge: the card says merged, waiting for release. Ask the user when you
   cannot reach the roadmap or the feature map. Small changes follow the CMS flow without the Spec
   Kit steps.
@@ -20,7 +22,8 @@ relevant sections before a task and update them in the same pull request (see "S
   merged work since the last release and no hold is recorded, the session says so, at most once a
   working day, and waits. Step 2 is where the release's checks run: (1) open a pull request from
   `develop` into `main` that lists the issues it carries as `Closes #n` lines; (2) it gets a light
-  final review, and CI and the Postgres tests run again; (3) a person says yes or no, and no is a
+  final review, and CI and the Postgres tests run again (`gates` runs `npm run specs:check --
+  --require-stamped`, so an unstamped fragment or a wrong count cannot reach `main`); (3) a person says yes or no, and no is a
   valid answer: on no, close the pull request with the reason; the next working day starts again;
   (4) merge it into `main` with a merge commit. This publishes the image and opens a pin pull
   request on cl-cms-infra-tofu; when that pull request merges, the live (test) server is deployed.
@@ -81,7 +84,9 @@ relevant sections before a task and update them in the same pull request (see "S
 - Merging several branches: one at a time. Merge `develop` into the branch, run
   `npm run specs:stamp` (after `-- --dry-run` to see it) and commit the result as the branch's
   last commit, `docs(<feature>): stamp the spec documents`, run `npm run specs:check -- --base
-  origin/develop`, let CI run again, then merge. If `develop` moves before the merge,
+  origin/develop`, let CI run again, then merge. The stamp takes only the branch's own fragments
+  (the issue its name starts with) and refuses any other, which another branch left; remove it,
+  or pass `-- --all` when it is meant. If `develop` moves before the merge,
   `git revert` the stamp commit, merge `develop` and stamp again. A branch started before this
   rule (#137) that already edited a version or change log by hand finishes under the old rule:
   resolve the documents by keeping both sides (higher version, every change-log line), add no
@@ -99,10 +104,12 @@ relevant sections before a task and update them in the same pull request (see "S
 - `npm test` — Gherkin scenarios via Jest + jest-cucumber
 - `npm run test:coverage` — the gate: tests plus the 80% coverage threshold
 - `npm run typecheck` / `npm run lint`
-- `npm run specs:stamp [-- --dry-run] [-- --date YYYY-MM-DD]` — at merge time only: next version for each spec
-  document with fragments, their change-log lines, trace targets, TESTSPEC counts; removes the fragments
-- `npm run specs:check [-- --base <git ref>]` — fragments well formed, TESTSPEC counts match the code (unless a
-  TESTSPEC fragment is pending), no version or change log edited by hand next to fragments; CI runs it in `gates`
+- `npm run specs:stamp [-- --dry-run] [-- --all] [-- --date YYYY-MM-DD]` — at merge time only: next version for each
+  spec document with fragments, their change-log lines, trace targets, TESTSPEC counts; removes the fragments. Only
+  the branch's own issue's fragments unless `--all`
+- `npm run specs:check [-- --base <git ref>] [-- --require-stamped]` — fragments well formed, TESTSPEC counts match
+  the code (unless a TESTSPEC fragment is pending), no version or change log edited by hand next to fragments; CI runs
+  it in `gates`, with `--require-stamped` (no fragment left, counts always checked) when the base is `main`
 - `npm run test:db` — repository contracts and every API scenario on Postgres, in a throwaway database it creates
   and drops (needs the local Postgres; not part of `npm test`; CI runs it as the `test-db` job). Run it before every commit too.
 - `npm run db:migrate` / `db:seed` / `db:reset` — apply migrations, load the fixtures (idempotent), or return the

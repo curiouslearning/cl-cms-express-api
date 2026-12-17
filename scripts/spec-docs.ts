@@ -179,10 +179,23 @@ function shapeProblems(file: string, text: string | undefined): string[] {
   return problems;
 }
 
+export interface StampOptions {
+  /** The branch's own issue: a fragment of another issue is refused (stale, left by another branch). */
+  issue?: number;
+}
+
 /** Everything a stamp would write on `date`; throws SpecDocsError, writing nothing, on any problem. */
-export function stamp(repo: RepoReader, config: SpecDocsConfig, date: string): StampResult {
+export function stamp(repo: RepoReader, config: SpecDocsConfig, date: string, options: StampOptions = {}): StampResult {
   if (!DATE.test(date)) throw new SpecDocsError([`the date must be YYYY-MM-DD, not "${date}"`]);
   const { fragments, problems } = readFragments(repo, config);
+  const { issue } = options;
+  if (issue !== undefined) {
+    for (const fragment of fragments.filter((candidate) => candidate.issue !== issue)) {
+      problems.push(
+        `${fragment.file}: belongs to issue #${String(fragment.issue)}, not to this branch's #${String(issue)} (left by another branch?); remove it, or pass --all to stamp it`,
+      );
+    }
+  }
   const texts = new Map(config.documents.map((name) => [name, repo.read(documentPath(config, name))]));
   for (const name of config.documents) problems.push(...shapeProblems(documentPath(config, name), texts.get(name)));
   const counts = texts.get(config.countsDocument) ?? '';
@@ -234,18 +247,36 @@ export function stamp(repo: RepoReader, config: SpecDocsConfig, date: string): S
   return { writes, removes: fragments.map((fragment) => fragment.file) };
 }
 
+export interface CheckOptions {
+  /** The base branch's files, to find hand edits next to fragments. */
+  base?: RepoReader;
+  /** A pull request into `main`: any fragment left is a problem, and the counts are always checked. */
+  requireStamped?: boolean;
+}
+
 /**
  * The problems `npm run specs:check` reports: malformed fragments and documents; counts that differ from the code
- * unless a fragment of the counts document is pending (the stamp will write them); and, given the base branch's
- * reader, a document with fragments whose Status version or change log was changed by hand.
+ * unless a fragment of the counts document is pending (the stamp will write them) and stamping is not required; with
+ * `requireStamped`, every fragment left; and, given the base branch's reader, a document with fragments whose Status
+ * version or change log was changed by hand.
  */
-export function check(repo: RepoReader, config: SpecDocsConfig, base?: RepoReader): string[] {
+export function check(repo: RepoReader, config: SpecDocsConfig, options: CheckOptions = {}): string[] {
+  const { base, requireStamped = false } = options;
   const { fragments, problems } = readFragments(repo, config);
+  if (requireStamped) {
+    for (const file of repo.list(config.fragmentsDir).sort()) {
+      if (file !== `${config.fragmentsDir}/README.md`) {
+        problems.push(
+          `${file}: not stamped; a pull request into main carries no fragment (run npm run specs:stamp on the branch before it merges into develop)`,
+        );
+      }
+    }
+  }
   for (const name of config.documents) {
     problems.push(...shapeProblems(documentPath(config, name), repo.read(documentPath(config, name))));
   }
   const countsFile = documentPath(config, config.countsDocument);
-  if (!fragments.some((fragment) => fragment.document === config.countsDocument)) {
+  if (requireStamped || !fragments.some((fragment) => fragment.document === config.countsDocument)) {
     const written = writtenCounts(repo.read(countsFile) ?? '', config);
     for (const [label, counted] of countedValues(repo, config)) {
       const value = written.get(label);

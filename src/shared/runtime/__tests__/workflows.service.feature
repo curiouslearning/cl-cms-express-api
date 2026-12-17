@@ -20,6 +20,11 @@ Feature: GitHub Actions workflows
     And the job "gates" should set "BASE_REF" to "${{ github.base_ref }}"
     And the job "gates" should run "npm run specs:check" after the step using "actions/checkout"
 
+  Scenario: gates requires every fragment stamped on a pull request into main and on a push to main (Git Issue #137)
+    Given the workflow "ci.yml"
+    Then the job "gates" should run "main) git fetch --no-tags --depth=1 origin main && npm run specs:check -- --base FETCH_HEAD --require-stamped ;;"
+    And the job "gates" should run "'') npm run specs:check -- --require-stamped ;;"
+
   Scenario: The Postgres tests run as four shards, each with its own Postgres and the threshold off (Git Issue #131)
     Given the workflow "ci.yml"
     Then the job "test-db-shard" should run the matrix "shard" over "1", "2", "3" and "4"

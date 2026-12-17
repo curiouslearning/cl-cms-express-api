@@ -20,6 +20,9 @@ Templates requiring updates:
   - CLAUDE.md ✅ updated (Workflow, Commands, Spec-driven workflow)
   - docs/specs/DEVSPEC.md, TESTSPEC.md ✅ updated by fragments (stamped at merge)
 Follow-up TODOs: the same change in cl-cms-react-app (its own issue).
+Review fixes (same version, after the independent review of the #137 branch):
+  - Step 9 of the CMS flow names the stamp, for every branch; the release pull request's `gates`
+    runs `specs:check --require-stamped`; a stamp refuses another issue's fragments unless `--all`.
 
 Previous change: 1.8.0 (record kept as written)
 Version change: 1.7.1 → 1.8.0 (MINOR, Git Issue #136, review before the pull request and a daily
@@ -457,7 +460,9 @@ that ships, the exploration workflow for a question.
 
 **CMS flow (order of work).** Nine steps, ending at the merge into `develop`: roadmap feature →
 GitHub issue → read the four living documents → Spec Kit plan → Spec Kit implement → update the
-living documents → review and fix → pull request into `develop` → merge. The issue is assigned
+living documents → review and fix → pull request into `develop` → merge (bring the branch up to
+date with `develop`, stamp with `npm run specs:stamp`, let CI run, merge; this holds for every
+branch, whether or not others are merging). The issue is assigned
 when work starts. The feature map is updated at the merge: the card says merged, waiting for
 release. The agent asks the user when it cannot reach the roadmap or the feature map. Small
 changes follow the CMS flow without the Spec Kit steps.
@@ -470,6 +475,8 @@ working day, and waits. Step 2 is where the release's checks run:
 1. Open a pull request from `develop` into `main` that lists the issues it carries as
    `Closes #n` lines.
 2. It gets a light final review, and CI, the Postgres tests (`test-db`) included, runs again.
+   Its `gates` job runs `npm run specs:check -- --require-stamped`: a fragment not stamped or a
+   count that differs from the code cannot reach `main`.
 3. A person says yes or no. No is a valid answer: on no, the pull request is closed with the
    reason, and the next working day starts again.
 4. It merges into `main` with a merge commit. This publishes the image and opens a pin pull
@@ -548,7 +555,9 @@ Outside fast mode the same gates have also passed locally at every commit (Princ
 
 **Merging several branches.** One at a time: merge `develop` into the branch, run
 `npm run specs:stamp` and commit its result as the branch's last commit (see "Numbers at merge"),
-let CI run again, then merge. If `develop` moves before the merge, revert the stamp commit
+let CI run again, then merge. The stamp takes only the branch's own fragments (the issue its
+name starts with) and refuses those of another issue unless `--all` is passed, so a fragment left
+by another branch is never relabelled. If `develop` moves before the merge, revert the stamp commit
 (`git revert`; no history is rewritten), merge `develop` and stamp again.
 
 ## Living Specs (SDAD) and Spec Kit
