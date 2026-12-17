@@ -306,6 +306,17 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     Given git is not on the PATH
     Then running git in a scenario should fail with "the gate container needs git: "
 
+  Scenario Outline: The stamp date is today in UTC, whatever the machine's time zone
+    Given the repository is committed in git as "137-work"
+    And a fragment "137-devspec.md" with "- A Person — A change."
+    When "npm run specs" is run with "stamp" in the time zone "<zone>"
+    Then "docs/specs/DEVSPEC.md" should be dated today in UTC
+
+    Examples:
+      | zone       |
+      | Etc/GMT-14 |
+      | Etc/GMT+12 |
+
   Scenario: The npm scripts run the entry
     Then the "specs:stamp" script should be "tsx scripts/specs.ts stamp"
     And the "specs:check" script should be "tsx scripts/specs.ts check"

@@ -1,5 +1,5 @@
 // Entry for `npm run specs:stamp` and `npm run specs:check` (Git Issue #137), run from the repository root.
-//   stamp [--dry-run] [--all] [--date YYYY-MM-DD]: the agent, in a branch's last commit after merging `develop`;
+//   stamp [--dry-run] [--all] [--date YYYY-MM-DD] (today in UTC by default): the agent, in a branch's last commit after merging `develop`;
 //     only the branch's own fragments (its name starts with the issue) unless --all.
 //   check [--base <git ref>] [--require-stamped]: CI's `gates` job, against the pull request's base branch;
 //     --require-stamped (a pull request into `main`) refuses any fragment left and always checks the counts.
@@ -43,11 +43,8 @@ function parse(args: readonly string[]): Options | undefined {
   return options;
 }
 
-const today = (): string => {
-  const now = new Date();
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-};
+/** Today in UTC, so the stamp date does not depend on the machine's time zone. */
+const today = (): string => new Date().toISOString().slice(0, 10);
 
 const git = (root: string, args: readonly string[]): { status: number | null; stdout: string } => {
   const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });

@@ -115,7 +115,8 @@ relevant sections before a task and update them in the same pull request (see "S
 - `npm run typecheck` / `npm run lint`
 - `npm run specs:stamp [-- --dry-run] [-- --all] [-- --date YYYY-MM-DD]` — at merge time only: next version for each
   spec document with fragments, their change-log lines, their trace targets, the TESTSPEC's counts (it needs a
-  TESTSPEC fragment to change them); no other document changes; removes the fragments. Only
+  TESTSPEC fragment to change them); no other document changes; removes the fragments. The date is today in UTC
+  unless `--date`. Only
   the branch's own issue's fragments unless `--all`
 - `npm run specs:check [-- --base <git ref>] [-- --require-stamped]` — fragments well formed, TESTSPEC counts match
   the code (unless a TESTSPEC fragment is pending), no version or change log edited by hand next to fragments; CI runs

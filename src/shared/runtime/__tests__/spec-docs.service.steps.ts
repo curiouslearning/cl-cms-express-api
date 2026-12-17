@@ -325,16 +325,29 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     },
   );
 
-  when(/^"npm run specs" is run with "(.*)"$/, (args: string) => {
-    // The entry itself, as the npm scripts run it (tsx), from the temporary repository's root.
+  /** The entry itself, as the npm scripts run it (tsx), from the temporary repository's root. */
+  const runEntry = (args: string, env: NodeJS.ProcessEnv = {}): void => {
     const tsx = require.resolve('tsx/cli', { paths: [repoRoot] });
     const result = spawnSync(
       process.execPath,
       [tsx, path.join(repoRoot, 'scripts/specs.ts'), ...(args === '(none)' ? [] : args.split(' '))],
-      { cwd: root, encoding: 'utf8', timeout: 60_000, env: gitEnv },
+      { cwd: root, encoding: 'utf8', timeout: 60_000, env: { ...gitEnv, ...env } },
     );
     if (result.error) throw result.error;
     run = { status: result.status, output: `${result.stdout}${result.stderr}` };
+  };
+
+  when(/^"npm run specs" is run with "([^"]*)"$/, (args: string) => {
+    runEntry(args);
+  });
+
+  when(/^"npm run specs" is run with "([^"]*)" in the time zone "(.*)"$/, (args: string, zone: string) => {
+    runEntry(args, { TZ: zone });
+  });
+
+  then(/^"(.*)" should be dated today in UTC$/, (file: string) => {
+    expect(run).toMatchObject({ status: 0 });
+    expect(read(file)).toContain(`**Last updated:** ${new Date().toISOString().slice(0, 10)}\n`);
   });
 
   then(/^it should exit (\d+) printing "(.*)"$/, (status: string, text: string) => {
