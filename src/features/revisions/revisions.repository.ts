@@ -1,5 +1,5 @@
 import type { revisionsTable } from './revisions.schema';
-import type { RevisionError, RevisionFile, RevisionSummary, RevisionWarning } from './revisions.types';
+import type { RevisionError, RevisionFile, RevisionManifestRef, RevisionSummary, RevisionWarning } from './revisions.types';
 
 /** A stored revision (the table row). */
 export type RevisionRecord = typeof revisionsTable.$inferSelect;
@@ -30,6 +30,8 @@ export interface FinishOutcome {
   files: RevisionFile[];
   summary: RevisionSummary;
   warnings: RevisionWarning[];
+  /** #121: the manifest each language file was made from; null when not known (a rollback to an older revision). */
+  manifests: RevisionManifestRef[] | null;
 }
 
 export interface FailOutcome {

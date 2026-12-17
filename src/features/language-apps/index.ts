@@ -12,9 +12,9 @@ export function languageAppsModule(deps: LanguageAppOverridesDeps): Router {
 export type { LanguageAppOverridesDeps } from './language-apps.overrides';
 // Spec 039 (CLT-236): the same service as MCP tools.
 export { languageAppsTools } from './mcp/language-apps.tools';
-export { assembleLanguageApps, assembleManifestApps } from './language-apps.assemble';
+export { assembleLanguageApps, assembleManifestApps, assemblePublishedApps } from './language-apps.assemble';
 export { createLanguageAppsBuilder } from './language-apps.builder';
-export type { LanguageAppsBuilder } from './language-apps.builder';
+export type { LanguageAppsBuilder, LanguageAppsBuilderDeps } from './language-apps.builder';
 export { loadLanguageAppsInputs } from './language-apps.inputs';
 export type { LanguageAppsDeps, LanguageAppsInputs } from './language-apps.inputs';
 export { LIVE_VERSION_GUARDED_FOLDERS, pickLiveVersion } from './language-apps.live-version';
@@ -30,6 +30,7 @@ export type {
   LanguageAppList,
   ManifestEntryPins,
   PackRef,
+  PublishedManifest,
 } from './language-apps.types';
 export type { LanguageAppOverrideRecord, LanguageAppOverridesRepository } from './language-apps.repository';
 export { languageAppOverridesFixtures } from './language-apps.fixtures';

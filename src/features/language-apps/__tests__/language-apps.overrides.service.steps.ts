@@ -1,9 +1,19 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { createMockContentItemsRepository } from '@/features/content-items';
 import { createMockEnginesRepository } from '@/features/engines';
+import {
+  createGameManifestsService,
+  createMockGameManifestsRepository,
+  ensureLanguageManifests,
+  type GameManifestsRepository,
+  type GameManifestsService,
+} from '@/features/game-manifests';
+import { createLogger } from '@/shared/http/logging';
 import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
+import { assembleLanguageApps } from '../language-apps.assemble';
 import { createLanguageAppsBuilder } from '../language-apps.builder';
+import { loadLanguageAppsInputs } from '../language-apps.inputs';
 import { createLanguageAppOverridesService, type LanguageAppOverridesService } from '../language-apps.overrides';
 import type { LanguageAppOverrideRecord, LanguageAppOverridesRepository } from '../language-apps.repository';
 import { createMockLanguageAppOverridesRepository } from '../language-apps.repository.mock';
@@ -21,6 +31,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let service: LanguageAppOverridesService;
   let answer: LanguageAppList | undefined;
   let raised: unknown;
+  let manifests: GameManifestsRepository | undefined;
+  let gameManifests: GameManifestsService | undefined;
+  let inputsDeps: Parameters<typeof loadLanguageAppsInputs>[0];
 
   const app = (key: string, code: string): LanguageApp => {
     expect(answer?.langCode).toBe(code);
@@ -34,14 +47,83 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     overrides = createMockLanguageAppOverridesRepository([]);
     const contentItems = createMockContentItemsRepository();
     const engines = createMockEnginesRepository();
+    inputsDeps = { contentItems, engines, overrides };
     service = createLanguageAppOverridesService({
       repository: overrides,
-      builder: createLanguageAppsBuilder({ contentItems, engines, overrides }),
+      builder: createLanguageAppsBuilder(inputsDeps),
       languageExists: (code) => Promise.resolve(LANGUAGES.has(code)),
       now: () => at('12:00'),
     });
     answer = undefined;
     raised = undefined;
+    manifests = undefined;
+    gameManifests = undefined;
+  });
+
+  // #121 T022: the language manifests, made from the lists as the change-over does, wired in as in src/app.ts.
+  given('the changes also go to the language manifests', async () => {
+    const repository = createMockGameManifestsRepository({ manifests: [], entries: [] });
+    const language = (code: string) => Promise.resolve(LANGUAGES.has(code) ? { code, displayName: code.toUpperCase(), status: 'active' } : undefined);
+    await ensureLanguageManifests({
+      repository,
+      languages: () => Promise.resolve([...LANGUAGES].map((code) => ({ code, displayName: code.toUpperCase() }))),
+      slots: (codes) => loadLanguageAppsInputs(inputsDeps, codes),
+      logger: createLogger({ level: 'error', write: () => undefined }),
+      now: () => at('08:00'),
+    });
+    let ids = 0;
+    const manifestService = createGameManifestsService({
+      repository,
+      language,
+      slots: (codes) => loadLanguageAppsInputs(inputsDeps, codes),
+      findItem: (id) => inputsDeps.contentItems.findAll({}).then((items) => items.find((item) => item.id === id)),
+      now: () => at('12:00'),
+      newId: () => `m-new-${String((ids += 1))}`,
+    });
+    manifests = repository;
+    gameManifests = manifestService;
+    service = createLanguageAppOverridesService({
+      repository: overrides,
+      builder: createLanguageAppsBuilder(inputsDeps),
+      languageExists: (code) => Promise.resolve(LANGUAGES.has(code)),
+      now: () => at('12:00'),
+      manifest: {
+        change: (code, by, edit) => manifestService.changeLanguageEntries(code, by, edit),
+        previousList: (code) => createLanguageAppsBuilder(inputsDeps).build(code),
+      },
+    });
+  });
+
+  given(/^the language manifest of "(.*)" is gone$/, async (code: string) => {
+    await manifests?.deleteByLanguage(code);
+  });
+
+  const languageManifest = async (code: string) => {
+    if (!gameManifests) throw new Error('No language manifests in this scenario');
+    return gameManifests.getLanguage(code);
+  };
+
+  then(/^the language manifest of "(.*)" should list "(.*)" at version (\d+), by "(.*)"$/, async (code: string, games: string, version: string, by: string) => {
+    expect(raised).toBeUndefined();
+    const read = await languageManifest(code);
+    const shown = read.entries.map((entry) => {
+      const notes = [...(entry.isDefaultTitle ? [] : [entry.title]), ...(entry.enabled ? [] : ['off'])];
+      return notes.length === 0 ? entry.appKey : `${entry.appKey} (${notes.join(', ')})`;
+    });
+    expect({ games: shown, version: read.version, by: read.updatedBy }).toEqual({ games: games.split(', '), version: Number(version), by });
+  });
+
+  then(/^the game "(.*)" of the language manifest of "(.*)" should pin the newest version of each part$/, async (key: string, code: string) => {
+    const entry = (await languageManifest(code)).entries.find((candidate) => candidate.appKey === key);
+    expect(entry?.packs.map((pack) => pack.pinned?.id ?? null)).toEqual(entry?.packs.map((pack) => pack.newest?.id ?? null));
+  });
+
+  then(/^the previous image should list the apps of "(.*)" as the language manifest does$/, async (code: string) => {
+    const previous = assembleLanguageApps(await loadLanguageAppsInputs(inputsDeps, [code]), code).apps.filter((candidate) => candidate.state !== 'removed');
+    const read = await languageManifest(code);
+    expect(previous.map((candidate) => [candidate.appKey, candidate.title, candidate.state])).toEqual(
+      read.entries.map((entry) => [entry.appKey, entry.title, entry.enabled ? 'on' : 'off']),
+    );
   });
 
   given(
@@ -81,9 +163,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   when(/^"(.*)" orders "(.*)" as "(.*)"$/, (by: string, code: string, keys: string) =>
     attempt(() => service.setOrder(code, keys.split(', '), by)),
   );
-  when(/^"(.*)" in "(.*)" is reset$/, (key: string, code: string) =>
+  when(/^"(.*)" in "(.*)" is reset(?: by "(.*)")?$/, (key: string, code: string, by: string | undefined) =>
     attempt(async () => {
-      await service.reset(code, key);
+      await service.reset(code, key, by ?? 'editor@curiouslearning.org');
       return undefined;
     }),
   );
@@ -101,7 +183,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expectErrorNamed(await captureError(() => service.setOrder(code, keys.split(', '), 'editor@curiouslearning.org')), name);
   });
   then(/^resetting "(.*)" in "(.*)" should raise a (\w+)$/, async (key: string, code: string, name: string) => {
-    expectErrorNamed(await captureError(() => service.reset(code, key)), name);
+    expectErrorNamed(await captureError(() => service.reset(code, key, 'editor@curiouslearning.org')), name);
   });
 
   then(/^the answer should list "(.*)" in "(.*)" as "(.*)"$/, (key: string, code: string, state: string) => {

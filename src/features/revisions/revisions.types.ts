@@ -50,6 +50,11 @@ export interface Revision {
   warnings: RevisionWarning[];
   /** The revision a rollback put back (spec 036); null for a publish. */
   rollbackOf: number | null;
+  /**
+   * #121 FR-019: the manifest (and its version) each language file was made from, in file order; a rollback records
+   * its target's. Absent for revisions published before #121 pull request 2 and for failed ones.
+   */
+  manifests?: RevisionManifestRef[];
 }
 
 /** A revision in the history (spec 036): its error's code and message when it failed, never the stored details. */
@@ -155,6 +160,28 @@ export interface PreviewProblem {
   problem: AppProblem;
 }
 
+/** One pack of an app whose pinned version differs from the live (rolled-back) files (#121 FR-026). */
+export interface RollbackWarningPack {
+  kind: PackKind;
+  live: PackSide | null;
+  pinned: PackSide;
+}
+
+/**
+ * #121 FR-026 (research R16): the live revision is a rollback, and publishing now sends the manifests' current pins
+ * again. Lists each app present on both sides whose pinned packs differ from the live files, by language code then the
+ * language file's order, at most `ROLLBACK_WARNING_MAX_APPS` (`appsTotal` counts them all). It informs; Publish never
+ * refuses because of it.
+ */
+export interface RollbackWarning {
+  code: 'REPUBLISHES_CURRENT_PINS';
+  liveRevision: number;
+  rollbackOf: number;
+  message: string;
+  apps: { langCode: string; appId: string; title: string; packs: RollbackWarningPack[] }[];
+  appsTotal: number;
+}
+
 /** `GET /api/revisions/preview`: what a publish now would change; nothing is written or recorded. */
 export interface RevisionPreview {
   /** The live revision compared against; null before the first publish. */
@@ -165,4 +192,6 @@ export interface RevisionPreview {
   anythingToPublish: boolean;
   changes: LanguageChange[];
   problems: PreviewProblem[];
+  /** #121: only when the live revision is a rollback and some app's pins differ from the live files. */
+  rollbackWarning?: RollbackWarning;
 }

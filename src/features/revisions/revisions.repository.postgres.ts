@@ -60,8 +60,8 @@ export function createPostgresRevisionsRepository(db: Database): RevisionsReposi
     holds: async (number) =>
       (await db.select({ number: revisions.number }).from(revisions).where(and(eq(revisions.number, number), isRunning))).length > 0,
 
-    finish: (number, { finishedAt, files, summary, warnings }) =>
-      update(number, { state: 'published', finishedAt, files, summary, warnings }),
+    finish: (number, { finishedAt, files, summary, warnings, manifests }) =>
+      update(number, { state: 'published', finishedAt, files, summary, warnings, manifests }),
 
     fail: (number, { finishedAt, error, files, summary }) => update(number, { state: 'failed', finishedAt, error, files, summary }),
 

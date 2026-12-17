@@ -292,4 +292,12 @@ export const gameManifestsRepositoryContract =
       const all = await store.findAll();
       for (const each of all) each.name = 'changed';
     });
+
+    then(/^the step "(.*)" should (not )?be done$/, async (name: string, not: string | undefined) => {
+      expect(await (await ready()).stepDone(name)).toBe(not === undefined);
+    });
+
+    when(/^I record the step "(.*)"$/, async (name: string) => {
+      await (await ready()).recordStep(name, LATER);
+    });
   };

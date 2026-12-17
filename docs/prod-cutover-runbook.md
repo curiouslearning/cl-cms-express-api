@@ -202,8 +202,8 @@ To take a load back before prod is used (before step 9), for example when the ve
 explain:
 
 1. Stop prod's API (`... stop api`, same compose prefix as step 5b) so nothing writes meanwhile.
-2. Empty the moved tables in one statement, as `docs/content-copy.md` lists them (27 tables), for example with
-   `psql "$DATABASE_URL" -c 'truncate table languages, graphemes, ..., language_app_overrides'`. Users, sessions, tokens
+2. Empty the moved tables in one statement, as `docs/content-copy.md` lists them (29 tables), for example with
+   `psql "$DATABASE_URL" -c 'truncate table languages, graphemes, ..., language_app_overrides, game_manifests, game_manifest_entries'`. Users, sessions, tokens
    and the other tables that stay behind are untouched. Or restore the backup of step 4a.
 3. Remove the bundle's files from prod's uploads bucket: the keys are the bundle's `files/uploads/...` paths without
    that prefix (`gcloud storage rm gs://<bucket>/<key>`). There is no record of the uploads bucket before the load:

@@ -90,13 +90,18 @@ Feature: Preview what a publish would change (spec 036, CLT-220)
     And the response field "changes.0.apps.0.titleChange.to" should equal "Alimenta al monstruo"
     And the response field "changes.0.apps.0.change" should equal "changed"
 
-  Scenario: A new language pack version shows the old and the new pack with their versions (AC2, I7)
+  Scenario: A new language pack version, once pinned, shows the old and the new pack with their versions (AC2, I7; #121)
     Given the language "es" can be published with the app "ftm"
     And I am signed in as an editor
     When I POST "/api/revisions"
-    Given a new version of the "ftm" language pack of "es" is uploaded
+    Given a new version of the "ftm" language pack of "es" is uploaded, remembered as "newLang"
     And the language "es" can be published with the app "ftm"
     When I GET "/api/revisions/preview"
+    Then the response field "changes" should be a list of 0 items
+    When I GET "/api/game-manifests/language/es"
+    And I remember the response field "id" as "es"
+    And I send PUT "/api/game-manifests/{{es}}/entries/ftm/pins/lang" with the body { "itemId": "{{newLang}}" }
+    And I GET "/api/revisions/preview"
     Then the response field "changes.0.apps.0.packs.0.kind" should equal "lang"
     And the response field "changes.0.apps.0.packs.0.to.version" should be one more than the response field "changes.0.apps.0.packs.0.from.version"
 

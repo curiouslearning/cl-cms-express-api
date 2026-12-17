@@ -367,6 +367,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expectErrorNamed(await captureError(() => service.pin(id, key, kind as GameManifestPackKind, item, undefined, 'e@x.org')), name);
   });
 
+  // T047: a language that lost its language manifest gets it back when it is read.
+  when(/^the language manifest of "(.*)" is read$/, async (code: string) => {
+    answer = await service.getLanguage(code);
+  });
+
   // T009: a new language's manifest.
   when(/^the language manifest of "(.*)" is made$/, async (code: string) => {
     await service.createLanguageManifest(code);

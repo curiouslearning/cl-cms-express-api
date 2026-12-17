@@ -1,9 +1,15 @@
 import { contentItemsFixtures } from './content-items.fixtures';
 import { logicalKey, newestFirst, type ContentItemRecord, type ContentItemsRepository } from './content-items.repository';
 
+export interface MockContentItemsOptions {
+  /** Which of these ids a manifest pins (#121 review; wired to the game-manifests mock in repositories.ts). */
+  pinned?: (ids: readonly string[]) => Promise<ReadonlySet<string>>;
+}
+
 /** In-memory content-items repository over a private copy of the seed. */
 export function createMockContentItemsRepository(
   seed: ContentItemRecord[] = contentItemsFixtures(),
+  { pinned = () => Promise.resolve(new Set<string>()) }: MockContentItemsOptions = {},
 ): ContentItemsRepository {
   const rows = new Map(structuredClone(seed).map((row) => [row.id, row]));
   const allocated = new Map<string, number>();
@@ -31,6 +37,14 @@ export function createMockContentItemsRepository(
     },
 
     deleteByIds: (ids) => Promise.resolve(ids.filter((id) => rows.delete(id)).length),
+
+    // Nothing is awaited between the pin check and the delete, so no other write of the mock comes between them.
+    deleteUnpinned: async (ids) => {
+      const present = [...new Set(ids)].filter((id) => rows.has(id));
+      const pins = await pinned(present);
+      const deleted = present.filter((id) => !pins.has(id) && rows.delete(id));
+      return { deleted, pinned: present.filter((id) => pins.has(id)) };
+    },
 
     insert: (row) => {
       rows.set(row.id, structuredClone(row));

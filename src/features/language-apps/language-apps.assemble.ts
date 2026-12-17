@@ -15,6 +15,7 @@ import type {
   LanguageAppList,
   ManifestEntryPins,
   PackRef,
+  PublishedManifest,
 } from './language-apps.types';
 
 const ref = (item: ContentItemRecord): PackRef => ({ id: item.id, kind: item.kind, version: item.version });
@@ -234,4 +235,47 @@ export function assembleManifestApps(
       }),
     );
   return { langCode, apps, visibleCount: apps.filter((app) => app.visible).length };
+}
+
+/** Each pack with the newest version of its part (#121): the one live-version rule over the part's versions. */
+const withNewest = (inputs: LanguageAppsInputs, langCode: string, app: LanguageApp): LanguageApp => {
+  const versionsOf = (pack: ChosenPack): ContentItemRecord[] => {
+    if (pack.kind === 'engine') return inputs.enginePacks.filter((item) => item.engineSlug === app.engineSlug);
+    const book = app.bookSlug ?? '';
+    const pool = pack.kind === 'core' ? inputs.corePacks : inputs.langPacks.filter((item) => item.langCode === langCode);
+    return pool.filter((item) => item.engineSlug === app.engineSlug && item.bookSlug === book);
+  };
+  return {
+    ...app,
+    packs: app.packs.map((pack) => {
+      const newest = pickLiveVersion(versionsOf(pack));
+      return newest === undefined ? pack : { ...pack, newest: { id: newest.id, version: newest.version } };
+    }),
+  };
+};
+
+/**
+ * The app list Publish, the preview, the Apps tab and every other reader see (#121 T018): the published manifest's
+ * games in position order, with the versions they pin, then the games that have a language pack in the language and
+ * are not in the manifest, as `removed` (described as the automatic list describes them, in its order). A language
+ * without a manifest lists only those. Each pack carries the newest version of its part. Pure.
+ */
+export function assemblePublishedApps(
+  inputs: LanguageAppsInputs,
+  langCode: string,
+  manifest: PublishedManifest | undefined,
+): LanguageAppList {
+  const entries = manifest?.entries ?? [];
+  const games = assembleManifestApps(inputs, langCode, entries).apps;
+  const taken = new Set(games.map((app) => app.appKey));
+  const removed = assembleLanguageApps(inputs, langCode)
+    .apps.filter((app) => !taken.has(app.appKey))
+    .map((app): LanguageApp => ({ ...app, state: 'removed', visible: false }));
+  const apps = [...games, ...removed].map((app) => withNewest(inputs, langCode, app));
+  return {
+    langCode,
+    apps,
+    visibleCount: apps.filter((app) => app.visible).length,
+    manifest: manifest === undefined ? null : { id: manifest.id, version: manifest.version },
+  };
 }

@@ -84,3 +84,59 @@ Feature: Today's app lists become the language manifests at the first start (#12
     Given storing the manifest of "ha" fails
     And the language "ha" (Hausa) has no pack
     Then ensuring the language manifests should fail
+
+  # T042: pull request 1 made the manifests once and kept nothing in step. Pull request 2's first start rebuilds every
+  # language manifest nobody has edited (version 1, made by "system") from the app list of that moment, then records
+  # the step, so it never runs again.
+  Scenario: The app list changed after pull request 1 made the manifests: the untouched ones are rebuilt (T042)
+    Given the language manifests were made at a first start of pull request 1
+    And the language pack of "letter-trace" in "sw" v1, added later
+    And "ftm" was removed from the Apps tab of "sw"
+    And the pack "engine" of "crwp" v5 was uploaded later
+    When the language manifests are ensured
+    Then the language manifest of "sw" should list "crwp:the-cat, letter-trace, crwp:the-dog"
+    And the game "crwp:the-cat" of "sw" should pin "engine-crwp-v5, core-crwp-the-cat-v2, lang-crwp-the-cat-sw-v7"
+    And the language manifest of "sw" should be named "Swahili" at version 1, made by "system" at 08:00
+    And "game manifest rebuilt" should have been logged only for "en, sw"
+
+  Scenario: A language manifest an editor changed is not rebuilt (T042)
+    Given the language manifests were made at a first start of pull request 1
+    And an editor removed "ftm" from the language manifest of "sw"
+    And the pack "engine" of "crwp" v5 was uploaded later
+    When the language manifests are ensured
+    Then the language manifest of "sw" should list "crwp:the-cat, crwp:the-dog"
+    And the game "crwp:the-cat" of "sw" should pin "engine-crwp-v4, core-crwp-the-cat-v2, lang-crwp-the-cat-sw-v7"
+    And "game manifest rebuilt" should have been logged only for "en"
+
+  Scenario: The rebuild runs once: a later start rebuilds nothing (T042)
+    Given the language manifests were made at a first start of pull request 1
+    And the language manifests are ensured
+    And the pack "engine" of "crwp" v5 was uploaded later
+    And the language pack of "letter-trace" in "sw" v1, added later
+    When the language manifests are ensured
+    Then the language manifest of "sw" should list "crwp:the-cat, ftm, crwp:the-dog"
+    And the game "crwp:the-cat" of "sw" should pin "engine-crwp-v4, core-crwp-the-cat-v2, lang-crwp-the-cat-sw-v7"
+    And "game manifest rebuilt" should have been logged only for "en, sw"
+
+  Scenario: A database whose manifests this version made never rebuilds them, a new language's empty one included (T042)
+    Given the language manifests are ensured
+    And the language "ha" (Hausa) has no pack
+    And the language manifests are ensured
+    And the language pack of "ftm" in "ha" v1, added later
+    And the pack "engine" of "crwp" v5 was uploaded later
+    When the language manifests are ensured
+    Then the language manifest of "ha" should list ""
+    And the game "crwp:the-cat" of "sw" should pin "engine-crwp-v4, core-crwp-the-cat-v2, lang-crwp-the-cat-sw-v7"
+    And "game manifest rebuilt" should have been logged only for ""
+
+  # T018 (SC-001): the change-over is byte-safe. The v2 files Publish generates from the freshly made language manifests
+  # equal, byte for byte, those it generated from the app lists before; the preview compares exactly these files with
+  # the live revision, so it is unchanged too.
+  Scenario: Publish from the freshly made manifests writes the same bytes as from the app lists (T018)
+    Given the language pack of "letter-trace" in "sw" v1, removed from the Apps tab
+    And the language pack of "ftm" in "sw" v4, not ready
+    When the language manifests are ensured
+    Then the v2 files from the language manifests should equal those from the app lists, byte for byte, and list 2 apps
+
+  Scenario: The same holds for 300 generated sets of packs, overrides and languages (T018)
+    Then for 300 generated sets of packs and overrides, the v2 files from the freshly made manifests should equal those from the app lists, byte for byte

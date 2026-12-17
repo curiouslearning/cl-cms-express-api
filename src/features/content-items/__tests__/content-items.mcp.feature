@@ -79,6 +79,22 @@ Feature: Inventory tools: game library versions and their notes (CLT-159)
     Then the result "inLiveRevision" equals true
 
   @tool:content_items_list @tool:content_items_get
+  Scenario: A version a manifest pins names the manifests; a newer upload is newest but pinned by none (#121 T026)
+    Given an "upload" token owned by a "contributor"
+    And a new version of the "ftm" language pack of "en" is uploaded, remembered as "v3"
+    And I call the tool "game_manifests_get" with {"language":"en"}
+    And I remember the result field "id" as "enManifest"
+    When I call the tool "content_items_list" with {"language":"en","engineSlug":"ftm"}
+    Then apart from "newest,inLiveRevision", the result "contentItems" matches the REST response of GET "/api/content-items?langCode=en&engineSlug=ftm"
+    And the version "c0000000-0000-4000-8000-000000000012" in the result "contentItems" has "pinnedBy" equal to [{"id":"{{enManifest}}","name":"English","langCode":"en"}]
+    When I call the tool "content_items_get" with {"id":"{{v3}}"}
+    Then the result "newest" equals true
+    And the result has no "pinnedBy"
+    When I call the tool "content_items_get" with {"id":"c0000000-0000-4000-8000-000000000012"}
+    Then the result "pinnedBy.0.langCode" equals "en"
+    And the result "pinnedBy.0.name" equals "English"
+
+  @tool:content_items_list @tool:content_items_get
   Scenario: Each book is a slot of its own, in the list and for one version
     Given an "upload" token owned by a "contributor"
     When I call the tool "content_items_list" with {"engineSlug":"crwp"}
@@ -91,11 +107,12 @@ Feature: Inventory tools: game library versions and their notes (CLT-159)
     Then the result "newest" equals true
 
   @tool:content_items_list
-  Scenario: The listing explains status, newest and inLiveRevision
+  Scenario: The listing explains status, newest, pinnedBy and inLiveRevision (#121: newest no longer says it ships)
     Given an "upload" token owned by a "contributor"
     When I list the tools
-    Then the listed tool "content_items_list" output field "contentItems.status" should be described with "read newest and inLiveRevision instead"
-    And the listed tool "content_items_list" output field "contentItems.newest" should be described with "the next Publish would ship for that slot, if its app is published"
+    Then the listed tool "content_items_list" output field "contentItems.status" should be described with "read pinnedBy, newest and inLiveRevision instead"
+    And the listed tool "content_items_list" output field "contentItems.newest" should be described with "ships only once a manifest pins it"
+    And the listed tool "content_items_list" output field "contentItems.pinnedBy" should be described with "what the next Publish ships"
     And the listed tool "content_items_list" output field "contentItems.inLiveRevision" should be described with "what devices get now"
 
   @tool:content_items_list @tool:content_items_get

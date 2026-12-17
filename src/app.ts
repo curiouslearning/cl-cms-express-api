@@ -557,18 +557,32 @@ export function buildCms({
   });
 
   // The spec 029 builder: the apps each language publishes, for Publish and for the asset sets.
-  const languageApps = createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides });
+  // #121 T018: the lists are the language manifests' games with their pinned versions (then the games not in them, as
+  // removed); Publish, the preview, the asset sets, Home, the activity library and the requirements tools read them.
+  const languageApps = createLanguageAppsBuilder({
+    contentItems: repos.contentItems,
+    engines: repos.engines,
+    overrides: repos.languageAppOverrides,
+    manifests: (codes) => gameManifests.publishedManifests(codes),
+  });
   // CLT-159 and spec 086: the requirements read tools; the gaps tool adds the language's app entry for the game.
   mcp.register(requirementsTools(requirements, { appOf: async (code, appKey) => (await languageApps.build(code)).apps.find((app) => app.appKey === appKey) }));
   // Git Issue #113: REST's admin-only requirements writes, for an edit token whose owner is an admin.
   mcp.register(requirementsWriteTools(requirements));
   // Spec 035 (CLT-213): the overrides of each language's apps. The REST routes and the MCP tools (spec 039, CLT-236)
   // share these deps, so both apply the same rules.
+  // #121 T022: each change also goes to the language manifest; the old choices are kept in step with it, so the
+  // previous image (which builds its lists from them alone, the automatic rule) publishes the same games, titles and order.
+  const previousImageApps = createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides });
   const languageAppsDeps: LanguageAppOverridesDeps = {
     repository: repos.languageAppOverrides,
     builder: languageApps,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     now: revisionsDeps?.now ?? (() => new Date()),
+    manifest: {
+      change: (code, by, edit) => gameManifests.changeLanguageEntries(code, by, edit),
+      previousList: (code) => previousImageApps.build(code),
+    },
   };
   mcp.register(languageAppsTools(languageAppsDeps));
   // #121: the manifest read tools; writes stay on REST until #122.
@@ -598,6 +612,8 @@ export function buildCms({
     languages: repos.languages,
     // Spec 035 (CLT-213): deletes keep what the live and the last 10 revisions use.
     packReferences: createRevisionPackReferences(repos.revisions, revisionsDeps?.now ?? (() => new Date())),
+    // #121: a version a manifest pins is never deleted, forced or not, nor superseded.
+    pinnedBy: (ids) => gameManifests.pinnedBy(ids),
     pendingDeletions: repos.pendingPackDeletions,
     objects: repos.objects,
     contentObjects: repos.contentObjects,

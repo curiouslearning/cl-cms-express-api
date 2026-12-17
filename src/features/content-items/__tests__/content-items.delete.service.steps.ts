@@ -12,7 +12,8 @@ import { createMockPendingPackDeletionsRepository } from '../content-items.pendi
 import type { ContentItemsRepository } from '../content-items.repository';
 import { createMockContentItemsRepository } from '../content-items.repository.mock';
 import { createContentItemsService } from '../content-items.service';
-import type { PackReferences } from '../content-items.types';
+import type { PackReferences, PinningManifest } from '../content-items.types';
+import { captureError } from '@test/support/service-steps';
 
 const publicKeys = (id: string): string[] => [packManifestPath(id), `static/packs/${id}/files/a.png`, iconPath(id)];
 const nothingUsed = (): PackReferences => ({ liveRevision: null, live: new Set(), recent: new Set(), publishRunning: false });
@@ -25,10 +26,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let reads: PackReferences[];
   let id = '';
   let answer: Response | undefined;
+  let pins: Map<string, PinningManifest[]>;
+  let pinnedAfterCheck = false;
+  let refusal: unknown;
 
   given(/^the mock content with the public files of "(.*)"$/, async (itemId: string) => {
     id = itemId;
-    repository = createMockContentItemsRepository();
+    pins = new Map();
+    pinnedAfterCheck = false;
+    // The repository's own pin check (#121 review) reads the same pins as the service's port.
+    repository = createMockContentItemsRepository(undefined, { pinned: (ids) => Promise.resolve(new Set(ids.filter((one) => pins.has(one)))) });
     pending = createMockPendingPackDeletionsRepository();
     failing = new Set();
     reads = [nothingUsed(), nothingUsed()];
@@ -56,6 +63,37 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     // route answers the service's value (Git Issue #71).
     const liveOnly: PackReferences = { ...nothingUsed(), liveRevision: 1, live: new Set([used]) };
     reads = [liveOnly, liveOnly];
+  });
+
+  given(/^the manifest "(.*)" of "(.*)" pins "(.*)"$/, (name: string, langCode: string, itemId: string) => {
+    pins.set(itemId, [...(pins.get(itemId) ?? []), { id: `m-${langCode}`, name, langCode }]);
+  });
+
+  given(/^the manifest "(.*)" of "(.*)" pins "(.*)" just after the service's pin check$/, (name: string, langCode: string, itemId: string) => {
+    pins.set(itemId, [...(pins.get(itemId) ?? []), { id: `m-${langCode}`, name, langCode }]);
+    pinnedAfterCheck = true;
+  });
+
+  when(/^"(.*)" tries to delete "(.*)" with force$/, async (by: string, itemId: string) => {
+    let read = 0;
+    let checks = 0;
+    const service = createContentItemsService({
+      repository,
+      engines: createMockEnginesRepository(),
+      languages: createMockLanguagesRepository(),
+      packReferences: () => Promise.resolve(reads[Math.min(read++, reads.length - 1)] ?? nothingUsed()),
+      // The first check answers no pin when the pin lands just after it.
+      pinnedBy: (ids) =>
+        Promise.resolve(pinnedAfterCheck && checks++ === 0 ? new Map() : new Map(ids.flatMap((one) => (pins.has(one) ? [[one, pins.get(one) ?? []] as const] : [])))),
+      pendingDeletions: pending,
+      contentObjects: store,
+    });
+    refusal = await captureError(() => service.deleteVersion(itemId, { force: true, by }));
+  });
+
+  then(/^the delete should be refused with "(.*)" naming the manifest "(.*)" of "(.*)"$/, async (code: string, name: string, langCode: string) => {
+    expect(refusal).toMatchObject({ status: 409, code, details: { manifests: [{ id: `m-${langCode}`, name, langCode }] } });
+    expect(await repository.findById(id)).toBeDefined();
   });
 
   given(/^the content store fails to delete the icon of "(.*)"$/, (itemId: string) => {

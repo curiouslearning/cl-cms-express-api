@@ -1,6 +1,7 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import type { ContentItemRecord } from '@/features/content-items';
-import type { LanguageAppOverrideRecord } from '@/features/language-apps';
+import { assembleLanguageApps, assemblePublishedApps, type LanguageAppList, type LanguageAppOverrideRecord, type LanguageAppsInputs } from '@/features/language-apps';
+import { generateV2Files, type V2Files } from '@/features/v2-publish';
 import { createLogger } from '@/shared/http/logging';
 import { captureError } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
@@ -14,6 +15,100 @@ import { cell, inputsOf, list, packRecord } from './game-manifests.test-data';
 type Row = Record<string, string>;
 
 const NOW = new Date('2026-12-17T08:00:00.000Z');
+
+/** An active language as the generator reads it. */
+const languageRow = (code: string) => ({
+  code,
+  status: 'active' as const,
+  displayName: code.toUpperCase(),
+  displayNameNative: code,
+  languageInEnglishName: code.toUpperCase(),
+  script: 'Latin' as const,
+  direction: 'ltr' as const,
+});
+
+/** The v2 files of one publish from these app lists (the generator Publish and the preview call). */
+const filesOf = (lists: readonly LanguageAppList[]): V2Files =>
+  generateV2Files({
+    revision: 1,
+    publishedAt: '2026-12-17T08:00:00.000Z',
+    languages: lists.map((apps) => ({ language: languageRow(apps.langCode), apps })),
+  });
+
+/** A small seeded random source (mulberry32), so a failing set can be found again. */
+const random = (seed: number) => {
+  let state = seed >>> 0;
+  return (): number => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
+/** One generated set: packs of two engines, three books (one without a book record), three languages, and overrides. */
+const generatedSet = (seed: number): { codes: string[]; inputs: LanguageAppsInputs } => {
+  const next = random(seed);
+  const pick = <T>(values: readonly T[]): T => values[Math.floor(next() * values.length)] as T;
+  const codes = ['sw', 'en', 'ha'];
+  const packs: ContentItemRecord[] = [];
+  const versionsOf = (): number[] => [...new Set(Array.from({ length: Math.floor(next() * 4) }, () => 1 + Math.floor(next() * 9)))];
+  const add = (kind: string, engine: string, book: string, lang: string): void => {
+    for (const version of versionsOf()) {
+      packs.push(packRecord({ kind, engine, book, lang, version: String(version), ready: next() < 0.85 ? 'yes' : 'no', icon: next() < 0.9 ? 'yes' : 'no' }));
+    }
+  };
+  add('engine', 'ftm', '', '');
+  add('engine', 'crwp', '', '');
+  for (const book of ['the-cat', 'the-dog', 'the-bird']) add('core', 'crwp', book, '');
+  for (const code of codes) {
+    add('lang', 'ftm', '', code);
+    add('lang', 'ghost', '', code);
+    for (const book of ['the-cat', 'the-dog', 'the-bird']) add('lang', 'crwp', book, code);
+  }
+  const keys = ['ftm', 'ghost', 'crwp:the-cat', 'crwp:the-dog', 'crwp:the-bird'];
+  const rows: LanguageAppOverrideRecord[] = [];
+  for (const code of codes) {
+    for (const key of keys) {
+      if (next() < 0.5) continue;
+      rows.push({
+        langCode: code,
+        appKey: key,
+        state: pick(['on', 'on', 'off', 'removed'] as const),
+        title: pick([null, null, '  ', 'Zebra', 'apple', 'The Cat']),
+        sortOrder: pick([null, null, 1, 2, 3, 3]),
+        updatedBy: 'editor@curiouslearning.org',
+        updatedAt: NOW,
+      });
+    }
+  }
+  return { codes, inputs: { ...inputsOf(packs), overrides: rows } };
+};
+
+/** Old: the app lists Publish generated from before the change-over. New: the lists from the manifests it made. */
+const compareFiles = async (codes: readonly string[], given: LanguageAppsInputs): Promise<{ before: V2Files; after: V2Files }> => {
+  // The v2 schema wants a real SHA-256 for an icon.
+  const inputs = { ...given, langPacks: given.langPacks.map((item) => (item.iconSha256 === null ? item : { ...item, iconSha256: 'a'.repeat(64) })) };
+  const before = filesOf(codes.map((code) => assembleLanguageApps(inputs, code)));
+  const store = createMockGameManifestsRepository({ manifests: [], entries: [] });
+  await ensureLanguageManifests({
+    repository: store,
+    languages: () => Promise.resolve(codes.map((code) => ({ code, displayName: code }))),
+    slots: () => Promise.resolve(inputs),
+    logger: createLogger({ level: 'error', write: () => undefined }),
+    now: () => NOW,
+  });
+  const lists = await Promise.all(
+    codes.map(async (code) => {
+      const manifest = await store.findLanguageManifest(code);
+      if (!manifest) throw new Error(`No language manifest of "${code}"`);
+      const entries = await store.findEntries([manifest.id]);
+      return assemblePublishedApps(inputs, code, { langCode: code, id: manifest.id, version: manifest.version, entries });
+    }),
+  );
+  return { before, after: filesOf(lists) };
+};
 
 const steps: StepDefinitions = ({ given, when, then, and }) => {
   let languages: { code: string; displayName: string }[] = [];
@@ -40,9 +135,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       return repository.findLanguageManifest(code);
     },
   });
-  const ensure = () => {
+  /** `asPullRequest1`: the start-up step as pull request 1 ran it, which knew no rebuild and recorded no step. */
+  const ensure = (asPullRequest1 = false) => {
     starts += 1;
     const seen = counted();
+    const part1 = asPullRequest1 ? { stepDone: () => Promise.resolve(true), recordStep: () => Promise.resolve() } : {};
     const insert: GameManifestsRepository['insert'] = async (stored) => {
       if (stored.manifest.langCode === failFor) throw new Error('disk full');
       if (stored.manifest.langCode === madeMeanwhile) {
@@ -53,7 +150,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       return repository.insert(stored);
     };
     return ensureLanguageManifests({
-      repository: { ...seen, insert },
+      repository: { ...seen, insert, ...part1 },
       languages: () => Promise.resolve(languages),
       slots: () => Promise.resolve(inputs()),
       logger: createLogger({ level: 'info', write: (line) => logs.push(line) }),
@@ -100,9 +197,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     }));
   });
 
-  given(/^the language pack of "(.*)" in "(.*)" v(\d+), (removed from the Apps tab|not ready)$/, (engine: string, code: string, version: string, how: string) => {
+  given(/^the language pack of "(.*)" in "(.*)" v(\d+), (removed from the Apps tab|not ready|added later)$/, (engine: string, code: string, version: string, how: string) => {
     packs.push(packRecord({ kind: 'lang', engine, lang: code, version, ready: how === 'not ready' ? 'no' : 'yes' }));
-    if (how !== 'not ready') {
+    if (how === 'removed from the Apps tab') {
       overrides.push({ langCode: code, appKey: engine, state: 'removed', title: null, sortOrder: null, updatedBy: 'editor@curiouslearning.org', updatedAt: NOW });
     }
   });
@@ -192,6 +289,30 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(reads).toEqual(Array.from({ length: starts }, () => 'findAll {"purpose":"language"}'));
   });
 
+  then(/^the v2 files from the language manifests should equal those from the app lists, byte for byte, and list (\d+) apps$/, async (count: string) => {
+    const { before, after } = await compareFiles(['sw', 'en'], inputs());
+    expect([...after.entries()]).toEqual([...before.entries()]);
+    const appsIn = [...after.entries()].filter(([path]) => path.includes('/languages/')).flatMap(([, text]) => (JSON.parse(text) as { apps: unknown[] }).apps);
+    expect(appsIn).toHaveLength(Number(count));
+  });
+
+  then(
+    /^for (\d+) generated sets of packs and overrides, the v2 files from the freshly made manifests should equal those from the app lists, byte for byte$/,
+    async (count: string) => {
+      let published = 0;
+      for (let seed = 1; seed <= Number(count); seed += 1) {
+        const { codes, inputs: generated } = generatedSet(seed);
+        const { before, after } = await compareFiles(codes, generated);
+        if (JSON.stringify([...after.entries()]) !== JSON.stringify([...before.entries()])) {
+          throw new Error(`Generated set ${String(seed)}: the files differ`);
+        }
+        if (before.size > 1) published += 1;
+      }
+      // The sets are not all empty: most of them publish something.
+      expect(published).toBeGreaterThan(Number(count) / 2);
+    },
+  );
+
   given(/^another instance makes the language manifest of "(.*)" just before this start stores it$/, (code: string) => {
     madeMeanwhile = code;
   });
@@ -208,10 +329,25 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect((await repository.findAll({ purpose: 'language' })).map((manifest) => manifest.langCode)).toEqual(list(codes));
   });
 
-  then(/^"game manifest made" should have been logged only for "(.*)"$/, (codes: string) => {
+  given('the language manifests were made at a first start of pull request 1', async () => {
+    await ensure(true);
+  });
+
+  given(/^"(.*)" was removed from the Apps tab of "(.*)"$/, (key: string, code: string) => {
+    overrides = [
+      ...overrides.filter((row) => !(row.langCode === code && row.appKey === key)),
+      { langCode: code, appKey: key, state: 'removed', title: null, sortOrder: null, updatedBy: 'editor@curiouslearning.org', updatedAt: NOW },
+    ];
+  });
+
+  given(/^the pack "(.*)" of "(.*)" v(\d+) was uploaded later$/, (kind: string, engine: string, version: string) => {
+    packs.push(packRecord({ kind, engine, version }));
+  });
+
+  then(/^"game manifest (made|rebuilt)" should have been logged only for "(.*)"$/, (what: string, codes: string) => {
     const made = logs
       .map((line) => JSON.parse(line) as { msg: string; langCode?: string })
-      .filter((line) => line.msg === 'game manifest made')
+      .filter((line) => line.msg === `game manifest ${what}`)
       .map((line) => line.langCode);
     expect(made.sort()).toEqual(list(codes));
   });

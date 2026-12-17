@@ -151,3 +151,17 @@ Feature: GET /api/languages/{code}/assets (CLT-130, F25)
     Given I am not signed in
     When I GET "/api/languages/en/assets"
     Then the response status should be 401
+
+  Scenario: The asset set follows the language manifest: a game switched off there is not checked (#121 T018)
+    Given I am signed in as an editor
+    And the language "en" can be published with the app "ftm"
+    And I GET "/api/game-manifests/language/en"
+    And I remember the response field "id" as "en"
+    And I PATCH "/api/game-manifests/{{en}}/entries/ftm" with:
+      """
+      { "enabled": false }
+      """
+    When I GET "/api/languages/en/assets"
+    Then the response status should be 200
+    And the response field "published" should equal false
+    And the response field "apps" should be a list of 0 items

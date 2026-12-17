@@ -16,15 +16,21 @@ Feature: The content copy plan and its table port (spec 084, Git Issue #84)
       | pending_pack_deletions      |
       | previews                    |
       | revisions                   |
+      | game_manifest_steps         |
 
   Scenario: The requirement lists move, after the engines and books (Git Issue #105, finding (c))
     Then the tables "engine_requirement_versions, requirement_activations" should be moved after "engines, cores", with no language and no files
+
+  Scenario: The manifests move after the content items and the old choices, their games after them (#121 T027)
+    Then the table "game_manifests" should be moved after "content_items, language_app_overrides", its language in "lang_code", with no files
+    And the table "game_manifest_entries" should be moved after "game_manifests", its language from "game_manifests" through "manifest_id", with no files
 
   Scenario: A child table comes after the parent it takes its language from
     Then every moved table with a parent should come after that parent
 
   Scenario Outline: A row's language comes from its own column or from its parent row
     Given a "graphemes" row "g1" of language "fr"
+    And a "game_manifests" row "m1" of language "sw"
     Then the language of a "<table>" row <row> should be "<language>"
 
     Examples:
@@ -32,6 +38,7 @@ Feature: The content copy plan and its table port (spec 084, Git Issue #84)
       | languages       | with code "fr"               | fr       |
       | words           | with language_code "sw"      | sw       |
       | grapheme_sounds | with grapheme_id "g1"        | fr       |
+      | game_manifest_entries | with manifest_id "m1"  | sw       |
       | content_items   | with lang_code ""            | -        |
       | engines         | with slug "ftm"              | -        |
 

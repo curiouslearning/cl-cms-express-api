@@ -27,6 +27,8 @@ export interface ContentItem {
   promotedBy: string | null;
   promotedAt: string | null;
   createdAt: string;
+  /** #121: the manifests that pin this version; absent when none does (list and get only). */
+  pinnedBy?: PinningManifest[];
 }
 
 export interface PromotionResult {
@@ -76,6 +78,13 @@ export interface PackReferences {
   recent: ReadonlySet<string>;
   /** A publish is running: it may list any version that still had a row when it read the CMS (spec 035 T010). */
   publishRunning: boolean;
+}
+
+/** A manifest that pins a version (#121; from the game-manifests feature). */
+export interface PinningManifest {
+  id: string;
+  name: string;
+  langCode: string;
 }
 
 /** What deleting one version did (spec 035). */

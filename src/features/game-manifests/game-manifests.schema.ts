@@ -64,3 +64,12 @@ export const gameManifestEntriesTable = pgTable(
     index('game_manifest_entries_lang_item').on(table.langItemId),
   ],
 );
+
+/**
+ * One-time start-up steps of the manifests that are done (#121 T042): a row per step, by name. The rebuild of the
+ * untouched language manifests at pull request 2's first start records itself here so it never runs again.
+ */
+export const gameManifestStepsTable = pgTable('game_manifest_steps', {
+  name: text('name').primaryKey(),
+  doneAt: instant('done_at').notNull(),
+});

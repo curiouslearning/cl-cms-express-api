@@ -90,3 +90,53 @@ Feature: Changing one language's apps (spec 035, CLT-213)
     Then there should be no override "en/ftm"
     When "crwp:the-cat" in "en" is reset
     Then there should be no override "en/crwp:the-cat"
+
+  # #121 T022 (Story 8): with the language manifests wired in, every change also changes the language's manifest (one
+  # version each, who recorded), and the old choices are kept in step so the previous image publishes the same games,
+  # titles and order. The manifests are made from the lists at the start, as the change-over does.
+
+  Scenario: Switching off, retitling and ordering change the language manifest's games, one version each (Story 8, scenario 2)
+    Given the changes also go to the language manifests
+    When "editor@curiouslearning.org" sets "ftm" in "en" to "off"
+    And "editor@curiouslearning.org" titles "crwp:the-cat" in "en" "  Cat  "
+    And "editor@curiouslearning.org" orders "en" as "crwp:the-cat, ftm"
+    Then the language manifest of "en" should list "crwp:the-cat (Cat), ftm (off)" at version 4, by "editor@curiouslearning.org"
+    And the override "en/ftm" should be state "off", no title, order 2, by "editor@curiouslearning.org" at 12:00
+    And the override "en/crwp:the-cat" should be state "on", title "Cat", order 1, by "editor@curiouslearning.org" at 12:00
+
+  Scenario: Removed, an app leaves the manifest; switched on again it is added at the end with its saved title (Story 8, scenarios 3 and 4)
+    Given the changes also go to the language manifests
+    And the override "en/ftm" is state "on", title "Feed", no order
+    When "editor@curiouslearning.org" sets "ftm" in "en" to "removed"
+    Then the language manifest of "en" should list "crwp:the-cat" at version 2, by "editor@curiouslearning.org"
+    When "editor@curiouslearning.org" sets "ftm" in "en" to "on"
+    Then the language manifest of "en" should list "crwp:the-cat, ftm (Feed)" at version 3, by "editor@curiouslearning.org"
+    And the game "ftm" of the language manifest of "en" should pin the newest version of each part
+    And the override "en/ftm" should be state "on", title "Feed", order 2, by "editor@curiouslearning.org" at 12:00
+    And the override "en/crwp:the-cat" should be state "on", no title, order 1, by "editor@curiouslearning.org" at 12:00
+    And the previous image should list the apps of "en" as the language manifest does
+
+  Scenario: Reset switches the game on and drops its title, keeping its place
+    Given the changes also go to the language manifests
+    And "editor@curiouslearning.org" sets "ftm" in "en" to "off"
+    And "editor@curiouslearning.org" titles "ftm" in "en" "Feed"
+    When "ftm" in "en" is reset by "admin@curiouslearning.org"
+    Then the language manifest of "en" should list "ftm, crwp:the-cat" at version 4, by "admin@curiouslearning.org"
+    And there should be no override "en/ftm"
+    And the previous image should list the apps of "en" as the language manifest does
+
+  Scenario: An app with no language pack changes only its old choice; a title for a game not in the manifest is not found
+    Given the changes also go to the language manifests
+    And the override "es/crwp:old-book" is state "removed", no title, no order
+    When "editor@curiouslearning.org" sets "crwp:old-book" in "es" to "on"
+    Then there should be no override "es/crwp:old-book"
+    And the language manifest of "es" should list "ftm" at version 1, by "system"
+    Given "editor@curiouslearning.org" sets "ftm" in "es" to "removed"
+    Then titling "ftm" in "es" "X" should raise a NotFoundError
+    And the override "es/ftm" should be state "removed", no title, no order, by "editor@curiouslearning.org" at 12:00
+
+  Scenario: A language that has lost its language manifest gets it back with the first change (T047)
+    Given the changes also go to the language manifests
+    And the language manifest of "sw" is gone
+    When "editor@curiouslearning.org" sets "crwp:my-family" in "sw" to "off"
+    Then the language manifest of "sw" should list "crwp:my-family (off)" at version 2, by "editor@curiouslearning.org"

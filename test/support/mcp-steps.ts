@@ -460,6 +460,19 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(response.status).toBeLessThan(300);
   });
 
+  given(/^an admin rolls back to revision (\d+)$/, async (number: string) => {
+    const response = await as(ctx.app, 'admin').post(`/api/revisions/${number}/rollback`);
+    expect(response.status).toBeLessThan(300);
+  });
+
+  // #121: a version uploaded later ships only once the language manifest pins it; an admin moves the pin over REST.
+  given(/^the language manifest of "(.*)" pins the "(engine|core|lang)" version "(.*)" of "(.*)"$/, async (lang: string, kind: string, name: string, appKey: string) => {
+    const manifest = await ctx.repositories.gameManifests.findLanguageManifest(lang);
+    if (!manifest) throw new Error(`No language manifest of "${lang}"`);
+    const response = await sendAsAdmin('PUT', `/api/game-manifests/${manifest.id}/entries/${appKey}/pins/${kind}`, `{"itemId":"{{${name}}}"}`);
+    expect(response.status).toBe(200);
+  });
+
   given(/^a new version of the "(.*)" language pack of "(.*)" is uploaded, remembered as "(.*)"$/, async (engine: string, lang: string, name: string) => {
     const newest = await newestPack('lang', engine, lang);
     const id = randomUUID();
@@ -977,7 +990,13 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   // The mock's override rows are mock-only (`db:seed` loads none), so a scenario that relies on them stores them first,
   // as the REST scenarios do: they then run the same on Postgres (`npm run test:db`).
   given('the language app overrides of the mock data are stored', async () => {
-    for (const row of languageAppOverridesFixtures()) await ctx.repositories.languageAppOverrides.put(row);
+    await ctx.ready;
+    const rows = languageAppOverridesFixtures();
+    for (const row of rows) await ctx.repositories.languageAppOverrides.put(row);
+    // #121: the language manifests are made from the app lists at the start; made again from the stored choices, as
+    // the change-over makes them on a database that holds these rows.
+    for (const code of new Set(rows.map((row) => row.langCode))) await ctx.repositories.gameManifests.deleteByLanguage(code);
+    await ctx.restart();
   });
 
   const storedOverride = (key: string) => {
@@ -994,6 +1013,12 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^there is no stored override "(.*)"$/, async (key: string) => {
     expect(await storedOverride(key)).toBeUndefined();
+  });
+
+  // #121 Story 8, scenario 5: a token's change publishes nothing (no revision, no v2 file).
+  then('nothing should have been published', async () => {
+    expect(await ctx.repositories.revisions.findByNumber(1)).toBeUndefined();
+    expect(await ctx.repositories.contentObjects.exists('static/v2/index.json')).toBe(false);
   });
 
   // ---- The admin tools (Git Issue #113) ----

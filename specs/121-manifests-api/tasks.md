@@ -229,7 +229,7 @@ versions; the content copy moves manifests.
 
 ### Phase 6: Publish and preview (US1, US2, US7)
 
-- [ ] T042 [US1] Refresh the untouched language manifests (review finding 2 of pull request #130; before T018's
+- [X] T042 [US1] Refresh the untouched language manifests (review finding 2 of pull request #130; before T018's
   switch). Pull request 1 makes the manifests once, at the first start, and nothing keeps them in step until this pull
   request (Apps tab edits, uploads, a new language's packs and version deletes do not touch them), so `develop` is not
   released to `main` in between. `game-manifests.adopt.ts`: at this pull request's first start, before Publish reads
@@ -239,7 +239,13 @@ versions; the content copy moves manifests.
   `game-manifests.adopt.service.feature`: the app list changed after the first build (an app added, one removed from
   the Apps tab, a newer pack uploaded) and the rebuilt manifest lists the new list with the new pins; an edited
   manifest is kept; a second start rebuilds nothing.
-- [ ] T018 [US1, US2] Builder from manifests. `src/features/game-manifests` `publishedManifestOf(langCode)` (the seam
+  *Built:* the "once" is a marker: a new table `game_manifest_steps` (`name` PK, `done_at`; migration
+  `0037_game-manifest-steps` with its guarded down) records the step `121-refresh-untouched-language-manifests` after
+  the rebuild; `ensureLanguageManifests` rebuilds only while it is absent, and records it at every database's first
+  start of this version, so manifests made later (a new language's empty one, this start's own) are never rebuilt. The
+  repository gains `stepDone` and `recordStep` (contract on mock and Postgres); the content copy leaves the table
+  behind.
+- [X] T018 [US1, US2] Builder from manifests. `src/features/game-manifests` `publishedManifestOf(langCode)` (the seam
   for #122: the language manifest); `src/features/language-apps/language-apps.builder.ts` and `.inputs.ts`: lists
   come from `assembleManifestApps` over the published manifest's entries (a port wired in `src/app.ts`), then the
   games available to add as `state: 'removed'`; `LanguageApp` lists gain optional `manifest { id, version }` and per
@@ -247,52 +253,179 @@ versions; the content copy moves manifests.
   and generated sets of packs and overrides, the preview and the generated v2 files after the start-up step equal
   those of the old builder byte for byte); Story 2 scenarios 1 to 7 in `revisions.api.feature`; the asset set and
   the requirements tool's app entry come from the manifest (one scenario each).
-- [ ] T019 [US7] Revisions record their manifests. `revisions.service.ts` fills `manifests` (one
+  *Built* (code on `develop` as the base): the seam is `publishedManifests(langCodes)` (a batch, two reads for any
+  number of languages, so Home's `include=checks` and the snapshot stay one load), not `publishedManifestOf`; the
+  builder's optional port `manifests` is wired in `src/app.ts`, and `assemblePublishedApps` (pure, exported) builds
+  each list. The Apps tab's previous-image builder stays on the automatic rule. The equality scenarios compare
+  `generateV2Files` over 300 seeded random sets; the preview compares exactly those files, so it is covered by them.
+  Story 8 scenario 1 is in `language-apps.api.feature` and `language-apps.mcp.feature`. Existing scenarios that
+  uploaded a version and expected it to ship now move the pin first (preview AC2, `revisions_get_status`, delete
+  AC11); scenarios that deleted a pinned version now expect `pinned-version-missing` on the app list (delete AC11
+  force, AC12, clean-up AC13) until T025 refuses that delete and keeps pinned versions.
+- [X] T019 [US7] Revisions record their manifests. `revisions.service.ts` fills `manifests` (one
   `{ langCode, manifestId, version }` per language file, in file order) on Publish and copies the target's on a
   rollback; `Revision`/`RevisionDetail` gain optional `manifests`; OpenAPI. Scenarios first: Story 7 scenarios 1 to 3
   in `revisions.api.feature` (and the service feature).
-- [ ] T020 [US7] The preview's rollback warning, rules. `RevisionPreview.rollbackWarning` (`REPUBLISHES_CURRENT_PINS`,
+  *Built:* one API scenario covers Story 7 scenarios 1 to 3 (publish, pin move, publish, rollback: files back, the
+  target's manifests recorded, the manifest still pinning the new version, the preview showing it again); the
+  repository contract records `manifests` on finish. A publish whose lists were not built from manifests (the builder
+  without its port, as in the service scenarios' fakes) records null, so `manifests` is left out.
+- [X] T020 [US7] The preview's rollback warning, rules. `RevisionPreview.rollbackWarning` (`REPUBLISHES_CURRENT_PINS`,
   `liveRevision`, `rollbackOf`, `message`, `apps[]` by language then file order, capped at 200 with `appsTotal`) from
   the preview's own comparison. Scenarios first in the revisions service feature: rollback live and pins equal → none;
   pins differ → the app and its pack; ordinary publish live → none; pin moved back → the app gone.
-- [ ] T021 [US7] The rollback warning over HTTP and MCP. `GET /api/revisions/preview` and `revisions_get_status.pending`
+  *Built:* `rollbackWarningOf` in `revisions.service.ts` over the preview's explained `changes` (no extra read); a
+  pack whose pinned side is gone is not listed (the app's other changes are in `changes`). "Pin moved back" is the
+  scenario with two languages, one pinning the live pack again; a fifth scenario checks the cap of 200.
+- [X] T021 [US7] The rollback warning over HTTP and MCP. `GET /api/revisions/preview` and `revisions_get_status.pending`
   carry it (apps capped at `maxItems`); OpenAPI. Scenarios first: Story 7 scenarios 4 and 5 in `revisions.api.feature`
   and the revisions MCP feature.
+  *Built:* the REST scenario (in `revisions.rollback.api.feature`, after its Background's two publishes) passed as
+  soon as T020 put the warning in the preview; `revisions_get_status.pending.rollbackWarning` filters its apps by
+  `language` like the other lists, caps them at `maxItems` with `appsTotal`/`appsTruncated`, and is left out when no
+  app is left. OpenAPI documents `RevisionPreview.rollbackWarning`.
 
 ### Phase 7: Apps tab and tools on the manifest (US8)
 
-- [ ] T022 [US8] Apps tab adapters. `src/features/language-apps/language-apps.overrides.ts` becomes an adapter over the
+- [X] T022 [US8] Apps tab adapters. `src/features/language-apps/language-apps.overrides.ts` becomes an adapter over the
   language manifest (ports wired in `src/app.ts`): state `on`/`off` sets `enabled` (a removed app is added at the end,
   pinned to the newest ready versions), `removed` deletes the entry, title sets the entry's title (404 when not an
   entry), order reorders the entries, reset switches on and drops the title; each change + 1 version; and in the same
   write the equivalent `language_app_overrides` rows (research R8). Scenarios first: Story 8 scenarios 1 to 4 in
   `language-apps.api.feature` and `language-apps.overrides.service.feature`.
-- [ ] T023 [US8] The language app tools. `language_apps_*` through the adapters, descriptions updated; Story 8 scenarios
+  *Built* (code on `develop` as the base): the manifest side is `game-manifests` `changeLanguageEntries(code, by,
+  edit)` (no version check, the language manifest made when missing as T047), reached through the port
+  `LanguageAppOverridesDeps.manifest { change, previousList }`. Decided while building: an app switched on (or reset)
+  that is not in the manifest comes back at the end with the title its old choice kept, pinned as the change-over pins
+  (newest ready version, else the newest, which then shows its problem), so the Apps tab refuses nothing it accepted
+  before; an app with no language pack changes only its old choice; a title for an app that is not a game of the
+  manifest is 404. The old choices are written right after the manifest (two features, so not one transaction), and
+  when the previous image's list would order the games differently every game gets its position as saved order.
+  Reset keeps the app's place (spec A6): the REST AC5 and MCP AC6 reset scenarios now expect the saved order kept, and
+  `reset` takes who (the manifest records it). Story 8 scenario 1 (the list from the manifest) moves to T018, which
+  switches the reads.
+- [X] T023 [US8] The language app tools. `language_apps_*` through the adapters, descriptions updated; Story 8 scenarios
   2 and 5 in `language-apps.write.mcp.feature` and `language-apps.mcp.feature`.
-- [ ] T024 [US8] The previous image. `__tests__/game-manifests.expand.db.feature`: after manifest edits through the
+  *Built:* both scenarios are in `language-apps.write.mcp.feature` (the writes and what they publish: nothing); the
+  descriptions now say the list is the language manifest, that `removed` takes an app out of it (its saved title kept,
+  its order not: it comes back at the end) and that reset keeps the place. The list tool's own scenario of the manifest
+  read lands with T018.
+- [X] T024 [US8] The previous image. `__tests__/game-manifests.expand.db.feature`: after manifest edits through the
   Apps tab, the old builder on the overrides alone gives the same apps, titles and order (versions aside).
+  *Built* right after T018 (it only adds a scenario): through the whole app on Postgres, Apps tab changes to two
+  languages (off, retitle, reorder, removed and back on, reset); the automatic builder over the stored choices lists
+  the same apps, states, titles and visibility, in the same order. Without the order write of T022 it fails.
 
 ### Phase 8: Pinned versions, copy (US6)
 
-- [ ] T025 [US6] Pinned versions are kept. `game-manifests` `pinnedBy(itemIds)`; `content-items` port: `DELETE
+- [X] T025 [US6] Pinned versions are kept. `game-manifests` `pinnedBy(itemIds)`; `content-items` port: `DELETE
   /api/content-items/:id` refuses with 409 `VERSION_IS_PINNED` `{ manifests }` before `VERSION_IS_LIVE`, `force`
   does not skip it; the superseded rule keeps pinned versions; OpenAPI. Scenarios first: Story 6 scenarios 1 and 2 in
   the content-items service and API features.
-- [ ] T026 [US6] `pinnedBy` on content items. `GET /api/content-items`, `/{id}`, `content_items_list`,
+  *Built:* the port is `ContentItemsServiceDeps.pinnedBy(itemIds)` (a map of the pinned ones; game-manifests
+  `pinnedBy`, any purpose, two reads), also read by T026. The scenarios T018 left on `pinned-version-missing` (delete
+  AC11 force, AC12, clean-up AC13) now move the pin first or expect the version kept; the old AC11 scenario became the
+  pinned refusal, and a new AC11 scenario deletes a live version whose pin was moved.
+  The full gates at the end found one more: the old-model rebuild outline in `publishing.api.feature` deleted the pinned
+  ...006; its row now deletes the unpinned ...005 (a follow-up commit under this task id; fast mode had not run that file).
+- [X] T026 [US6] `pinnedBy` on content items. `GET /api/content-items`, `/{id}`, `content_items_list`,
   `content_items_get`: optional `pinnedBy [{ id, name, langCode }]`; `newest`'s description no longer says "what the
   next Publish ships". Scenarios first in the content-items API and MCP features.
-- [ ] T027 Content copy. `src/shared/db/copy/copy-plan.ts`: `game_manifests` (language column `lang_code`) and
+  *Built:* the service adds `pinnedBy` in `list`, `get` and `update` (the notes change answers as `get` does, so
+  `content_items_update_notes` keeps REST parity), from the T025 port in one read per call. The `status` and
+  `newest` descriptions of the tools now say a version ships once a manifest pins it.
+- [X] T027 Content copy. `src/shared/db/copy/copy-plan.ts`: `game_manifests` (language column `lang_code`) and
   `game_manifest_entries` (parent row) moved after `content_items` and `language_app_overrides`. Scenarios first in
   the copy-plan scenarios.
+  *Built:* both tables move (every purpose), `game_manifest_steps` stays behind; the Postgres copy scenarios get a
+  French language manifest pinning the two copied content items; `docs/content-copy.md` and the cut-over runbook's
+  table count (29) follow.
+
+### Phase 8b: Added while building pull request 2
+
+Appended while building (ids continue after T046). **Order of work**: T042, T047, T022, T023, T018, then the rest in
+the listed order (T024, a scenario only, went in right after T018), then T048 and T049 before T028–T030. T022 and T023 come before T018 because the Apps tab's list reads the builder: had T018 switched the
+builder to the manifests first, every Apps tab and `language_apps_*` change would have been invisible until T022, and
+the commits in between red. With T022 first the adapters write the manifest and the old choices together while the
+list still reads the old choices, so both agree at every commit; T018 then switches the reads, and Story 8 scenario 1
+(the Apps tab lists the manifest's games) lands with it.
+
+- [X] T047 [US3] A missing language manifest is made when it is needed (open point of the review of pull request
+  #130). `game-manifests.service.ts`: `getLanguage` (REST `GET /language/:code`, MCP `game_manifests_get` with
+  `language`) makes the language's empty language manifest by `system` when it has none, as `createLanguageManifest`
+  does, so a language whose create failed to make it recovers without a restart; T022's Apps tab adapters use the same
+  step. Scenario first in `game-manifests.service.feature` (the step that expected a NotFoundError for it is removed).
+- [X] T048 `docs/openapi.yaml`: what the tasks above did not already document: the app list's `manifest` and each
+  pack's `newest`, the Apps tab routes on the manifest (state, title, order, reset), Publish and the preview built from
+  the manifests. (`Revision.manifests`, `rollbackWarning`, `VERSION_IS_PINNED` and `pinnedBy` went in with T019,
+  T021, T025 and T026.) Added because the brief of pull request 2 asks for it before the four documents.
+- [X] T049 `docs/mcp-tools.md`: the entries this pull request changed (`language_apps_*`, `content_items_*`,
+  `requirements_list_missing`, `revisions_get_status`). Pulled forward from T033 at the brief's request; T033 keeps the
+  overview and the tool count after #113 merges.
 
 ### Phase 9: Living documents (pull request 2)
 
-- [ ] T028 `docs/specs/PRD.md`: R-19, R-28, R-29, R-30, R-32, R-33, R-38, R-44, R-50 changed; R-52 and R-53 no
+- [X] T028 `docs/specs/PRD.md`: R-19, R-28, R-29, R-30, R-32, R-33, R-38, R-44, R-50 changed; R-52 and R-53 no
   longer partly built; traceability; version, date, change-log line.
-- [ ] T029 `docs/specs/DEVSPEC.md`: sections 8.2, 16, 21, 22, 24, 25, 28.5, 30, 32, 33, 33.1, 35 and the
+  *Built:* v0.22, the version the brief of pull request 2 sets; R-38 needed no change (no tool was
+  added or removed); the traceability rows name `revisions`, `content-items` and `assemblePublishedApps`, and the web
+  screen for manifests as #123 (the Manifests page), not #121.
+- [X] T029 `docs/specs/DEVSPEC.md`: sections 8.2, 16, 21, 22, 24, 25, 28.5, 30, 32, 33, 33.1, 35 and the
   game-manifests section; version, date, change-log line.
-- [ ] T030 `docs/specs/TESTSPEC.md`: the new and changed scenarios, counts, full gates; version, date, change-log
+  *Built:* v0.31, then v0.34 at the merge of `develop` with #114 (DEVSPEC v0.33). Sections 30, 32 and 35 needed no change (the v2 files keep their format; the developer spec
+  documents are pull request 3). The release gate between the two pull requests is lifted in section 39 and in the
+  0036 row of `docs/migrations.md` (same commit): Publish now reads the manifests, the untouched ones are rebuilt
+  first (T042), pins are protected (T025) and the previous image's list stays equal (T024).
+- [X] T030 `docs/specs/TESTSPEC.md`: the new and changed scenarios, counts, full gates; version, date, change-log
   line.
+  *Built:* v0.36 (develop reached v0.35 with #114 before this pull request; v0.33 was taken meanwhile). The counts
+  and the full gates are of `3a65a58`, the merge of `develop` at `63df276`.
+
+### Phase 9b: Review of pull request 2
+
+The independent review of `535ee80` (APPROVE WITH NITS). Ids continue after T049; one commit per finding.
+
+- [X] T050 The pin check and the delete are one step (review finding 1, important). `ContentItemsRepository`
+  gets `deleteUnpinned(ids)`: it deletes the given ids no manifest pins and answers `{ deleted, pinned }`, with the pin
+  check inside the delete (Postgres: one transaction that locks the rows `for update`, reads the pins through
+  game-manifests' `pinnedItemIdsIn(tx, ids)` and deletes the rest; the mock: game-manifests' `pinnedItemIds` with no
+  await between the check and the delete; wired in `src/shared/data/repositories.ts`). `deleteVersion` uses it and
+  answers 409 `VERSION_IS_PINNED` when a pin landed after its own check (the pending deletion is taken back);
+  `removeSuperseded` keeps such versions, takes back their pending deletions and leaves them out of its answer.
+  Scenarios first: the repository contract (mock and Postgres), `content-items.delete.service.feature` and
+  `content-items.cleanup.service.feature`.
+- [X] T051 Rolling forward after the previous image (review finding 2, important), documents only. The 0036 and
+  0037 rows of `docs/migrations.md` and DEVSPEC 39.4: the Apps-tab edits made on the previous image (written only to
+  `language_app_overrides`) are lost when this image runs again; re-apply them by hand, and deleting the
+  `game_manifest_steps` row helps only the manifests nobody edited.
+- [X] T052 A pin and the delete of its version wait for each other (automated security check of T050). T050 locked
+  the rows on the delete's side only; a manifest write took no lock on what it pins, so a pin not yet committed when
+  the delete read the pins could still leave a manifest pinning a deleted row. `game-manifests.repository.postgres.ts`:
+  `insert` and `write` lock the versions they newly pin through the `lockPins` port (content items'
+  `lockContentItemsIn`, `select … for key share` in id order, wired in `src/shared/data/repositories.ts`) in their own
+  transaction, and a version already gone is 422 `UNKNOWN_VERSION` with nothing stored; a pin the manifest already held
+  is not checked. This covers every manifest write (adding a game, moving a pin, the Apps tab, the start-up step and
+  its refresh); the content copy loads into an empty database in one transaction with its content items, so it needs
+  none. `deleteUnpinned` locks its rows in id order too. No foreign keys; the mock is unchanged. Scenarios first in
+  `game-manifests.pin-lock.db.feature` (Postgres only), each holding the other side's transaction open by hand, so
+  they fail on every run without the lock.
+- [X] T053 Which edits the previous image publishes (review finding 3, important), documents only. The 0036 row of
+  `docs/migrations.md` and the opening of DEVSPEC section 39: the same lists only for the Apps tab's and the
+  `language_apps_*` tools' edits; the manifest REST writes (`/entries`, entry `PATCH` and `DELETE`, `/pins`,
+  `/order`) change only the manifest.
+- [X] T054 The Apps tab's two writes (review finding 4, nit), documents only. DEVSPEC 21.2: the manifest, the override
+  and `keepOrder` are separate writes; what a failure after the manifest's write leaves, and that sending the same
+  request again is safe.
+- [X] T055 Retitling an app that is not in the manifest (review finding 5, nit), documents only. It is 404 now where
+  the title used to be saved on the override. The web app (`origin/main` and `origin/develop`, read only) shows
+  "Edit title" only on apps that are not removed (`LanguageAppRow.tsx`), so no screen sends it: the change is
+  documented in DEVSPEC 21.2 and `docs/openapi.yaml` (`setLanguageAppTitle`) instead of restored.
+- [X] T056 `docs/specs/DEVSPEC.md` for T050 and T052: section 16.3 (pins and deletes are atomic, the clean-up keeps
+  a version pinned after its scan) and 39.2 (the pin writes' locks); still v0.34, one change-log line for T050 to
+  T056 (T051, T053 to T055 edited their sections in their own commits).
+- [X] T057 `docs/specs/TESTSPEC.md` for the review: sections 1 (283 feature files, 3213 scenario lines, 310 step
+  files), 15, 39 and 46 (`game-manifests.pin-lock.db.feature`), 42 (the full gates on `bbee0d1`); still v0.36, one
+  change-log line. The PRD is unchanged (no requirement moved).
 
 ---
 

@@ -154,3 +154,126 @@ Feature: Publishing v2 content through the API (spec 032, CLT-209)
     Then the response status should be 201
     And the response field "number" should equal 2
     And the content store file "static/v2/languages/en.json" should list 26 assets, the first { "key": "en.grapheme.a", "type": "grapheme", "size": 0 }
+
+  # #121 Story 2 (T018): Publish writes each language's file from its language manifest, with the versions it pins.
+  # The start of each scenario made the language manifests from the app lists, pinning the versions the language can
+  # be published with; a version uploaded later is not pinned.
+  Scenario: A newer upload that is not pinned does not go out (#121 Story 2, scenario 1)
+    Given the language "es" can be published with the app "ftm"
+    And a new ready version of the "ftm" engine pack is uploaded as "newEngine"
+    And I am signed in as an editor
+    When I POST "/api/revisions"
+    Then the response status should be 201
+    And the content store file "static/v2/languages/es.json" field "apps.0.packs.0.kind" should equal "engine"
+    And the content store file "static/v2/languages/es.json" field "apps.0.packs.0.id" should not be the remembered "newEngine"
+
+  Scenario: Moving the pin shows in the preview and the next Publish sends the pinned version (#121 Story 2, scenario 2)
+    Given the language "es" can be published with the app "ftm"
+    And the language "en" can be published with the app "ftm"
+    And I am signed in as an editor
+    And I POST "/api/revisions"
+    And a new ready version of the "ftm" engine pack is uploaded as "newEngine"
+    And I GET "/api/game-manifests/language/es"
+    And I remember the response field "id" as "es"
+    And I send PUT "/api/game-manifests/{{es}}/entries/ftm/pins/engine" with the body { "itemId": "{{newEngine}}" }
+    And the response status should be 200
+    When I GET "/api/revisions/preview"
+    Then the response field "changes" should be a list of 1 item
+    And the response field "changes.0.langCode" should equal "es"
+    And the response field "changes.0.apps.0.packs.0.kind" should equal "engine"
+    And the response field "changes.0.apps.0.packs.0.to.version" should be one more than the response field "changes.0.apps.0.packs.0.from.version"
+    When I POST "/api/revisions"
+    Then the response status should be 201
+    And the content store file "static/v2/languages/es.json" field "apps.0.packs.0.id" should be the remembered "newEngine"
+    And the content store file "static/v2/languages/en.json" field "apps.0.packs.0.id" should not be the remembered "newEngine"
+
+  Scenario: A game switched off is not in the file, and a language with no game to send leaves the index (#121 Story 2, scenarios 3 and 4)
+    Given the language "es" can be published with the app "ftm"
+    And the language "en" can be published with the app "ftm"
+    And I am signed in as an editor
+    And I GET "/api/game-manifests/language/es"
+    And I remember the response field "id" as "es"
+    And I PATCH "/api/game-manifests/{{es}}/entries/ftm" with:
+      """
+      { "enabled": false }
+      """
+    And the response status should be 200
+    When I POST "/api/revisions"
+    Then the response status should be 201
+    And the content store index should list the languages "en"
+    And the content store should not hold "static/v2/languages/es.json"
+
+  Scenario: A game whose pinned version no longer exists is a problem in the preview, and Publish sends the rest (#121 Story 2, scenario 5)
+    Given the language "es" can be published with the app "ftm"
+    And the language "en" can be published with the app "ftm"
+    And a new ready version of the "ftm" engine pack is uploaded as "newEngine"
+    And I am signed in as an editor
+    And I GET "/api/game-manifests/language/en"
+    And I remember the response field "id" as "en"
+    And I send PUT "/api/game-manifests/{{en}}/entries/ftm/pins/engine" with the body { "itemId": "{{newEngine}}" }
+    And the content item remembered as "newEngine" is gone
+    When I GET "/api/revisions/preview"
+    Then the response field "problems" should include an item matching:
+      """
+      { "langCode": "en", "appId": "ftm::en", "problem": { "code": "pinned-version-missing", "kind": "engine", "itemId": "{{newEngine}}" } }
+      """
+    When I POST "/api/revisions"
+    Then the response status should be 201
+    And the content store index should list the languages "es"
+
+  Scenario: A study manifest is not published and does not change the language's file (#121 Story 2, scenarios 6 and 7)
+    Given the language "es" can be published with the app "ftm"
+    And I am signed in as an editor
+    And I POST "/api/game-manifests" with:
+      """
+      { "purpose": "study", "langCode": "es", "name": "Study" }
+      """
+    And I remember the response field "id" as "study"
+    And I POST "/api/game-manifests/{{study}}/entries" with:
+      """
+      { "appKey": "ftm" }
+      """
+    And I PATCH "/api/game-manifests/{{study}}/entries/ftm" with:
+      """
+      { "enabled": false, "title": "Study only" }
+      """
+    When I POST "/api/revisions"
+    Then the response status should be 201
+    And the content store file "static/v2/languages/es.json" field "schemaVersion" should equal 2
+    And the content store file "static/v2/languages/es.json" field "apps.0.id" should equal "ftm::es"
+    And the content store file "static/v2/languages/es.json" field "apps.0.title" should not equal "Study only"
+
+  # #121 Story 7 (T019): a revision records the manifest (and its version) each language file was made from; a
+  # rollback puts the files back, records the target's manifests, and leaves the manifests alone.
+  Scenario: Each revision records its manifests; a rollback puts the files back and leaves the pins (#121 Story 7, scenarios 1 to 3)
+    Given the language "es" can be published with the app "ftm"
+    And I am signed in as an editor
+    And I GET "/api/game-manifests/language/es"
+    And I remember the response field "id" as "es"
+    When I POST "/api/revisions"
+    Then the response status should be 201
+    And the response field "manifests" should be a list of 1 item
+    And the response field "manifests.0.langCode" should equal "es"
+    And the response field "manifests.0.manifestId" should be the remembered "es"
+    And the response field "manifests.0.version" should equal 1
+    Given a new ready version of the "ftm" engine pack is uploaded as "newEngine"
+    And I send PUT "/api/game-manifests/{{es}}/entries/ftm/pins/engine" with the body { "itemId": "{{newEngine}}" }
+    When I POST "/api/revisions"
+    Then the response field "number" should equal 2
+    And the response field "manifests.0.version" should equal 2
+    And the content store file "static/v2/languages/es.json" field "apps.0.packs.0.id" should be the remembered "newEngine"
+    When I POST "/api/revisions/1/rollback"
+    Then the response status should be 201
+    And the response field "number" should equal 3
+    And the response field "rollbackOf" should equal 1
+    And the response field "manifests.0.version" should equal 1
+    And the content store file "static/v2/languages/es.json" field "apps.0.packs.0.id" should not be the remembered "newEngine"
+    When I GET "/api/revisions/3"
+    Then the response field "manifests.0.manifestId" should be the remembered "es"
+    When I GET "/api/game-manifests/language/es"
+    Then the response field "version" should equal 2
+    And the pinned "engine" version of the game "ftm" in the response should be the remembered "newEngine"
+    When I GET "/api/revisions/preview"
+    Then the response field "changes.0.langCode" should equal "es"
+    And the response field "changes.0.apps.0.packs.0.kind" should equal "engine"
+    And the response field "changes.0.apps.0.packs.0.to.version" should be one more than the response field "changes.0.apps.0.packs.0.from.version"

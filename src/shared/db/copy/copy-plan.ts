@@ -47,6 +47,10 @@ export const MOVED_TABLES: readonly MovedTable[] = [
   { name: 'app_content_versions', language: { parent: 'app_contents', via: 'content_id' }, files: [] },
   { name: 'app_content_references', language: { parent: 'app_contents', via: 'content_id' }, files: [] },
   { name: 'language_app_overrides', language: { column: 'lang_code' }, files: [] },
+  // #121 T027: the manifests (every purpose) and their games, after the content items they pin and the old choices the
+  // previous image still reads. On a copied target they are the source's; its start-up step makes none for them.
+  { name: 'game_manifests', language: { column: 'lang_code' }, files: [] },
+  { name: 'game_manifest_entries', language: { parent: 'game_manifests', via: 'manifest_id' }, files: [] },
 ];
 
 /** Every table the copy leaves behind, with the reason (Git Issue #84 "Does not move"). */
@@ -63,10 +67,7 @@ export const LEFT_BEHIND: Readonly<Record<string, string>> = {
   revisions: 'publish history: prod publishes its own first revision',
   publishing_state: 'old-model delivery status',
   manifests: 'old-model curated manifests',
-  // #121: until the copy moves them (its pull request 2, T027), the target's start-up step makes each language's
-  // manifest from the copied app list, as it did on the source.
-  game_manifests: 'manifests (#121): made on the target at start-up from the copied app lists, until T027 moves them',
-  game_manifest_entries: 'the games of those manifests (#121), with them',
+  game_manifest_steps: "the manifests' one-time start-up steps (#121 T042): each environment records its own",
 };
 
 /** The public content store's keys of a content item's pack (a prefix) and icon (spec 028). */

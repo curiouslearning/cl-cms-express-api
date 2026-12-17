@@ -20,7 +20,7 @@ export { contentItemBlobs, fixtureZip, solidPng } from './content-items.blobs';
 export { logicalKey } from './content-items.repository';
 export type { ContentItemRecord, ContentItemsRepository } from './content-items.repository';
 export { createMockContentItemsRepository } from './content-items.repository.mock';
-export { createPostgresContentItemsRepository, seedContentItems } from './content-items.repository.postgres';
+export { createPostgresContentItemsRepository, lockContentItemsIn, seedContentItems } from './content-items.repository.postgres';
 export { contentItemsTable, contentItemVersionsTable, pendingPackDeletionsTable, uploadClaimsTable } from './content-items.schema';
 export type { PendingPackDeletionRecord, PendingPackDeletionsRepository } from './content-items.pending.repository';
 export { createMockPendingPackDeletionsRepository } from './content-items.pending.repository.mock';
@@ -30,7 +30,7 @@ export { createMockUploadClaimsRepository } from './content-items.claims.reposit
 export { createPostgresUploadClaimsRepository } from './content-items.claims.repository.postgres';
 export { pinKey } from './content-items.service';
 export { CHANNELS } from './content-items.types';
-export type { Channel, ContentItem, ContentKind, ContentStatus, PackReferences } from './content-items.types';
+export type { Channel, ContentItem, ContentKind, ContentStatus, PackReferences, PinningManifest } from './content-items.types';
 
 export type { Tile } from './content-items.uploads';
 export type { UploadLimits } from './content-items.routes';

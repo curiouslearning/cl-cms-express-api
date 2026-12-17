@@ -22,7 +22,7 @@ export const appInput = z.object({ language, appKey }).strict();
 export const setStateInput = appInput
   .extend({
     state: setAppStateSchema.shape.state.describe(
-      '"on" (published when nothing blocks it), "off" (kept in the list, not published) or "removed" (stays in the list, not visible and not published; keeps its title and saved order; left out of language_apps_set_order; set it back to "on" to bring it back).',
+      '"on" (published when nothing blocks it), "off" (kept in the list, not published) or "removed" (out of the language manifest: stays in the list, not visible and not published; keeps its saved title; left out of language_apps_set_order; set it back to "on" to add it again at the end).',
     ),
   })
   .strict();
@@ -49,6 +49,10 @@ const packSchema = z.object({
   id: z.string().describe('The pack version\'s id (a content item id, as content_items_get takes it).'),
   version: z.number().describe('Its version number.'),
   size: z.number().nullable().describe('Bytes of its public files; null while it has none.'),
+  newest: z
+    .object({ id: z.string(), version: z.number() })
+    .optional()
+    .describe('The newest version of this part. When it is not this pack, a newer upload exists and ships only once a person moves the pin.'),
 });
 
 const appSchema = z.object({
@@ -61,7 +65,7 @@ const appSchema = z.object({
   defaultTitle: z.string().describe(`The title without a saved one. ${TYPED_TEXT}`),
   isDefaultTitle: z.boolean().describe('True when no title is saved.'),
   order: z.number().nullable().describe('The saved position (1 = first), or null: then it follows the ordered apps.'),
-  packs: z.array(packSchema).describe('The pack versions the next Publish would ship: engine, core (book apps), language.'),
+  packs: z.array(packSchema).describe('The pack versions the language manifest pins, what the next Publish would ship: engine, core (book apps), language.'),
   icon: z.object({ path: z.string(), size: z.number(), sha256: z.string() }).nullable().describe('The language pack\'s icon.'),
   engine: z
     .object({
@@ -84,4 +88,9 @@ export const languageAppListSchema = z.object({
   langCode: z.string(),
   apps: z.array(appSchema).describe('The language\'s apps, saved order first.'),
   visibleCount: z.number().describe('How many apps the next Publish shows.'),
+  manifest: z
+    .object({ id: z.string(), version: z.number() })
+    .nullable()
+    .optional()
+    .describe('The language manifest the list is built from (game_manifests_get), and its version; null when the language has none.'),
 });

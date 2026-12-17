@@ -708,7 +708,10 @@ paths:
       tags: [languages]
       operationId: listLanguageApps
       summary: "CLT-213: the language's app list (spec 029), with each app's state, title, order, packs and problems"
-      description: An unknown language is 404.
+      description: >-
+        Since #121 the list is the language manifest: its games in their order, with the versions it pins (each pack
+        with the newest version of its part), then the games that have a language pack in the language but are not in
+        the manifest, as `removed`. A language with no manifest gets its empty one. An unknown language is 404.
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -732,7 +735,8 @@ paths:
       description: >-
         `appKeys` names each of the language's apps that are not removed exactly once; they get the saved orders 1, 2,
         3 … (only rows whose order changes are written). A missing, unknown, removed or repeated key is a 400
-        `VALIDATION_ERROR` and nothing changes. Removed apps keep their saved order. Answers the app list.
+        `VALIDATION_ERROR` and nothing changes. Removed apps keep their saved order. #121: the language manifest's
+        games take this order (a new manifest version). Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -768,7 +772,10 @@ paths:
       description: >-
         Overrides are kept by language and app key, so new pack versions keep them. Setting `on` on an app with no
         title and no saved order deletes its override. A key that is neither in the list nor has an override is 404;
-        a removed app can always be set back to `on`. Answers the app list.
+        a removed app can always be set back to `on`. #121: the change goes to the language manifest (a new version):
+        `on`/`off` sets the game's `enabled`, and a game not in the manifest is added at the end, pinned to the newest
+        stored version of each part (else the newest), with the title its override kept; `removed` takes it out. An
+        app with no language pack changes only its override. Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -803,7 +810,9 @@ paths:
       summary: "CLT-213: set or clear an app's title in one language"
       description: >-
         The title is trimmed; null, empty or whitespace only clears it and the default title (the book's or engine's)
-        applies. Answers the app list.
+        applies. #121: the language manifest's game takes the title (a new version); an app that is not a game of the
+        manifest (shown as removed) is 404: switch it on first (before #121 the title was saved on the app's override;
+        the web app offers no title edit on a removed app). Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -836,6 +845,9 @@ paths:
       tags: [languages]
       operationId: resetLanguageApp
       summary: "CLT-213: reset an app to automatic in one language (deletes its override)"
+      description: >-
+        #121: in the language manifest the game is switched on with its default title and keeps its place (a new
+        version); a game not in it is added at the end. The override row keeps the place as its saved order.
       x-roles: [admin, user]
       responses:
         '204': { description: The app is automatic. }
@@ -1403,8 +1415,9 @@ paths:
       operationId: deleteContentItemVersion
       summary: "CLT-213: delete one pack version: its row, its ZIP and icon, and its public pack files and icon"
       description: >-
-        A version the live revision uses is refused (409 `VERSION_IS_LIVE`, `details.liveRevision`) unless
-        `force=true`. The public files (`static/packs/<id>/`, `static/icons/<id>.png`) stay while any of the last 10
+        A version a manifest pins is refused (409 `VERSION_IS_PINNED`, `details.manifests`; #121), `force` or not,
+        before the live check. A version the live revision uses is refused (409 `VERSION_IS_LIVE`,
+        `details.liveRevision`) unless `force=true`. The public files (`static/packs/<id>/`, `static/icons/<id>.png`) stay while any of the last 10
         revisions uses the version; the superseded clean-up deletes them later. A forced delete of a live version
         answers 200 with a message to publish again; every other delete answers 204.
         Session only (spec 083): a bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session"),
@@ -1439,7 +1452,10 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: '`VERSION_IS_LIVE`: the live revision uses the version; `details.liveRevision` is its number.'
+          description: >-
+            `VERSION_IS_PINNED` (#121): a manifest pins the version; `details.manifests` lists them as
+            `{ id, name, langCode }`, and `force` does not skip it. `VERSION_IS_LIVE`: the live revision uses the
+            version; `details.liveRevision` is its number.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1765,7 +1781,9 @@ paths:
       summary: Publish the v2 files to this environment's content bucket and record the revision (spec 032)
       description: |
         Session only (spec 032 AC14, the spec 024 rule): a bearer token gets 403 `FORBIDDEN` ("This action requires a
-        signed-in session"), checked before the role. Runs synchronously: generates the v2 files from the CMS, checks
+        signed-in session"), checked before the role. Runs synchronously: generates the v2 files from the CMS (since
+        #121 each language file from that language's manifest, with the versions it pins; other manifests are not
+        published), checks
         every referenced pack manifest and icon exists in the content bucket, writes the language files and then
         `static/v2/index.json` (`application/json`, `Cache-Control: public, max-age=60`), asks the CDN to clear them and
         records the revision. The bucket comes only from the server configuration. Send no body or `{}` as
@@ -1865,7 +1883,8 @@ paths:
         Generates the v2 files from the current CMS data as a publish would, writes nothing and records no revision, and
         compares them with the live revision's stored files (a rollback's when the live revision is one): languages by
         code, apps by id. The revision number and the publish time are never a change. `problems` lists the apps
-        switched on in active languages that cannot be published.
+        switched on in active languages that cannot be published (#121 adds `pinned-version-missing`). After a
+        rollback, `rollbackWarning` names the apps whose pins differ from the live files.
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -6256,7 +6275,7 @@ components:
                      PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR,
                      UNAUTHORIZED, CLIENT_ERROR, SERVICE_UNAVAILABLE, CORRUPT_STATE, REFERENCED, INVALID_TRANSITION,
                      PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, NOTHING_TO_PUBLISH, MISSING_FILES, V2_INVALID_FILE, STORAGE_UNAVAILABLE,
-                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, PUBLISH_NOT_RECORDED, VERSION_IS_LIVE, ROLLBACK_TARGET_LIVE,
+                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, PUBLISH_NOT_RECORDED, VERSION_IS_LIVE, VERSION_IS_PINNED, ROLLBACK_TARGET_LIVE,
                      ROLLBACK_TARGET_NOT_PUBLISHED, ENGINE_ALREADY_LINKED,
                      CONTENT_INVALID, CONTENT_NOT_RESOLVED, CONTENT_VERSION_MISSING, CONTENT_VERSION_UNKNOWN, IMPORT_FAILED,
                      SCHEMA_FETCH_FAILED, SCHEMA_DEFINITION_INVALID, SCHEMA_REVISION_UNKNOWN, SCHEMA_REVISION_CONFLICT,
@@ -6303,6 +6322,18 @@ components:
             - $ref: '#/components/schemas/RevisionSummary'
             - type: 'null'
         warnings: { type: array, items: { $ref: '#/components/schemas/RevisionWarning' } }
+        manifests:
+          type: array
+          description: >-
+            #121: the manifest (and its version) each language file was made from, in file order; a rollback records
+            its target's. Absent for revisions published before #121 and for failed ones.
+          items:
+            type: object
+            required: [langCode, manifestId, version]
+            properties:
+              langCode: { $ref: '#/components/schemas/LanguageCode' }
+              manifestId: { type: string }
+              version: { type: integer, minimum: 1 }
     RevisionListItem:
       allOf:
         - $ref: '#/components/schemas/Revision'
@@ -6431,6 +6462,42 @@ components:
               langCode: { type: string }
               appId: { type: string }
               problem: { type: object, description: 'A spec 029 app problem: `code` plus its own fields.' }
+        rollbackWarning:
+          type: object
+          description: >-
+            #121: present only when the live revision is a rollback and some app's pinned versions differ from the
+            live files: publishing now sends the manifests' current pins again. Apps by language code, then the
+            language file's order, at most 200 (`appsTotal` counts them all). It informs; Publish never refuses
+            because of it.
+          required: [code, liveRevision, rollbackOf, message, apps, appsTotal]
+          properties:
+            code: { type: string, enum: [REPUBLISHES_CURRENT_PINS] }
+            liveRevision: { type: integer, minimum: 1 }
+            rollbackOf: { type: integer, minimum: 1 }
+            message: { type: string }
+            apps:
+              type: array
+              maxItems: 200
+              items:
+                type: object
+                required: [langCode, appId, title, packs]
+                properties:
+                  langCode: { type: string }
+                  appId: { type: string }
+                  title: { type: string }
+                  packs:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, live, pinned]
+                      properties:
+                        kind: { $ref: '#/components/schemas/ContentKind' }
+                        live:
+                          oneOf:
+                            - $ref: '#/components/schemas/RevisionPackSide'
+                            - type: 'null'
+                        pinned: { $ref: '#/components/schemas/RevisionPackSide' }
+            appsTotal: { type: integer, minimum: 0 }
     HomeSummary:
       type: object
       description: 'The Home page summary (issue #111). Percentages are left to the page: the counts are given.'
@@ -6665,10 +6732,19 @@ components:
     AppState: { type: string, enum: [on, off, removed], description: '`off` and `removed` are both unpublished; a removed app is hidden from the order.' }
     LanguageAppList:
       type: object
-      description: "Spec 029: one language's apps, in list order (saved orders first, then title, then app key)."
+      description: >-
+        Spec 029, since #121 built from the language manifest: its games in position order, then the games with a
+        language pack that are not in it (`removed`, in the automatic list's order).
       required: [langCode, apps, visibleCount]
       properties:
         langCode: { $ref: '#/components/schemas/LanguageCode' }
+        manifest:
+          type: [object, 'null']
+          description: '#121: the language manifest the list was built from, and its version; null when the language has none.'
+          required: [id, version]
+          properties:
+            id: { type: string }
+            version: { type: integer, minimum: 1 }
         visibleCount: { type: integer, minimum: 0, description: Apps Publish will ship (state on and no problem). }
         apps:
           type: array
@@ -6687,6 +6763,7 @@ components:
               order: { type: [integer, 'null'] }
               packs:
                 type: array
+                description: The versions the language manifest pins (what the next Publish ships).
                 items:
                   type: object
                   required: [kind, id, version, size]
@@ -6695,6 +6772,15 @@ components:
                     id: { type: string }
                     version: { type: integer }
                     size: { type: [integer, 'null'] }
+                    newest:
+                      type: object
+                      description: >-
+                        #121: the newest version of this part. When it is not this pack, a newer upload exists; it
+                        ships only once someone moves the pin.
+                      required: [id, version]
+                      properties:
+                        id: { type: string }
+                        version: { type: integer }
               icon:
                 type: [object, 'null']
                 properties:
@@ -7268,6 +7354,18 @@ components:
         promotedBy: { type: [string, 'null'] }
         promotedAt: { $ref: '#/components/schemas/NullableDateTime' }
         createdAt: { $ref: '#/components/schemas/DateTime' }
+        pinnedBy:
+          type: array
+          description: >-
+            #121: the manifests that pin this version (list, get and the notes change only); absent when none does. A
+            pinned version cannot be deleted (409 `VERSION_IS_PINNED`) and is never superseded.
+          items:
+            type: object
+            required: [id, name, langCode]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              langCode: { type: string }
     PromotionResult:
       type: object
       required: [item, replaced]
