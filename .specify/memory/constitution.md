@@ -42,6 +42,9 @@ Review fixes (same version, after the independent review of the #136 branch):
   - Nits: the issue body names its workflow; small changes follow the CMS flow without the Spec
     Kit steps; the release pull request lists its issues as `Closes #n` lines, so they close on
     the merge into `main`, the default branch.
+  - Who starts a release (decided by the user on 2026-12-17): only the person, when they ask; no
+    agent opens a release pull request on its own. The session says, at most once a working day,
+    when `develop` has merged work since the last release and no hold is recorded, and waits.
 
 Previous change: 1.7.0 (record kept as written)
 Version change: 1.6.0 → 1.7.0 (MINOR, Git Issue #38, the workflow rules the user approved)
@@ -414,8 +417,10 @@ when work starts. The feature map is updated at the merge: the card says merged,
 release. The agent asks the user when it cannot reach the roadmap or the feature map. Small
 changes follow the CMS flow without the Spec Kit steps.
 
-**CMS release workflow.** Five steps, once each working day that `develop` has merged work
-since the last release; step 2 is where its checks run:
+**CMS release workflow.** Five steps, meant to run once each working day. A release starts only
+when the person asks for it: no agent opens a release pull request on its own. When `develop` has
+merged work since the last release and no hold is recorded, the session says so, at most once a
+working day, and waits. Step 2 is where the release's checks run:
 
 1. Open a pull request from `develop` into `main` that lists the issues it carries as
    `Closes #n` lines.

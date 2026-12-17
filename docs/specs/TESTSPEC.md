@@ -892,11 +892,10 @@ enforce it, section 5): `gates` (lint, typecheck,
 `test:coverage`, `npm run build`, image build), `test-db`, `ci-scripts`, `workflows`. The constitution (Principle VI)
 also requires that `npm run build` succeeds and the built server boots and serves `/health`; the `gates` job checks
 both with `scripts/ci/boot-check.sh` (section 5). A failing test, type error, lint error or build error blocks the merge.
-A branch is reviewed by a reviewer separate from its author before it is pushed and its pull request into `develop`
-is opened (section 40), and a person reviews every pull request before it merges (constitution, "Development
-Workflow & Quality Gates"). The release pull request from `develop` into `main`, opened once each working day that
-`develop` has merged work since the last release, gets a light final review, runs the checks again, and merges only when a
-person says so.
+A branch is reviewed by a reviewer separate from its author before it is pushed and its pull request into `develop` is
+opened (section 40), and a person reviews every pull request before it merges (constitution, "Development Workflow &
+Quality Gates"). The release pull request from `develop` into `main`, opened only when a person asks for it (meant once
+each working day), gets a light final review, runs the checks again, and merges only when a person says so.
 
 Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blockers; none exist after the merge of
 `develop` (`6af7a60`) into `issue-72`.
@@ -1044,4 +1043,4 @@ before `develop` goes into `main`).
 - 2026-12-17 — George Dzavashvili — Review of pull request #129 (Git Issue #113): sections 18, 19 and 27 recount `apps.admin.mcp` (27), `requirements.write.mcp` (13) and `mcp.http.api` (20) for the activation annotations, the fitted `NOT_FOUND` next steps and a deactivated admin's token, the R-04 row and the section 27 note name the last, section 1 is recounted (3047 scenario lines, 433 outlines), and section 42 gives the full gates of `16912cd`.
 - 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 1 (Git Issue #121, `specs/121-manifests-api`): new section 46 (66 scenarios in six files) and R-52 and R-53 in section 39; sections 11 (115), 21 (96) and 34 (299) count the scenarios added there; section 1 counts 276 feature files, 3121 scenario lines (437 outlines) and 303 step files; sections 27 and 39 count 69 tools; section 42 gives the full gates after merging `develop` (#129); v0.30, one above `develop`'s v0.29.
 - 2026-12-17 — George Dzavashvili — Review of pull request #130 (Git Issue #121): section 46 counts 73 scenarios (repository 14, service 24, adopt 9, api 16) and says what the review's scenarios check (one library read per manifest read, duplicate games refused, the start-up's one query, the `language-taken` skip, two starts at once, an editor's `edit` token on the writes); section 20 counts 29 (`language-assets.service` 21, `checkMany`); section 1 counts 3131 scenario lines; section 42 gives the full gates after the fixes; still v0.30.
-- 2026-12-17 — George Dzavashvili — Workflow rules (Git Issue #136): section 40's independent review happens on the branch before it is pushed and its pull request opened, and section 43 says so, runs fast mode's full gates before the review and again before the push, and calls the pull request from `develop` into `main` a release opened once each working day.
+- 2026-12-17 — George Dzavashvili — Workflow rules (Git Issue #136): section 40's independent review happens on the branch before it is pushed and its pull request opened, and section 43 says so, runs fast mode's full gates before the review and again before the push, and calls the pull request from `develop` into `main` a release opened only when a person asks for it, meant once each working day.
