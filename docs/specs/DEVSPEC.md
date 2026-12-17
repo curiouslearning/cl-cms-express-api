@@ -2123,8 +2123,11 @@ Folder `src/features/game-manifests` (Git Issue #121, `specs/121-manifests-api`)
 #121, Publish, the preview, the language assets and the Apps tab read each language's **language manifest** (21.2,
 24, 25): a pinned version ships, and a new upload ships only once a pin moves to it. Study, pilot and other manifests
 are not published. The Apps tab and the `language_apps_*` tools write the language manifest (21.2); a pinned version
-cannot be deleted (16.3). The previous image still publishes from the overrides, which the Apps tab keeps in step
-(T024 proves the two lists agree).
+cannot be deleted (16.3). The previous image still publishes from the overrides. The Apps tab and the
+`language_apps_*` tools keep them in step, so for their edits the previous image publishes the same lists (T024
+proves the two lists agree); the manifest REST writes of 39.1 (`POST /:id/entries`, `PATCH` and `DELETE
+/:id/entries/:appKey`, `PUT /:id/entries/:appKey/pins/:kind`, `PUT /:id/order`) change only the manifest, so the
+previous image does not publish what they change.
 
 ### 39.1 Routes
 

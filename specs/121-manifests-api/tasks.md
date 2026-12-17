@@ -409,6 +409,10 @@ The independent review of `535ee80` (APPROVE WITH NITS). Ids continue after T049
   none. `deleteUnpinned` locks its rows in id order too. No foreign keys; the mock is unchanged. Scenarios first in
   `game-manifests.pin-lock.db.feature` (Postgres only), each holding the other side's transaction open by hand, so
   they fail on every run without the lock.
+- [X] T053 Which edits the previous image publishes (review finding 3, important), documents only. The 0036 row of
+  `docs/migrations.md` and the opening of DEVSPEC section 39: the same lists only for the Apps tab's and the
+  `language_apps_*` tools' edits; the manifest REST writes (`/entries`, entry `PATCH` and `DELETE`, `/pins`,
+  `/order`) change only the manifest.
 
 ---
 
