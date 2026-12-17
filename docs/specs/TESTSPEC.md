@@ -834,6 +834,12 @@ folder ("expected 4 coverage reports, found 2") and exited 1. A second merge of 
 merged report as a shard; fixed (T008). On GitHub the shards' times and the pull request's wait (expected about 8
 minutes, section 5) are to be measured on the first CI run.
 
+The full gates of `131-shard-test-db` after the fixes of the independent review of pull request #135 (T009 to T013;
+`develop` had not moved from `2517861`), on `5b1f860`, on 2026-12-17, the same way: `npm ci`, typecheck, lint,
+`test:coverage` (2 workers: 263 of 263 suites, 4849 of 4849 tests; 95.82%, 88.28%, 94.41%, 97.29%), build and
+`test:db` (one unsharded run, threshold on: 146 of 146 suites, 2724 of 2724 tests; 96.93%, 87.82%, 97.07%, 98.42%).
+All pass. The commits before it ran the fast-mode gates; the TESTSPEC commit after it changes only this document.
+
 The full gates of `131-shard-test-db` after merging `develop` at `2517861` (pull request #130, Git Issue #121 part 1), on
 2026-12-17, on the merged tree, in the gate container with a throwaway `postgres:16`: `npm ci`, typecheck, lint,
 `test:coverage` (2 workers: 263 of 263 suites, 4842 of 4842 tests; 95.82%, 88.28%, 94.41%, 97.29%), build and
@@ -1098,3 +1104,4 @@ before `develop` goes into `main`).
 - 2026-12-17 — George Dzavashvili — Postgres tests in four shards (Git Issue #131): section 42 records the branch's full gates on `7d7c3ff` (4745 and 2679 tests; the unsharded `test:db` coverage equals the four shards' merged coverage).
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (Git Issue #121, manifests in the API part 1, pull request #130) into the Postgres shards branch (Git Issue #131): both sides' changes kept (section 46, R-52, R-53 and the counts of #121; sections 4, 5, 6, 35, 42 and 43 of #131); section 1 recounted on the merged tree (277 feature files, 3140 scenario lines of which 438 outlines, 304 step files: 263 in `npm test`, 146 in `npm run test:db`); section 42 gives the merge's full gates (4842 and 2724 tests); v0.32, above `develop`'s v0.30; the trace targets cite PRD v0.20 and DEVSPEC v0.30.
 - 2026-12-17 — George Dzavashvili — Review of pull request #135 (Git Issue #131): section 5's `test-db` always runs and the shards keep their reports 3 days; section 35 counts `coverage-merge.service.feature` (11: the entry run through tsx, a file one shard never loaded; section now 74); section 1 counts 3144 scenario lines of which 439 outlines; the introduction names section 4; the trace targets cite PRD v0.20 and DEVSPEC v0.30; still v0.32, which follows v0.30 because v0.31 is pull request #134's.
+- 2026-12-17 — George Dzavashvili — Review of pull request #135 (Git Issue #131): section 42 records the full gates after the fixes, on `5b1f860` (4849 and 2724 tests).

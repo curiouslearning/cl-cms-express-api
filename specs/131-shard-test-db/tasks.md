@@ -80,3 +80,4 @@ the branch, in the gate containers.
   section 1 (3144 scenario lines, 439 outlines); both cite the merged tree's versions (PRD v0.20, DEVSPEC v0.30,
   TESTSPEC v0.32) and say in the Status line and change log why v0.30 and v0.32 follow v0.28 and v0.30 (v0.29 and
   v0.31 are pull request #134's); the TESTSPEC introduction names section 4; a change-log line in each.
+- [X] T014 `docs/specs/TESTSPEC.md` section 42: the full gates after the review fixes, on `5b1f860`; change-log line.
