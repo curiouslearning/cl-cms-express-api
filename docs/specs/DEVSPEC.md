@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.27 (MCP admin tools) · **Last updated:** 2026-12-17
-**Trace targets:** PRD v0.19 (R-01…R-51) · UISPEC v0.1 · TESTSPEC v0.29
+**Status:** v0.29 (syllable and sentence references) · **Last updated:** 2026-12-17
+**Trace targets:** PRD v0.21 (R-01…R-51) · UISPEC v0.1 · TESTSPEC v0.31
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -270,6 +270,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/public/contents` | public | `apps` | Any origin |
 | `/api/public/graphemes` | public | `phonics` | Any origin, `Cache-Control: no-cache` |
 | `/api/public/words` | public | `phonics` | Any origin, `Cache-Control: no-cache` |
+| `/api/public/syllables`, `/api/public/sentences` | public | `library` | Any origin, `Cache-Control: no-cache` (Git Issue #114) |
 | `/api/publishing` | signed-in | `publishing` | Old model |
 | `/api/revisions` | signed-in | `revisions` | Publish and rollback are session-only on the route |
 | `/api/previews` | public | `previews` | Token in the path is the capability; exempt from the general limit |
@@ -321,9 +322,9 @@ can make, and when they reach the apps:
 | Uploads (`POST /api/content-items`, upload or edit) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | At the next Publish |
 | Version notes, slugs, engine settings, languages, language app overrides | CMS rows | At the next Publish (or never) |
 | Old-model manifests | CMS rows; no files written | Never |
-| Library text assets, snapshots, UI text import and translations | CMS rows | Never through Publish (UI text never reaches published files) |
+| Library text assets, snapshots, UI text import and translations | CMS rows | Never through Publish (UI text never reaches published files); a syllable's or sentence's text reaches a document only when it is saved or re-resolved |
 | Gameplay documents (`/api/apps/:id/contents…` writes, `app_contents_*` tools) | Documents and content versions | **At once**, through `/api/public/contents/:id` |
-| Letter pictures, sound and word audio, and grapheme, word and sound deletes (REST and `library_*` tools) | Library rows and media | **At once**, through `/api/public/graphemes/…` and `/api/public/words/…` |
+| Letter pictures, sound, word, syllable and sentence audio, and grapheme, word and sound deletes (REST and `library_*` tools) | Library rows and media | **At once**, through `/api/public/graphemes/…`, `/api/public/words/…`, `/api/public/syllables/…` and `/api/public/sentences/…` |
 | Schema apps and schema versions (`apps_*` admin tools, an admin's `edit` token only) | Apps, schema versions, activations | **At once** for an activation: `/api/public/contents/:id` then serves each document's live version for the new schema |
 | Requirement lists (`requirements_*` admin tools, an admin's `edit` token only) | Requirement versions and activations | Not served to the apps; the checks and each language's asset set use the list in force from then on |
 
@@ -391,8 +392,8 @@ Every limited response carries `RateLimit-Limit`, `RateLimit-Remaining`, `RateLi
   production. Allowed methods `GET, POST, PUT, PATCH, DELETE, OPTIONS`; allowed headers `Authorization`,
   `Content-Type`, `Idempotency-Key`, `X-Request-Id`; exposed `Location`, `Retry-After`, `X-Request-Id`, `RateLimit-*`;
   preflight max age 600 s. Other origins get no CORS headers.
-- Any-origin paths (`/api/public/contents`, `/api/public/graphemes`, `/api/public/words`,
-  `/api/public/developer-spec`): `Access-Control-Allow-Origin: *` without credentials, exposing
+- Any-origin paths (`/api/public/contents`, `/api/public/graphemes`, `/api/public/words`, `/api/public/syllables`,
+  `/api/public/sentences`, `/api/public/developer-spec`): `Access-Control-Allow-Origin: *` without credentials, exposing
   `X-Content-Schema-Version`, preflight methods `GET, OPTIONS`.
 - A preflight (an OPTIONS request with `Access-Control-Request-Method`) ends with 204. Any other OPTIONS request goes on to the router.
 - The same origin rule (plus the request's own origin, scheme included, and `PUBLIC_API_BASE`) decides the `Origin` check on signed-in
@@ -820,7 +821,7 @@ All list routes need `?language=`. "Editor" routes refuse contributors with 403.
 ## 14. Library (R-10, R-11, R-12, R-13, R-14, R-15, R-47, R-48, R-49)
 
 Folder `src/features/library`. Mounts `/api/library`, `/api/syllables`, `/api/sentences`, `/api/ui-texts` (signed-in;
-UI text in section 14.3).
+UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (public, Git Issue #114).
 
 ### 14.1 Routes
 
@@ -840,6 +841,7 @@ UI text in section 14.3).
 | GET/PATCH/DELETE | `/api/{syllables,sentences}/:id` | PATCH, DELETE editor | 200 / 200 / 204 | 404; 409; 409 `REFERENCED` |
 | GET | `/api/{syllables,sentences}/:id/usages` | any | 200 | 404 |
 | PUT/GET/DELETE | `/api/{syllables,sentences}/:id/audio` | PUT, DELETE editor | 200 / 200 bytes / 204 | 400, 404, 413, 415 |
+| GET | `/api/public/{syllables,sentences}/:id/audio` | public | 200 bytes, strong ETag, 304 (as `/api/public/words/:wordId/audio`) | 400 non-UUID; 404 unknown or no recording |
 
 Assets query: `language` and `type` (`grapheme|phoneme|syllable|word|sentence|ui_text`) required; `q` (max 100,
 case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`missing|linked`); `usedBy`
@@ -859,6 +861,15 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   word (text, gloss, tags, segment ids; audio), syllable and sentence likewise; UI text (app key, text; audio).
 - Syllable and sentence text is unique per language (409). Delete locks the row, refuses with `REFERENCED` when live
   content uses it, then retires the registry row and discards the audio. An empty patch changes nothing.
+- **References** (Git Issue #114, `specs/114-reference-kinds`): gameplay documents reference syllables and sentences
+  (section 19). The library projects them (`library.projection.ts`, the module's `projectReferences`, and
+  `libraryReferenceProjector` for the start-up sync): `{ type, id, text, audioUrl }` in the document's language,
+  reading each kind's rows of the language once; `audioUrl` is `<base>/api/public/{syllables,sentences}/<id>/audio` or
+  null without a recording (origin-relative with an empty base, the fingerprint form; a replaced recording keeps the
+  URL). A missing row is `not-found`, a row of another language `wrong-language`. A gloss is not projected.
+  `lockLibraryReferenceTargets` locks referenced rows `FOR SHARE` in id order inside the save
+  (`mockLibraryReferenceLocker` on the mocks); `src/shared/data/repositories.ts` runs it after phonics' lock and
+  unions the keys found. Usages and `usedBy` list these references; UI text is never a reference kind.
 - Reads list only live registry rows. An asset without a registry row (or the reverse) is a server error (500).
 - **Snapshots**: one transaction with a per-language advisory lock. The digest covers the live rows' ids and
   fingerprints; if it equals the latest snapshot's, that snapshot is returned with `unchanged: true` and nothing is
@@ -1159,8 +1170,11 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
 - **Definition format** `cms-definition/1` (`apps.definition.ts`, `apps.compile.ts`, `apps.guardrails.ts`): limits 5000
   nodes, 200 named definitions, keys up to 200 characters, 1 to 500 enum values, unions of 2 to 4 options, patterns up
   to 512 characters that compile with `u` and pass a ReDoS check, depth warning from 4 and error above 8, 100k
-  expansion budget. Reference kinds `grapheme`, `word`, `sound`. Compiles to an authoring schema (references as
-  `{type, id}` with `x-cms-ref`) and a public schema.
+  expansion budget. Reference kinds, in canonical order, `grapheme`, `word`, `sound`, `syllable`, `sentence` (the last two Git
+  Issue #114). Compiles to an authoring schema (references as `{type, id}` with `x-cms-ref`) and a public schema, whose
+  reserved definitions are appended in the order `cms-grapheme`, `cms-word`, `cms-sound`, `cms-grapheme-sound`,
+  `cms-syllable`, `cms-sentence` (only those the references need; the last two are `{ type, id, text, audioUrl }`, open
+  objects; the first four are spec 017's contract §5.3, unchanged).
 - **Breaking changes** (`apps.versioning.ts`): changes are classed breaking (field removed, now required, type changed,
   constraint tightened, enum value removed, and others) or additive. Suggested bump: `major`, `minor`, `patch` or
   `none` (`initial`, 1.0.0, for the first). A version that bumps less than suggested gets a non-blocking warning.
@@ -1180,7 +1194,9 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   `editor`, `re-resolve` or `adopted`). A rename alone writes no version. The live version is the newest per document
   and schema version; the served version is the live one for the active schema. `basedOnVersionId` must belong to the
   document but need not be the newest (last write wins).
-- **References**: `{type, id}` values at reference nodes. Each is projected in the document's language through phonics;
+- **References**: `{type, id}` values at reference nodes. Each is projected in the document's language through the
+  `projectReferences` port, which `src/app.ts` composes by kind: phonics for graphemes, words and sounds, the library
+  for syllables and sentences (section 14.2);
   missing gives `REFERENCE_NOT_FOUND`, another language `REFERENCE_WRONG_LANGUAGE` (both inside 422
   `CONTENT_INVALID`). Referenced rows are locked `FOR SHARE` in the write; a reference row with a SHA-256 fingerprint
   is stored per reference. The resolved snapshot replaces each reference with its projection, with `...Url` values
@@ -1308,11 +1324,11 @@ Folder `src/features/language-assets`. Mount `/api/languages` (signed-in, second
 
 - Builds the language's app list and checks each **visible** app against its requirements (engine plus book scope),
   reading the library once. A check that throws an app error becomes status `check-failed`; other errors propagate.
-- The asset set is the union of the keys matched by any successful check (visible apps only) and every grapheme and
-  word that a live gameplay document of the language points at, whichever app the document belongs to; a reference
-  to one sound of a letter counts as the letter. Gameplay documents can point only at graphemes, words and sounds
-  (`REFERENCE_KINDS` in `src/features/apps/apps.definition.ts`), so phonemes, syllables and sentences join the set
-  only through a requirements rule. Each key once, sorted by key in code-unit order, with `type` and `size` (bytes of
+- The asset set is the union of the keys matched by any successful check (visible apps only) and every grapheme,
+  syllable, word and sentence that a live gameplay document of the language points at, whichever app the document
+  belongs to; a reference to one sound of a letter counts as the letter. Gameplay documents can point only at
+  graphemes, words, sounds, syllables and sentences (`REFERENCE_KINDS` in `src/features/apps/apps.definition.ts`;
+  syllables and sentences since Git Issue #114), so phonemes join the set only through a requirements rule. Each key once, sorted by key in code-unit order, with `type` and `size` (bytes of
   its files, or null when unknown). `estimate { bytes, unknownSizes, note }` sums known sizes.
 - Per-app results: `{ appId, engine, book, title, status (complete|warnings|blocking|no-requirements|check-failed),
   message, rules }`.
@@ -1756,7 +1772,7 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 | Consumer | Contract |
 |---|---|
 | Curious Reader app | `CONTENT_PUBLIC_BASE_URL` + `static/v2/index.json`, `static/v2/languages/<code>.json` (section 23), `static/packs/<itemId>/manifest.json` and `files/<path>`, `static/icons/<itemId>.png`. Paths are relative; no file contains the bucket URL. The reading contract for the app team: developer spec document `parent-app-contract` (section 30) |
-| Games (from their own origin) | `GET /api/public/contents/<contentId>` (UUID; header `X-Content-Schema-Version`); `GET /api/public/graphemes/<id>/image`, `/api/public/graphemes/<id>/sounds/<soundId>/audio`, `/api/public/words/<id>/audio`. Public URL origin is `PUBLIC_API_BASE` or the request origin |
+| Games (from their own origin) | `GET /api/public/contents/<contentId>` (UUID; header `X-Content-Schema-Version`); `GET /api/public/graphemes/<id>/image`, `/api/public/graphemes/<id>/sounds/<soundId>/audio`, `/api/public/words/<id>/audio`, `/api/public/syllables/<id>/audio`, `/api/public/sentences/<id>/audio`. Public URL origin is `PUBLIC_API_BASE` or the request origin |
 | Game developers | `GET /api/public/developer-spec[/<id>]`; uploads through `POST /api/content-items` with a staff token |
 | MCP clients | `POST /api/mcp` with `Bearer crmcp_...` or `Bearer crmcpat_...`; `docs/mcp-tools.md` |
 | Claude connector | OAuth discovery and endpoints (section 29) |
@@ -2102,3 +2118,4 @@ last.
 - 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #71, a rollback that cannot be recorded, pull request #127) into the deactivated users branch (Git Issue #117): both sides' changes kept (25.2 step 7's advice to roll back again; section 10's `status` filter and `User` fields); v0.26, one above both sides' v0.25; the trace targets cite PRD v0.18 and TESTSPEC v0.28.
 - 2026-12-16 — George Dzavashvili — MCP admin tools (Git Issue #113, `specs/113-mcp-admin-tools`): 28.2 adds the `admin` level (an `edit` token whose owner is an admin, from the new `ownerRole`, read each call) and the unknown-name rule, 28.5 lists 67 tools with the eleven admin tools for schema apps, schema versions and requirement lists, 6.3.1 and 6.4 say what they reach and that REST is unchanged, and 19 and 20 name them; trace targets PRD v0.19 and TESTSPEC v0.29.
 - 2026-12-17 — George Dzavashvili — Review of pull request #129 (Git Issue #113): 28.5 marks `apps_activate_schema_version` destructive and idempotent and `requirements_activate` idempotent, 28.4 says how the admin tools fit a `NOT_FOUND`'s next step to what was not found, and 6.4 says a deactivated owner's token is refused before any tool runs.
+- 2026-12-17 — George Dzavashvili — Syllable and sentence references (Git Issue #114, `specs/114-reference-kinds`): section 19 adds the reference kinds `syllable` and `sentence` and the reserved definitions `cms-syllable` and `cms-sentence`, resolved through a projector the library owns; 14 adds their public audio routes, the projection and the `FOR SHARE` lock; 6 and 32 name the new public paths and the audio that reaches games at once; 22 puts referenced syllables and sentences in the asset set; no migration; v0.29 (v0.28 is taken by the work of #121).

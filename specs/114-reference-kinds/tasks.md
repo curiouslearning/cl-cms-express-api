@@ -85,9 +85,9 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
 
 - [X] T008 `docs/specs/PRD.md`: R-11, R-24, R-28 (and R-23's note); v0.21 (v0.20 is claimed by #121), date, trace
   targets, one change-log line.
-- [ ] T009 `docs/specs/DEVSPEC.md`: sections 6 (served at once), 13 or 14 (public audio routes), 19 (kinds, reserved
-  definitions, projection), 22 (asset set), 28.5 and the public route list; v0.29 (v0.28 claimed by #121), date, one
-  change-log line.
+- [X] T009 `docs/specs/DEVSPEC.md`: sections 6 (the public mounts, any-origin paths, audio served at once), 14 (public
+  audio routes, projection, lock), 19 (kinds, reserved definitions, the composed port), 22 (asset set) and 32 (public
+  routes games use); v0.29 (v0.28 claimed by #121), date, one change-log line.
 - [ ] T010 `docs/specs/TESTSPEC.md`: new feature files and changed counts (sections 1, 13, 18, 20, 27, 42), the
   requirement rows; v0.31 (v0.30 claimed by #121), date, one change-log line. UISPEC unchanged (no screen in this repo).
 
