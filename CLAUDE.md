@@ -80,7 +80,7 @@ relevant sections before a task and update them in the same pull request (see "S
   infrastructure, stop and tell the person.
   A branch that adds or changes a migration (anything under `drizzle/`, or any `*.schema.ts`) runs `npm run test:db`
   locally once before its push. Nothing is published or deployed from `develop`.
-- Review before the pull request: once the branch's task commits are in, a reviewer separate from
+- Review before the pull request: once the branch's commits, living-document updates included, are in, a reviewer separate from
   the author reviews the branch locally, before it is pushed; the session that started the work starts
   the review. Each finding becomes a task with its own commit on the same branch. The pull request
   description lists the findings and the commits that fixed them. Then the branch is pushed, once

@@ -818,7 +818,7 @@ Written procedures only; none runs in CI.
 | Boot check locally (R-45) | `bash scripts/ci/boot-check.sh` from the repository root after `npm ci` (`BOOT_CHECK_PORT=<port>` when 5719 is taken) | `boot check passed`, exit 0, nothing left listening on the port (the `gates` job runs the same) |
 | Workflow lint locally | `docs/deploy.md` "Checking changes locally": `bash -n` on `scripts/ci/*.sh`, `actionlint` in Docker | no findings (CI repeats this in `ci-scripts` and `workflows`) |
 | Dependabot action updates | `.github/dependabot.yml`: a person reviews and merges each pull request after CI | the four checks pass |
-| Independent review | Constitution, "Development Workflow & Quality Gates": once the branch's task commits are in, a reviewer separate from the author reviews the branch locally, before it is pushed and its pull request is opened, started by the session that started the work; each finding becomes a task, and the pull request description lists the findings and the commits that fixed them | findings closed as task commits on the same branch |
+| Independent review | Constitution, "Development Workflow & Quality Gates": once the branch's commits, living-document updates included, are in, a reviewer separate from the author reviews the branch locally, before it is pushed and its pull request is opened, started by the session that started the work; each finding becomes a task, and the pull request description lists the findings and the commits that fixed them | findings closed as task commits on the same branch |
 
 The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`deploy-vm.sh`, described in
 `docs/migrations.md`), not in this repo; they were not checked here.

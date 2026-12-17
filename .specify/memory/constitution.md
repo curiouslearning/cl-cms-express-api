@@ -22,7 +22,7 @@ Added sections: none (Development Workflow: CI is the one full run, a red check 
   full local mode on request, heavy jobs)
 Removed sections: none
 Migration: none needed (process rules only; no code changes).
-Other changes: the independent review starts once the branch's task commits are in, and runs the
+Other changes: the independent review starts once the branch's commits, living-document updates included, are in, and runs the
   fast-mode checks for what it reads, instead of waiting for a full local run.
 Templates requiring updates:
   - .specify/templates/tasks-template.md ✅ updated (the gates line)
@@ -546,8 +546,8 @@ behaviour. Anything they settle is not a reason to stop.
 Reviewability comes from, in order:
 
 - per-task commits (Principle VIII), reviewable and revertable one at a time;
-- an independent review of every branch before its pull request: once the branch's task
-  commits are in, a reviewer separate from the author, started by the session that started the
+- an independent review of every branch before its pull request: once the branch's
+  commits, living-document updates included, are in, a reviewer separate from the author, started by the session that started the
   work, reviews the branch locally, before it is pushed, checking every acceptance criterion in
   the spec and running the fast-mode checks for what it reads. Each finding becomes a task with its own commit on the same
   branch. The pull request description lists the findings and the commits that fixed them. Then
