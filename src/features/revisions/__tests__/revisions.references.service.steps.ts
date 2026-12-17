@@ -41,6 +41,7 @@ const steps: StepDefinitions = ({ given, then }) => {
       warnings: [],
       error: null,
       rollbackOf: null,
+      manifests: null,
     }));
   });
 

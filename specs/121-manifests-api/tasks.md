@@ -37,7 +37,7 @@ list worked out from the uploads); pull request 2 switches them.
 
 ### Phase 1: Storage
 
-- [ ] T001 Tables and migration. `src/features/game-manifests/game-manifests.schema.ts`: `gameManifestsTable`
+- [X] T001 Tables and migration. `src/features/game-manifests/game-manifests.schema.ts`: `gameManifestsTable`
   (`game_manifests`: `id` text PK; `purpose` text not null, check in (`language`, `study`, `pilot`, `other`);
   `lang_code` text not null; `name` text not null; `description` text not null default `''`; `version` integer not
   null default 1; `created_at`/`updated_at` `instant()` not null; `created_by`/`updated_by` text not null; `seq`

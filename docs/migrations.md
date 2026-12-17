@@ -153,6 +153,7 @@ when the dropped object holds data.
 | 0014_schema_builder | columns `app_contents.synced_at`, `apps.active_schema_id`; tables `app_content_references`, `app_content_versions`, `app_schema_activations`, `app_schema_versions` | all six (spec 017) |
 | 0023_content_item_pack_stats | columns `content_items.pack_bytes`, `pack_file_count`, `icon_bytes`, `icon_sha256` | all four (spec 028; recomputable from the content bucket) |
 | 0031_user_ids | columns `users.id`, `deactivated_at`, `deactivated_by`; index `users_id_unique` | the three columns (spec 037-user-ids): any user makes it need the flag |
+| 0036_game-manifests | column `revisions.manifests`; tables `game_manifest_entries`, `game_manifests` | all three (#121): the start-up step makes a language manifest per language, so on a deployed database it always needs the flag; keep the schema forward (the previous image ignores them and publishes from the app-list overrides) |
 
 On a deployed database the API adds rows at start-up (the admins of `CMS_DEPLOYMENT=test`; the publishing state on first use), so
 rolling back past `0002_users` or `0007_publishing` there always needs `--allow-data-loss`: in practice, never. The same

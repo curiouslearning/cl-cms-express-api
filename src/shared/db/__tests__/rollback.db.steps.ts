@@ -367,6 +367,16 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`insert into language_app_overrides (lang_code, app_key, state, updated_at) values (${langCode}, ${appKey}, 'off', now())`);
   });
 
+  // #121: a manifest with one game.
+  and(/^a game manifest for "(.*)" with one game is stored$/, async (langCode: string) => {
+    await db().execute(
+      sql`insert into game_manifests (id, purpose, lang_code, name, created_at, created_by, updated_at, updated_by) values ('m-1', 'language', ${langCode}, 'Manifest', now(), 'system', now(), 'system')`,
+    );
+    await db().execute(
+      sql`insert into game_manifest_entries (manifest_id, app_key, engine_slug, position, lang_item_id, updated_at, updated_by) values ('m-1', 'ftm', 'ftm', 1, 'item-1', now(), 'system')`,
+    );
+  });
+
   and(/^an OAuth client "(.*)" is registered$/, async (id: string) => {
     await db().execute(sql`insert into mcp_oauth_clients (id, client_name, redirect_uris, created_at) values (${id}, 'Claude', '[]', now())`);
   });

@@ -1,0 +1,4 @@
+// Manifests (#121): per-language lists of games with a pinned version of each part.
+export { GAME_MANIFEST_PURPOSES } from './game-manifests.types';
+export type { GameManifestPurpose } from './game-manifests.types';
+export { gameManifestEntriesTable, gameManifestsTable } from './game-manifests.schema';
