@@ -163,7 +163,7 @@ list worked out from the uploads); pull request 2 switches them.
 
 ### Phase 5: Living documents (pull request 1)
 
-- [ ] T015 `docs/specs/PRD.md`: new R-52 (the manifest record) and R-53 (its games list with pinned versions), each
+- [X] T015 `docs/specs/PRD.md`: new R-52 (the manifest record) and R-53 (its games list with pinned versions), each
   marked **Partly built** until pull request 2 makes Publish read them; R-44 gains the change-over step; R-38 the two
   read tools; traceability rows; version v0.20 (v0.19 is claimed by #129), date, change-log line.
 - [ ] T016 `docs/specs/DEVSPEC.md`: a new section for `game-manifests` (tables, rules, routes, errors, the start-up
