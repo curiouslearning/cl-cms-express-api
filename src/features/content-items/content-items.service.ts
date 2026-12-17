@@ -16,6 +16,7 @@ import type {
   DeleteVersionResult,
   DemotionResult,
   PackReferences,
+  PinningManifest,
   PromotionResult,
   SupersededReport,
 } from './content-items.types';
@@ -31,8 +32,9 @@ export interface ContentItemsService {
   /** Removes the superseded versions and deletes kept public files nobody uses any more (spec 035); `by` is recorded. */
   removeSuperseded: (by: string) => Promise<SupersededReport>;
   /**
-   * Deletes one version (spec 035, CLT-213 AC10-AC12): refused (409 `VERSION_IS_LIVE`) when the live revision uses it,
-   * unless `force`; its public files stay while a recent revision uses them.
+   * Deletes one version (spec 035, CLT-213 AC10-AC12): refused (409 `VERSION_IS_PINNED`, #121) when a manifest pins
+   * it, even with `force`; then (409 `VERSION_IS_LIVE`) when the live revision uses it, unless `force`; its public files
+   * stay while a recent revision uses them.
    */
   deleteVersion: (id: string, options: { force: boolean; by: string }) => Promise<DeleteVersionResult>;
   /** The language pack's PNG icon. */
@@ -47,6 +49,11 @@ export interface ContentItemsServiceDeps {
   languages: Pick<LanguagesRepository, 'findAll'>;
   /** Spec 035: the pack versions the live and the recent revisions use; supplied by the revisions feature. */
   packReferences: () => Promise<PackReferences>;
+  /**
+   * #121: the manifests that pin each of these versions (only the pinned ones are in the map). A pinned version is
+   * never deleted, forced or not, and never superseded. Wired to the game-manifests feature in src/app.ts.
+   */
+  pinnedBy?: (itemIds: readonly string[]) => Promise<ReadonlyMap<string, readonly PinningManifest[]>>;
   /** Spec 035: deleted versions whose public files are not all deleted yet. */
   pendingDeletions: Pick<PendingPackDeletionsRepository, 'add' | 'findAll' | 'remove'>;
   /** Blob storage; superseded clean-up deletes the removed versions' files. */
@@ -70,6 +77,7 @@ export function createContentItemsService({
   engines,
   languages,
   packReferences,
+  pinnedBy = () => Promise.resolve(new Map()),
   pendingDeletions,
   objects,
   contentObjects,
@@ -134,11 +142,12 @@ export function createContentItemsService({
 
   /**
    * Spec 035 (CLT-213 AC13): a version is superseded when it is development (production stays until CLT-223 retires the
-   * old flow), not among the newest 2 versions of its slot, and unused by the last 10 revisions. Manifest pins play no
-   * part any more.
+   * old flow), not among the newest 2 versions of its slot, unused by the last 10 revisions and, since #121, pinned by
+   * no manifest.
    */
   const superseded = async (): Promise<{ scanned: number; rows: ContentItemRecord[]; all: ContentItemRecord[] }> => {
     const [all, references] = await Promise.all([repository.findAll(), packReferences()]);
+    const pinned = await pinnedBy(all.map((row) => row.id));
     const slots = new Map<string, ContentItemRecord[]>();
     for (const row of all) slots.set(logicalKey(row), [...(slots.get(logicalKey(row)) ?? []), row]);
     const newest = new Set<string>();
@@ -147,7 +156,7 @@ export function createContentItemsService({
       const ordered = [...versions].sort((a, b) => b.version - a.version || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
       for (const row of ordered.slice(0, KEEP_NEWEST)) newest.add(row.id);
     }
-    const rows = all.filter((row) => row.status === 'development' && !newest.has(row.id) && !references.recent.has(row.id));
+    const rows = all.filter((row) => row.status === 'development' && !newest.has(row.id) && !references.recent.has(row.id) && !pinned.has(row.id));
     return { scanned: all.length, rows, all };
   };
 
@@ -244,6 +253,15 @@ export function createContentItemsService({
 
     deleteVersion: async (id, { force, by }) => {
       const row = await requireItem(id);
+      // #121 (Q6): a pinned version would leave its manifests with a missing pin; force does not skip this.
+      const manifests = (await pinnedBy([id])).get(id);
+      if (manifests !== undefined && manifests.length > 0) {
+        throw new CodedConflictError(
+          'VERSION_IS_PINNED',
+          `Version ${String(row.version)} is pinned by ${manifests.map((manifest) => `"${manifest.name}"`).join(', ')}. Move those pins to another version first.`,
+          { manifests: manifests.map(({ id: manifestId, name, langCode }) => ({ id: manifestId, name, langCode })) },
+        );
+      }
       const references = await packReferences();
       const usedByLiveRevision = references.live.has(id);
       if (usedByLiveRevision && !force) {

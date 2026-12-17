@@ -318,10 +318,14 @@ versions; the content copy moves manifests.
 
 ### Phase 8: Pinned versions, copy (US6)
 
-- [ ] T025 [US6] Pinned versions are kept. `game-manifests` `pinnedBy(itemIds)`; `content-items` port: `DELETE
+- [X] T025 [US6] Pinned versions are kept. `game-manifests` `pinnedBy(itemIds)`; `content-items` port: `DELETE
   /api/content-items/:id` refuses with 409 `VERSION_IS_PINNED` `{ manifests }` before `VERSION_IS_LIVE`, `force`
   does not skip it; the superseded rule keeps pinned versions; OpenAPI. Scenarios first: Story 6 scenarios 1 and 2 in
   the content-items service and API features.
+  *Built:* the port is `ContentItemsServiceDeps.pinnedBy(itemIds)` (a map of the pinned ones; game-manifests
+  `pinnedBy`, any purpose, two reads), also read by T026. The scenarios T018 left on `pinned-version-missing` (delete
+  AC11 force, AC12, clean-up AC13) now move the pin first or expect the version kept; the old AC11 scenario became the
+  pinned refusal, and a new AC11 scenario deletes a live version whose pin was moved.
 - [ ] T026 [US6] `pinnedBy` on content items. `GET /api/content-items`, `/{id}`, `content_items_list`,
   `content_items_get`: optional `pinnedBy [{ id, name, langCode }]`; `newest`'s description no longer says "what the
   next Publish ships". Scenarios first in the content-items API and MCP features.

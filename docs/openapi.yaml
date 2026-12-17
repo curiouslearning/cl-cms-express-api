@@ -1403,8 +1403,9 @@ paths:
       operationId: deleteContentItemVersion
       summary: "CLT-213: delete one pack version: its row, its ZIP and icon, and its public pack files and icon"
       description: >-
-        A version the live revision uses is refused (409 `VERSION_IS_LIVE`, `details.liveRevision`) unless
-        `force=true`. The public files (`static/packs/<id>/`, `static/icons/<id>.png`) stay while any of the last 10
+        A version a manifest pins is refused (409 `VERSION_IS_PINNED`, `details.manifests`; #121), `force` or not,
+        before the live check. A version the live revision uses is refused (409 `VERSION_IS_LIVE`,
+        `details.liveRevision`) unless `force=true`. The public files (`static/packs/<id>/`, `static/icons/<id>.png`) stay while any of the last 10
         revisions uses the version; the superseded clean-up deletes them later. A forced delete of a live version
         answers 200 with a message to publish again; every other delete answers 204.
         Session only (spec 083): a bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session"),
@@ -1439,7 +1440,10 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: '`VERSION_IS_LIVE`: the live revision uses the version; `details.liveRevision` is its number.'
+          description: >-
+            `VERSION_IS_PINNED` (#121): a manifest pins the version; `details.manifests` lists them as
+            `{ id, name, langCode }`, and `force` does not skip it. `VERSION_IS_LIVE`: the live revision uses the
+            version; `details.liveRevision` is its number.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -6208,7 +6212,7 @@ components:
                      PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR,
                      UNAUTHORIZED, CLIENT_ERROR, SERVICE_UNAVAILABLE, CORRUPT_STATE, REFERENCED, INVALID_TRANSITION,
                      PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, NOTHING_TO_PUBLISH, MISSING_FILES, V2_INVALID_FILE, STORAGE_UNAVAILABLE,
-                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, PUBLISH_NOT_RECORDED, VERSION_IS_LIVE, ROLLBACK_TARGET_LIVE,
+                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, PUBLISH_NOT_RECORDED, VERSION_IS_LIVE, VERSION_IS_PINNED, ROLLBACK_TARGET_LIVE,
                      ROLLBACK_TARGET_NOT_PUBLISHED, ENGINE_ALREADY_LINKED,
                      CONTENT_INVALID, CONTENT_NOT_RESOLVED, CONTENT_VERSION_MISSING, CONTENT_VERSION_UNKNOWN, IMPORT_FAILED,
                      SCHEMA_FETCH_FAILED, SCHEMA_DEFINITION_INVALID, SCHEMA_REVISION_UNKNOWN, SCHEMA_REVISION_CONFLICT,

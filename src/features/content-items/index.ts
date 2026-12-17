@@ -30,7 +30,7 @@ export { createMockUploadClaimsRepository } from './content-items.claims.reposit
 export { createPostgresUploadClaimsRepository } from './content-items.claims.repository.postgres';
 export { pinKey } from './content-items.service';
 export { CHANNELS } from './content-items.types';
-export type { Channel, ContentItem, ContentKind, ContentStatus, PackReferences } from './content-items.types';
+export type { Channel, ContentItem, ContentKind, ContentStatus, PackReferences, PinningManifest } from './content-items.types';
 
 export type { Tile } from './content-items.uploads';
 export type { UploadLimits } from './content-items.routes';

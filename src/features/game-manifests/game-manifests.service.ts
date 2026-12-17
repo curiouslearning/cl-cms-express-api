@@ -77,6 +77,11 @@ export interface GameManifestsService {
    * manifest. The seam for #122, which chooses by state here and nowhere else. Two reads for any number of languages.
    */
   publishedManifests: (langCodes: readonly string[]) => Promise<PublishedManifest[]>;
+  /**
+   * #121 (Q6): the manifests (any purpose) that pin each of these content items, by language then name; only pinned
+   * items are in the map. Two reads for any number of items.
+   */
+  pinnedBy: (itemIds: readonly string[]) => Promise<Map<string, { id: string; name: string; langCode: string }[]>>;
 }
 
 /**
@@ -492,6 +497,28 @@ export function createGameManifestsService({
         title,
         enabled,
       }));
+    },
+
+    pinnedBy: async (itemIds) => {
+      const wanted = new Set(itemIds);
+      const pinned = new Map<string, { id: string; name: string; langCode: string }[]>();
+      if (wanted.size === 0) return pinned;
+      // findAll answers by language, then purpose, then name: each list keeps that order.
+      const manifests = await repository.findAll();
+      const entries = await repository.findEntries(manifests.map((manifest) => manifest.id));
+      const pinsOf = new Map<string, Set<string>>();
+      for (const entry of entries) {
+        for (const itemId of [entry.engineItemId, entry.coreItemId, entry.langItemId]) {
+          if (itemId === null || !wanted.has(itemId)) continue;
+          pinsOf.set(entry.manifestId, (pinsOf.get(entry.manifestId) ?? new Set()).add(itemId));
+        }
+      }
+      for (const manifest of manifests) {
+        for (const itemId of pinsOf.get(manifest.id) ?? []) {
+          pinned.set(itemId, [...(pinned.get(itemId) ?? []), { id: manifest.id, name: manifest.name, langCode: manifest.langCode }]);
+        }
+      }
+      return pinned;
     },
 
     publishedManifests: async (langCodes) => {

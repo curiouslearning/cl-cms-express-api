@@ -1,6 +1,6 @@
 Feature: Safe clean-up of superseded versions (spec 035, CLT-213 AC13)
   /api/content-items/superseded keeps the newest 2 versions of every slot and every version the last 10 revisions
-  use, and production versions (until CLT-223); manifest pins play no part. In the mock data every slot has at most 2
+  use, production versions (until CLT-223) and, since #121, every version a manifest pins. In the mock data every slot has at most 2
   versions; the French Feed The Monster pack has versions 1 (c0000000-0000-4000-8000-000000000005) and 2 (…006),
   both development, so the scenarios upload versions 3 and 4.
 
@@ -13,17 +13,17 @@ Feature: Safe clean-up of superseded versions (spec 035, CLT-213 AC13)
       { "scanned": 13, "freedBytes": 0, "items": [] }
       """
 
-  Scenario: The preview lists the versions older than the newest 2
+  Scenario: The preview lists the versions older than the newest 2, except the one the French manifest pins (#121 Story 6, scenario 2)
     Given a new version of the "ftm" language pack of "fr" is uploaded
     And a new version of the "ftm" language pack of "fr" is uploaded
     And I am signed in as a contributor
     When I GET "/api/content-items/superseded"
     Then the response status should be 200
     And the response field "scanned" should equal 15
-    And the response field "freedBytes" should equal 80400000
-    And the response field "items" should be a list whose "id" values are "c0000000-0000-4000-8000-000000000006, c0000000-0000-4000-8000-000000000005"
+    And the response field "freedBytes" should equal 40100000
+    And the response field "items" should be a list whose "id" values are "c0000000-0000-4000-8000-000000000005"
 
-  Scenario: Removing deletes the old versions with their stored and public files and keeps the newest 2
+  Scenario: Removing deletes the old versions with their stored and public files and keeps the newest 2 and the pinned one (#121 Story 6, scenario 2)
     Given a new version of the "ftm" language pack of "fr" is uploaded
     And a new version of the "ftm" language pack of "fr" is uploaded
     And the content store holds the public files of content item "c0000000-0000-4000-8000-000000000005"
@@ -36,9 +36,9 @@ Feature: Safe clean-up of superseded versions (spec 035, CLT-213 AC13)
     When I GET "/api/content-items/c0000000-0000-4000-8000-000000000005"
     Then the response status should be 404
     When I GET "/api/content-items/c0000000-0000-4000-8000-000000000006"
-    Then the response status should be 404
+    Then the response status should be 200
     When I GET "/api/languages/fr/apps"
-    Then the response field "apps.0.problems" should contain an item with "code" equal to "pinned-version-missing"
+    Then the response field "apps.0.packs.1.id" should equal "c0000000-0000-4000-8000-000000000006"
 
   Scenario: A version a recent revision uses stays, even when it is older than the newest 2
     Given the language "fr" can be published with the app "ftm"
@@ -67,7 +67,7 @@ Feature: Safe clean-up of superseded versions (spec 035, CLT-213 AC13)
     And the error code should be "FORBIDDEN"
     And the error message should mention "requires a signed-in session"
     When I GET "/api/content-items/superseded"
-    Then the response field "items" should be a list whose "id" values are "c0000000-0000-4000-8000-000000000006, c0000000-0000-4000-8000-000000000005"
+    Then the response field "items" should be a list whose "id" values are "c0000000-0000-4000-8000-000000000005"
 
     Examples:
       | permission |

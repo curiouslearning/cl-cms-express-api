@@ -78,6 +78,13 @@ export interface PackReferences {
   publishRunning: boolean;
 }
 
+/** A manifest that pins a version (#121; from the game-manifests feature). */
+export interface PinningManifest {
+  id: string;
+  name: string;
+  langCode: string;
+}
+
 /** What deleting one version did (spec 035). */
 export interface DeleteVersionResult {
   /** The deleted version, as it was. */

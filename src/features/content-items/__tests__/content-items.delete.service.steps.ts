@@ -12,7 +12,8 @@ import { createMockPendingPackDeletionsRepository } from '../content-items.pendi
 import type { ContentItemsRepository } from '../content-items.repository';
 import { createMockContentItemsRepository } from '../content-items.repository.mock';
 import { createContentItemsService } from '../content-items.service';
-import type { PackReferences } from '../content-items.types';
+import type { PackReferences, PinningManifest } from '../content-items.types';
+import { captureError } from '@test/support/service-steps';
 
 const publicKeys = (id: string): string[] => [packManifestPath(id), `static/packs/${id}/files/a.png`, iconPath(id)];
 const nothingUsed = (): PackReferences => ({ liveRevision: null, live: new Set(), recent: new Set(), publishRunning: false });
@@ -25,6 +26,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let reads: PackReferences[];
   let id = '';
   let answer: Response | undefined;
+  let pins: Map<string, PinningManifest[]>;
+  let refusal: unknown;
 
   given(/^the mock content with the public files of "(.*)"$/, async (itemId: string) => {
     id = itemId;
@@ -32,6 +35,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     pending = createMockPendingPackDeletionsRepository();
     failing = new Set();
     reads = [nothingUsed(), nothingUsed()];
+    pins = new Map();
     const inner = createMemoryObjectStore({}, { assertKey: assertContentKey });
     store = {
       ...inner,
@@ -56,6 +60,29 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     // route answers the service's value (Git Issue #71).
     const liveOnly: PackReferences = { ...nothingUsed(), liveRevision: 1, live: new Set([used]) };
     reads = [liveOnly, liveOnly];
+  });
+
+  given(/^the manifest "(.*)" of "(.*)" pins "(.*)"$/, (name: string, langCode: string, itemId: string) => {
+    pins.set(itemId, [...(pins.get(itemId) ?? []), { id: `m-${langCode}`, name, langCode }]);
+  });
+
+  when(/^"(.*)" tries to delete "(.*)" with force$/, async (by: string, itemId: string) => {
+    let read = 0;
+    const service = createContentItemsService({
+      repository,
+      engines: createMockEnginesRepository(),
+      languages: createMockLanguagesRepository(),
+      packReferences: () => Promise.resolve(reads[Math.min(read++, reads.length - 1)] ?? nothingUsed()),
+      pinnedBy: (ids) => Promise.resolve(new Map(ids.flatMap((one) => (pins.has(one) ? [[one, pins.get(one) ?? []] as const] : [])))),
+      pendingDeletions: pending,
+      contentObjects: store,
+    });
+    refusal = await captureError(() => service.deleteVersion(itemId, { force: true, by }));
+  });
+
+  then(/^the delete should be refused with "(.*)" naming the manifest "(.*)" of "(.*)"$/, async (code: string, name: string, langCode: string) => {
+    expect(refusal).toMatchObject({ status: 409, code, details: { manifests: [{ id: `m-${langCode}`, name, langCode }] } });
+    expect(await repository.findById(id)).toBeDefined();
   });
 
   given(/^the content store fails to delete the icon of "(.*)"$/, (itemId: string) => {

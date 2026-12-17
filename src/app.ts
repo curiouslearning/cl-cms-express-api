@@ -564,6 +564,8 @@ export function buildCms({
     languages: repos.languages,
     // Spec 035 (CLT-213): deletes keep what the live and the last 10 revisions use.
     packReferences: createRevisionPackReferences(repos.revisions, revisionsDeps?.now ?? (() => new Date())),
+    // #121: a version a manifest pins is never deleted, forced or not, nor superseded.
+    pinnedBy: (ids) => gameManifests.pinnedBy(ids),
     pendingDeletions: repos.pendingPackDeletions,
     objects: repos.objects,
     contentObjects: repos.contentObjects,

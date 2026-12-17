@@ -36,3 +36,12 @@ Feature: Deleting one version never removes public files a publish may still lis
     Then the answer should be 200 with publicFilesKept false
     And its public files should be gone
     And nothing should be pending
+
+  Scenario: A version a manifest pins is refused before the live check, and force does not skip it (#121 Story 6, scenario 1)
+    Given the references say the live revision uses "c0000000-0000-4000-8000-000000000005" and no recent revision does
+    And the manifest "Kiswahili study" of "sw" pins "c0000000-0000-4000-8000-000000000005"
+    When "editor@curiouslearning.org" tries to delete "c0000000-0000-4000-8000-000000000005" with force
+    Then the delete should be refused with "VERSION_IS_PINNED" naming the manifest "Kiswahili study" of "sw"
+    And its public files should still be there
+    And nothing should be pending
+
