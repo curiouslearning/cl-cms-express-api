@@ -423,6 +423,9 @@ The independent review of `535ee80` (APPROVE WITH NITS). Ids continue after T049
 - [X] T056 `docs/specs/DEVSPEC.md` for T050 and T052: section 16.3 (pins and deletes are atomic, the clean-up keeps
   a version pinned after its scan) and 39.2 (the pin writes' locks); still v0.34, one change-log line for T050 to
   T056 (T051, T053 to T055 edited their sections in their own commits).
+- [X] T057 `docs/specs/TESTSPEC.md` for the review: sections 1 (283 feature files, 3213 scenario lines, 310 step
+  files), 15, 39 and 46 (`game-manifests.pin-lock.db.feature`), 42 (the full gates on `bbee0d1`); still v0.36, one
+  change-log line. The PRD is unchanged (no requirement moved).
 
 ---
 

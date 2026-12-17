@@ -26,6 +26,8 @@ references (Git Issue #114, 2026-12-17) added three feature files and scenarios 
 `114-reference-kinds` (sections 1, 13, 18, 20, 39 and 42); the review of its pull request #134 (2026-12-17) added one
 feature file and rewrote one, counted the same way (sections 1, 18, 33, 39 and 42). The merges of `develop` into `114-reference-kinds` (2026-12-17), with Manifests in the API (Git Issue #121) and then the
 Postgres tests in four shards (Git Issue #131), were recounted the same way on the merged tree (sections 1, 20 and 42).
+The review of Manifests in the API pull request 2 (Git Issue #121, 2026-12-17) added one feature file and scenarios
+to three more, counted the same way on `121-manifests-publish` (sections 1, 15, 39, 42 and 46).
 
 ---
 
@@ -35,9 +37,9 @@ Postgres tests in four shards (Git Issue #131), were recounted the same way on t
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 282 (`src/**/__tests__/*.feature`; none under `test/`): 266, plus 2 from Git Issue #111, plus 2 from Git Issue #113, plus 6 from Git Issue #121, plus 1 from Git Issue #131, plus 4 from Git Issue #114 (one from the review of pull request #134), plus 1 from Git Issue #121 part 2 |
-| Scenario lines | 3206 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 10 from Git Issue #117; none from Git Issue #71, which rewrote one; 3047 with the 44 of Git Issue #113; 3131 with the 84 of Git Issue #121, its review included; 3144 with the 13 of Git Issue #131, the review of its pull request #135 included; 3167 with the 23 of Git Issue #114, the review of pull request #134 included; 3206 with the 39 of Git Issue #121 part 2, which rewrote 13 and removed none), of which 443 are `Scenario Outline` (437 before Git Issue #131 and Git Issue #114, which add 2 and 4) (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 309 `*.steps.ts`: 267 run in `npm test`, 149 run in `npm run test:db` (some run in both) |
+| Feature files | 283 (`src/**/__tests__/*.feature`; none under `test/`): 266, plus 2 from Git Issue #111, plus 2 from Git Issue #113, plus 6 from Git Issue #121, plus 1 from Git Issue #131, plus 4 from Git Issue #114 (one from the review of pull request #134), plus 1 from Git Issue #121 part 2, plus 1 from the review of its pull request |
+| Scenario lines | 3213 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 10 from Git Issue #117; none from Git Issue #71, which rewrote one; 3047 with the 44 of Git Issue #113; 3131 with the 84 of Git Issue #121, its review included; 3144 with the 13 of Git Issue #131, the review of its pull request #135 included; 3167 with the 23 of Git Issue #114, the review of pull request #134 included; 3206 with the 39 of Git Issue #121 part 2, which rewrote 13 and removed none; 3213 with the 7 of its review), of which 443 are `Scenario Outline` (437 before Git Issue #131 and Git Issue #114, which add 2 and 4) (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 310 `*.steps.ts`: 267 run in `npm test`, 150 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
 
@@ -307,7 +309,7 @@ audit's languages, the app's file), the REST features and the MCP feature. `libr
 | `engines.repository.feature` | 10 | test, db | R-16, R-17 |
 | `engines.service.feature` | 5 | test | R-16, R-17 |
 
-## 15. Content items: uploads, versions, packs (R-18, R-19, R-26, R-35) · 246 scenarios [auto]
+## 15. Content items: uploads, versions, packs (R-18, R-19, R-26, R-35) · 249 scenarios [auto]
 
 Promote and demote are the old publish model (R-35).
 
@@ -317,9 +319,9 @@ Promote and demote are the old publish model (R-35).
 | `content-items.backfill.service.feature` | 20 | test | R-18 (one-off `backfill-packs`) |
 | `content-items.claims.repository.feature` | 7 | test, db | R-18 |
 | `content-items.cleanup.api.feature` | 7 (1 outline) | test, db | R-19, R-05 |
-| `content-items.cleanup.service.feature` | 9 | test | R-19 |
+| `content-items.cleanup.service.feature` | 10 | test | R-19 |
 | `content-items.delete.api.feature` | 12 (2 outlines) | test, db | R-19, R-05 |
-| `content-items.delete.service.feature` | 6 | test | R-19 |
+| `content-items.delete.service.feature` | 7 | test | R-19 |
 | `content-items.fence.service.feature` | 6 (2 outlines) | test | R-18 |
 | `content-items.mcp.feature` | 20 (6 outlines) | test, db | R-19, R-38 |
 | `content-items.pack-entries.service.feature` | 15 (6 outlines) | test | R-18 |
@@ -328,7 +330,7 @@ Promote and demote are the old publish model (R-35).
 | `content-items.packs.service.feature` | 24 (3 outlines) | test | R-18 |
 | `content-items.pending.repository.feature` | 4 | test, db | R-19 |
 | `content-items.public-files.service.feature` | 5 | test | R-19 |
-| `content-items.repository.feature` | 9 (1 outline) | test, db | R-18, R-35 |
+| `content-items.repository.feature` | 10 (1 outline) | test, db | R-18, R-19, R-35 |
 | `content-items.service.feature` | 5 | test | R-35 |
 | `content-items.uploads.api.feature` | 49 (5 outlines) | test, db | R-18, R-42 |
 | `content-items.uploads.service.feature` | 8 (1 outline) | test | R-18 |
@@ -757,7 +759,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-16 | §14 `engines.*` |
 | R-17 | §14 `engines.*` |
 | R-18 | §15 uploads, packs, claims, fence; `zip-reader`, object and content stores; `backfill-packs.*` |
-| R-19 | §15 `content-items.api`, `.delete.*`, `.cleanup.*`, `.pending.repository`, `.public-files`, `.mcp`; `revisions.references` |
+| R-19 | §15 `content-items.api`, `.delete.*`, `.cleanup.*`, `.pending.repository`, `.public-files`, `.mcp`, `.repository` (`deleteUnpinned`); `revisions.references`; §46 `game-manifests.pin-lock.db` |
 | R-20 | §16 `previews.*`. The sandbox's effect in a real browser: not automated |
 | R-21 | §17 `activity-library.*` (API only; there is no web screen) |
 | R-22 | `apps.engine-link.api`, `engines.api` (schema), `apps.api`, `apps.schema-fetcher.service`, `apps.mcp`, `apps.update.service`, `apps.repository` (the change with a version, Git Issue #71); `apps.admin.mcp` (create, change and delete through MCP, Git Issue #113) |
@@ -829,6 +831,14 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 | Content copy on Postgres (R-50) | `copy.db.feature` (with the end-to-end scenario of Git Issue #105) was written without a local Postgres; it runs in CI's `test-db` job only. The stores there are memory stores described as GCS buckets, so the wiring to real GCS buckets is covered only by the trial copy (§40) |
 
 ## 42. Current pass count [auto]
+
+**The review of Manifests in the API pull request 2 (Git Issue #121, T050 to T056), 2026-12-17.** On `bbee0d1`, in the
+gate container (`node:22-bookworm-slim`, `node_modules` in a volume) with a throwaway `postgres:16`: fast mode at
+each commit, then the full gates once: typecheck, lint and build pass; `test:coverage` (2 workers) 267 of 267 suites,
+4933 of 4933 tests (95.78%, 88.29%, 94.46%, 97.25%); `test:db` (unsharded, in band) 150 of 150 suites, 2776 of 2776
+tests (96.89%, 87.87%, 97.02%, 98.4%). All pass. A first `test:coverage` run timed out one scenario of
+`apps.api.feature` (20 s) while other containers loaded the machine; the file passed alone (93 of 93) and the second
+full run above passed. The commit after it changes only this document.
 
 **Manifests in the API, pull request 2 (Git Issue #121, branch `121-manifests-publish`), 2026-12-17.** After merging
 `develop` at `63df276` (Git Issue #114, pull request #134), on `3a65a58`, in the gate container
@@ -1053,7 +1063,7 @@ language's summary or checks failing, and no languages. An API scenario with no 
 the harness seeds the fixtures, whose languages hold content and cannot be deleted. Tests added by #111: 24 scenarios
 (24 Jest tests), 7 of them after the review of pull request #126; none removed.
 
-## 46. Manifests (R-52, R-53) · 82 scenarios [auto]
+## 46. Manifests (R-52, R-53) · 86 scenarios [auto]
 
 Git Issue #121, `specs/121-manifests-api` (pull request 1: manifests exist and change; Publish does not read them
 yet). Placed after section 45 because sections are never renumbered; the change log stays last.
@@ -1067,6 +1077,17 @@ yet). Placed after section 45 because sections are never renumbered; the change 
 | `src/features/game-manifests/__tests__/game-manifests.api.feature` | 16 (2 outlines) | test, db | R-02, R-41, R-52, R-53 |
 | `src/features/game-manifests/__tests__/game-manifests.mcp.feature` | 4 | test, db | R-38, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.expand.db.feature` | 1 | db | R-30, R-52 |
+| `src/features/game-manifests/__tests__/game-manifests.pin-lock.db.feature` | 4 | db | R-19, R-52 |
+
+The review of pull request 2 (T050, T052) adds `pin-lock.db` (Postgres only, through the repositories as the app wires
+them): a pin written while a delete holds its version waits and is refused `UNKNOWN_VERSION`; a delete while a pin is
+not yet committed waits and keeps the version; a pin of a version already deleted is refused; a write keeping a pin
+whose version is gone is not. Each scenario holds the other side's transaction open by hand, so it gives the same
+answer on every run, and the first and third fail on every run without the pin writes' lock (3 of 3 runs, checked by
+removing the wiring). It also adds one scenario each to §15's `content-items.repository` (`deleteUnpinned`, mock and
+Postgres), `content-items.delete.service` (a pin after the service's check still refuses the delete) and
+`content-items.cleanup.service` (a version pinned after the scan stays and is not reported). 7 added, none rewritten
+or removed.
 
 Pull request 2 (`121-manifests-publish`) changes the counts to repository 15 (a start-up step recorded once), service
 25 (a missing language manifest made when read), adopt 15 (the one-time refresh of untouched language manifests, four
@@ -1204,3 +1225,4 @@ before `develop` goes into `main`).
 - 2026-12-17 — George Dzavashvili — Full gates of the merge of `develop` (`a779eb5`, Git Issue #131) into `114-reference-kinds` (Git Issue #114): section 42 gives them for `ebdf628` (267 and 148 suites, 4891 and 2747 tests); stays v0.35.
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (`7eda2ae`, Git Issue #136, workflow rules, pull request #138) into the syllable and sentence references branch (Git Issue #114): both sides kept (#136's sections 40 and 43 as written; sections 1, 13, 18, 20, 33, 39 and 42 of #114); #136 changed documents only, so section 1's counts are unchanged on the merged tree (281 feature files, 3167 scenario lines of which 443 outlines, 308 step files); section 42 records the merge's checks (CI is the full run); stays v0.35, after `develop`'s v0.34.
 - 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 2 (Git Issue #121): sections 1, 15, 19, 20, 21, 24, 34 and 46 count the 39 added scenarios (13 rewritten, none removed) and the new `game-manifests.expand.db.feature`; section 42 gives the full gates on `3a65a58` (4930 and 2771 tests); v0.36, above `develop`'s v0.35 after merging `63df276` (#114), replacing the v0.33 this branch first planned.
+- 2026-12-17 — George Dzavashvili — Review of Manifests in the API pull request 2 (Git Issue #121, T050 to T057): sections 1, 15, 39 and 46 count the 7 added scenarios (none rewritten or removed) and the new `game-manifests.pin-lock.db.feature`; section 42 gives the full gates on `bbee0d1` (4933 and 2776 tests); still v0.36.
