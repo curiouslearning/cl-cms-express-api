@@ -1,6 +1,6 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.32 (test-db in four shards; manifests in the API) · **Last updated:** 2026-12-17
+**Status:** v0.32 (test-db in four shards, after v0.30; v0.31 is pull request #134's; manifests in the API) · **Last updated:** 2026-12-17
 **Trace targets:** PRD v0.20 · DEVSPEC v0.30 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
@@ -20,7 +20,8 @@ counted the same way (sections 1, 8 and 42). The MCP admin tools (Git Issue #113
 and scenarios to two more, counted the same way on `113-mcp-admin-tools` (sections 1, 18, 19, 27 and 42); the review
 of its pull request #129 (2026-12-17) added scenarios to three of them, counted the same way. The Postgres tests in
 four shards (Git Issue #131, 2026-12-17) added one feature file and scenarios to another, counted the same way on
-`131-shard-test-db` (sections 1, 5, 6, 35, 42 and 43).
+`131-shard-test-db` (sections 1, 4, 5, 6, 35, 42 and 43); the review of its pull request #135 added scenarios to the
+first, counted the same way.
 
 ---
 
@@ -31,7 +32,7 @@ four shards (Git Issue #131, 2026-12-17) added one feature file and scenarios to
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 277 (`src/**/__tests__/*.feature`; none under `test/`): 266, plus 2 from Git Issue #111, plus 2 from Git Issue #113, plus 6 from Git Issue #121, plus 1 from Git Issue #131 |
-| Scenario lines | 3140 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 10 from Git Issue #117; none from Git Issue #71, which rewrote one; 3047 with the 44 of Git Issue #113; 3131 with the 84 of Git Issue #121, its review included; 3140 with the 9 of Git Issue #131), of which 438 are `Scenario Outline` (437 before Git Issue #131) (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 3144 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 10 from Git Issue #117; none from Git Issue #71, which rewrote one; 3047 with the 44 of Git Issue #113; 3131 with the 84 of Git Issue #121, its review included; 3140 with the 9 of Git Issue #131; 3144 with the 4 of the review of its pull request #135), of which 439 are `Scenario Outline` (437 before Git Issue #131) (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 304 `*.steps.ts`: 263 run in `npm test`, 146 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -110,8 +111,8 @@ runs on `main` are never cancelled.
 | Job | Steps | Environment |
 |---|---|---|
 | `gates` | `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:coverage -- --ci` (JUnit and coverage kept 14 days as artifact `test-results`), `bash scripts/ci/boot-check.sh` (`npm run build`, then boots `dist/server.js` on the mock data source and requires 200 from `/health/live` and `/health/ready` and a clean SIGTERM exit; DEVSPEC 34.1), `docker build` of the image (not pushed) | Ubuntu 24.04, Node 22.23.3, no database |
-| `test-db-shard` | four jobs, `test-db (shard 1/4)` to `(shard 4/4)`: `npm ci`, `npm run test:db -- --shard="$SHARD/4" --coverageThreshold='{}'` (Jest's shard `i` of 4, coverage threshold off), its `coverage/db/coverage-final.json` kept 1 day as `test-db-coverage-<i>`; `fail-fast: false` | each its own service container `postgres:16.14` (pinned by digest), `DATABASE_URL=postgres://cms:…@localhost:5432/cms` |
-| `test-db` | needs `test-db-shard`, runs unless the run was cancelled: fails unless every shard succeeded, then `npm ci`, downloads the four reports and runs `npm run test:db:merge-coverage -- coverage/db-shards 4` (the 80% threshold on the merged coverage); the merged report kept 14 days as `test-db-coverage` | Ubuntu 24.04, Node 22.23.3, no database |
+| `test-db-shard` | four jobs, `test-db (shard 1/4)` to `(shard 4/4)`: `npm ci`, `npm run test:db -- --shard="$SHARD/4" --coverageThreshold='{}'` (Jest's shard `i` of 4, coverage threshold off), its `coverage/db/coverage-final.json` kept 3 days as `test-db-coverage-<i>` (a later re-run of `test-db` alone finds fewer than four and fails: use "Re-run all jobs"); `fail-fast: false` | each its own service container `postgres:16.14` (pinned by digest), `DATABASE_URL=postgres://cms:…@localhost:5432/cms` |
+| `test-db` | needs `test-db-shard`, always runs, even in a cancelled run (a skipped job reads as a passing check): fails unless every shard succeeded, then `npm ci`, downloads the four reports and runs `npm run test:db:merge-coverage -- coverage/db-shards 4` (the 80% threshold on the merged coverage); the merged report kept 14 days as `test-db-coverage` | Ubuntu 24.04, Node 22.23.3, no database |
 | `ci-scripts` | `bash -n` and `shellcheck -x` on `scripts/ci/*.sh` (shellcheck installed pinned and checksum-verified by `scripts/ci/install-ci-tools.sh`) | none |
 | `workflows` | `actionlint` (runs shellcheck on every `run:` block) and `zizmor --offline --min-severity=low .github` | none |
 | `publish-image` | push to `main` only, after the four checks: build and push `api:<sha>` once | Environment `test`, keyless OIDC |
@@ -662,13 +663,13 @@ schema table is neither moved nor left behind. `copy.db.feature` puts a row in e
 rollback, lock, one read snapshot, UTC reads) and the three commands end to end between two databases (with the
 export's typed-link warning and a verify refused for another `PUBLIC_API_BASE`), in `test:db` only.
 
-## 35. Runtime, container and CI scripts (R-40, R-44, R-45) · 70 scenarios in `src/shared/runtime/__tests__/` [auto]
+## 35. Runtime, container and CI scripts (R-40, R-44, R-45) · 74 scenarios in `src/shared/runtime/__tests__/` [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `boot-check.service.feature` | 11 (1 outline) | test | R-45 |
 | `container.service.feature` | 7 | test | R-45, R-40 |
-| `coverage-merge.service.feature` | 7 (1 outline) | test | R-45 |
+| `coverage-merge.service.feature` | 11 (2 outlines) | test | R-45 |
 | `data-source.service.feature` | 5 | test | R-44 |
 | `deploy-scripts.service.feature` | 14 (2 outlines) | test | R-45 |
 | `env-file.service.feature` | 8 | test | R-45 |
@@ -688,11 +689,14 @@ an unclean shutdown, invalid settings and a port above 65535. The real boot runs
 and on push to `main`, publish only on push to `main` after every check, keyless,
 `dev.yml` fails closed, `gates` runs the boot check instead of a plain build, and since Git Issue #131 the Postgres
 tests run as the matrix `test-db-shard` over shards 1 to 4, each with its own `postgres:16.14` service, its shard
-passed to Jest with the threshold off and its report kept, while `test-db` needs the shards, runs unless cancelled,
+passed to Jest with the threshold off and its report kept 3 days, while `test-db` needs the shards, always runs,
 fails first unless every shard succeeded and runs the merge for 4 reports). `coverage-merge.service.feature` checks
 `scripts/coverage-merge.ts` with reports it writes: two shards' reports of the same file add up, a total at the
-threshold passes, totals below it fail naming each metric, any other number of reports is refused, an earlier merge's report (in `merged/`) is not counted, the threshold is
-`jest.db.config.ts`'s, and the `test:db` script is unchanged. `container.service.feature` reads the `Dockerfile` and `.dockerignore`; it does not build the
+threshold passes, totals below it fail naming each metric, a file one shard never loaded (all zeros) counts as covered
+when another shard covers it, any other number of reports is refused, an earlier merge's report (in `merged/`) is not
+counted, the threshold is `jest.db.config.ts`'s, and the `test:db` script is unchanged. It also runs the entry
+`scripts/merge-db-coverage.ts` as the npm script does (tsx): a missing or non-integer count and 3 reports of 4 exit 1
+without writing `merged/`, and a passing merge exits 0 and writes `merged/coverage-final.json`. `container.service.feature` reads the `Dockerfile` and `.dockerignore`; it does not build the
 image (the `gates` job does).
 
 ## 36. Storage and ZIP reading (R-11, R-18, R-31) [auto]
@@ -1093,3 +1097,4 @@ before `develop` goes into `main`).
 - 2026-12-17 — George Dzavashvili — Postgres tests in four shards (Git Issue #131, `specs/131-shard-test-db`): sections 1, 4, 5 and 6 describe `test-db-shard` (four Jest shards, each with its own Postgres, threshold off) and `test-db` (merges their coverage with `npm run test:db:merge-coverage` and applies the 80% threshold), with the expected wait of about 8 minutes as an estimate to be measured on the first CI run; section 35 counts `coverage-merge.service.feature` (7) and `workflows.service.feature` (8) (section now 70); section 1 counts 271 feature files and 3056 scenario lines; section 42 records the four shards and the merge run locally; section 43 says what `test-db` requires; trace target DEVSPEC v0.30.
 - 2026-12-17 — George Dzavashvili — Postgres tests in four shards (Git Issue #131): section 42 records the branch's full gates on `7d7c3ff` (4745 and 2679 tests; the unsharded `test:db` coverage equals the four shards' merged coverage).
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (Git Issue #121, manifests in the API part 1, pull request #130) into the Postgres shards branch (Git Issue #131): both sides' changes kept (section 46, R-52, R-53 and the counts of #121; sections 4, 5, 6, 35, 42 and 43 of #131); section 1 recounted on the merged tree (277 feature files, 3140 scenario lines of which 438 outlines, 304 step files: 263 in `npm test`, 146 in `npm run test:db`); section 42 gives the merge's full gates (4842 and 2724 tests); v0.32, above `develop`'s v0.30; the trace targets cite PRD v0.20 and DEVSPEC v0.30.
+- 2026-12-17 — George Dzavashvili — Review of pull request #135 (Git Issue #131): section 5's `test-db` always runs and the shards keep their reports 3 days; section 35 counts `coverage-merge.service.feature` (11: the entry run through tsx, a file one shard never loaded; section now 74); section 1 counts 3144 scenario lines of which 439 outlines; the introduction names section 4; the trace targets cite PRD v0.20 and DEVSPEC v0.30; still v0.32, which follows v0.30 because v0.31 is pull request #134's.

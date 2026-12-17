@@ -75,3 +75,8 @@ the branch, in the gate containers.
 - [X] T012 [US2] A file one shard never loaded: Jest's `collectCoverageFrom` reports it in that shard at all zeros.
   Scenario in `coverage-merge.service.feature`: one shard reports `src/a.ts` at all zeros, another covers it fully,
   and the merge counts it covered (100%). The merge already adds the counts, so it passes at once.
+- [X] T013 Docs after the review: `docs/specs/DEVSPEC.md` 34.1 (`test-db` always runs; reports kept 3 days) and
+  `docs/specs/TESTSPEC.md` sections 5 and 35 (the same, `coverage-merge.service.feature` 11 and section 74) and
+  section 1 (3144 scenario lines, 439 outlines); both cite the merged tree's versions (PRD v0.20, DEVSPEC v0.30,
+  TESTSPEC v0.32) and say in the Status line and change log why v0.30 and v0.32 follow v0.28 and v0.30 (v0.29 and
+  v0.31 are pull request #134's); the TESTSPEC introduction names section 4; a change-log line in each.
