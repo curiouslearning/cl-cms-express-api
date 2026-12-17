@@ -74,9 +74,10 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
   `language-assets.api.feature`: a live document referencing a sentence puts its key, with type `sentence`, in
   `GET /api/languages/:code/assets`; see it fail. Then `REFERENCED_TYPES` in `language-assets.service.ts` and
   `docs/language-asset-sets.md`.
-- [ ] T006 [US5] MCP: the apps tools' descriptions that name the reference kinds name the five; scenario first in
-  `apps.mcp.feature` (`app_contents_get` returns an outdated `sentence` reference that passes the output schema); see
-  it fail where it does. Then the descriptions, and `docs/mcp-tools.md` where it lists reference kinds.
+- [X] T006 [US5] MCP: the apps tools' descriptions that name the reference kinds name the five. Scenario first in
+  `apps.mcp.feature` (`app_contents_resolve`'s description names letters, sounds, syllables, words and sentences); see
+  it fail. Then the description, and `docs/mcp-tools.md` (`app_contents_resolve`, `library_get_asset_usages`). The
+  outdated-reference output enum already lists the five kinds (T004).
 - [ ] T007 Game developer spec (`docs/game-developer-spec/game-developer-spec.md`): 8.4 and 8.5 name syllable and
   sentence references and their public audio routes; version 2.2, changelog line. Documents only.
 

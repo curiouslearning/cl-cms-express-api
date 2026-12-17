@@ -263,7 +263,8 @@ segments, a phoneme's sounds) and `usedBy`, as `GET /api/library/assets/{id}`. N
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{ id }` or `{ key }`. Returns `{ usages }`: the live app contents that reference the asset (the array
-`GET /api/library/assets/{id}/usages` returns). An empty list means nothing uses it.
+`GET /api/library/assets/{id}/usages` returns). An empty list means nothing uses it. Documents reference letters,
+sounds, words, syllables and sentences (the last two since Git Issue #114); a UI text is never referenced.
 
 ### `library_list_ui_text_to_translate`
 
@@ -896,7 +897,8 @@ is logged as a write.
 - **Annotations**: readOnly=false, destructive=false, idempotent=false
 
 Input `{ appId, contentId, schemaRevision? }`: `POST .../resolve`. Re-resolves the references of the live version for
-the revision (the active one by default) and saves the result as a new version (`source: "re-resolve"`). A document
+the revision (the active one by default; a reference names a letter, sound, syllable, word or sentence of the language
+library, the last two since Git Issue #114) and saves the result as a new version (`source: "re-resolve"`). A document
 with no live version for that revision is `CONFLICT`, pointing to `app_contents_prepare_version`. Returns the
 document without `data`; `version` is the new version.
 
