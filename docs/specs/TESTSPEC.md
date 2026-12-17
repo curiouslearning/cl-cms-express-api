@@ -1035,7 +1035,8 @@ step and all green, and the body carries the line `Gates (fast mode): <what was 
 touches are `npx jest --findRelatedTests <changed files>`; a change to a `*.postgres.ts` file or under `src/shared/db/`
 also runs its `*.db.steps.ts` files with `npm run test:db -- <paths> --coverageThreshold='{}'` (a subset cannot meet
 the global threshold, so it is turned off for that run only). A commit that changes only
-documents runs lint and the tests that read those documents (`env-docs`, `developer-spec.service`, `architecture`).
+documents runs lint and the tests that read those documents (`env-docs`, `developer-spec.service`, `architecture`); one
+that changes `docs/openapi.yaml` also runs the contract test (`src/shared/http/__tests__/contract.steps.ts`).
 
 **The full gates** are:
 
@@ -1264,3 +1265,4 @@ before `develop` goes into `main`).
 - 2026-12-18 — George Dzavashvili — Manifests in the API, pull request 3 (Git Issue #121): the version scenarios of `developer-spec` move to `game-developer-spec` 2.3 and `parent-app-contract` 1.2 (section 29); no scenario added or removed, counts recounted and unchanged; the full gates on `92b81ae` (section 42); v0.37.
 - 2026-12-18 — George Dzavashvili — CI is the one full test run (Git Issue #143, `specs/143-ci-one-full-run`): section 43 makes fast mode the default at every commit, CI on the pull request a branch's one full run (a red check fixed one commit per failure), runs `test:db` locally once for a migration branch, names the release check's three results and keeps full local mode for when a person asks; section 40's independent review starts once the branch's task commits are in.
 - 2026-12-18 — George Dzavashvili — Full gates of the CI-is-the-one-full-run branch (Git Issue #143, `specs/143-ci-one-full-run` T006): section 42 gives them for `6915e41` (typecheck, lint, `test:coverage` 4933 tests, `test:db` 2776 tests, all pass).
+- 2026-12-18 — George Dzavashvili — Review of CI is the one full test run (Git Issue #143, T007 to T018): section 43 defines the tests for the files a commit touches (`--findRelatedTests`, and `test:db` on the touched Postgres files with the threshold off), adds `npm run build` to the full gates, makes a change under `drizzle/` or to a `*.schema.ts` the trigger for the local `test:db`, stops for the person when CI stays red after two fix pushes, has the release session write the three results, runs the contract test for an `openapi.yaml` change and says a change with no feature folder follows the same rules; section 40's review starts once the living-document updates are in.

@@ -55,4 +55,5 @@ branch in the gate containers.
   writes the three results in its description.
 - [X] T016 "Pushed once": further pushes only fix CI or carry a person's review findings.
 - [X] T017 The full gates list includes `npm run build` everywhere it is listed.
-- [ ] T018 A documents-only commit that changes `docs/openapi.yaml` also runs the contract test.
+- [X] T018 A documents-only commit that changes `docs/openapi.yaml` also runs the contract test. With it, one change-log line
+  each in the DEVSPEC and the TESTSPEC for the review fixes.

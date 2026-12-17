@@ -619,7 +619,9 @@ again, then merge.
   `*.postgres.ts` file or under `src/shared/db/` also runs its `*.db.steps.ts` files with
   `npm run test:db -- <paths> --coverageThreshold='{}'` (a subset cannot meet the global threshold). A
   commit that changes only documents runs lint and the tests that read those documents
-  (`env-docs`, `developer-spec.service`, `architecture`). Every other commit rule holds. There
+  (`env-docs`, `developer-spec.service`, `architecture`); one that changes `docs/openapi.yaml`
+  also runs the contract test (`src/shared/http/__tests__/contract.steps.ts`). Every other commit
+  rule holds. There
   is no full local run at the end of the branch: CI on the pull request is the full run, and
   the release's check step runs the full suite locally once (see "CMS release workflow").
   **Full local mode** stays available when a person asks for it (for example when CI is down):

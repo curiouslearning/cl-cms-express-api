@@ -71,7 +71,8 @@ relevant sections before a task and update them in the same pull request (see "S
   `*.postgres.ts` file or under `src/shared/db/` also runs its `*.db.steps.ts` files with
   `npm run test:db -- <paths> --coverageThreshold='{}'` (a subset cannot meet the global threshold). A commit
   that changes only documents runs lint and the tests that read those documents
-  (`env-docs`, `developer-spec.service`, `architecture`). There is no full local run at the end of
+  (`env-docs`, `developer-spec.service`, `architecture`); one that changes `docs/openapi.yaml` also
+  runs the contract test (`src/shared/http/__tests__/contract.steps.ts`). There is no full local run at the end of
   the branch: CI on the pull request is the full run. Full local mode, only when a person asks for
   it (for example when CI is down): the full gates (`npm run typecheck`, `npm run lint`,
   `npm run test:coverage` (≥ 80%), `npm run build`, `npm run test:db`) run locally at every commit.
