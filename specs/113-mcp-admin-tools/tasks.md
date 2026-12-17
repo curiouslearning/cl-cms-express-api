@@ -124,3 +124,6 @@ Findings of the independent review of pull request #129, one task and one commit
 - [X] T011 `docs/specs/DEVSPEC.md` after the review: 28.5's rows for `apps_activate_schema_version` (destructive,
   idempotent) and `requirements_activate` (idempotent), 28.4 (a `NOT_FOUND`'s next step fits what was not found), 6.4
   (a deactivated owner's token is refused before any tool runs); v0.27 kept, date, one change-log line.
+- [X] T012 `docs/specs/TESTSPEC.md` after the review: the recounted feature files (sections 18, 19 and 27), section 1's
+  counts, the R-04 row and the section 27 note (a deactivated admin's token), section 42's full gates after the
+  review; v0.29 kept, date, one change-log line.
