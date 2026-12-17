@@ -49,7 +49,7 @@ the branch, in the gate containers.
 
 ## Phase 3: Living documents
 
-- [ ] T004 `.specify/memory/constitution.md`: Principle V's sentence on CI's `test-db` job (four shards, `test-db`
+- [X] T004 `.specify/memory/constitution.md`: Principle V's sentence on CI's `test-db` job (four shards, `test-db`
   merges and applies the threshold); PATCH 1.7.0 → 1.7.1, Sync Impact Report, version line.
 - [ ] T005 `docs/specs/DEVSPEC.md` (v0.30): the CI section's `test-db` row becomes the shard job and the merge job;
   version, date, change-log line.
