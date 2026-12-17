@@ -169,7 +169,7 @@ list worked out from the uploads); pull request 2 switches them.
 - [X] T016 `docs/specs/DEVSPEC.md`: a new section for `game-manifests` (tables, rules, routes, errors, the start-up
   step, the MCP tools), the data model and migration lists, the MCP tool count, `AppProblem`'s new code; version
   v0.28, date, change-log line.
-- [ ] T017 `docs/specs/TESTSPEC.md`: a new section for the game-manifests scenarios, the counts and totals, the full
+- [X] T017 `docs/specs/TESTSPEC.md`: a new section for the game-manifests scenarios, the counts and totals, the full
   gates of this pull request; version v0.30, date, change-log line.
 
 ---
