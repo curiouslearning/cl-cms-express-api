@@ -208,6 +208,8 @@ branch; ids continue after T036.
 - [X] T043 The previous image's language delete (review finding 6), documents only. The 0036 row of
   `docs/migrations.md` says the previous image's language delete leaves that language's manifests behind, so a
   language re-created with the same code would take over the old manifest and its stale pins, and how to clear them.
+- [X] T044 `docs/mcp-tools.md`: `game_manifests_get`'s `includeChecks` checks only the entries the answer keeps,
+  reading the library once (T037). `docs/openapi.yaml` is unchanged: no route, field or error code moved.
 
 ---
 

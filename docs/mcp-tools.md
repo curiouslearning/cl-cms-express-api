@@ -1092,7 +1092,8 @@ the manifests as `GET /api/game-manifests` lists them (#121), with `createdBy` a
 
 Input exactly one of `{ id }` or `{ language }` (that language's language manifest), with `includeChecks?` and
 `maxItems?` (1 to 200, default 50). Returns the manifest as `GET /api/game-manifests/:id` does, people as above, with
-`entries` and `available` capped at `maxItems` and their `…Total` and `…Truncated`. An unknown id or language is
+`entries` and `available` capped at `maxItems` and their `…Total` and `…Truncated`. `includeChecks` checks only the
+entries the answer keeps, reading the language's library once. An unknown id or language is
 `NOT_FOUND`; both or neither of `id` and `language` is `VALIDATION`. No tool changes a manifest (#122).
 
 ## The upsert workflow
