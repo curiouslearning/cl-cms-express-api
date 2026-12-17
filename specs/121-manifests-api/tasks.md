@@ -214,6 +214,9 @@ branch; ids continue after T036.
   release gate, one batched check per read and `checkLimit`, duplicate games and the insert's unique keys, the
   start-up's one query and the `language-taken` skip, the MCP checks, the edit-token question); still v0.28, one
   change-log line.
+- [X] T046 `docs/specs/TESTSPEC.md` for the review fixes: section 46 (73 scenarios and what the new ones check),
+  section 20 (29, `checkMany`), section 1 (3131 scenario lines), section 42 (the full gates after the fixes); still
+  v0.30, one change-log line.
 
 ---
 
