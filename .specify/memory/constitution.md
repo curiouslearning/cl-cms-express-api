@@ -8,7 +8,9 @@ Bump rationale: MINOR. Guidance is materially changed: fast mode is the default 
   release workflow's check step; machine load allows up to five agents. No principle is removed;
   Principle VIII keeps one green, revertable commit per task.
 Modified principles:
-  - VI. Green Build Gate: the per-commit gates are Principle VIII's (wording only).
+  - VI. Green Build Gate: `npm test` and the build pass on the head of every pull request merged
+    into `develop` or `main`, enforced by CI (was "every commit merged to the main branch"); the
+    per-commit gates are Principle VIII's.
   - VIII. Atomic, Revertable Task Commits: a task commit passes typecheck, lint and the tests for
     the files it touches (fast mode, the default); the full gates run in CI on the pull request,
     and locally at every commit only in full local mode.
@@ -400,8 +402,8 @@ reviewable migrations make database change auditable.
 ### VI. Green Build Gate
 
 - `npm test` MUST pass and `npm run build` (typecheck + Vite SSR build to `dist/`) MUST succeed
-  on every commit merged to the main branch. Every individual task commit passes the gates named
-  in Principle VIII.
+  on the head of every pull request merged into `develop` or `main`, enforced by CI (`gates`).
+  Every individual task commit passes the gates named in Principle VIII.
 - The built artefact (`npm start`) MUST boot and serve `/health` without dev tooling.
 - A failing test, type error, lint error or build error blocks the merge; it is never
   "fixed later".
