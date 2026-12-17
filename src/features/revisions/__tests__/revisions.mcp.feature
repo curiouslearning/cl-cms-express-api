@@ -54,6 +54,25 @@ Feature: Publish status read tool: revisions_get_status (spec 085, issue #85)
     And the result "pending.changes.0.langCode" equals "en"
 
   @tool:revisions_get_status
+  Scenario: After a rollback the pending part warns that publishing sends the current pins again (#121 Story 7, scenario 4)
+    Given an "upload" token owned by a "contributor"
+    And an admin publishes the language "en" with the app "ftm"
+    And a new version of the "ftm" language pack of "en" is uploaded, remembered as "v3"
+    And the language manifest of "en" pins the "lang" version "v3" of "ftm"
+    And an admin publishes the language "en" with the app "ftm"
+    And an admin rolls back to revision 1
+    When I call the tool "revisions_get_status" with {"maxItems":1}
+    Then the result "pending.rollbackWarning.code" equals "REPUBLISHES_CURRENT_PINS"
+    And the result "pending.rollbackWarning.liveRevision" equals 3
+    And the result "pending.rollbackWarning.rollbackOf" equals 1
+    And the result "pending.rollbackWarning.apps.0.appId" equals "ftm::en"
+    And the result "pending.rollbackWarning.apps.0.packs.0.pinned.id" equals "{{v3}}"
+    And the result "pending.rollbackWarning.appsTotal" equals 1
+    And the result "pending.rollbackWarning.appsTruncated" equals false
+    When I call the tool "revisions_get_status" with {"language":"fr"}
+    Then the result has no "pending.rollbackWarning"
+
+  @tool:revisions_get_status
   Scenario: One language: only its entry, its changes and its problems
     Given an "upload" token owned by a "contributor"
     And an admin publishes the language "en" with the app "ftm"

@@ -277,9 +277,13 @@ versions; the content copy moves manifests.
   *Built:* `rollbackWarningOf` in `revisions.service.ts` over the preview's explained `changes` (no extra read); a
   pack whose pinned side is gone is not listed (the app's other changes are in `changes`). "Pin moved back" is the
   scenario with two languages, one pinning the live pack again; a fifth scenario checks the cap of 200.
-- [ ] T021 [US7] The rollback warning over HTTP and MCP. `GET /api/revisions/preview` and `revisions_get_status.pending`
+- [X] T021 [US7] The rollback warning over HTTP and MCP. `GET /api/revisions/preview` and `revisions_get_status.pending`
   carry it (apps capped at `maxItems`); OpenAPI. Scenarios first: Story 7 scenarios 4 and 5 in `revisions.api.feature`
   and the revisions MCP feature.
+  *Built:* the REST scenario (in `revisions.rollback.api.feature`, after its Background's two publishes) passed as
+  soon as T020 put the warning in the preview; `revisions_get_status.pending.rollbackWarning` filters its apps by
+  `language` like the other lists, caps them at `maxItems` with `appsTotal`/`appsTruncated`, and is left out when no
+  app is left. OpenAPI documents `RevisionPreview.rollbackWarning`.
 
 ### Phase 7: Apps tab and tools on the manifest (US8)
 

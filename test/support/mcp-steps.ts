@@ -460,6 +460,11 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(response.status).toBeLessThan(300);
   });
 
+  given(/^an admin rolls back to revision (\d+)$/, async (number: string) => {
+    const response = await as(ctx.app, 'admin').post(`/api/revisions/${number}/rollback`);
+    expect(response.status).toBeLessThan(300);
+  });
+
   // #121: a version uploaded later ships only once the language manifest pins it; an admin moves the pin over REST.
   given(/^the language manifest of "(.*)" pins the "(engine|core|lang)" version "(.*)" of "(.*)"$/, async (lang: string, kind: string, name: string, appKey: string) => {
     const manifest = await ctx.repositories.gameManifests.findLanguageManifest(lang);

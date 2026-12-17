@@ -6395,6 +6395,42 @@ components:
               langCode: { type: string }
               appId: { type: string }
               problem: { type: object, description: 'A spec 029 app problem: `code` plus its own fields.' }
+        rollbackWarning:
+          type: object
+          description: >-
+            #121: present only when the live revision is a rollback and some app's pinned versions differ from the
+            live files: publishing now sends the manifests' current pins again. Apps by language code, then the
+            language file's order, at most 200 (`appsTotal` counts them all). It informs; Publish never refuses
+            because of it.
+          required: [code, liveRevision, rollbackOf, message, apps, appsTotal]
+          properties:
+            code: { type: string, enum: [REPUBLISHES_CURRENT_PINS] }
+            liveRevision: { type: integer, minimum: 1 }
+            rollbackOf: { type: integer, minimum: 1 }
+            message: { type: string }
+            apps:
+              type: array
+              maxItems: 200
+              items:
+                type: object
+                required: [langCode, appId, title, packs]
+                properties:
+                  langCode: { type: string }
+                  appId: { type: string }
+                  title: { type: string }
+                  packs:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, live, pinned]
+                      properties:
+                        kind: { $ref: '#/components/schemas/ContentKind' }
+                        live:
+                          oneOf:
+                            - $ref: '#/components/schemas/RevisionPackSide'
+                            - type: 'null'
+                        pinned: { $ref: '#/components/schemas/RevisionPackSide' }
+            appsTotal: { type: integer, minimum: 0 }
     HomeSummary:
       type: object
       description: 'The Home page summary (issue #111). Percentages are left to the page: the counts are given.'
