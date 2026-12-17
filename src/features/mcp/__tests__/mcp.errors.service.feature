@@ -25,6 +25,19 @@ Feature: callTool checks permission, validates input, maps errors and logs write
     When an "edit" token owned by an "admin" calls "no_such_tool" with {}
     Then the call should fail with "NOT_FOUND"
 
+  Scenario: An admin tool runs for an admin's edit token and is FORBIDDEN to a user's, like a name that does not exist (Git Issue #113)
+    Given a registered tool "a_admin" that requires "admin" and echoes its input
+    When an "edit" token owned by an "admin" calls "a_admin" with {"text":"hi"}
+    Then the call should succeed with {"echoed":{"text":"hi"}}
+    When an "edit" token owned by a "user" calls "a_admin" with {}
+    Then the call should fail with "FORBIDDEN"
+    And I remember the failure message
+    When an "edit" token owned by a "user" calls "no_such_tool" with {}
+    Then the call should fail with "FORBIDDEN"
+    And the failure message should be the one I remembered
+    When an "upload" token owned by an "admin" calls "a_admin" with {}
+    Then the call should fail with "FORBIDDEN"
+
   Scenario: Invalid input is VALIDATION with the Zod issues, and the handler never runs
     Given a registered tool "a_strict" that requires "read" and counts its calls
     When an "upload" token owned by an "admin" calls "a_strict" with {"text":42,"extra":true}

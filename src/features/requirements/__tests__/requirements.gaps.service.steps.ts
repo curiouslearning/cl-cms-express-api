@@ -10,6 +10,7 @@ import type { CheckedRule, CheckResult } from '../requirements.types';
 const caller: ToolContext = {
   user: { id: 'c2000000-0000-4000-8000-000000000003', email: 'contributor@example.org', role: 'contributor', credential: 'bearer' },
   role: 'contributor',
+  ownerRole: 'contributor',
   tokenId: 'token-1',
   permission: 'upload',
   publicBase: 'https://api.example.org',

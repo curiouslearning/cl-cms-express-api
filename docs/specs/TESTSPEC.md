@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.28 (deactivated users listed) · **Last updated:** 2026-12-16
-**Trace targets:** PRD v0.18 · DEVSPEC v0.26 · UISPEC v0.1
+**Status:** v0.29 (MCP admin tools) · **Last updated:** 2026-12-17
+**Trace targets:** PRD v0.19 · DEVSPEC v0.27 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-51, defined in the PRD) each test group checks, which checks are done by
@@ -16,7 +16,9 @@ sections 1, 19, 42 and 43 now give the counts on that merged tree, taken the sam
 merged on 11 December (2026-12-14) recounted, the same way, every feature file they changed and its section. The
 Home page summary (Git Issue #111, 2026-12-16) added two feature files, counted the same way (sections 1, 2, 39, 42
 and 45). The users list with deactivated users (Git Issue #117, 2026-12-16) added scenarios to two feature files,
-counted the same way (sections 1, 8 and 42).
+counted the same way (sections 1, 8 and 42). The MCP admin tools (Git Issue #113, 2026-12-16) added two feature files
+and scenarios to two more, counted the same way on `113-mcp-admin-tools` (sections 1, 18, 19, 27 and 42); the review
+of its pull request #129 (2026-12-17) added scenarios to three of them, counted the same way.
 
 ---
 
@@ -26,9 +28,9 @@ counted the same way (sections 1, 8 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 268 (`src/**/__tests__/*.feature`; none under `test/`): 266, plus 2 from Git Issue #111 |
-| Scenario lines | 3003 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 10 from Git Issue #117; none from Git Issue #71, which rewrote one), of which 430 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 294 `*.steps.ts`: 254 run in `npm test`, 141 run in `npm run test:db` (some run in both) |
+| Feature files | 270 (`src/**/__tests__/*.feature`; none under `test/`): 266, plus 2 from Git Issue #111, plus 2 from Git Issue #113 |
+| Scenario lines | 3003 (2967 on `develop` at `9d981a3`, plus 2 from Git Issue #110: two scenarios replace one, and one outline of 9 rows; plus 24 from Git Issue #111; plus 10 from Git Issue #117; none from Git Issue #71, which rewrote one; 3047 with the 44 of Git Issue #113), of which 433 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 296 `*.steps.ts`: 256 run in `npm test`, 143 run in `npm run test:db` (some run in both) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four check jobs `gates`, `test-db`, `ci-scripts`, `workflows` |
 
@@ -323,12 +325,13 @@ Promote and demote are the old publish model (R-35).
 | `activity-library.api.feature` | 11 (2 outlines) | test, db | R-21 |
 | `activity-library.service.feature` | 20 (1 outline) | test | R-21 |
 
-## 18. Schema apps and gameplay data (R-22 to R-25) · 379 scenarios [auto]
+## 18. Schema apps and gameplay data (R-22 to R-25) · 406 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `apps.order.service.feature` | 2 | test | R-22, R-24 (root collation, Git Issue #68) |
 | `apps.activation.api.feature` | 6 (1 outline) | test, db | R-23, R-42 |
+| `apps.admin.mcp.feature` | 27 | test, db | R-22, R-23, R-38 (the admin tools for apps and schema versions, Git Issue #113) |
 | `apps.api.feature` | 69 (6 outlines) | test, db | R-22, R-23, R-24 |
 | `apps.compile.service.feature` | 13 (4 outlines) | test | R-23, R-25 |
 | `apps.content-versions.api.feature` | 27 (2 outlines) | test, db | R-24, R-25 |
@@ -351,7 +354,7 @@ Promote and demote are the old publish model (R-35).
 | `apps.slice.service.feature` | 11 | test | R-24, R-38 |
 | `apps.startup.api.feature` | 11 (1 outline) | test, db | R-23, R-24, R-44 |
 | `apps.startup.service.feature` | 5 | test | R-23 |
-| `apps.tools.guard.service.feature` | 1 | test | R-38 |
+| `apps.tools.guard.service.feature` | 1 | test | R-38 (the editors' tools never reach the admin methods) |
 | `apps.update.service.feature` | 4 | test | R-22, R-23 (the app PATCH with `schema` writes both or neither, Git Issue #71) |
 | `apps.versioning.service.feature` | 17 (6 outlines) | test | R-23 |
 | `apps.write.mcp.feature` | 25 (8 outlines) | test, db | R-24, R-38 |
@@ -360,7 +363,7 @@ Promote and demote are the old publish model (R-35).
 `__tests__/fixtures/`, not against the ftm-cms repository itself. App schema URLs are answered by the stub schema
 server in `test-app.ts`.
 
-## 19. Asset requirements (R-26, R-27) · 84 scenarios [auto]
+## 19. Asset requirements (R-26, R-27) · 97 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -371,6 +374,7 @@ server in `test-app.ts`.
 | `requirements.mcp.feature` | 19 (8 outlines) | test, db | R-27, R-38 |
 | `requirements.package.service.feature` | 3 (1 outline) | test | R-26 |
 | `requirements.repository.feature` | 6 | test, db | R-26 |
+| `requirements.write.mcp.feature` | 13 (3 outlines) | test, db | R-26, R-38 (the admin tools, Git Issue #113) |
 
 `requirements.lists.service.feature` drives the service on the mock repository. `requirements.api.feature` calls all 18
 requirements operations through HTTP (both bases): who may call each, the first save in force at once, a later save
@@ -467,25 +471,30 @@ back to revision 1 again records revision 4; the publish scenario asserts "Publi
 | `publishing.repository.feature` | 6 (1 outline) | test, db | R-37 |
 | `publishing.service.feature` | 6 | test | R-37 |
 
-## 27. MCP server (R-02, R-38) · 118 scenarios [auto]
+## 27. MCP server (R-02, R-38) · 122 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `mcp.authenticate.service.feature` | 2 | test | R-04, R-38 |
-| `mcp.authorization.mcp.feature` | 5 (1 outline) | test, db | R-02, R-38 |
+| `mcp.authorization.mcp.feature` | 7 (1 outline) | test, db | R-02, R-04, R-38 |
 | `mcp.contract.feature` | 13 | test | R-38 |
 | `mcp.dependencies.feature` | 3 (1 outline) | test | R-38 |
-| `mcp.errors.service.feature` | 31 (3 outlines) | test | R-38, R-41 |
+| `mcp.errors.service.feature` | 32 (3 outlines) | test | R-38, R-41 |
 | `mcp.guard.api.feature` | 7 (1 outline) | test, db | R-04, R-38 |
-| `mcp.http.api.feature` | 19 (3 outlines) | test, db | R-38 |
+| `mcp.http.api.feature` | 20 (3 outlines) | test, db | R-04, R-38 |
 | `mcp.ratelimit.api.feature` | 16 (1 outline) | test, db | R-38 |
 | `mcp.registry.service.feature` | 11 (2 outlines) | test | R-38 |
 | `mcp.server.service.feature` | 7 | test | R-38 |
 | `mcp.wiring.mcp.feature` | 3 | test, db | R-38 |
 | `mcp.writebucket.api.feature` | 1 | test, db | R-38 |
 
-`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (56) and a scenario
-tagged `@tool:<name>`, and the reverse; no tool may promote, demote, publish, upload a pack or manage schema apps.
+`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (67) and a scenario
+tagged `@tool:<name>`, and the reverse; no tool may promote, demote, publish, upload a pack or reload a schema, and
+only `admin` tools write schema apps (Git Issue #113). The `admin` level (an `edit` token whose owner is an admin)
+is checked in `mcp.registry.service` (who sees what), `mcp.errors.service` (an admin tool is `FORBIDDEN` to a user's
+token, like a missing name), `mcp.authorization.mcp` (a user's token refused every admin tool; a demoted admin loses
+them on the next call), `mcp.http.api` (a deactivated admin's token is 401 for an admin tool, which does not run), `mcp.authenticate.service` and `mcp-tokens.principal.service` (the owner's role next to the
+capped one).
 
 ## 28. Claude connector OAuth (R-39) · 61 scenarios [auto]
 
@@ -698,7 +707,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-01 | §7 session (Firebase and mock sign-in, allowlist re-check, 14-day expiry and hourly renewal in `session.service`, `session.api`, `session.repository`); `users.test-seed.service.feature`; `env.service.feature` (auth modes) |
 | R-02 | §10 `auth.service`, `access.api` (contributors refused on editor-only operations); per-feature 403 scenarios; `contract.feature` (`x-roles`); `mcp.authorization.mcp.feature` |
 | R-03 | §8 `users.*` |
-| R-04 | §9 `mcp-tokens.*` (90-day end in `.service`, `.principal`, `.api`; unique hash in `.repository`); `mcp.guard.api`, `mcp.authenticate.service`; what `upload` allows: `library.audio.mcp`, `library.image.mcp` |
+| R-04 | §9 `mcp-tokens.*` (90-day end in `.service`, `.principal`, `.api`; unique hash in `.repository`); `mcp.guard.api`, `mcp.authenticate.service`; what `upload` allows: `library.audio.mcp`, `library.image.mcp`; the admin level (Git Issue #113): `mcp-tokens.principal.service`, `mcp.authorization.mcp`, `mcp.registry.service`, `mcp.errors.service`, and the REST 403 to an admin's `edit` token in `apps.admin.mcp`; a deactivated admin's token refused in `mcp.http.api` |
 | R-05 | `revisions.access.api`, `publishing.api` (publish and rebuild requests), `content-items.api` (promote, demote, previews), `content-items.delete.api`, `content-items.cleanup.api`, `mcp-tokens.api` (tokens and users), `auth.service`, `contract.feature`; `library.uitexts.review.api` (approving UI text needs a signed-in session) |
 | R-06 | §11 `languages.*` |
 | R-07 | §11 `languages.api`, `languages.service`, `languages.status.mcp`; §37 state machine |
@@ -716,11 +725,11 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-19 | §15 `content-items.api`, `.delete.*`, `.cleanup.*`, `.pending.repository`, `.public-files`, `.mcp`; `revisions.references` |
 | R-20 | §16 `previews.*`. The sandbox's effect in a real browser: not automated |
 | R-21 | §17 `activity-library.*` (API only; there is no web screen) |
-| R-22 | `apps.engine-link.api`, `engines.api` (schema), `apps.api`, `apps.schema-fetcher.service`, `apps.mcp`, `apps.update.service`, `apps.repository` (the change with a version, Git Issue #71) |
-| R-23 | §18 `apps.definition`, `.versioning`, `.import`, `.compile`, `.guardrails`, `.pattern`, `.activation.api`, `.ftm-public-schema`, `.startup.*`. The builder UI: web repo |
+| R-22 | `apps.engine-link.api`, `engines.api` (schema), `apps.api`, `apps.schema-fetcher.service`, `apps.mcp`, `apps.update.service`, `apps.repository` (the change with a version, Git Issue #71); `apps.admin.mcp` (create, change and delete through MCP, Git Issue #113) |
+| R-23 | §18 `apps.definition`, `.versioning`, `.import`, `.compile`, `.guardrails`, `.pattern`, `.activation.api`, `.ftm-public-schema`, `.startup.*`; `apps.admin.mcp` (check, import, save and activate through MCP, Git Issue #113). The builder UI: web repo |
 | R-24 | §18 `apps.api`, `.content-versions.*`, `.references`, `.outdated.api`, `.json-schema`, `.write.mcp`, `.large.mcp`, `.slice`, `.startup.api` (a refused document PATCH adopts nothing, Git Issue #71); `phonics.usages.api` |
 | R-25 | `apps.content-versions.api` (public read, CORS header, `CONTENT_NOT_RESOLVED`), `apps.content-versions.service`, `apps.compile.service` |
-| R-26 | §19 `requirements.api` (every route through HTTP), `requirements.lists`, `requirements.package`, `requirements.repository` (the store, on the mock and on Postgres); `content-items.package.service` |
+| R-26 | §19 `requirements.api` (every route through HTTP), `requirements.lists`, `requirements.package`, `requirements.repository` (the store, on the mock and on Postgres); `content-items.package.service`; `requirements.write.mcp` (save, activate, dry-run and import through MCP, Git Issue #113) |
 | R-27 | §19 `requirements.api` (check and dry run through HTTP), `requirements.check`, `requirements.lists`, `requirements.mcp`, `requirements.gaps.service` |
 | R-28 | §20 `language-assets.*`; `revisions.service`, `v2-publish.generate`, `file-bytes.service` |
 | R-29 | §21 `language-apps.api`, `.assemble`, `.live-version`, `.load`, `.mcp` |
@@ -732,7 +741,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
 | R-36 | §25 `manifests.*` |
 | R-37 | §26 `publishing.*` |
-| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (56 tools); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
+| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (67 tools; the admin tools in `apps.admin.mcp` and `requirements.write.mcp`); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature |
@@ -784,17 +793,26 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 ## 42. Current pass count [auto]
 
-The full test of Git Issue #110's branch `110-error-codes` (the error codes in the contract, with the independent
-review's fixes and `develop` merged in) on its final head, the head that holds this section, on 2026-12-16, in the gate
-container (`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`: `npm ci`, then typecheck, lint,
-`test:coverage` (2 workers), build and `test:db`. All pass. The commits before it ran typecheck, lint and the tests of
-what each touched (fast mode, Bernhard's decision).
+The full test of Git Issue #113's branch `113-mcp-admin-tools` (the MCP admin tools, with `develop` at `a9701c5`
+merged in, and the fixes of the review of pull request #129) on `16912cd`, the head after its last code and DEVSPEC
+change, on 2026-12-17, in the gate container (`node:22-bookworm-slim`, Linux, `node_modules` in a temporary volume)
+with a throwaway `postgres:16`: `npm ci`, then typecheck, lint, `test:coverage` (2 workers), build and `test:db`. All
+pass. The commits before it ran typecheck, lint and the tests of what each touched (fast mode); the TESTSPEC commit
+after it changes only this document.
 
 | Measure | `npm run test:coverage` | `npm run test:db` |
 |---|---|---|
-| Test suites | 252 passed, 252 total | 140 passed, 140 total |
-| Tests | 4654 passed, 4654 total | 2618 passed, 2618 total |
-| Coverage (statements, branches, functions, lines) | 95.69%, 88.03%, 94.15%, 97.16% | 96.92%, 87.71%, 96.98%, 98.42% |
+| Test suites | 256 passed, 256 total | 143 passed, 143 total |
+| Tests | 4735 passed, 4735 total | 2679 passed, 2679 total |
+| Coverage (statements, branches, functions, lines) | 95.76%, 88.14%, 94.25%, 97.21% | 96.95%, 87.71%, 97.12%, 98.42% |
+
+Before the review, the same branch passed the same full gates on `7d5d086` on 2026-12-16 with 4729 and 2673 tests and
+coverage 95.76%, 88.13%, 94.25%, 97.21% (`test:coverage`) and 96.92%, 87.71%, 96.98%, 98.42% (`test:db`).
+
+Before that, Git Issue #110's branch `110-error-codes` (the error codes in the contract, with the independent review's
+fixes and `develop` merged in) passed the same full gates on its final head on 2026-12-16 with 252 and 140 suites,
+4654 and 2618 tests, and coverage 95.69%, 88.03%, 94.15%, 97.16% (`test:coverage`) and 96.92%, 87.71%, 96.98%, 98.42%
+(`test:db`).
 
 Before that, Git Issue #71's branch, merged with `develop` a second time, passed the same full gates on 2026-12-16
 with 4644 and 2618 tests and the same coverage, and after its first merge, on 2026-12-15, with 4617 and 2594 tests. #71's commits T001 to T003 passed the full gates on their own trees with only the 36 `test:db`
@@ -977,3 +995,5 @@ the harness seeds the fixtures, whose languages hold content and cannot be delet
 - 2026-12-16 — George Dzavashvili — A rollback that cannot be recorded (Git Issue #71, `specs/075-rollback-not-recorded`, from the review of #109): section 24 says how the rollback scenario checks its advice to roll back again, the R-34 row in section 39 names it, and section 42 gives the full gates; no count changes.
 - 2026-12-16 — George Dzavashvili — Users list with deactivated users (Git Issue #117, `specs/117-users-status`): section 8 counts 64 scenarios (`users.api` 31, `users.service` 14: the `status` filter, each user's status and removal time, and after the review of #128 a second removal and `findAll` keeping a deactivated row); section 1 counts 3003 scenario lines; section 42 gives the branch's full gates.
 - 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #71, a rollback that cannot be recorded, pull request #127) into the deactivated users branch (Git Issue #117): both sides' changes kept (sections 24, 39 and 42 of #71; sections 8 and 42 of #117); section 1 recounted on the merged tree, unchanged at 268 feature files and 3003 scenario lines of which 430 outlines (#71 rewrote a scenario, adding none); section 42 gives the merge's full gates; v0.28, one above both sides' v0.27; the trace targets cite PRD v0.18 and DEVSPEC v0.26.
+- 2026-12-16 — George Dzavashvili — MCP admin tools (Git Issue #113, `specs/113-mcp-admin-tools`): sections 18 and 19 add `apps.admin.mcp` (25) and `requirements.write.mcp` (11), section 27 recounts `mcp.authorization.mcp` (7) and `mcp.errors.service` (32) and checks the `admin` level and 67 tools, the R-04, R-22, R-23, R-26 and R-38 rows name them, section 1 is recounted, and section 42 gives the full gates of `7d5d086`; trace targets PRD v0.19 and DEVSPEC v0.27.
+- 2026-12-17 — George Dzavashvili — Review of pull request #129 (Git Issue #113): sections 18, 19 and 27 recount `apps.admin.mcp` (27), `requirements.write.mcp` (13) and `mcp.http.api` (20) for the activation annotations, the fitted `NOT_FOUND` next steps and a deactivated admin's token, the R-04 row and the section 27 note name the last, section 1 is recounted (3047 scenario lines, 433 outlines), and section 42 gives the full gates of `16912cd`.

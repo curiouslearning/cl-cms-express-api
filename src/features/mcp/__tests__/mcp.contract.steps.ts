@@ -25,7 +25,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     ctx.dispose();
   });
   given('no fixture tools', () => undefined);
-  given(/^a fixture tool "(.*)" that requires "(read|upload|edit)"$/, (name: string, requires: Requires) => {
+  given(/^a fixture tool "(.*)" that requires "(read|upload|edit|admin)"$/, (name: string, requires: Requires) => {
     tools.push(makeTool(name, requires));
   });
   given('a fixture catalogue without it', () => {
@@ -91,13 +91,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(found.sort().join(',')).toBe(expected);
   });
   /**
-   * The write tools (`upload` or `edit`) whose names start with any of the comma-separated prefixes, sorted and joined:
+   * The write tools (`upload`, `edit` or `admin`) whose names start with any of the comma-separated prefixes, sorted and joined:
    * in Manifest v2 a Publish is `POST /api/revisions`, so a write tool of the revisions or publishing features would
    * publish whatever its name says (QA, CLT-159 T007). Their read tools pass.
    */
   then(/^the registered write tools whose names start with any of "(.*)" should be "(.*)"$/, (prefixes: string, expected: string) => {
     const parts = prefixes.split(',');
     const found = tools.filter((tool) => tool.requires !== 'read' && parts.some((part) => tool.name.startsWith(part))).map((tool) => tool.name);
+    expect(found.sort().join(',')).toBe(expected);
+  });
+  /** Git Issue #113: the tools at one `requires` level, sorted and joined (the admin tools are a closed list). */
+  then(/^the registered tools that require "(read|upload|edit|admin)" and whose names start with any of "(.*)" should be "(.*)"$/, (level: string, prefixes: string, expected: string) => {
+    const parts = prefixes.split(',');
+    const found = tools.filter((tool) => tool.requires === level && parts.some((part) => tool.name.startsWith(part))).map((tool) => tool.name);
     expect(found.sort().join(',')).toBe(expected);
   });
   then('there should be no problems', () => {

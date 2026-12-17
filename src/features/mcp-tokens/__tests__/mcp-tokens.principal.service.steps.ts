@@ -67,11 +67,12 @@ defineFeature(feature, (test) => {
     background(steps);
     owns(steps);
     steps.when(/^the principal is resolved from that token as a Bearer header$/, () => resolve(`Bearer ${raw}`));
-    steps.then(/^the principal should have that token's id, permission "(.*)" and role "(.*)"$/, (permission: string, role: string) => {
+    steps.then(/^the principal should have that token's id, permission "(.*)", role "(.*)" and owner role "(.*)"$/, (permission: string, role: string, ownerRole: string) => {
       expect(principal).toEqual({
         tokenId,
         permission,
         user: expect.objectContaining({ id: `id-${ownerEmail}`, email: ownerEmail, role, credential: 'bearer' }) as unknown,
+        ownerRole,
       });
     });
   });

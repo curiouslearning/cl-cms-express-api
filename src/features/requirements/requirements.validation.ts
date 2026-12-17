@@ -94,7 +94,7 @@ export const dryRunBodySchema = z
  * The `asset-requirements.json` file (D4), in an engine or book ZIP or imported by hand. PIN D10/A12: its format is
  * the developer spec's to define (CLT-131); this is the POC's.
  */
-const fileSchema = z.object({
+export const fileSchema = z.object({
   formatVersion: z.literal(1),
   note: z.string().trim().max(2000).default(''),
   rules: rulesSchema,

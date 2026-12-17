@@ -123,6 +123,16 @@ Feature: POST /api/mcp speaks stateless MCP over HTTP
     Then the response status is 401
     And the response header "www-authenticate" matches "^Bearer realm=.cl-cms-mcp., resource_metadata=.http://127\.0\.0\.1:\d+/\.well-known/oauth-protected-resource/api/mcp.$"
 
+  Scenario: A deactivated admin's edit token is 401 for an admin tool, and the tool does not run (Git Issue #113)
+    Given an "edit" token owned by an "admin"
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"apps_create","arguments":{"name":"Before","url":"https://games.example.org/before"}}} to "/api/mcp"
+    Then the tool call succeeded
+    And the app should have logged 1 "mcp tool write" line
+    Given the token's owner is removed
+    When I POST the JSON-RPC {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"apps_create","arguments":{"name":"After","url":"https://games.example.org/after"}}} to "/api/mcp"
+    Then the response status is 401
+    And the app should have logged 1 "mcp tool write" line
+
   Scenario: A demoted owner's edit token loses writes at once
     Given a probe tool "probe_write" that requires "edit" and echoes its input
     And an "edit" token owned by an "admin"

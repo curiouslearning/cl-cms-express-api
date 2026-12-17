@@ -15,7 +15,7 @@ import type { ContentItemRecord } from '@/features/content-items';
 import { languageAppOverridesFixtures, pickLiveVersion } from '@/features/language-apps';
 import { iconPath, packManifestPath } from '@/features/v2-format';
 import { childPointer, getAt, replaceAt } from '@/shared/json-pointer';
-import { FTM_APP_ID, ftmDefinitionFixture } from '@/features/apps';
+import { FTM_APP_ID, ftmDefinitionFixture, ftmSchemaFixture } from '@/features/apps';
 
 /** Reads `a.b.0.c` out of a JSON value. */
 const pick = (value: unknown, dotted: string): unknown =>
@@ -120,7 +120,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     await ctx.repositories.users.deactivate(ownerEmail, { at: new Date(), by: MOCK_USER_IDS.admin });
   });
 
-  given(/^a probe tool "(.*)" that requires "(read|upload|edit)" and echoes its input$/, (name: string, requires: 'read' | 'upload' | 'edit') => {
+  given(/^a probe tool "(.*)" that requires "(read|upload|edit|admin)" and echoes its input$/, (name: string, requires: 'read' | 'upload' | 'edit' | 'admin') => {
     registerProbeTool(ctx, name, requires);
   });
 
@@ -537,18 +537,30 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   // ---- Over every registered tool (spec 021, T027): the matrix is read from `registry.tools()`, never listed by hand. ----
   const registered = (): string[] => ctx.mcp.tools().map((tool) => tool.name).sort();
   /** What any token may call: the `read` and `upload` tools (CLT-159 added the first `upload` ones). */
-  const registeredReadsAndUploads = (): string[] => ctx.mcp.tools().filter((tool) => tool.requires !== 'edit').map((tool) => tool.name).sort();
+  const registeredReadsAndUploads = (): string[] =>
+    ctx.mcp.tools().filter((tool) => tool.requires === 'read' || tool.requires === 'upload').map((tool) => tool.name).sort();
 
-  then(/^the listed tools are (all the registered tools|exactly the registered read and upload tools)$/, (which: string) => {
-    expect((listed ?? []).map((t) => t.name).sort()).toEqual(which === 'all the registered tools' ? registered() : registeredReadsAndUploads());
+  /** Git Issue #113: what an editor who is not an admin may call: every tool but the `admin` ones. */
+  const registeredButAdmin = (): string[] => ctx.mcp.tools().filter((tool) => tool.requires !== 'admin').map((tool) => tool.name).sort();
+  const LISTS: Record<string, () => string[]> = {
+    'all the registered tools': registered,
+    'all the registered tools but the admin tools': registeredButAdmin,
+    'exactly the registered read and upload tools': registeredReadsAndUploads,
+  };
+
+  then(/^the listed tools are (all the registered tools|all the registered tools but the admin tools|exactly the registered read and upload tools)$/, (which: string) => {
+    expect((listed ?? []).map((t) => t.name).sort()).toEqual(LISTS[which]?.());
   });
 
-  then('every registered edit tool is refused with FORBIDDEN', async () => {
+  then(/^every registered (edit|admin) tool is refused with FORBIDDEN$/, async (level: string) => {
     const c = await authenticate();
     expect(c).not.toBeNull();
+    // At least one tool of the level exists, or the check would pass on nothing.
+    expect(ctx.mcp.tools().some((t) => t.requires === level)).toBe(true);
     const refused: string[] = [];
-    // `upload` tools are callable by every token; only `edit` tools are refused to an upload token or a contributor.
-    for (const tool of ctx.mcp.tools().filter((t) => t.requires === 'edit')) {
+    // `upload` tools are callable by every token; `edit` tools are refused to an upload token or a contributor, and
+    // `admin` tools to everyone but an admin's edit token.
+    for (const tool of ctx.mcp.tools().filter((t) => t.requires === level)) {
       const answer = c ? await ctx.mcp.callTool(c, tool.name, {}) : undefined;
       if (!(answer && answer.isError === true && answer.code === 'FORBIDDEN')) refused.push(tool.name);
     }
@@ -915,6 +927,10 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect((await as(ctx.app, 'admin').get(fill(url))).status).toBe(Number(status));
   });
 
+  then(/^the REST status of POST "(.*)" with (.*) is (\d+)$/, async (url: string, json: string, status: string) => {
+    expect((await as(ctx.app, 'admin').post(fill(url)).send(JSON.parse(fill(json)) as object)).status).toBe(Number(status));
+  });
+
   /** The tool's refusal carries REST's message (before its next step) and REST's details (PIN P11). */
   then(/^the REST answer to (POST|PATCH) "(.*)" with (.*) is a (\d+) with the error's message and details$/, async (method: string, url: string, json: string, status: string) => {
     const agent = as(ctx.app, 'admin');
@@ -978,6 +994,61 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^there is no stored override "(.*)"$/, async (key: string) => {
     expect(await storedOverride(key)).toBeUndefined();
+  });
+
+  // ---- The admin tools (Git Issue #113) ----
+  /** FTM's schema definition as JSON text, so `{{name}}` puts it into a tool call. */
+  given(/^I remember FTM's schema definition as "(.*)"$/, (name: string) => {
+    remembered.set(name, JSON.stringify(ftmDefinitionFixture()));
+  });
+
+  /** FTM's definition with another root title and schema version: a change every FTM document still passes. */
+  given(/^I remember FTM's schema definition with the title "(.*)" at "(.*)" as "(.*)"$/, (title: string, version: string, name: string) => {
+    const definition = ftmDefinitionFixture();
+    definition.schemaVersion = version;
+    definition.root.title = title;
+    remembered.set(name, JSON.stringify(definition));
+  });
+
+  /** A definition the schema check refuses (a duplicate field key) but REST's body schema takes. */
+  given(/^I remember FTM's schema definition with its first root field twice as "(.*)"$/, (name: string) => {
+    const definition = ftmDefinitionFixture() as unknown as { root: { fields: unknown[] } };
+    definition.root.fields.push(definition.root.fields[0]);
+    remembered.set(name, JSON.stringify(definition));
+  });
+
+  given(/^I remember FTM's JSON Schema as "(.*)"$/, (name: string) => {
+    remembered.set(name, JSON.stringify(ftmSchemaFixture()));
+  });
+
+  given(/^"(.*)" serves FTM's JSON Schema$/, (url: string) => {
+    ctx.schemas.serve(url, ftmSchemaFixture());
+  });
+
+  /** A JSON Schema object whose compact JSON is about `bytes` long (one long description). */
+  given(/^I remember a JSON Schema of (\d+) bytes as "(.*)"$/, (bytes: string, name: string) => {
+    remembered.set(name, JSON.stringify({ type: 'object', description: 'x'.repeat(Number(bytes)) }));
+  });
+
+  then(/^the REST response of GET "(.*)" has "(.*)" equal to (.*)$/, async (url: string, dotted: string, json: string) => {
+    const response = await as(ctx.app, 'admin').get(fill(url));
+    expect(response.status).toBe(200);
+    expect(pick(response.body, dotted)).toEqual(JSON.parse(fill(json)));
+  });
+
+  /** REST with the scenario's own bearer token (not the admin test identity): what REST answers that token. */
+  then(/^the same token is answered (\d+) by REST (POST|PATCH|DELETE) "(.*)" with (.*)$/, async (status: string, method: string, url: string, json: string) => {
+    const agent = request(ctx.app);
+    const call = method === 'POST' ? agent.post(fill(url)) : method === 'PATCH' ? agent.patch(fill(url)) : agent.delete(fill(url));
+    const response = await call.set('Authorization', headers ?? '').send(JSON.parse(fill(json)) as object);
+    expect(response.status).toBe(Number(status));
+  });
+
+  /** REST parity for a tool that stores nothing (a check, an import, a dry run): the same body to REST, as an admin. */
+  then(/^the result equals the REST response of POST "(.*)" with (.*)$/, async (url: string, json: string) => {
+    const response = await as(ctx.app, 'admin').post(fill(url)).send(JSON.parse(fill(json)) as object);
+    expect(response.status).toBe(200);
+    expect(structured()).toEqual(response.body);
   });
 
   /** What the game reads: the public, credential-free document. */

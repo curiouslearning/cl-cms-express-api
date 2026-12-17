@@ -60,7 +60,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   then(
     /^the delegated resolver should (?:still )?resolve "(.*)" to the token "(.*)" with permission "(.*)" and role "(.*)"$/,
     async (raw: string, id: string, permission: string, role: string) => {
-      expect(await resolveWith(true, raw)).toEqual({ tokenId: id, permission, user: expect.objectContaining({ role, credential: 'bearer' }) as unknown });
+      // These owners are a user and a contributor, so the owner's own role (Git Issue #113) equals the capped one.
+      expect(await resolveWith(true, raw)).toEqual({ tokenId: id, permission, user: expect.objectContaining({ role, credential: 'bearer' }) as unknown, ownerRole: role });
     },
   );
 
