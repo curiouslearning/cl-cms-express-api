@@ -30,8 +30,8 @@ the branch, in the gate containers.
   document; a fragment of several lines; the next version; a second stamp changes nothing; only the owned lines
   change; malformed fragments; a malformed Status line; a bad date; the configured step-file runs match what Jest
   lists. (Analyze: T001 and T002 of the first list were one file and are one task.)
-- [ ] T002 [US1, US2, US3] The entry and the check. `scripts/specs.ts` (`stamp [--dry-run] [--date]`, `check
-  [--base <ref>]`, usage, exit codes; `git show` for the base), `package.json` (`specs:stamp`, `specs:check`).
+- [X] T002 [US1, US2, US3] The entry and the check. `scripts/specs.ts` (`stamp [--dry-run] [--date]`, `check
+  [--base <ref>]`, usage, exit codes; `git show` for the base), `package.json` (`specs:stamp`, `specs:check`), `docs/specs/changes/README.md` (the fragment format).
   Scenarios first, running the entry as npm does (tsx) on temporary trees: usage errors; the check passes, fails on a
   wrong count, skips counts with a TESTSPEC fragment pending, fails on a hand-edited Status line or change log with
   fragments (against a git base), passes an old-rule branch (hand edits, no fragments).

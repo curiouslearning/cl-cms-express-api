@@ -72,14 +72,33 @@ function buildRepository(root: string): void {
   for (const name of DOCS) writeFile(root, `docs/specs/${name}.md`, documentText(name, counts));
 }
 
+/** Git with no user or system settings, so the scenarios run the same on every machine. */
+const GIT_ENV = {
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_AUTHOR_NAME: 'Test',
+  GIT_AUTHOR_EMAIL: 'test@example.invalid',
+  GIT_COMMITTER_NAME: 'Test',
+  GIT_COMMITTER_EMAIL: 'test@example.invalid',
+};
+
+function gitIn(cwd: string, args: readonly string[]): string {
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...GIT_ENV } });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
+  return result.stdout;
+}
+
 const steps: StepDefinitions = ({ given, when, then, and }) => {
   let root: string;
   let repo: RepoReader;
   let before: Map<string, string>;
+  let run: { status: number | null; output: string } | undefined;
 
   beforeEach(() => {
     root = mkdtempSync(path.join(tmpdir(), 'spec-docs-'));
     repo = fileSystem(root);
+    run = undefined;
   });
 
   afterEach(() => {
@@ -224,6 +243,58 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       expect(existsSync(path.join(repoRoot, 'docs/mcp-tools.md'))).toBe(true);
     },
   );
+
+  when(/^"npm run specs" is run with "(.*)"$/, (args: string) => {
+    // The entry itself, as the npm scripts run it (tsx), from the temporary repository's root.
+    const tsx = require.resolve('tsx/cli', { paths: [repoRoot] });
+    const result = spawnSync(
+      process.execPath,
+      [tsx, path.join(repoRoot, 'scripts/specs.ts'), ...(args === '(none)' ? [] : args.split(' '))],
+      { cwd: root, encoding: 'utf8', timeout: 60_000, env: { ...process.env, ...GIT_ENV } },
+    );
+    if (result.error) throw result.error;
+    run = { status: result.status, output: `${result.stdout}${result.stderr}` };
+  });
+
+  then(/^it should exit (\d+) printing "(.*)"$/, (status: string, text: string) => {
+    expect(run).toMatchObject({ status: Number(status), output: expect.stringContaining(unescape(text)) as unknown });
+  });
+
+  and(/^it should have printed "(.*)"$/, (text: string) => {
+    expect(run?.output).toContain(text);
+  });
+
+  and(/^the fragment "(.*)" should still be there$/, (name: string) => {
+    expect(existsSync(path.join(root, 'docs/specs/changes', name))).toBe(true);
+  });
+
+  given(/^the repository is committed in git as "(.*)"$/, (branch: string) => {
+    gitIn(root, ['init', '-q', '-b', branch]);
+    gitIn(root, ['add', '-A']);
+    gitIn(root, ['commit', '-q', '-m', 'base']);
+  });
+
+  const onBranch = (): void => {
+    if (gitIn(root, ['rev-parse', '--abbrev-ref', 'HEAD']).trim() !== 'work') gitIn(root, ['checkout', '-q', '-b', 'work']);
+  };
+
+  and(/^on a branch, "(.*)" is at "(.*)"$/, (file: string, version: string) => {
+    onBranch();
+    writeFileSync(path.join(root, file), read(file).replace(/^(\*\*Status:\*\* )v\d+\.\d+/m, `$1${version}`));
+  });
+
+  and(/^on a branch, "(.*)" has the change-log line "(.*)"$/, (file: string, line: string) => {
+    onBranch();
+    writeFileSync(path.join(root, file), `${read(file).trimEnd()}\n${line}\n`);
+  });
+
+  const scripts = (): Record<string, string> =>
+    (JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8')) as { scripts: Record<string, string> })
+      .scripts;
+
+  then(/^the "(.*)" script should be "(.*)"$/, (name: string, command: string) => {
+    expect(scripts()[name]).toBe(command);
+  });
 };
 
 autoBindSteps([loadFeature(featurePath(__dirname, 'spec-docs.service.feature'))], [steps]);

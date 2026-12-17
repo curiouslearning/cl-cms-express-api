@@ -1,0 +1,99 @@
+// Entry for `npm run specs:stamp` and `npm run specs:check` (Git Issue #137), run from the repository root.
+//   stamp [--dry-run] [--date YYYY-MM-DD]: the agent, in a branch's last commit after merging `develop`.
+//   check [--base <git ref>]: CI's `gates` job, against the pull request's base branch.
+// The work is in spec-docs.ts; this repository's settings in spec-docs.config.ts.
+import { spawnSync } from 'node:child_process';
+import { rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { SpecDocsError, check, fileSystem, stamp, type RepoReader } from './spec-docs';
+import { specDocsConfig } from './spec-docs.config';
+
+const USAGE =
+  'usage: npm run specs:stamp -- [--dry-run] [--date YYYY-MM-DD] | npm run specs:check -- [--base <git ref>]';
+
+interface Options {
+  command: 'stamp' | 'check';
+  dryRun: boolean;
+  date?: string;
+  base?: string;
+}
+
+function parse(args: readonly string[]): Options | undefined {
+  const [command, ...rest] = args;
+  if (command !== 'stamp' && command !== 'check') return undefined;
+  const options: Options = { command, dryRun: false };
+  for (let i = 0; i < rest.length; i += 1) {
+    const arg = rest[i];
+    const value = rest[i + 1];
+    if (command === 'stamp' && arg === '--dry-run') options.dryRun = true;
+    else if (command === 'stamp' && arg === '--date' && value !== undefined) {
+      options.date = value;
+      i += 1;
+    } else if (command === 'check' && arg === '--base' && value !== undefined) {
+      options.base = value;
+      i += 1;
+    } else return undefined;
+  }
+  return options;
+}
+
+const today = (): string => {
+  const now = new Date();
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+
+const git = (root: string, args: readonly string[]): { status: number | null; stdout: string } => {
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  if (result.error) throw result.error;
+  return { status: result.status, stdout: result.stdout };
+};
+
+/** The base branch's files, read with `git show <ref>:<file>`. */
+function gitReader(root: string, ref: string): RepoReader {
+  if (git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).status !== 0) {
+    throw new SpecDocsError([`unknown base "${ref}" (fetch it first)`]);
+  }
+  return {
+    read: (file) => {
+      const shown = git(root, ['show', `${ref}:${file}`]);
+      return shown.status === 0 ? shown.stdout : undefined;
+    },
+    list: () => [],
+  };
+}
+
+function run(args: readonly string[], root: string): number {
+  const options = parse(args);
+  if (!options) {
+    console.error(USAGE);
+    return 1;
+  }
+  const repo = fileSystem(root);
+  try {
+    if (options.command === 'check') {
+      const problems = check(repo, specDocsConfig, options.base === undefined ? undefined : gitReader(root, options.base));
+      if (problems.length > 0) throw new SpecDocsError(problems);
+      console.log('spec documents: ok');
+      return 0;
+    }
+    const result = stamp(repo, specDocsConfig, options.date ?? today());
+    const verb = options.dryRun ? 'would ' : '';
+    for (const [file, text] of result.writes) {
+      if (!options.dryRun) writeFileSync(path.join(root, file), text);
+      console.log(`${verb}${options.dryRun ? 'write' : 'wrote'} ${file}`);
+    }
+    for (const file of result.removes) {
+      if (!options.dryRun) rmSync(path.join(root, file));
+      console.log(`${verb}${options.dryRun ? 'remove' : 'removed'} ${file}`);
+    }
+    if (result.writes.size === 0 && result.removes.length === 0) console.log('spec documents: nothing to stamp');
+    return 0;
+  } catch (error: unknown) {
+    if (!(error instanceof SpecDocsError)) throw error;
+    for (const problem of error.problems) console.error(problem);
+    return 1;
+  }
+}
+
+process.exitCode = run(process.argv.slice(2), process.cwd());

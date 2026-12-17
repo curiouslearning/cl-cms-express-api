@@ -128,3 +128,73 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
 
   Scenario: The step files counted for each run are those Jest lists
     Then the step files this repository's settings count for "npm test" and "npm run test:db" should be those Jest lists
+
+  Scenario Outline: The entry refuses unknown arguments with its usage
+    When "npm run specs" is run with "<arguments>"
+    Then it should exit 1 printing "usage: npm run specs:stamp -- [--dry-run] [--date YYYY-MM-DD] | npm run specs:check -- [--base <git ref>]"
+
+    Examples:
+      | arguments            |
+      | (none)               |
+      | frobnicate           |
+      | stamp --date         |
+      | check --base         |
+      | check --dry-run      |
+
+  Scenario: A dry run prints what the stamp would change and writes nothing
+    Given a fragment "137-devspec.md" with "- A Person — A change."
+    When "npm run specs" is run with "stamp --dry-run --date 2026-12-18"
+    Then it should exit 0 printing "would write docs/specs/DEVSPEC.md"
+    And it should have printed "would remove docs/specs/changes/137-devspec.md"
+    And "docs/specs/DEVSPEC.md" should still be at "v0.34"
+    And the fragment "137-devspec.md" should still be there
+
+  Scenario: The entry stamps, then the check passes
+    Given a fragment "137-devspec.md" with "- A Person — A change."
+    When "npm run specs" is run with "stamp --date 2026-12-18"
+    Then it should exit 0 printing "wrote docs/specs/DEVSPEC.md"
+    And "docs/specs/DEVSPEC.md" should still be at "v0.35"
+    And no fragment should be left
+    When "npm run specs" is run with "check"
+    Then it should exit 0 printing "spec documents: ok"
+
+  Scenario: The entry's check fails on a wrong count
+    Given the TESTSPEC row "MCP tools" says "70"
+    When "npm run specs" is run with "check"
+    Then it should exit 1 printing "count \"MCP tools\": written \"70\", counted \"2 (entries"
+
+  Scenario: The entry's stamp refuses a malformed fragment and writes nothing
+    Given a fragment "137-devspec.md" with "A change."
+    When "npm run specs" is run with "stamp --date 2026-12-18"
+    Then it should exit 1 printing "docs/specs/changes/137-devspec.md:1: expected"
+    And "docs/specs/DEVSPEC.md" should still be at "v0.34"
+
+  Scenario: A Status version edited by hand next to fragments fails the check against the base
+    Given the repository is committed in git as "develop"
+    And on a branch, "docs/specs/DEVSPEC.md" is at "v0.35"
+    And a fragment "137-devspec.md" with "- A Person — A change."
+    When "npm run specs" is run with "check --base develop"
+    Then it should exit 1 printing "docs/specs/DEVSPEC.md: the **Status:** version was changed by hand (v0.34 → v0.35) next to fragments"
+
+  Scenario: A change log edited by hand next to fragments fails the check against the base
+    Given the repository is committed in git as "develop"
+    And on a branch, "docs/specs/DEVSPEC.md" has the change-log line "- 2026-12-18 — A Person — A change."
+    And a fragment "137-devspec.md" with "- A Person — A change."
+    When "npm run specs" is run with "check --base develop"
+    Then it should exit 1 printing "docs/specs/DEVSPEC.md: the change log was edited by hand next to fragments"
+
+  Scenario: A branch under the old rule (hand edits, no fragments) passes the check against the base
+    Given the repository is committed in git as "develop"
+    And on a branch, "docs/specs/DEVSPEC.md" is at "v0.35"
+    And on a branch, "docs/specs/DEVSPEC.md" has the change-log line "- 2026-12-18 — A Person — A change."
+    When "npm run specs" is run with "check --base develop"
+    Then it should exit 0 printing "spec documents: ok"
+
+  Scenario: An unknown base is refused
+    Given the repository is committed in git as "develop"
+    When "npm run specs" is run with "check --base no-such-branch"
+    Then it should exit 1 printing "unknown base \"no-such-branch\""
+
+  Scenario: The npm scripts run the entry
+    Then the "specs:stamp" script should be "tsx scripts/specs.ts stamp"
+    And the "specs:check" script should be "tsx scripts/specs.ts check"
