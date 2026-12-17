@@ -91,6 +91,30 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
 - [X] T010 `docs/specs/TESTSPEC.md`: new feature files and changed counts (sections 1, 13, 18, 20, 27, 42), the
   requirement rows; v0.31 (v0.30 claimed by #121), date, one change-log line. UISPEC unchanged (no screen in this repo).
 
+## Review fixes (independent review of #134)
+
+- [ ] T011 IMPORTANT: the reference-guard repository contract covers the two new kinds (constitution III). In
+  `reference-guard.repository.feature`, a referenced syllable and sentence are refused (outline rows), a save that
+  references a deleted word, syllable or sentence is refused, and the delete-racing-a-save scenario runs for each of
+  the three ("exactly one wins, 25 times"); `reference-guard.contract.ts` takes the five kinds and creates the
+  syllable and sentence through `repos.library`. The mock and the Postgres bindings both run them. Shown able to fail
+  by breaking `lockLibraryReferenceTargets` in the working tree (never committed).
+- [ ] T012 NIT: the composed reference projector in `src/app.ts` checks `isReferenceKind` before splitting, so an
+  unknown kind is a clear error naming it, not a phonics lookup. Scenario first in a new
+  `apps.reference-port.service.feature` (+ steps): grapheme, word and sound go to phonics, syllable and sentence to
+  the library, and an unknown kind is refused with neither owner asked. See it fail.
+- [ ] T013 NIT: the reference type unions in `apps.types.ts` (`OutdatedReference`, `BlockingContent`) and
+  `phonics.types.ts` (`Usage`) use `ReferenceKind` instead of spelling the five kinds: the apps feature's own
+  `apps.definition.ts`, and phonics a type-only import from the apps feature's `index.ts` (the architecture test
+  allows a feature's public API). Typecheck only; no behaviour changes.
+- [ ] T014 NIT: `cms-public-defs.json` holds six definitions where ftm-cms's `CMS_DEFS` has four: a one-line note in
+  `apps.compile.service.feature` (the scenario that reads it) and in DEVSPEC section 19 says the first four match
+  ftm-cms and the last two are this API's. Documents and a feature-file description only.
+- [ ] T015 `docs/specs/DEVSPEC.md`: sections 14 and 19 for T011 to T014 (the contract's kinds, the projector's
+  unknown-kind error, the fixture note); stays v0.29, one change-log line.
+- [ ] T016 `docs/specs/TESTSPEC.md`: the new feature file and the recounted ones, section 42's gates; stays v0.31, one
+  change-log line.
+
 ## Dependencies and parallel work
 
 No task runs in parallel (one agent, shared files). T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 →
