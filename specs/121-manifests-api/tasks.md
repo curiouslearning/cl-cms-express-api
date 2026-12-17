@@ -394,6 +394,10 @@ The independent review of `535ee80` (APPROVE WITH NITS). Ids continue after T049
   `removeSuperseded` keeps such versions, takes back their pending deletions and leaves them out of its answer.
   Scenarios first: the repository contract (mock and Postgres), `content-items.delete.service.feature` and
   `content-items.cleanup.service.feature`.
+- [X] T051 Rolling forward after the previous image (review finding 2, important), documents only. The 0036 and
+  0037 rows of `docs/migrations.md` and DEVSPEC 39.4: the Apps-tab edits made on the previous image (written only to
+  `language_app_overrides`) are lost when this image runs again; re-apply them by hand, and deleting the
+  `game_manifest_steps` row helps only the manifests nobody edited.
 
 ---
 

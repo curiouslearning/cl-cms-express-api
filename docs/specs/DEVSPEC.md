@@ -2216,6 +2216,11 @@ session-only is an open question for the product owner (review of pull request #
   games again from the app list of that moment, as above, and the step is recorded; later starts skip it. A manifest
   someone edited is left alone. This brings the manifests made by the first pull request's image, which nothing kept
   in step, up to date before Publish reads them. After a forced down of 0037 the next start refreshes once more.
+- Rolling forward after running the previous image (review of pull request 2): the previous image's Apps tab writes
+  only `language_app_overrides`, and the manifests, which this image publishes, never take those edits in. After the
+  roll forward, re-apply by hand every Apps-tab edit made on the previous image. Deleting the
+  `121-refresh-untouched-language-manifests` row of `game_manifest_steps` rebuilds only the manifests nobody edited
+  (version 1, by `system`); an edited manifest keeps its own list (`docs/migrations.md`, the 0036 and 0037 rows).
 - Creating a language makes its empty language manifest (languages port `onCreated`); if that fails, the create
   answers the error and the next start makes the manifest. Deleting a language deletes its manifests and their games.
 
