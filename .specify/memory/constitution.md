@@ -28,6 +28,9 @@ Follow-up TODOs: none
 Review fixes (same version, after the independent review of the #136 branch):
   - A merge into `main` does not deploy directly: it publishes the image and opens a pin pull
     request on cl-cms-infra-tofu, whose merge deploys the live (test) server (docs/deploy.md).
+  - "Pushed once" means once rather than before and after the review, not a ban on later pushes:
+    findings from the person's review become task commits, join the description's list and are
+    pushed together.
 
 Previous change: 1.7.0 (record kept as written)
 Version change: 1.6.0 → 1.7.0 (MINOR, Git Issue #38, the workflow rules the user approved)
@@ -461,7 +464,9 @@ Reviewability comes from, in order:
   reviews the branch locally, before it is pushed, checking every acceptance criterion in the
   spec and running the gates below. Each finding becomes a task with its own commit on the same
   branch. The pull request description lists the findings and the commits that fixed them. Then
-  the branch is pushed once and CI runs;
+  the branch is pushed, once rather than before and after the review, and CI runs. Findings from
+  the person's review of the pull request also become tasks with their own commits on the same
+  branch, are added to the description's list, and are pushed together;
 - human review of the branch or pull request before it merges. This is the only mandatory
   human gate. Code review verifies constitution compliance; deviations are recorded in the
   plan's Complexity Tracking table with justification.

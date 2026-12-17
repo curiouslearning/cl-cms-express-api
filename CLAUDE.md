@@ -64,9 +64,11 @@ relevant sections before a task and update them in the same pull request (see "S
 - Review before the pull request: once the branch's full gates pass, a reviewer separate from the
   author reviews the branch locally, before it is pushed; the session that started the work starts
   the review. Each finding becomes a task with its own commit on the same branch. The pull request
-  description lists the findings and the commits that fixed them. Then the branch is pushed once
-  and CI runs. A person also reviews the pull request before it merges (constitution,
-  "Development Workflow & Quality Gates").
+  description lists the findings and the commits that fixed them. Then the branch is pushed, once
+  rather than before and after the review, and CI runs. A person also reviews the pull request
+  before it merges (constitution, "Development Workflow & Quality Gates"). Findings from the
+  person's review of the pull request also become tasks with their own commits on the same branch,
+  are added to the description's list, and are pushed together.
 - Merging several branches: one at a time. Merge `develop` into the branch, resolve the spec
   documents by keeping both sides (higher version, every change-log line), let CI run again, then
   merge.
