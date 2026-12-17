@@ -14,8 +14,8 @@ relevant sections before a task and update them in the same pull request (see "S
   review and fix → pull request into `develop` → merge. Assign the issue when work starts. Update
   the feature map at the merge: the card says merged, waiting for release. Ask the user when you
   cannot reach the roadmap or the feature map.
-- CMS release workflow, five steps, once each working day that `develop` is green and has merged
-  work since the last release: (1) open a pull request from `develop` into `main` that lists the
+- CMS release workflow, five steps, once each working day that `develop` has merged work since
+  the last release; step 2 is where its checks run: (1) open a pull request from `develop` into `main` that lists the
   issues it carries; (2) it gets a light final review, and CI and the Postgres tests run again;
   (3) a person says yes or no, and no is a valid answer; (4) merge it into `main` with a merge
   commit. This publishes the image and opens a pin pull request on cl-cms-infra-tofu; when that

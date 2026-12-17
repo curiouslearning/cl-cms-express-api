@@ -895,7 +895,7 @@ both with `scripts/ci/boot-check.sh` (section 5). A failing test, type error, li
 A branch is reviewed by a reviewer separate from its author before it is pushed and its pull request into `develop`
 is opened (section 40), and a person reviews every pull request before it merges (constitution, "Development
 Workflow & Quality Gates"). The release pull request from `develop` into `main`, opened once each working day that
-`develop` is green and has merged work, gets a light final review, runs the checks again, and merges only when a
+`develop` has merged work since the last release, gets a light final review, runs the checks again, and merges only when a
 person says so.
 
 Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blockers; none exist after the merge of
