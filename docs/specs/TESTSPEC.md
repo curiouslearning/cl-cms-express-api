@@ -1042,7 +1042,8 @@ documents runs lint and the tests that read those documents (`env-docs`, `develo
 1. `npm run typecheck`
 2. `npm run lint`
 3. `npm run test:coverage`, with the 80% threshold met
-4. `npm run test:db`, with its 80% threshold met
+4. `npm run build`
+5. `npm run test:db`, with its 80% threshold met
 
 CI on the pull request is a branch's one full run (below); no full local run comes before the push (Git Issue #143).
 A red check is fixed on the branch, one commit per failure, and pushed again; when the same check is still red after
@@ -1068,7 +1069,7 @@ A branch is reviewed by a reviewer separate from its author before it is pushed 
 opened (section 40), and a person reviews every pull request before it merges (constitution, "Development Workflow &
 Quality Gates"). The release pull request from `develop` into `main`, opened only when a person asks for it (meant once
 each working day), gets a light final review and its check step: CI on the release pull request; one full local run
-of `develop` in Docker (`test:coverage`, then `test:db`), started when it opens; and, when the release carries a
+of `develop` in Docker (`test:coverage`, `build`, then `test:db`), started when it opens; and, when the release carries a
 migration, the up → down → up round trip (in that `test:db` run) and the previous image's tests on the new schema
 (`env.README.md`, "Local Postgres"). The session that opened the release pull request runs the full local run and the
 migration checks and writes the three results in its description; it merges only when a person says so.

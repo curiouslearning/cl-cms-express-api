@@ -340,7 +340,7 @@ Wiring it in:
    all match the document.
 4. **Test it**: write the scenarios first, run them and see them fail (red), then implement. Run
    `npm run typecheck`, `npm run lint` and the tests for the files you touched before committing (fast mode); CI on
-   the pull request runs `npm run test:coverage` (≥ 80%) and `npm run test:db`.
+   the pull request runs `npm run test:coverage` (≥ 80%), `npm run build` and `npm run test:db`.
 
 ### Game developer spec
 

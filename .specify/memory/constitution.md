@@ -430,7 +430,8 @@ visible.
 - Every task commit MUST stand on its own: `npm run typecheck`, `npm run lint` and the tests for
   the files it touches pass at that commit (fast mode, the default; see "Living Specs (SDAD) and
   Spec Kit"), and `git revert <sha>` undoes exactly that one task. The full gates
-  (`npm run test:coverage`, including the coverage threshold, and `npm run test:db`) run in CI
+  (`npm run test:coverage`, including the coverage threshold, `npm run build` and
+  `npm run test:db`) run in CI
   on the branch's pull request, and locally at every commit only in full local mode.
 - Task commits MUST NOT be bundled, squashed, reordered or otherwise rewritten before review.
   Pull requests merge with a merge commit; no squash, no rebase.
@@ -486,7 +487,7 @@ release:
    `Closes #n` lines and has a place for the three check results of step 2.
 2. It gets a light final review, and its checks run: (a) CI on the release pull request, the
    Postgres tests (`test-db`) included; (b) one full local run of `develop` in Docker
-   (`npm run test:coverage`, then `npm run test:db`), started when the pull request opens;
+   (`npm run test:coverage`, `npm run build`, then `npm run test:db`), started when the pull request opens;
    (c) when the release carries a migration, the up → down → up round trip (in that `test:db`
    run) and the previous image's tests on the new schema (the previous release's tree with
    `develop`'s `drizzle/` folder, `npm run test:db`). The session that opened the release pull

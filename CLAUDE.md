@@ -22,7 +22,7 @@ relevant sections before a task and update them in the same pull request (see "S
   (1) open a pull request from `develop` into `main` that lists the issues it carries as
   `Closes #n` lines and has a place for the three check results; (2) it gets a light final review,
   and its checks run: CI on the release pull request (the Postgres tests included); one full local
-  run of `develop` in Docker (`test:coverage`, then `test:db`), started when the pull request
+  run of `develop` in Docker (`test:coverage`, `build`, then `test:db`), started when the pull request
   opens; and, when the release carries a migration, the up → down → up round trip (in that
   `test:db` run) and the previous image's tests on the new schema (the previous release's tree
   with `develop`'s `drizzle/` folder, `npm run test:db`). The session that opened the release pull
@@ -74,7 +74,7 @@ relevant sections before a task and update them in the same pull request (see "S
   (`env-docs`, `developer-spec.service`, `architecture`). There is no full local run at the end of
   the branch: CI on the pull request is the full run. Full local mode, only when a person asks for
   it (for example when CI is down): the full gates (`npm run typecheck`, `npm run lint`,
-  `npm run test:coverage` (≥ 80%), `npm run test:db`) run locally at every commit.
+  `npm run test:coverage` (≥ 80%), `npm run build`, `npm run test:db`) run locally at every commit.
 - CI runs on pull requests into `develop` and into `main`, and is a branch's one full test run. A
   pull request merges only when its checks are green (a rule we follow; GitHub does not enforce it
   on either branch). A red check is fixed on the branch, one commit per failure, and pushed again.
@@ -199,7 +199,7 @@ Wiring it in:
    all match the document.
 4. **Test it**: write the scenarios first, run them and see them fail (red), then implement. Run
    `npm run typecheck`, `npm run lint` and the tests for the files you touched before committing (fast mode); CI on
-   the pull request runs `npm run test:coverage` (≥ 80%) and `npm run test:db`. A new migration also runs
+   the pull request runs `npm run test:coverage` (≥ 80%), `npm run build` and `npm run test:db`. A new migration also runs
    `npm run test:db` locally once before the push.
 
 Jest only picks up `*.steps.ts`; load the sibling `.feature` with
