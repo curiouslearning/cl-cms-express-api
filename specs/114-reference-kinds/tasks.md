@@ -93,7 +93,7 @@ description: "Tasks for spec 114, new reference kinds: syllables and sentences (
 
 ## Review fixes (independent review of #134)
 
-- [ ] T011 IMPORTANT: the reference-guard repository contract covers the two new kinds (constitution III). In
+- [X] T011 IMPORTANT: the reference-guard repository contract covers the two new kinds (constitution III). In
   `reference-guard.repository.feature`, a referenced syllable and sentence are refused (outline rows), a save that
   references a deleted word, syllable or sentence is refused, and the delete-racing-a-save scenario runs for each of
   the three ("exactly one wins, 25 times"); `reference-guard.contract.ts` takes the five kinds and creates the
