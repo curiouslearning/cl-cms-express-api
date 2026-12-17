@@ -111,3 +111,9 @@ Findings of the independent review of pull request #129, one task and one commit
   what the apps are served at once, with no Publish step, so a client asks the user first. `requirements_activate`
   stays not destructive: a list in force is never served to the apps; the checks and the next Publish read it
   (DEVSPEC 6.3.1). Scenarios first (listed annotations; red), then the tools and their `docs/mcp-tools.md` entries.
+- [X] T009 A `NOT_FOUND`'s next step fits what was not found. The apps admin tools: an unknown app names `apps_list`
+  for the app ids; an unknown revision of a real app points to `apps_list`'s `latestSchemaRevision` (no MCP tool lists
+  an app's schema versions). The requirements admin tools: an unknown engine or book names `engines_list` and
+  `engines_list_cores`; an unknown language names `languages_list`; an unknown version gets no next step (no MCP tool
+  lists a list's versions, and no tool's answer shows its latest version). Scenarios first (an unknown revision on a
+  real app, on a real engine and on a real book; an unknown language; red), then `refused` and `steered`.

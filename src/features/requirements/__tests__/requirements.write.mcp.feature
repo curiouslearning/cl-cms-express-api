@@ -50,6 +50,7 @@ Feature: Requirements admin tools: save, dry-run, import and activate a game's a
     When I call the tool "requirements_save" with {"engineSlug":"nope","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}
     Then the result is an error "NOT_FOUND"
     And the error message should include "engines_list"
+    And the error message should not include "languages_list"
 
   @tool:requirements_save
   Scenario: A user's edit token neither sees nor can call the requirements writes, as REST refuses an editor
@@ -83,6 +84,20 @@ Feature: Requirements admin tools: save, dry-run, import and activate a game's a
     And the error message should include "No version 3"
 
   @tool:requirements_activate
+  Scenario Outline: An unknown version of a real <scope> is NOT_FOUND with no next step pointing elsewhere
+    Given an "edit" token owned by an "admin"
+    When I call the tool "requirements_activate" with <input>
+    Then the result is an error "NOT_FOUND"
+    And the error message should include "No version 7"
+    And the error message should not include "engines_list"
+    And the error message should not include "languages_list"
+
+    Examples:
+      | scope  | input                                                     |
+      | engine | {"engineSlug":"crwp","revision":7}                        |
+      | book   | {"engineSlug":"crwp","coreSlug":"the-cat","revision":7}   |
+
+  @tool:requirements_activate
   Scenario: The activate tool is listed as idempotent and not destructive, as a list in force is never served to the apps
     Given an "edit" token owned by an "admin"
     When I list the tools
@@ -108,6 +123,8 @@ Feature: Requirements admin tools: save, dry-run, import and activate a game's a
     Given an "edit" token owned by an "admin"
     When I call the tool "requirements_dry_run" with {"engineSlug":"crwp","language":"zz-none","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]}
     Then the result is an error "NOT_FOUND"
+    And the error message should include "languages_list"
+    And the error message should not include "engines_list"
     And the REST status of POST "/api/requirements/crwp/dry-run" with {"language":"zz-none","rules":[{"key":"letters","label":"Letters","assetType":"grapheme","filter":{},"minCount":1}]} is 404
 
   @tool:requirements_import

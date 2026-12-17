@@ -253,3 +253,16 @@ Feature: Admin tools for schema apps and their schema versions (Git Issue #113)
     And the REST response of GET "/api/apps/40000000-0000-4000-8000-000000000001/schema/activations" has 1 item
     When I call the tool "apps_activate_schema_version" with {"appId":"40000000-0000-4000-8000-000000000001","revision":9}
     Then the result is an error "NOT_FOUND"
+
+  @tool:apps_activate_schema_version
+  Scenario: An unknown revision of a real app points to the app's latestSchemaRevision, not to the app ids
+    Given an "edit" token owned by an "admin"
+    When I call the tool "apps_activate_schema_version" with {"appId":"40000000-0000-4000-8000-000000000001","revision":9}
+    Then the result is an error "NOT_FOUND"
+    And the error message should include "has no schema revision 9"
+    And the error message should include "latestSchemaRevision"
+    And the error message should not include "for the schema app ids"
+    When I call the tool "apps_activate_schema_version" with {"appId":"40000000-0000-4000-8000-0000000000ff","revision":1}
+    Then the result is an error "NOT_FOUND"
+    And the error message should include "Call apps_list for the schema app ids"
+    And the error message should not include "latestSchemaRevision"

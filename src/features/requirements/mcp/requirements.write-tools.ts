@@ -15,14 +15,24 @@ import {
 
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false } as const;
 const ADMIN_ONLY = 'Admin only: an edit token whose owner is an admin, as REST keeps this to admins.';
-const NEXT_STEP = 'Check the engine and book with engines_list and engines_list_cores, and a language code with languages_list.';
+const SCOPE_STEP = 'Check the engine and book with engines_list and engines_list_cores.';
+const LANGUAGE_STEP = 'Check the language code with languages_list.';
 
-/** An unknown engine, book, language or version names the tools that list them. */
+/**
+ * The next step for the requirements service's NOT_FOUND messages: an unknown engine or book, or an unknown language,
+ * names the tools that list them; an unknown version gets none (no tool lists a list's versions or shows its latest).
+ */
+const nextStepFor = (message: string): string | null => {
+  if (message.startsWith('Unknown language ')) return LANGUAGE_STEP;
+  if (message.startsWith('No version ')) return null;
+  return SCOPE_STEP;
+};
+
 const steered = async <T>(call: Promise<T>): Promise<T> => {
   try {
     return await call;
   } catch (error: unknown) {
-    if (error instanceof NotFoundError) throw withNextStep(error, NEXT_STEP);
+    if (error instanceof NotFoundError) throw withNextStep(error, nextStepFor(error.message));
     throw error;
   }
 };

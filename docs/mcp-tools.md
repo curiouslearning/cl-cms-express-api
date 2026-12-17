@@ -708,8 +708,9 @@ reported. Errors as `requirements_check`; no list is `no-requirements` with no r
 Git Issue #113: REST's admin-only `/api/requirements` writes, for an `edit` token whose owner is an admin (`Requires`:
 `admin`). They take `{ engineSlug, coreSlug? }` like the reads and call the service the routes use, so every rule is
 REST's: rule keys unique in a list, a game's list with at least one rule, a "used by" app that exists, a list's first
-version in force at once. A refusal is `VALIDATION` with REST's message and details; an unknown engine, book, language
-or version is `NOT_FOUND`, pointing to `engines_list`, `engines_list_cores` and `languages_list`. A version is returned
+version in force at once. A refusal is `VALIDATION` with REST's message and details. An unknown engine or book is
+`NOT_FOUND`, pointing to `engines_list` and `engines_list_cores`; an unknown language, pointing to `languages_list`; an
+unknown version, with no next step (no tool lists a list's versions). A version is returned
 as `GET …/versions/:revision` returns it (`savedAt` an ISO string). Each call logs its `engineSlug` (and `coreSlug`).
 
 ### `requirements_save`
@@ -905,8 +906,9 @@ Git Issue #113: REST's admin-only `/api/apps` writes, for an `edit` token whose 
 `admin`); every other token neither sees nor can call them, and REST keeps refusing every bearer token on those
 routes. They call the services the routes use, so every rule is REST's: a name unique among the apps, an absolute http
 or https URL without credentials, an engine linked to at most one app (`CONFLICT` naming the other app). A service 422
-is `VALIDATION` with REST's message and details; an unknown app is `NOT_FOUND`, pointing to `apps_list`. The deprecated
-`schema` field of a create or update body is not offered. Each call logs its `appId`.
+is `VALIDATION` with REST's message and details; an unknown app is `NOT_FOUND`, pointing to `apps_list` for the app
+ids, and an unknown revision of an app is `NOT_FOUND`, pointing to `apps_list`'s `latestSchemaRevision` (no tool lists
+an app's schema versions). The deprecated `schema` field of a create or update body is not offered. Each call logs its `appId`.
 
 ### `apps_create`
 

@@ -29,11 +29,16 @@ const STORES_NOTHING = { readOnlyHint: false, destructiveHint: false, idempotent
 const SERVED_AT_ONCE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true } as const;
 
 const APP_IDS = 'Call apps_list for the schema app ids.';
+/** No tool lists an app's schema versions; apps_list shows the newest one. */
+const REVISIONS = "apps_list gives the app's latestSchemaRevision, its newest schema revision.";
+/** The schema versions service's message for a revision the app does not have (`revisionNotFound`). */
+const UNKNOWN_REVISION = / has no schema revision \d+$/;
 /** What only an admin may do, said in every description (the tools are hidden from everyone else). */
 const ADMIN_ONLY = 'Admin only: an edit token whose owner is an admin, as REST keeps this to admins.';
 
 /**
- * `call`, with the apps services' refusals made fit for a model: an unknown app names apps_list, and a 422 (an
+ * `call`, with the apps services' refusals made fit for a model: an unknown app names apps_list for the app ids, an
+ * unknown revision of an app points to its latestSchemaRevision, and a 422 (an
  * invalid definition, a schema fetch that failed) becomes a VALIDATION refusal with REST's message and details, as
  * the gameplay data tools do (PIN P11). Conflicts keep REST's message and details through the core mapping.
  */
@@ -41,7 +46,7 @@ const refused = async <T>(call: Promise<T>): Promise<T> => {
   try {
     return await call;
   } catch (error: unknown) {
-    if (error instanceof NotFoundError) throw withNextStep(error, APP_IDS);
+    if (error instanceof NotFoundError) throw withNextStep(error, UNKNOWN_REVISION.test(error.message) ? REVISIONS : APP_IDS);
     if (error instanceof AppError && error.status === 422) throw new AppError(400, 'VALIDATION_ERROR', error.message, error.details);
     throw error;
   }
