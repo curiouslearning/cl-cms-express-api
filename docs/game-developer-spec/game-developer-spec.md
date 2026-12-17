@@ -40,8 +40,8 @@ game is an ordinary web build (HTML, JS, CSS, assets) that has been made to work
    can ship in it.
 
 **How it reaches children.** You (or your AI agent) upload the ZIPs to the CMS with a personal token. Curious Learning
-staff check them and press **Publish** (a new app is on by default; staff can switch it off or reorder it per language). Phones pick up the new content the next
-time they are online.
+staff check them, add your game to the language's manifest or move its pins to your new upload, and press **Publish**
+(an upload does not ship by itself, 11.8). Phones pick up the new content the next time they are online.
 
 **What you need from Curious Learning.** A CMS account or a personal MCP token, an agreed engine slug (a short
 permanent name such as `wordgarden`), an agreed `sub_app_id` for data reporting, and the language codes your game will
@@ -1099,7 +1099,7 @@ Statements Curious Learning has not verified against the current CMS and parent 
 - **2.3 — 2026-12-18** — Uploads ship through the language manifests (Git Issue #121): each language's manifest pins
   the version of each part of every game, and Publish ships the pins. 11.1 and 13 item 13 drop "the newest upload
   ships on the next Publish"; 11.6 says a game cannot ship before its core; 11.7 explains `newest` (no longer what
-  ships), `pinnedBy` and `game_manifests_get`; 11.8 replaces "on by default" with adding a game and moving a pin (the
+  ships), `pinnedBy` and `game_manifests_get`; the overview and 11.8 replace "on by default" with adding a game and moving a pin (the
   API route, or removing and re-adding a game on the Apps tab, which moves it to the end; the Manifests page, Git
   Issue #123, is not built yet), `VERSION_IS_PINNED`, a missing pinned version, and the rollback warning; 11.9 lists
   `game_manifests_list` and `game_manifests_get`.

@@ -443,6 +443,15 @@ The independent review of `535ee80` (APPROVE WITH NITS). Ids continue after T049
   change-log line.
 - [X] T036 `docs/specs/TESTSPEC.md`: counts and gates; version, date, change-log line.
 
+### Review of pull request 3
+
+The independent review of `7bfbb04` (CHANGES REQUESTED, wording only). Ids continue after T057; one commit per
+finding; documents only, the document versions stay as they are.
+
+- [X] T058 The overview of `game-developer-spec` (review finding 1, high): "How it reaches children" said a new app is
+  on by default, against 11.1 and 11.8. Staff add the game or move its pins, then press Publish; the 2.3 change-log
+  entry names the overview.
+
 ---
 
 ## Dependencies
