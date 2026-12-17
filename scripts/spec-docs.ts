@@ -112,6 +112,9 @@ export function fileSystem(root: string): RepoReader {
 
 export const documentPath = (config: SpecDocsConfig, name: string): string => `${config.specsDir}/${name}.md`;
 
+const crlf = (file: string): string =>
+  `${file}: CRLF line endings; save the file with LF line endings (your editor's line-ending setting, or dos2unix ${file})`;
+
 /** The fragments in the folder, in issue order, and the problems with any of them. */
 export function readFragments(repo: RepoReader, config: SpecDocsConfig): { fragments: Fragment[]; problems: string[] } {
   const fragments: Fragment[] = [];
@@ -134,6 +137,10 @@ export function readFragments(repo: RepoReader, config: SpecDocsConfig): { fragm
       continue;
     }
     const text = repo.read(file) ?? '';
+    if (text.includes('\r')) {
+      problems.push(crlf(file));
+      continue;
+    }
     if (section !== undefined) {
       if (!sections.includes(`${document}-${section}`)) {
         problems.push(`${file}: no section fragments for "${document}-${section}" (${sections.join(', ')})`);
@@ -162,7 +169,9 @@ export function readFragments(repo: RepoReader, config: SpecDocsConfig): { fragm
       else {
         const parts = FRAGMENT_LINE.exec(line);
         if (parts) lines.push({ author: parts[1] ?? '', sentence: parts[2] ?? '' });
-        else problems.push(`${at}: expected "- <author> — <one sentence>." (an em dash, ending with a full stop)`);
+        else if (line.endsWith('?')) {
+          problems.push(`${at}: the sentence ends with "?"; end it with a full stop (write the question as a statement)`);
+        } else problems.push(`${at}: expected "- <author> — <one sentence>." (an em dash, ending with a full stop)`);
       }
     });
     if (lines.length === 0 && !problems.some((problem) => problem.startsWith(`${file}:`))) {
@@ -319,6 +328,7 @@ function prependToSection(text: string, section: string, paragraphs: readonly st
 /** The problems a document's header and change log have (a stamp needs both). */
 function shapeProblems(file: string, text: string | undefined): string[] {
   if (text === undefined) return [`${file}: missing`];
+  if (text.includes('\r\n')) return [crlf(file)];
   const problems: string[] = [];
   if (!statusVersion(text)) {
     problems.push(`${file}: no line "**Status:** vX.Y (<note>) · **Last updated:** YYYY-MM-DD"`);

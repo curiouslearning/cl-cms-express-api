@@ -222,6 +222,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     writeFile(root, `docs/specs/changes/${name}`, line === '' ? '' : `${line}\n`);
   });
 
+  given(/^"(.*)" has CRLF line endings$/, (file: string) => {
+    writeFileSync(path.join(root, file), read(file).replace(/\n/g, '\r\n'));
+  });
+
+  given(/^a fragment "(.*)" with CRLF line endings and the line "(.*)"$/, (name: string, line: string) => {
+    writeFile(root, `docs/specs/changes/${name}`, `${line}\r\n`);
+  });
+
   given(/^a fragment "(.*)" with:$/, (name: string, text: string) => {
     writeFile(root, `docs/specs/changes/${name}`, `${text}\n`);
   });

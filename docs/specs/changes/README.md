@@ -8,6 +8,8 @@ document it changes it adds one file here, `<issue>-<document>.md` (`<document>`
 - <author> — <one sentence>.
 ```
 
+Each sentence ends with a full stop (write a question as a statement); the file has LF line endings.
+
 A TESTSPEC section 42 entry (a branch's full gates) is a fragment too, `<issue>-testspec-42.md`, one paragraph
 with a bold title and no date, next to a line in the same issue's `testspec` fragment:
 

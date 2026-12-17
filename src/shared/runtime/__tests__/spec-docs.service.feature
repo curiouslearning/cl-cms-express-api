@@ -124,6 +124,21 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
       | 137-prd.md     | - A Person — no full stop                | docs/specs/changes/137-prd.md:1: expected "- <author> — <one sentence>." |
       | 137-prd.md     | - 2026-12-18 — A Person — A change.      | docs/specs/changes/137-prd.md:1: no date in a fragment; the stamp adds it |
 
+  Scenario: A document with CRLF line endings is refused, saying what to do
+    Given "docs/specs/DEVSPEC.md" has CRLF line endings
+    And a fragment "137-devspec.md" with "- A Person — A change."
+    Then the check should fail with "docs/specs/DEVSPEC.md: CRLF line endings; save the file with LF line endings (your editor's line-ending setting, or dos2unix docs/specs/DEVSPEC.md)"
+    And stamping on "2026-12-18" should be refused with "docs/specs/DEVSPEC.md: CRLF line endings; save the file with LF line endings"
+
+  Scenario: A fragment with CRLF line endings is refused, saying what to do
+    Given a fragment "137-devspec.md" with CRLF line endings and the line "- A Person — A change."
+    Then the check should fail with "docs/specs/changes/137-devspec.md: CRLF line endings; save the file with LF line endings (your editor's line-ending setting, or dos2unix docs/specs/changes/137-devspec.md)"
+    And stamping on "2026-12-18" should be refused with "docs/specs/changes/137-devspec.md: CRLF line endings"
+
+  Scenario: A fragment sentence ending with a question mark is refused, saying what to do
+    Given a fragment "137-prd.md" with "- A Person — Does R-45 name the check?"
+    Then the check should fail with "docs/specs/changes/137-prd.md:1: the sentence ends with \"?\"; end it with a full stop (write the question as a statement)"
+
   Scenario: A document whose Status line is not of the expected form is refused
     Given "docs/specs/DEVSPEC.md" has the Status line "**Status:** draft"
     And a fragment "137-devspec.md" with "- A Person — A change."
