@@ -608,7 +608,10 @@ again, then merge.
   repository. Folders up to `042` were numbered in sequence; six of them share a number (`033`,
   `036` and `037`, two each) and keep their names, because commits cite their paths.
 - **Fast mode.** The default. Before each commit: typecheck, lint and the tests for the files
-  the commit touches, with the line `Gates (fast mode): <what was run>` in the commit body. A
+  the commit touches, with the line `Gates (fast mode): <what was run>` in the commit body.
+  The tests for the files it touches are `npx jest --findRelatedTests <changed files>`; a change to a
+  `*.postgres.ts` file or under `src/shared/db/` also runs its `*.db.steps.ts` files with
+  `npm run test:db -- <paths> --coverageThreshold='{}'` (a subset cannot meet the global threshold). A
   commit that changes only documents runs lint and the tests that read those documents
   (`env-docs`, `developer-spec.service`, `architecture`). Every other commit rule holds. There
   is no full local run at the end of the branch: CI on the pull request is the full run, and

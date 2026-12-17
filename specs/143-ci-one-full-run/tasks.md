@@ -39,7 +39,7 @@ branch in the gate containers.
 
 - [X] T007 Principle VI: `npm test` and the build pass on the head of every pull request merged into `develop` or
   `main`, enforced by CI (was "every commit merged to the main branch"). VI is not NON-NEGOTIABLE.
-- [ ] T008 Define "the tests for the files the commit touches": `npx jest --findRelatedTests <changed files>`; a
+- [X] T008 Define "the tests for the files the commit touches": `npx jest --findRelatedTests <changed files>`; a
   change to `*.postgres.ts` or `src/shared/db/` also runs its `*.db.steps.ts` with
   `npm run test:db -- <paths> --coverageThreshold='{}'` (checked: without the flag a subset fails the global 80%
   threshold).

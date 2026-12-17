@@ -1031,7 +1031,10 @@ Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `t
 
 **Before every commit**, **fast mode**, the default (`CLAUDE.md`, constitution Principle VIII and "Living Specs (SDAD)
 and Spec Kit"): `npm run typecheck`, `npm run lint` and the tests for the files the commit touches, each run as its own
-step and all green, and the body carries the line `Gates (fast mode): <what was run>`. A commit that changes only
+step and all green, and the body carries the line `Gates (fast mode): <what was run>`. The tests for the files it
+touches are `npx jest --findRelatedTests <changed files>`; a change to a `*.postgres.ts` file or under `src/shared/db/`
+also runs its `*.db.steps.ts` files with `npm run test:db -- <paths> --coverageThreshold='{}'` (a subset cannot meet
+the global threshold, so it is turned off for that run only). A commit that changes only
 documents runs lint and the tests that read those documents (`env-docs`, `developer-spec.service`, `architecture`).
 
 **The full gates** are:

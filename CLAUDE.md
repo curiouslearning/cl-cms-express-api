@@ -65,7 +65,9 @@ relevant sections before a task and update them in the same pull request (see "S
   that no longer exists or can no longer be reached. The pull request says how many tests it
   added and removed, and the TESTSPEC counts are updated to match.
 - Fast mode, the default: before each commit run typecheck, lint and the tests for the files the
-  commit touches, and add `Gates (fast mode): <what was run>` to the commit body. A commit
+  commit touches, and add `Gates (fast mode): <what was run>` to the commit body. The touched files' tests are `npx jest --findRelatedTests <changed files>`; a change to a
+  `*.postgres.ts` file or under `src/shared/db/` also runs its `*.db.steps.ts` files with
+  `npm run test:db -- <paths> --coverageThreshold='{}'` (a subset cannot meet the global threshold). A commit
   that changes only documents runs lint and the tests that read those documents
   (`env-docs`, `developer-spec.service`, `architecture`). There is no full local run at the end of
   the branch: CI on the pull request is the full run. Full local mode, only when a person asks for
