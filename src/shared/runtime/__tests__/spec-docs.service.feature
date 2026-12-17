@@ -331,7 +331,7 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
     Given the repository is committed in git as "develop"
     And a fragment "137-devspec.md" with "- A Person — A change."
     When "npm run specs" is run with "check --require-stamped"
-    Then it should exit 1 printing "docs/specs/changes/137-devspec.md: not stamped; a pull request into main carries no fragment (run npm run specs:stamp on the branch before it merges into develop)"
+    Then it should exit 1 printing "docs/specs/changes/137-devspec.md: not stamped; a pull request into main carries no fragment (run npm run specs:stamp on the branch before it merges into develop; a fragment already on develop needs a fix-up branch from develop that runs npm run specs:stamp -- --all)"
 
   Scenario: --require-stamped checks the counts even with a TESTSPEC fragment pending
     Given the repository is committed in git as "develop"

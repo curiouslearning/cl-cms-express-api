@@ -102,3 +102,5 @@ One task per finding, test first (the red result is in each commit body). Fast m
 - [X] T024 [Nit C] A `· 1 scenario` heading (singular) is read and written, with a scenario.
 - [X] T025 [Nit D] `Example:` counts as a scenario and `Scenario Template:` as an outline, with a scenario.
 - [X] T026 [Nit E] Scenarios: a feature file with two table rows; a base name two feature files share.
+- [X] T027 [Nit F] The `--require-stamped` message says a fragment already on `develop` needs a fix-up branch that
+  stamps with `--all`.

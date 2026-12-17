@@ -455,7 +455,7 @@ export function check(repo: RepoReader, config: SpecDocsConfig, options: CheckOp
     for (const file of repo.list(config.fragmentsDir).sort()) {
       if (file !== `${config.fragmentsDir}/README.md`) {
         problems.push(
-          `${file}: not stamped; a pull request into main carries no fragment (run npm run specs:stamp on the branch before it merges into develop)`,
+          `${file}: not stamped; a pull request into main carries no fragment (run npm run specs:stamp on the branch before it merges into develop; a fragment already on develop needs a fix-up branch from develop that runs npm run specs:stamp -- --all)`,
         );
       }
     }

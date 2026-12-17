@@ -92,7 +92,8 @@ relevant sections before a task and update them in the same pull request (see "S
   diff is mechanical (only what the stamp writes) and needs no second review; it runs the gates of a
   documents-only commit and `npm run specs:check`. The stamp takes only the branch's own fragments
   (the issue its name starts with) and refuses any other, which another branch left; remove it,
-  or pass `-- --all` when it is meant. What the stamp does not write stays by hand and can still
+  or pass `-- --all` when it is meant (a fragment that reached `develop` unstamped is stamped by a
+  fix-up branch from `develop` with `-- --all`). What the stamp does not write stays by hand and can still
   conflict: the documents' prose and the TESTSPEC's section-table rows (two branches adding rows
   next to each other in one table); resolve those by keeping both sides. If `develop` moves before the merge,
   `git revert` the stamp commit, merge `develop` and stamp again. A branch started before this
