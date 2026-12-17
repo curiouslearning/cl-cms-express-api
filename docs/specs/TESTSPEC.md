@@ -1050,7 +1050,8 @@ two fix pushes, or the failure is flaky or in the infrastructure, the agent stop
 push of a branch that changes anything under `drizzle/` or any `*.schema.ts` (`npm run test:db`); in the release check (one full run of
 `develop`, below); and at every commit in **full local mode**, when a person asks for it (for example when CI is down).
 
-A change that needs no feature folder (typos, dependency bumps, configuration, documentation only) runs the same gates.
+A change that needs no feature folder (typos, dependency bumps, configuration, documentation only) follows the same
+rules (fast mode; documents only as above).
 
 New scenarios are written first and seen to fail (red) before the code that makes them pass; they are committed with
 that code, never failing on their own. A change that removes code removes that code's tests in the same commit; its

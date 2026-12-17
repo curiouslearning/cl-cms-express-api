@@ -48,7 +48,7 @@ branch in the gate containers.
   infrastructure, stop and tell the person.
 - [X] T011 Heavy jobs are counted as running `cl-cms-gates-pg-*` containers (`docker ps --format '{{.Names}}'`);
   wait while two are up.
-- [ ] T012 TESTSPEC 43: a change with no feature folder follows the same rules (fast mode; documents only as above).
+- [X] T012 TESTSPEC 43: a change with no feature folder follows the same rules (fast mode; documents only as above).
 - [ ] T013 `test:db` runs in band: no worker flag (next to the Jest two-workers example).
 - [ ] T014 The review starts once the branch's commits, living-document updates included, are in.
 - [ ] T015 The session that opened the release pull request runs the full local run and the migration checks and
