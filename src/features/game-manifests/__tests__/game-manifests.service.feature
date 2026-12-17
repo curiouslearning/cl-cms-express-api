@@ -62,7 +62,6 @@ Feature: Changing manifests (#121)
     And reading "m-sw" should give "m-sw" with the games "ftm, crwp:the-cat"
     And reading "nope" should raise a NotFoundError
     And reading the language manifest of "zz" should raise a NotFoundError
-    And reading the language manifest of "en" should raise a NotFoundError
 
   Scenario: Adding a game puts it at the end, on, pinned to the newest ready version of each part (Story 3, scenario 2)
     Given the pack "lang" of "crwp:the-dog" in "sw" v3 is not ready
@@ -171,6 +170,12 @@ Feature: Changing manifests (#121)
     Then the language manifest of "en" should be "m-1", empty, named "EN" at version 1 by "system"
     When the language manifest of "en" is made
     Then the language manifest of "en" should be "m-1", empty, named "EN" at version 1 by "system"
+    And the manifests of "en" should be "m-1"
+
+  Scenario: Reading the language manifest of a language that has none makes its empty one, with no restart (T047)
+    When the language manifest of "en" is read
+    Then the answer should be the manifest "m-1" of purpose "language" for "en" named "EN" at version 1
+    And the language manifest of "en" should be "m-1", empty, named "EN" at version 1 by "system"
     And the manifests of "en" should be "m-1"
 
   Scenario: With the checks, each game shows its asset check; a check that fails is shown, never thrown (Story 6, scenario 4)

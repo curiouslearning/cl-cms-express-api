@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { assembleManifestApps, type LanguageApp, type LanguageAppsInputs } from '@/features/language-apps';
 import type { ContentItemRecord } from '@/features/content-items';
 import { BadRequestError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
-import type { GameManifestEntryRecord, GameManifestFilter, GameManifestsRepository, StoredGameManifest } from './game-manifests.repository';
+import type {
+  GameManifestEntryRecord,
+  GameManifestFilter,
+  GameManifestRecord,
+  GameManifestsRepository,
+  StoredGameManifest,
+} from './game-manifests.repository';
 import { ADOPT_ACTOR } from './game-manifests.adopt';
 import type { GameManifest, GameManifestCheck, GameManifestPackKind, GameManifestSummary } from './game-manifests.types';
 import { manifestNameSchema, type CreateGameManifestInput, type UpdateGameManifestInput } from './game-manifests.validation';
@@ -36,7 +42,7 @@ export interface GameManifestsService {
   /** Every manifest, or those of one language and/or purpose, in list order, as summaries. */
   list: (filter: GameManifestFilter) => Promise<GameManifestSummary[]>;
   get: (id: string, options?: ReadOptions) => Promise<GameManifest>;
-  /** The language manifest of a language. */
+  /** The language manifest of a language (made empty, by `system`, when the language has none: T047). */
   getLanguage: (code: string, options?: ReadOptions) => Promise<GameManifest>;
   create: (input: CreateGameManifestInput, by: string) => Promise<GameManifest>;
   /** A new language's empty language manifest, by `system`, named after the language; an existing one is kept. */
@@ -197,10 +203,41 @@ export function createGameManifestsService({
     return view(stored);
   };
 
-  const getLanguageView = async (code: string, options?: ReadOptions): Promise<GameManifest> => {
-    const manifest = await repository.findLanguageManifest(code);
-    if (!manifest) throw new NotFoundError(`The language "${code}" has no language manifest yet; it is made at the next start`);
-    return view({ manifest, entries: await repository.findEntries([manifest.id]) }, options);
+  /**
+   * The language manifest of an existing language; a language that has none (its create failed to make it) gets its
+   * empty one now, by `system`, so recovery does not wait for the next start (T047).
+   */
+  const languageManifest = async (target: ManifestLanguage): Promise<GameManifestRecord> => {
+    const existing = await repository.findLanguageManifest(target.code);
+    if (existing) return existing;
+    const at = now();
+    const created = await repository.insert({
+      manifest: {
+        id: newId(),
+        purpose: 'language',
+        langCode: target.code,
+        name: target.displayName,
+        description: '',
+        version: 1,
+        createdAt: at,
+        createdBy: ADOPT_ACTOR,
+        updatedAt: at,
+        updatedBy: ADOPT_ACTOR,
+      },
+      entries: [],
+    });
+    if (created === 'id-taken') throw new Error('Creating a language manifest failed: the id is taken');
+    if (created !== 'language-taken') return created.manifest;
+    // Made meanwhile (the start-up step or a second create): that one is the language's.
+    const made = await repository.findLanguageManifest(target.code);
+    if (!made) throw new Error(`The language manifest of "${target.code}" was made and is gone`);
+    return made;
+  };
+
+  const requireLanguage = async (code: string): Promise<ManifestLanguage> => {
+    const target = await language(code);
+    if (!target) throw new NotFoundError(`Language "${code}" not found`);
+    return target;
   };
 
   const load = async (id: string): Promise<StoredGameManifest> => {
@@ -246,8 +283,8 @@ export function createGameManifestsService({
     get: async (id, options) => view(await load(id), options),
 
     getLanguage: async (code, options) => {
-      if (!(await language(code))) throw new NotFoundError(`Language "${code}" not found`);
-      return getLanguageView(code, options);
+      const manifest = await languageManifest(await requireLanguage(code));
+      return view({ manifest, entries: await repository.findEntries([manifest.id]) }, options);
     },
 
     create: async (input, by) => {
@@ -281,29 +318,8 @@ export function createGameManifestsService({
     },
 
     createLanguageManifest: async (code) => {
-      const target = await language(code);
-      if (!target) throw new NotFoundError(`Language "${code}" not found`);
-      const existing = await repository.findLanguageManifest(code);
-      if (existing) return view({ manifest: existing, entries: await repository.findEntries([existing.id]) });
-      const at = now();
-      const created = await repository.insert({
-        manifest: {
-          id: newId(),
-          purpose: 'language',
-          langCode: code,
-          name: target.displayName,
-          description: '',
-          version: 1,
-          createdAt: at,
-          createdBy: ADOPT_ACTOR,
-          updatedAt: at,
-          updatedBy: ADOPT_ACTOR,
-        },
-        entries: [],
-      });
-      if (created === 'id-taken') throw new Error('Creating a language manifest failed: the id is taken');
-      // Made meanwhile (the start-up step or a second create): that one is the language's.
-      return created === 'language-taken' ? getLanguageView(code) : view(created);
+      const manifest = await languageManifest(await requireLanguage(code));
+      return view({ manifest, entries: await repository.findEntries([manifest.id]) });
     },
 
     update: (id, input, by) =>

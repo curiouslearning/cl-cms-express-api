@@ -291,6 +291,21 @@ versions; the content copy moves manifests.
   `game_manifest_entries` (parent row) moved after `content_items` and `language_app_overrides`. Scenarios first in
   the copy-plan scenarios.
 
+### Phase 8b: Added while building pull request 2
+
+Appended while building (ids continue after T046). **Order of work**: T042, T047, T022, T023, T018, then the rest in
+the listed order. T022 and T023 come before T018 because the Apps tab's list reads the builder: had T018 switched the
+builder to the manifests first, every Apps tab and `language_apps_*` change would have been invisible until T022, and
+the commits in between red. With T022 first the adapters write the manifest and the old choices together while the
+list still reads the old choices, so both agree at every commit; T018 then switches the reads, and Story 8 scenario 1
+(the Apps tab lists the manifest's games) lands with it.
+
+- [X] T047 [US3] A missing language manifest is made when it is needed (open point of the review of pull request
+  #130). `game-manifests.service.ts`: `getLanguage` (REST `GET /language/:code`, MCP `game_manifests_get` with
+  `language`) makes the language's empty language manifest by `system` when it has none, as `createLanguageManifest`
+  does, so a language whose create failed to make it recovers without a restart; T022's Apps tab adapters use the same
+  step. Scenario first in `game-manifests.service.feature` (the step that expected a NotFoundError for it is removed).
+
 ### Phase 9: Living documents (pull request 2)
 
 - [ ] T028 `docs/specs/PRD.md`: R-19, R-28, R-29, R-30, R-32, R-33, R-38, R-44, R-50 changed; R-52 and R-53 no
