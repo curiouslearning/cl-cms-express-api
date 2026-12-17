@@ -14,13 +14,15 @@ relevant sections before a task and update them in the same pull request (see "S
   review and fix → pull request into `develop` → merge. Assign the issue when work starts. Update
   the feature map at the merge: the card says merged, waiting for release. Ask the user when you
   cannot reach the roadmap or the feature map.
-- CMS release workflow, five steps, once each working day that `develop` has merged work since
-  the last release; step 2 is where its checks run: (1) open a pull request from `develop` into `main` that lists the
-  issues it carries; (2) it gets a light final review, and CI and the Postgres tests run again;
-  (3) a person says yes or no, and no is a valid answer; (4) merge it into `main` with a merge
-  commit. This publishes the image and opens a pin pull request on cl-cms-infra-tofu; when that
-  pull request merges, the live (test) server is deployed. Then confirm the pin pull request merged
-  and the server came up; (5) close the carried issues and update the feature map. An issue closes only when its work is on `main`.
+- CMS release workflow, five steps, once each working day that `develop` has merged work since the
+  last release; step 2 is where its checks run: (1) open a pull request from `develop` into `main`
+  that lists the issues it carries; (2) it gets a light final review, and CI and the Postgres tests
+  run again; (3) a person says yes or no, and no is a valid answer: on no, close the pull request
+  with the reason; the next working day starts again; (4) merge it into `main` with a merge commit.
+  This publishes the image and opens a pin pull request on cl-cms-infra-tofu; when that pull request
+  merges, the live (test) server is deployed. Then confirm the pin pull request merged and the
+  server came up; (5) close the carried issues and update the feature map. An issue closes only when
+  its work is on `main`. At most one release pull request per repo is open at a time.
 - Every part is releasable: split a multi-part issue only into parts that are each safe to release
   alone. When that is not possible, write the hold and its reason on the feature map; no release
   opens until it lifts.

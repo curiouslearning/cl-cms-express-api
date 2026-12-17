@@ -35,6 +35,8 @@ Review fixes (same version, after the independent review of the #136 branch):
     push (one run when the review has no findings).
   - The release no longer waits for "`develop` is green", which cannot be checked (CI does not run
     on pushes to `develop`); its checks run in step 2.
+  - At most one release pull request per repo is open at a time; on no, it is closed with the
+    reason and the next working day starts again.
 
 Previous change: 1.7.0 (record kept as written)
 Version change: 1.6.0 → 1.7.0 (MINOR, Git Issue #38, the workflow rules the user approved)
@@ -411,13 +413,15 @@ since the last release; step 2 is where its checks run:
 
 1. Open a pull request from `develop` into `main` that lists the issues it carries.
 2. It gets a light final review, and CI, the Postgres tests (`test-db`) included, runs again.
-3. A person says yes or no. No is a valid answer.
+3. A person says yes or no. No is a valid answer: on no, the pull request is closed with the
+   reason, and the next working day starts again.
 4. It merges into `main` with a merge commit. This publishes the image and opens a pin pull
    request on cl-cms-infra-tofu; when that pull request merges, the live (test) server is
    deployed. Then someone confirms the pin pull request merged and the server came up.
 5. The carried issues are closed and the feature map is updated.
 
-An issue closes only when its work is on `main`.
+An issue closes only when its work is on `main`. At most one release pull request per repo is
+open at a time.
 
 **Every part is releasable.** A multi-part issue is split only into parts that are each safe to
 release alone. When that is not possible, the hold and its reason are written on the feature
