@@ -708,7 +708,10 @@ paths:
       tags: [languages]
       operationId: listLanguageApps
       summary: "CLT-213: the language's app list (spec 029), with each app's state, title, order, packs and problems"
-      description: An unknown language is 404.
+      description: >-
+        Since #121 the list is the language manifest: its games in their order, with the versions it pins (each pack
+        with the newest version of its part), then the games that have a language pack in the language but are not in
+        the manifest, as `removed`. A language with no manifest gets its empty one. An unknown language is 404.
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -732,7 +735,8 @@ paths:
       description: >-
         `appKeys` names each of the language's apps that are not removed exactly once; they get the saved orders 1, 2,
         3 … (only rows whose order changes are written). A missing, unknown, removed or repeated key is a 400
-        `VALIDATION_ERROR` and nothing changes. Removed apps keep their saved order. Answers the app list.
+        `VALIDATION_ERROR` and nothing changes. Removed apps keep their saved order. #121: the language manifest's
+        games take this order (a new manifest version). Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -768,7 +772,10 @@ paths:
       description: >-
         Overrides are kept by language and app key, so new pack versions keep them. Setting `on` on an app with no
         title and no saved order deletes its override. A key that is neither in the list nor has an override is 404;
-        a removed app can always be set back to `on`. Answers the app list.
+        a removed app can always be set back to `on`. #121: the change goes to the language manifest (a new version):
+        `on`/`off` sets the game's `enabled`, and a game not in the manifest is added at the end, pinned to the newest
+        stored version of each part (else the newest), with the title its override kept; `removed` takes it out. An
+        app with no language pack changes only its override. Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -803,7 +810,8 @@ paths:
       summary: "CLT-213: set or clear an app's title in one language"
       description: >-
         The title is trimmed; null, empty or whitespace only clears it and the default title (the book's or engine's)
-        applies. Answers the app list.
+        applies. #121: the language manifest's game takes the title (a new version); an app that is not a game of the
+        manifest (shown as removed) is 404: switch it on first. Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -836,6 +844,9 @@ paths:
       tags: [languages]
       operationId: resetLanguageApp
       summary: "CLT-213: reset an app to automatic in one language (deletes its override)"
+      description: >-
+        #121: in the language manifest the game is switched on with its default title and keeps its place (a new
+        version); a game not in it is added at the end. The override row keeps the place as its saved order.
       x-roles: [admin, user]
       responses:
         '204': { description: The app is automatic. }
@@ -1769,7 +1780,9 @@ paths:
       summary: Publish the v2 files to this environment's content bucket and record the revision (spec 032)
       description: |
         Session only (spec 032 AC14, the spec 024 rule): a bearer token gets 403 `FORBIDDEN` ("This action requires a
-        signed-in session"), checked before the role. Runs synchronously: generates the v2 files from the CMS, checks
+        signed-in session"), checked before the role. Runs synchronously: generates the v2 files from the CMS (since
+        #121 each language file from that language's manifest, with the versions it pins; other manifests are not
+        published), checks
         every referenced pack manifest and icon exists in the content bucket, writes the language files and then
         `static/v2/index.json` (`application/json`, `Cache-Control: public, max-age=60`), asks the CDN to clear them and
         records the revision. The bucket comes only from the server configuration. Send no body or `{}` as
@@ -1869,7 +1882,8 @@ paths:
         Generates the v2 files from the current CMS data as a publish would, writes nothing and records no revision, and
         compares them with the live revision's stored files (a rollback's when the live revision is one): languages by
         code, apps by id. The revision number and the publish time are never a change. `problems` lists the apps
-        switched on in active languages that cannot be published.
+        switched on in active languages that cannot be published (#121 adds `pinned-version-missing`). After a
+        rollback, `rollbackWarning` names the apps whose pins differ from the live files.
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -6669,10 +6683,19 @@ components:
     AppState: { type: string, enum: [on, off, removed], description: '`off` and `removed` are both unpublished; a removed app is hidden from the order.' }
     LanguageAppList:
       type: object
-      description: "Spec 029: one language's apps, in list order (saved orders first, then title, then app key)."
+      description: >-
+        Spec 029, since #121 built from the language manifest: its games in position order, then the games with a
+        language pack that are not in it (`removed`, in the automatic list's order).
       required: [langCode, apps, visibleCount]
       properties:
         langCode: { $ref: '#/components/schemas/LanguageCode' }
+        manifest:
+          type: [object, 'null']
+          description: '#121: the language manifest the list was built from, and its version; null when the language has none.'
+          required: [id, version]
+          properties:
+            id: { type: string }
+            version: { type: integer, minimum: 1 }
         visibleCount: { type: integer, minimum: 0, description: Apps Publish will ship (state on and no problem). }
         apps:
           type: array
@@ -6691,6 +6714,7 @@ components:
               order: { type: [integer, 'null'] }
               packs:
                 type: array
+                description: The versions the language manifest pins (what the next Publish ships).
                 items:
                   type: object
                   required: [kind, id, version, size]
@@ -6699,6 +6723,15 @@ components:
                     id: { type: string }
                     version: { type: integer }
                     size: { type: [integer, 'null'] }
+                    newest:
+                      type: object
+                      description: >-
+                        #121: the newest version of this part. When it is not this pack, a newer upload exists; it
+                        ships only once someone moves the pin.
+                      required: [id, version]
+                      properties:
+                        id: { type: string }
+                        version: { type: integer }
               icon:
                 type: [object, 'null']
                 properties:

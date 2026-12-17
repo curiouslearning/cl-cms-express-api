@@ -342,7 +342,7 @@ versions; the content copy moves manifests.
 ### Phase 8b: Added while building pull request 2
 
 Appended while building (ids continue after T046). **Order of work**: T042, T047, T022, T023, T018, then the rest in
-the listed order. T022 and T023 come before T018 because the Apps tab's list reads the builder: had T018 switched the
+the listed order (T024, a scenario only, went in right after T018), then T048 and T049 before T028–T030. T022 and T023 come before T018 because the Apps tab's list reads the builder: had T018 switched the
 builder to the manifests first, every Apps tab and `language_apps_*` change would have been invisible until T022, and
 the commits in between red. With T022 first the adapters write the manifest and the old choices together while the
 list still reads the old choices, so both agree at every commit; T018 then switches the reads, and Story 8 scenario 1
@@ -353,6 +353,13 @@ list still reads the old choices, so both agree at every commit; T018 then switc
   `language`) makes the language's empty language manifest by `system` when it has none, as `createLanguageManifest`
   does, so a language whose create failed to make it recovers without a restart; T022's Apps tab adapters use the same
   step. Scenario first in `game-manifests.service.feature` (the step that expected a NotFoundError for it is removed).
+- [X] T048 `docs/openapi.yaml`: what the tasks above did not already document: the app list's `manifest` and each
+  pack's `newest`, the Apps tab routes on the manifest (state, title, order, reset), Publish and the preview built from
+  the manifests. (`Revision.manifests`, `rollbackWarning`, `VERSION_IS_PINNED` and `pinnedBy` went in with T019,
+  T021, T025 and T026.) Added because the brief of pull request 2 asks for it before the four documents.
+- [ ] T049 `docs/mcp-tools.md`: the entries this pull request changed (`language_apps_*`, `content_items_*`,
+  `requirements_list_missing`, `revisions_get_status`). Pulled forward from T033 at the brief's request; T033 keeps the
+  overview and the tool count after #113 merges.
 
 ### Phase 9: Living documents (pull request 2)
 
