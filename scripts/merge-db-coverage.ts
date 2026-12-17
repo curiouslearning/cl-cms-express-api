@@ -3,7 +3,7 @@
 // wrong report count or a total below jest.db.config.ts's threshold. The work is in scripts/coverage-merge.ts.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { COVERAGE_METRICS, dbCoverageThreshold, mergeCoverageReports } from './coverage-merge';
+import { COVERAGE_METRICS, MERGED_FOLDER, dbCoverageThreshold, mergeCoverageReports } from './coverage-merge';
 
 const [dir = '', count = ''] = process.argv.slice(2);
 const expected = Number(count);
@@ -15,8 +15,8 @@ if (dir === '' || !Number.isInteger(expected) || expected < 1) {
   try {
     const threshold = dbCoverageThreshold();
     const result = mergeCoverageReports(dir, expected, threshold);
-    mkdirSync(path.join(dir, 'merged'), { recursive: true });
-    writeFileSync(path.join(dir, 'merged', 'coverage-final.json'), JSON.stringify(result.map.toJSON()));
+    mkdirSync(path.join(dir, MERGED_FOLDER), { recursive: true });
+    writeFileSync(path.join(dir, MERGED_FOLDER, 'coverage-final.json'), JSON.stringify(result.map.toJSON()));
     for (const metric of COVERAGE_METRICS) {
       console.log(`${metric}: ${String(result.totals[metric])}% (threshold ${String(threshold[metric])}%)`);
     }

@@ -33,6 +33,12 @@ Feature: Merging the Postgres shards' coverage (Git Issue #131)
       | 4        |
       | 1        |
 
+  Scenario: The merged report an earlier merge left in the folder is not counted as a shard
+    Given a shard report where "src/a.ts" covers statements "1, 2" and branch paths "1, 1"
+    And the merged report of an earlier merge in the folder
+    When the 1 report is merged against a threshold of 80
+    Then the merge should pass
+
   Scenario: The merge applies the threshold of jest.db.config.ts
     Then the merge threshold should be 80% for "branches", "functions", "lines" and "statements"
 

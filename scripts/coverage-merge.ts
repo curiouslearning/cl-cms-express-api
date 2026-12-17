@@ -30,10 +30,14 @@ export function dbCoverageThreshold(): CoverageTotals {
   ) as CoverageTotals;
 }
 
-/** Every `coverage-final.json` under `dir`, sorted. */
+/** The folder under the reports' folder where scripts/merge-db-coverage.ts writes the merged report. */
+export const MERGED_FOLDER = 'merged';
+
+/** Every `coverage-final.json` under `dir`, sorted; an earlier merge's report (in MERGED_FOLDER) is not a shard. */
 export function findCoverageReports(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: 'utf8' })
     .filter((entry) => path.basename(entry) === 'coverage-final.json')
+    .filter((entry) => entry.split(path.sep)[0] !== MERGED_FOLDER)
     .map((entry) => path.join(dir, entry))
     .sort();
 }

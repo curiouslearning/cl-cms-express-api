@@ -62,6 +62,15 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     },
   );
 
+  and('the merged report of an earlier merge in the folder', () => {
+    // Where scripts/merge-db-coverage.ts writes it: <dir>/merged/coverage-final.json.
+    mkdirSync(path.join(dir, 'merged'));
+    writeFileSync(
+      path.join(dir, 'merged', 'coverage-final.json'),
+      JSON.stringify({ 'src/b.ts': fileCoverage('src/b.ts', [], [0, 0]) }),
+    );
+  });
+
   const merge = (expected: number, threshold: number): void => {
     const at = threshold;
     try {

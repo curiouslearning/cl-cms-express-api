@@ -37,8 +37,15 @@ the branch, in the gate containers.
 
 ## Phase 2: Local proof (no commit of its own)
 
-- [ ] T003 In the gate containers, run at least two shards against a throwaway Postgres each and the merge (pass with
+- [X] T003 In the gate containers, run at least two shards against a throwaway Postgres each and the merge (pass with
   all reports and the right count; fail on a wrong count; fail below the threshold); record the figures in T006.
+  Done for all four shards (528, 865, 727 and 559 tests: 2679, as one run; all four merged: 96.92%, 87.71%, 96.98%,
+  98.42%, exit 0; shards 1 and 3 alone: exit 1 naming branches and functions; a wrong count: exit 1). Its finding is
+  T008.
+- [X] T008 [US2] Finding of T003: running the merge a second time on the same folder counted the merged report the
+  first run wrote (`<dir>/merged/coverage-final.json`) as a shard ("expected 4 coverage reports, found 3").
+  `scripts/coverage-merge.ts` leaves the `merged` folder out (`MERGED_FOLDER`, also used by the entry). Scenario first
+  in `coverage-merge.service.feature`: the merged report an earlier merge left in the folder is not counted.
 
 ## Phase 3: Living documents
 
