@@ -1,8 +1,9 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
-import { isUniqueViolation } from '@/shared/db/rows';
+import { uniqueViolationConstraint } from '@/shared/db/rows';
 import {
+  assertDistinctEntries,
   byListOrder,
   byManifestThenPosition,
   type GameManifestEntryRecord,
@@ -11,6 +12,10 @@ import {
   type StoredGameManifest,
 } from './game-manifests.repository';
 import { gameManifestEntriesTable, gameManifestsTable } from './game-manifests.schema';
+
+/** The unique keys an insert can hit (drizzle/0036_game-manifests.sql). */
+const MANIFEST_ID_KEY = 'game_manifests_pkey';
+const ONE_LANGUAGE_MANIFEST = 'game_manifests_one_language_manifest';
 
 type Queries = Pick<Database, 'select' | 'insert' | 'update' | 'delete'>;
 
@@ -78,6 +83,7 @@ export function createPostgresGameManifestsRepository(db: Database): GameManifes
     findEntries: (manifestIds) => entriesOf(db, manifestIds),
 
     insert: async (next) => {
+      assertDistinctEntries(next);
       const [taken] = await db.select({ id: gameManifestsTable.id }).from(gameManifestsTable).where(eq(gameManifestsTable.id, next.manifest.id));
       if (taken) return 'id-taken';
       try {
@@ -86,10 +92,11 @@ export function createPostgresGameManifestsRepository(db: Database): GameManifes
           await insertEntries(tx, next.entries);
         });
       } catch (error: unknown) {
-        if (!isUniqueViolation(error)) throw error;
-        // The id was taken in between, or the language already has its language manifest (the partial unique index).
-        const [row] = await db.select({ id: gameManifestsTable.id }).from(gameManifestsTable).where(eq(gameManifestsTable.id, next.manifest.id));
-        return row ? 'id-taken' : 'language-taken';
+        // The id taken in between, or the language's one language manifest; any other violation is not hidden.
+        const constraint = uniqueViolationConstraint(error);
+        if (constraint === MANIFEST_ID_KEY) return 'id-taken';
+        if (constraint === ONE_LANGUAGE_MANIFEST) return 'language-taken';
+        throw error;
       }
       return { manifest: { ...next.manifest }, entries: next.entries.map((entry) => ({ ...entry })) };
     },
@@ -100,6 +107,7 @@ export function createPostgresGameManifestsRepository(db: Database): GameManifes
         if (!current) return undefined;
         const next = await apply(current);
         if (next === undefined) return current;
+        assertDistinctEntries({ ...next, manifest: { ...next.manifest, id } });
         const { id: _id, langCode: _langCode, ...fields } = next.manifest;
         await tx.update(gameManifestsTable).set(fields).where(eq(gameManifestsTable.id, id));
         await tx.delete(gameManifestEntriesTable).where(eq(gameManifestEntriesTable.manifestId, id));

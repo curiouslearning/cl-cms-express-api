@@ -48,6 +48,18 @@ Feature: Manifests repository contract (#121)
     When I insert the manifest "m-y" of purpose "study" for "en" holding the games ""
     Then the insert should say "id-taken"
 
+  Scenario: A manifest lists each game once: two games with one key are refused on insert and write (#121 review)
+    When I insert the manifest "m-z" of purpose "study" for "sw" holding the games "ftm, ftm"
+    Then the insert should have failed with "Manifest "m-z" lists the game "ftm" more than once"
+    And finding the manifest "m-z" should give nothing
+    When I insert the manifest "m-fr" of purpose "language" for "fr" holding the games "ftm, crwp:the-cat, crwp:the-cat"
+    Then the insert should have failed with "Manifest "m-fr" lists the game "crwp:the-cat" more than once"
+    And the language manifest of "fr" should be nothing
+    When I write "m-sw" as version 2 by "editor@example.org" holding the games "ftm, crwp:the-cat, ftm"
+    Then the write should have failed with "Manifest "m-sw" lists the game "ftm" more than once"
+    And the manifest "m-sw" should have the version 1, updated by "system"
+    And the games of "m-sw" should be "m-sw/ftm@1, m-sw/crwp:the-cat@2, m-sw/crwp:the-dog@3"
+
   Scenario: A write stores the new version and replaces the games
     When I write "m-sw" as version 2 by "editor@example.org" holding the games "crwp:the-dog, ftm"
     Then the write should give version 2 with the games "crwp:the-dog@1, ftm@2"

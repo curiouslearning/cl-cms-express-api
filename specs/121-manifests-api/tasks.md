@@ -185,6 +185,13 @@ branch; ids continue after T036.
   `checkLimit: maxItems`, so entries `maxItems` drops are not checked. Wired in `src/app.ts`. Scenarios first in
   `game-manifests.service.feature` (one call for every game; the whole check failing; the limit) and
   `language-assets.service.feature` (several apps, one open; no apps, no open; other errors thrown).
+- [X] T038 Duplicate games and the insert's unique keys (review finding 3). `game-manifests.repository.ts`
+  `assertDistinctEntries`: a manifest listing a game twice throws, naming it, before anything is stored, on `insert`
+  and `write`, in the mock and Postgres alike. `game-manifests.repository.postgres.ts`: a unique violation on insert
+  is told apart by its constraint (`game_manifests_pkey` → `'id-taken'`, `game_manifests_one_language_manifest` →
+  `'language-taken'`); any other is thrown, never answered `'language-taken'`. Scenario first in
+  `game-manifests.repository.feature` (insert of a study and of a language manifest, and a write, each with a game
+  twice: refused, nothing stored), on both implementations.
 
 ---
 

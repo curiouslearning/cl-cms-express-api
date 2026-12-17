@@ -151,14 +151,22 @@ export const gameManifestsRepositoryContract =
     when(
       /^I insert the manifest "(.*)" of purpose "(.*)" for "(.*)" holding the games "(.*)"$/,
       async (id: string, purpose: string, langCode: string, keys: string) => {
-        inserted = await (await ready()).insert({
-          manifest: manifestRow(id, purpose as GameManifestPurpose, langCode, `Manifest ${id}`),
-          entries: games(id, keys),
-        });
+        const store = await ready();
+        inserted = undefined;
+        failure = undefined;
+        try {
+          inserted = await store.insert({
+            manifest: manifestRow(id, purpose as GameManifestPurpose, langCode, `Manifest ${id}`),
+            entries: games(id, keys),
+          });
+        } catch (error: unknown) {
+          failure = error;
+        }
       },
     );
 
     then(/^the insert should give the manifest "(.*)" with (\d+) games?$/, (id: string, count: string) => {
+      expect(failure).toBeUndefined();
       expect(typeof inserted === 'object' ? { id: inserted.manifest.id, games: inserted.entries.length } : inserted).toEqual({
         id,
         games: Number(count),
@@ -172,12 +180,19 @@ export const gameManifestsRepositoryContract =
     when(
       /^I write "(.*)" as version (\d+) by "(.*)" holding the games "(.*)"$/,
       async (id: string, version: string, by: string, keys: string) => {
-        written = await (await ready()).write(id, (current) =>
-          Promise.resolve({
-            manifest: { ...current.manifest, version: Number(version), updatedAt: LATER, updatedBy: by },
-            entries: games(id, keys, LATER, by),
-          }),
-        );
+        const store = await ready();
+        written = undefined;
+        failure = undefined;
+        try {
+          written = await store.write(id, (current) =>
+            Promise.resolve({
+              manifest: { ...current.manifest, version: Number(version), updatedAt: LATER, updatedBy: by },
+              entries: games(id, keys, LATER, by),
+            }),
+          );
+        } catch (error: unknown) {
+          failure = error;
+        }
       },
     );
 
@@ -213,7 +228,7 @@ export const gameManifestsRepositoryContract =
       }
     });
 
-    then(/^the (?:write|removal) should have failed with "(.*)"$/, (message: string) => {
+    then(/^the (?:insert|write|removal) should have failed with "(.*)"$/, (message: string) => {
       expect(failure).toBeInstanceOf(Error);
       expect((failure as Error).message).toBe(message);
     });

@@ -42,6 +42,18 @@ export const byManifestThenPosition = (a: GameManifestEntryRecord, b: GameManife
 };
 
 /**
+ * A manifest lists each game once (the entries' primary key): throws, naming the first game listed twice, so both
+ * implementations refuse duplicates the same way and before storing anything.
+ */
+export function assertDistinctEntries(stored: StoredGameManifest): void {
+  const seen = new Set<string>();
+  for (const { appKey } of stored.entries) {
+    if (seen.has(appKey)) throw new Error(`Manifest "${stored.manifest.id}" lists the game "${appKey}" more than once`);
+    seen.add(appKey);
+  }
+}
+
+/**
  * The manifests (#121). Implementations: `game-manifests.repository.mock.ts` and
  * `game-manifests.repository.postgres.ts`; both pass `__tests__/game-manifests.repository.feature`.
  */
@@ -55,14 +67,16 @@ export interface GameManifestsRepository {
   findEntries: (manifestIds: readonly string[]) => Promise<GameManifestEntryRecord[]>;
   /**
    * Stores a new manifest with its games, atomically. `'language-taken'` when it is a language manifest and its
-   * language already has one (nothing is stored); `'id-taken'` when the id is in use.
+   * language already has one (nothing is stored); `'id-taken'` when the id is in use. Two games with one key throw
+   * (`assertDistinctEntries`) and store nothing.
    */
   insert: (stored: StoredGameManifest) => Promise<StoredGameManifest | 'language-taken' | 'id-taken'>;
   /**
    * Read-modify-write under a lock on the manifest: `apply` gets the stored manifest and returns its new state, or
    * nothing to leave it as it is. The new state is stored atomically, its games replacing every stored game. An error
    * thrown by `apply` stores nothing and is rethrown. Answers the stored state after the write; undefined for an
-   * unknown id. The manifest's id and language are kept whatever `apply` returns.
+   * unknown id. The manifest's id and language are kept whatever `apply` returns. A new state listing a game twice
+   * throws (`assertDistinctEntries`) and stores nothing.
    */
   write: (
     id: string,

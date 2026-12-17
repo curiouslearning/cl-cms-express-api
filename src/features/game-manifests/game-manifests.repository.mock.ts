@@ -1,6 +1,7 @@
 import { createKeyedLock } from '@/shared/data/keyed-lock';
 import { gameManifestsFixtures } from './game-manifests.fixtures';
 import {
+  assertDistinctEntries,
   byListOrder,
   byManifestThenPosition,
   type GameManifestEntryRecord,
@@ -62,6 +63,7 @@ export function createMockGameManifestsRepository(
 
     insert: (next) =>
       Promise.resolve().then(() => {
+        assertDistinctEntries(next);
         if (manifests.has(next.manifest.id)) return 'id-taken' as const;
         if (languageTaken(next.manifest)) return 'language-taken' as const;
         manifests.set(next.manifest.id, { manifest: checked(next.manifest), seq: (seq += 1) });
@@ -75,6 +77,7 @@ export function createMockGameManifestsRepository(
         if (!current) return undefined;
         const next = await apply(current);
         if (next === undefined) return stored(id);
+        assertDistinctEntries({ ...next, manifest: { ...next.manifest, id } });
         const row = manifests.get(id);
         if (!row) return undefined;
         const manifest = checked({ ...next.manifest, id, langCode: row.manifest.langCode });
