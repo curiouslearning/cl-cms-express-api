@@ -10,7 +10,7 @@ import { requirementsModule, requirementsTools } from '@/features/requirements';
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
-import { createGameManifestsService, ensureLanguageManifests } from '@/features/game-manifests';
+import { createGameManifestsService, ensureLanguageManifests, gameManifestsModule } from '@/features/game-manifests';
 import {
   createMcpRegistry,
   DEFAULT_MAX_RESULT_BYTES,
@@ -629,6 +629,8 @@ export function buildCms({
       access: 'signed-in',
       router: languageAppsModule(languageAppsDeps),
     },
+    // #121: manifests, each language's list of games with a pinned version of each part; editors change.
+    { path: '/api/game-manifests', access: 'signed-in', router: gameManifestsModule(gameManifests) },
     { path: '/api/content-items', access: 'signed-in', router: contentItemsModule(contentItemsDeps) },
     // CLT-132 (F6): the uploads as a three-tier tree, with each engine's and language tier's detail. Reads only, every
     // signed-in role; the page's changes go through the existing editor-only routes.

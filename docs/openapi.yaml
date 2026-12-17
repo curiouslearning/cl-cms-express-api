@@ -51,6 +51,8 @@ tags:
     description: 'The Home page (issue #111): what needs attention, in one read.'
   - name: slugs
   - name: languages
+  - name: game-manifests
+    description: 'Manifests (#121): each language''s list of games with a pinned version of each part, and study, pilot and other manifests.'
   - name: content
   - name: manifests
   - name: publishing
@@ -907,6 +909,77 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
 
   # ── Content items (inventory and lifecycle) ────────────────────────────────
+  /api/game-manifests:
+    get:
+      tags: [game-manifests]
+      operationId: listGameManifests
+      summary: "#121: every manifest (each language's language manifest, then its study, pilot and other manifests), as summaries"
+      description: >-
+        In list order: by language, the language manifest first, then by name. `language` and `purpose` filter. Every
+        language has its language manifest from the first start on (the start-up step makes it from the language's
+        app list).
+      x-roles: [admin, user, contributor]
+      parameters:
+        - { name: language, in: query, required: false, schema: { $ref: '#/components/schemas/LanguageCode' } }
+        - { name: purpose, in: query, required: false, schema: { $ref: '#/components/schemas/GameManifestPurpose' } }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/GameManifestSummary' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/game-manifests/language/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+    get:
+      tags: [game-manifests]
+      operationId: getLanguageGameManifest
+      summary: "#121: a language's language manifest, with its games and the games available to add"
+      description: An unknown language is 404. `include=checks` adds each game's asset check.
+      x-roles: [admin, user, contributor]
+      parameters:
+        - { name: include, in: query, required: false, schema: { type: string, enum: [checks] } }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/game-manifests/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [game-manifests]
+      operationId: getGameManifest
+      summary: "#121: one manifest, with its games and the games available to add"
+      description: '`include=checks` adds each game''s asset check.'
+      x-roles: [admin, user, contributor]
+      parameters:
+        - { name: include, in: query, required: false, schema: { type: string, enum: [checks] } }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/content-items:
     get:
       tags: [content]
@@ -6313,6 +6386,120 @@ components:
                 description: Why the app cannot be published; an open list of codes (spec 029).
                 items: { type: object, required: [code], properties: { code: { type: string } } }
               visible: { type: boolean }
+    GameManifestPurpose:
+      type: string
+      enum: [language, study, pilot, other]
+      description: '#121: `language` is the one manifest each language has (what Publish will ship); the others are for studies and pilots.'
+    GameManifestSummary:
+      type: object
+      description: '#121: a manifest without its games. People are emails, as in other REST reads.'
+      required: [id, purpose, langCode, name, description, version, entryCount, visibleCount, problemCount, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id: { type: string, format: uuid }
+        purpose: { $ref: '#/components/schemas/GameManifestPurpose' }
+        langCode: { $ref: '#/components/schemas/LanguageCode' }
+        name: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 2000 }
+        version: { type: integer, minimum: 1, description: Raised by one by every change that changes something. }
+        entryCount: { type: integer, minimum: 0 }
+        visibleCount: { type: integer, minimum: 0, description: Games that are on and have no problem. }
+        problemCount: { type: integer, minimum: 0, description: Games with at least one problem. }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, description: 'An email, or `system` for the manifests the start-up step and a new language make.' }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string }
+    GameManifest:
+      description: '#121: a manifest with its games in position order and the games available to add.'
+      allOf:
+        - { $ref: '#/components/schemas/GameManifestSummary' }
+        - type: object
+          required: [entries, available]
+          properties:
+            entries: { type: array, items: { $ref: '#/components/schemas/GameManifestEntry' } }
+            available: { type: array, items: { $ref: '#/components/schemas/AvailableGame' } }
+    GameManifestEntry:
+      type: object
+      description: >-
+        #121: one game of a manifest, with the version each part pins and the newest version of each part. `problems`
+        has the codes of the language app list (spec 029) and `pinned-version-missing` (`kind`, `itemId`): the pinned
+        version no longer exists.
+      required: [appKey, appId, engine, book, position, title, defaultTitle, isDefaultTitle, enabled, packs, icon, engineSettings, problems, visible]
+      properties:
+        appKey: { $ref: '#/components/schemas/AppKey' }
+        appId: { type: string, description: '`<appKey>::<langCode>`' }
+        engine: { type: string }
+        book: { type: [string, 'null'] }
+        position: { type: integer, minimum: 1 }
+        title: { type: string }
+        defaultTitle: { type: string }
+        isDefaultTitle: { type: boolean }
+        enabled: { type: boolean }
+        packs:
+          type: array
+          description: Engine, book (book games only) and language, in that order.
+          items:
+            type: object
+            required: [kind, pinned, newest, newerAvailable]
+            properties:
+              kind: { type: string, enum: [engine, core, lang] }
+              pinned:
+                type: [object, 'null']
+                description: Null when nothing is pinned or the pinned version is gone.
+                required: [id, version, ready]
+                properties:
+                  id: { type: string }
+                  version: { type: integer }
+                  ready: { type: boolean, description: True once its pack is stored. }
+              newest:
+                type: [object, 'null']
+                required: [id, version]
+                properties:
+                  id: { type: string }
+                  version: { type: integer }
+              newerAvailable: { type: boolean }
+        icon:
+          type: [object, 'null']
+          properties:
+            path: { type: string }
+            size: { type: integer }
+            sha256: { type: string }
+        engineSettings:
+          type: [object, 'null']
+          properties:
+            orientation: { type: string }
+            userType: { type: [string, 'null'] }
+            cacheable: { type: boolean }
+            urlTemplate: { type: string }
+            url: { type: [string, 'null'] }
+        problems:
+          type: array
+          items: { type: object, required: [code], properties: { code: { type: string } } }
+        visible: { type: boolean, description: On and no problem. }
+        check:
+          type: object
+          description: 'With `include=checks`: the asset check of the game against the language library.'
+          required: [status, message]
+          properties:
+            status: { type: string, enum: [complete, warnings, blocking, no-requirements, check-failed] }
+            message: { type: [string, 'null'] }
+    AvailableGame:
+      type: object
+      description: '#121: a game with a ready language pack in the language that the manifest does not list, with what adding it would pin.'
+      required: [appKey, engine, book, defaultTitle, newest]
+      properties:
+        appKey: { $ref: '#/components/schemas/AppKey' }
+        engine: { type: string }
+        book: { type: [string, 'null'] }
+        defaultTitle: { type: string }
+        newest:
+          type: array
+          items:
+            type: object
+            required: [kind, id, version]
+            properties:
+              kind: { type: string, enum: [engine, core, lang] }
+              id: { type: string }
+              version: { type: integer }
     LanguageAssets:
       type: object
       description: 'CLT-130: one language''s asset set and the check of each visible app.'

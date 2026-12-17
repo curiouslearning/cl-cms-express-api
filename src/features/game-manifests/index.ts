@@ -1,4 +1,13 @@
 // Manifests (#121): per-language lists of games with a pinned version of each part.
+import type { Router } from 'express';
+import { createGameManifestsRouter } from './game-manifests.routes';
+import type { GameManifestsService } from './game-manifests.service';
+
+/** Composition root: the routes over a manifests service (app.ts builds the service, which the languages port uses too). */
+export function gameManifestsModule(service: GameManifestsService): Router {
+  return createGameManifestsRouter(service);
+}
+
 export { GAME_MANIFEST_PURPOSES } from './game-manifests.types';
 export type { GameManifestPurpose } from './game-manifests.types';
 export { gameManifestEntriesTable, gameManifestsTable } from './game-manifests.schema';

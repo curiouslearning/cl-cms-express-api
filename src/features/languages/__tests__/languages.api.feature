@@ -580,6 +580,26 @@ Feature: Languages API
     When I GET "/api/languages/haitian-creole"
     Then the response status should be 404
 
+  Scenario: A created language has an empty language manifest; deleting the language deletes it (#121, Story 3 scenario 8)
+    Given I am signed in as an editor
+    When I POST "/api/languages" with:
+      """
+      { "code": "pt", "displayName": "Portuguese" }
+      """
+    Then the response status should be 201
+    When I GET "/api/game-manifests/language/pt"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "purpose": "language", "langCode": "pt", "name": "Portuguese", "version": 1, "entries": [], "createdBy": "system" }
+      """
+    When I DELETE "/api/languages/pt"
+    Then the response status should be 204
+    When I GET "/api/game-manifests?language=pt"
+    Then the response field "items" should be a list whose "id" values are ""
+    When I GET "/api/game-manifests/language/pt"
+    Then the response status should be 404
+
   Scenario: A retired language with content is still not deleted
     Given I am signed in as an admin
     When I POST "/api/languages/en/status" with:

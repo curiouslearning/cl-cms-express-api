@@ -131,7 +131,7 @@ list worked out from the uploads); pull request 2 switches them.
 
 ### Phase 4: REST and MCP (US1, US3, US4, US5)
 
-- [ ] T010 [US1, US3] Read routes. `game-manifests.routes.ts`, `index.ts` (`gameManifestsModule(deps)`), mount
+- [X] T010 [US1, US3] Read routes. `game-manifests.routes.ts`, `index.ts` (`gameManifestsModule(deps)`), mount
   `{ path: '/api/game-manifests', access: 'signed-in' }` in `src/app.ts`; `GET /`, `GET /:id`, `GET /language/:code`
   (`?include=checks` accepted, see T013); `docs/openapi.yaml` (tag `game-manifests`, the operations, 400s, schemas
   `GameManifestSummary`, `GameManifest`, `GameManifestEntry`, `AvailableGame`, `AppProblem`'s new member). Scenarios

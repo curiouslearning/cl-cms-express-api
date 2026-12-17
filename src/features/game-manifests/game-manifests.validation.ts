@@ -30,3 +30,16 @@ export const updateGameManifestSchema = z
 
 export type CreateGameManifestInput = z.infer<typeof createGameManifestSchema>;
 export type UpdateGameManifestInput = z.infer<typeof updateGameManifestSchema>;
+
+/** `GET /`: `?language=&purpose=`. */
+export const listGameManifestsQuerySchema = z
+  .object({
+    language: z.string().trim().toLowerCase().pipe(z.string().regex(/^[a-z0-9][a-z0-9-]*$/u).max(64)).optional(),
+    purpose: z.enum(GAME_MANIFEST_PURPOSES).optional(),
+  })
+  .strict();
+
+/** `?include=checks` adds each game's asset check (T013). */
+export const readGameManifestQuerySchema = z.object({ include: z.literal('checks').optional() }).strict();
+
+export const gameManifestParamsSchema = z.object({ id: z.uuid() });
