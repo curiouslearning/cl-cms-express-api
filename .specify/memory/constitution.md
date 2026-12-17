@@ -1,6 +1,25 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 1.7.0 → 1.7.1 (PATCH, Git Issue #131, specs/131-shard-test-db T004)
+Bump rationale: PATCH. A clarification: CI now runs the Postgres suite as four shards, so Principle V's
+  sentence naming the `test-db` job is reworded to stay true. No rule is added, removed or redefined.
+Modified principles:
+  - V. Typed Persistence via ORM: CI runs `npm run test:db` on Postgres 16 as four shards
+    (`test-db-shard`), and its `test-db` job merges their coverage and applies the threshold (was: CI's
+    `test-db` job runs `npm run test:db` on Postgres 16).
+Added sections: none
+Removed sections: none
+Migration: none needed (CI only; local `npm run test:db` is unchanged).
+Other changes: none. Development Workflow's list of CI checks (`gates`, `test-db`, `ci-scripts`,
+  `workflows`) stays true: `test-db` is still the job that decides the Postgres result.
+Templates requiring updates:
+  - .specify/templates/*.md ✅ no change needed
+  - CLAUDE.md ✅ no change needed (it says CI runs `test:db` as the `test-db` job, which gates it)
+  - docs/specs/DEVSPEC.md, docs/specs/TESTSPEC.md ✅ updated in the same branch (T005, T006)
+Follow-up TODOs: none.
+
+Previous change: 1.7.0 (record kept as written)
 Version change: 1.6.0 → 1.7.0 (MINOR, Git Issue #38, the workflow rules the user approved)
 Bump rationale: MINOR. Guidance is materially expanded: branches, CI and an independent review on
   every pull request into `develop`, the final review of `develop` into `main`, fast mode's full gate
@@ -271,7 +290,9 @@ keeps security-sensitive details server-side.
   by one shared schema module (`src/shared/db/schema.ts`) for the client and `drizzle-kit`. Local
   development runs in WSL: Postgres 16 runs as a `postgres:16` container and the quality gates run in
   `node:22-bookworm-slim` containers (a throwaway `postgres:16` for `npm run test:db`); `npm test` runs on
-  the mocks and needs neither a database nor Docker. CI's `test-db` job runs `npm run test:db` on Postgres 16.
+  the mocks and needs neither a database nor Docker. CI runs `npm run test:db` on Postgres 16 as four shards
+  (`test-db-shard`, each with its own database), and its `test-db` job merges their coverage and applies the
+  threshold.
 - Dependencies that need a native (C++) build at install time are not allowed: `npm ci` must
   succeed without build tools (enforced by `src/shared/runtime/__tests__/install.service.feature`).
 - Schema changes MUST ship as generated, committed migrations (`npm run db:generate` runs
@@ -482,4 +503,4 @@ again, then merge.
   violations block merge.
 - Runtime development guidance for agents lives in `CLAUDE.md`.
 
-**Version**: 1.7.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-12-14
+**Version**: 1.7.1 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-12-17
