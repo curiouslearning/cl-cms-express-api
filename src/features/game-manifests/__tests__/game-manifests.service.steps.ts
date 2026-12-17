@@ -1,0 +1,221 @@
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import type { ContentItemRecord } from '@/features/content-items';
+import { AppError } from '@/shared/http/errors';
+import { captureError, expectErrorNamed } from '@test/support/service-steps';
+import { featurePath } from '@test/support/test-app';
+import type { GameManifestsRepository } from '../game-manifests.repository';
+import { createMockGameManifestsRepository } from '../game-manifests.repository.mock';
+import { createGameManifestsService, type GameManifestsService } from '../game-manifests.service';
+import type { GameManifest, GameManifestPurpose, GameManifestSummary } from '../game-manifests.types';
+import { entryOf, inputsOf, list, packRecord } from './game-manifests.test-data';
+
+const at = (time: string): Date => new Date(`2026-12-16T${time}:00.000Z`);
+
+/** The packs of the spec's worked example, all ready. */
+const EXAMPLE = [
+  { kind: 'engine', engine: 'ftm', version: '11' },
+  { kind: 'engine', engine: 'ftm', version: '12' },
+  { kind: 'lang', engine: 'ftm', lang: 'sw', version: '1' },
+  { kind: 'lang', engine: 'ftm', lang: 'sw', version: '3' },
+  { kind: 'engine', engine: 'crwp', version: '1' },
+  { kind: 'engine', engine: 'crwp', version: '4' },
+  { kind: 'core', engine: 'crwp', book: 'the-cat', version: '1' },
+  { kind: 'core', engine: 'crwp', book: 'the-cat', version: '2' },
+  { kind: 'lang', engine: 'crwp', book: 'the-cat', lang: 'sw', version: '1' },
+  { kind: 'lang', engine: 'crwp', book: 'the-cat', lang: 'sw', version: '7' },
+  { kind: 'core', engine: 'crwp', book: 'the-dog', version: '1' },
+  { kind: 'lang', engine: 'crwp', book: 'the-dog', lang: 'sw', version: '1' },
+  { kind: 'lang', engine: 'crwp', book: 'the-dog', lang: 'sw', version: '2' },
+];
+
+const steps: StepDefinitions = ({ given, when, then, and }) => {
+  let repository: GameManifestsRepository;
+  let service: GameManifestsService;
+  let languages = new Map<string, string>();
+  let packs: ContentItemRecord[] = [];
+  let clock = at('10:42');
+  let answer: GameManifest | undefined;
+  let raised: unknown;
+  let ids = 0;
+
+  const build = (): void => {
+    service = createGameManifestsService({
+      repository,
+      language: (code) => {
+        const status = languages.get(code);
+        return Promise.resolve(status === undefined ? undefined : { code, displayName: code.toUpperCase(), status });
+      },
+      slots: () => Promise.resolve(inputsOf(packs)),
+      now: () => clock,
+      newId: () => `m-${String((ids += 1))}`,
+    });
+  };
+
+  const attempt = async (run: () => Promise<unknown>): Promise<void> => {
+    raised = undefined;
+    answer = undefined;
+    try {
+      answer = (await run()) as GameManifest | undefined;
+    } catch (error: unknown) {
+      raised = error;
+    }
+  };
+
+  given(/^the languages "(.*)" active, "(.*)" active and "(.*)" retired$/, (a: string, b: string, c: string) => {
+    languages = new Map([
+      [a, 'active'],
+      [b, 'active'],
+      [c, 'retired'],
+    ]);
+    repository = createMockGameManifestsRepository({ manifests: [], entries: [] });
+    clock = at('10:42');
+    ids = 0;
+    build();
+  });
+
+  and('the ready packs of the example', () => {
+    packs = EXAMPLE.map((row) => packRecord(row));
+  });
+
+  and(/^the language manifest "(.*)" of "(.*)" holds "(.*)"$/, async (id: string, code: string, keys: string) => {
+    const pins: Record<string, Record<string, string>> = {
+      ftm: { engine: 'engine-ftm-v11', core: '-', lang: 'lang-ftm-sw-v3' },
+      'crwp:the-cat': { engine: 'engine-crwp-v4', core: 'core-crwp-the-cat-v2', lang: 'lang-crwp-the-cat-sw-v7' },
+    };
+    await repository.insert({
+      manifest: {
+        id,
+        purpose: 'language',
+        langCode: code,
+        name: 'Swahili',
+        description: '',
+        version: 1,
+        createdAt: at('09:00'),
+        createdBy: 'system',
+        updatedAt: at('09:00'),
+        updatedBy: 'system',
+      },
+      entries: list(keys).map((key, index) => entryOf(id, code, { appKey: key, ...pins[key] }, index)),
+    });
+  });
+
+  when(
+    /^"(.*)" creates a "(.*)" manifest "(.*)" for "(.*)" described "(.*)"$/,
+    async (by: string, purpose: string, name: string, code: string, description: string) => {
+      await attempt(() => service.create({ purpose: purpose as GameManifestPurpose, langCode: code, name, description }, by));
+      expect(raised).toBeUndefined();
+    },
+  );
+
+  then(
+    /^the answer should be the manifest "(.*)" of purpose "(.*)" for "(.*)" named "(.*)" at version (\d+)$/,
+    (id: string, purpose: string, langCode: string, name: string, version: string) => {
+      expect(raised).toBeUndefined();
+      expect(answer).toMatchObject({ id, purpose, langCode, name, version: Number(version) });
+    },
+  );
+
+  and(/^the answer should have no games and the available games "(.*)"$/, (keys: string) => {
+    expect(answer?.entries).toEqual([]);
+    expect(answer?.available.map((game) => game.appKey)).toEqual(list(keys));
+  });
+
+  and(/^the answer should be created and updated by "(.*)" at (\S+)$/, (by: string, time: string) => {
+    expect(answer).toMatchObject({ createdBy: by, updatedBy: by, createdAt: at(time).toISOString(), updatedAt: at(time).toISOString() });
+  });
+
+  and(/^the answer should be updated by "(.*)" at (\S+)$/, (by: string, time: string) => {
+    expect(answer).toMatchObject({ updatedBy: by, updatedAt: at(time).toISOString() });
+  });
+
+  and(/^the answer should be described "(.*)"$/, (description: string) => {
+    expect(answer?.description).toBe(description);
+  });
+
+  and(/^the manifests of "(.*)" should be "(.*)"$/, async (code: string, idsText: string) => {
+    expect((await service.list({ langCode: code })).map((row) => row.id)).toEqual(list(idsText));
+  });
+
+  and(/^creating a "(.*)" manifest for "(.*)" should raise a NotFoundError$/, async (purpose: string, code: string) => {
+    expectErrorNamed(await captureError(() => service.create({ purpose: purpose as GameManifestPurpose, langCode: code, name: 'X' }, 'e@x.org')), 'NotFoundError');
+  });
+
+  and(/^creating a "(.*)" manifest for "(.*)" should raise the (?:conflict|refusal) "(.*)"$/, async (purpose: string, code: string, errorCode: string) => {
+    const error = await captureError(() => service.create({ purpose: purpose as GameManifestPurpose, langCode: code, name: 'X' }, 'e@x.org'));
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as AppError).code).toBe(errorCode);
+  });
+
+  when(/^"(.*)" renames "(.*)" to "(.*)" at (\S+)$/, async (by: string, id: string, name: string, time: string) => {
+    clock = at(time);
+    await attempt(() => service.update(id, { name }, by));
+  });
+
+  when(/^"(.*)" describes "(.*)" as "(.*)" at (\S+)$/, async (by: string, id: string, description: string, time: string) => {
+    clock = at(time);
+    await attempt(() => service.update(id, { description }, by));
+  });
+
+  when(/^"(.*)" renames "(.*)" to "(.*)" based on version (\d+)$/, async (by: string, id: string, name: string, version: string) => {
+    await attempt(() => service.update(id, { name, expectedVersion: Number(version) }, by));
+  });
+
+  then(/^the conflict "(.*)" should be raised(?: with the version (\d+))?$/, (code: string, version: string | undefined) => {
+    expect(raised).toBeInstanceOf(AppError);
+    expect((raised as AppError).code).toBe(code);
+    expect((raised as AppError).status).toBe(409);
+    if (version !== undefined) expect((raised as AppError).details).toEqual({ version: Number(version) });
+  });
+
+  and(/^the manifest "(.*)" should be named "(.*)" at version (\d+)$/, async (id: string, name: string, version: string) => {
+    expect(await service.get(id)).toMatchObject({ name, version: Number(version) });
+  });
+
+  when(/^"(.*)" is deleted(?: based on version (\d+))?$/, async (id: string, version: string | undefined) => {
+    await attempt(() => service.remove(id, version === undefined ? undefined : Number(version)));
+  });
+
+  and(/^deleting "(.*)" should raise a NotFoundError$/, async (id: string) => {
+    expectErrorNamed(await captureError(() => service.remove(id, undefined)), 'NotFoundError');
+  });
+
+  then(/^the list should be "(.*)"$/, async (idsText: string) => {
+    expect((await service.list({})).map((row) => row.id)).toEqual(list(idsText));
+  });
+
+  and(/^the list of the purpose "(.*)" should be "(.*)"$/, async (purpose: string, idsText: string) => {
+    expect((await service.list({ purpose: purpose as GameManifestPurpose })).map((row) => row.id)).toEqual(list(idsText));
+  });
+
+  and(/^the list of the language "(.*)" should be "(.*)"$/, async (code: string, idsText: string) => {
+    expect((await service.list({ langCode: code })).map((row) => row.id)).toEqual(list(idsText));
+  });
+
+  and(
+    /^the summary "(.*)" in the list should count (\d+) games, (\d+) visible and (\d+) with problems$/,
+    async (id: string, count: string, visible: string, problems: string) => {
+      const row: GameManifestSummary | undefined = (await service.list({})).find((summary) => summary.id === id);
+      expect(row).toMatchObject({ entryCount: Number(count), visibleCount: Number(visible), problemCount: Number(problems) });
+    },
+  );
+
+  and(/^reading the language manifest of "(.*)" should give "(.*)" with the games "(.*)"$/, async (code: string, id: string, keys: string) => {
+    const read = await service.getLanguage(code);
+    expect({ id: read.id, games: read.entries.map((entry) => entry.appKey) }).toEqual({ id, games: list(keys) });
+  });
+
+  and(/^reading "(.*)" should give "(.*)" with the games "(.*)"$/, async (target: string, id: string, keys: string) => {
+    const read = await service.get(target);
+    expect({ id: read.id, games: read.entries.map((entry) => entry.appKey) }).toEqual({ id, games: list(keys) });
+  });
+
+  and(/^reading "(.*)" should raise a NotFoundError$/, async (id: string) => {
+    expectErrorNamed(await captureError(() => service.get(id)), 'NotFoundError');
+  });
+
+  and(/^reading the language manifest of "(.*)" should raise a NotFoundError$/, async (code: string) => {
+    expectErrorNamed(await captureError(() => service.getLanguage(code)), 'NotFoundError');
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'game-manifests.service.feature'))], [steps]);

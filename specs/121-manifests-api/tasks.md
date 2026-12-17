@@ -91,7 +91,7 @@ list worked out from the uploads); pull request 2 switches them.
   summary counts. Scenarios first in `language-apps.assemble.service.feature` (entries in position order; off entry;
   own title; a missing pinned version; a pinned pack not ready) and `__tests__/game-manifests.view.service.feature`
   (Story 5 scenarios 1 and 7: newer version shown, an upload changes no manifest; available games; Story 6 scenario 3).
-- [ ] T005 [US3] Manifest records. `game-manifests.service.ts` (`createGameManifestsService(deps)`; deps: repository,
+- [X] T005 [US3] Manifest records. `game-manifests.service.ts` (`createGameManifestsService(deps)`; deps: repository,
   `language(code)`, `slots(langCode)` (the language-apps inputs), `findItem(id)`, `now`, `newId`),
   `game-manifests.types.ts` (`GameManifestSummary`, `GameManifest`, `GameManifestEntry`, `AvailableGame`, purposes),
   `game-manifests.validation.ts` (name trimmed, 1 to 200 characters; description up to 2000; purpose of a new
