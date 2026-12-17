@@ -34,3 +34,25 @@ branch in the gate containers.
 - [X] T005 `docs/specs/TESTSPEC.md` sections 40 (independent review row) and 43 (fast mode the default, CI the one
   full run, the migration exception, the release check, full local mode); v0.37 → v0.38, date, change-log line.
 - [X] T006 `docs/specs/TESTSPEC.md` section 42: the full gates once at the end of the branch; change-log line.
+
+## Review fixes (independent review of the branch, before its push)
+
+- [ ] T007 Principle VI: `npm test` and the build pass on the head of every pull request merged into `develop` or
+  `main`, enforced by CI (was "every commit merged to the main branch"). VI is not NON-NEGOTIABLE.
+- [ ] T008 Define "the tests for the files the commit touches": `npx jest --findRelatedTests <changed files>`; a
+  change to `*.postgres.ts` or `src/shared/db/` also runs its `*.db.steps.ts` with
+  `npm run test:db -- <paths> --coverageThreshold='{}'` (checked: without the flag a subset fails the global 80%
+  threshold).
+- [ ] T009 The local Postgres run is triggered by a change under `drizzle/` or to any `*.schema.ts`.
+- [ ] T010 Red CI twice: when the same check is red after two fix pushes, or the failure is flaky or in the
+  infrastructure, stop and tell the person.
+- [ ] T011 Heavy jobs are counted as running `cl-cms-gates-pg-*` containers (`docker ps --format '{{.Names}}'`);
+  wait while two are up.
+- [ ] T012 TESTSPEC 43: a change with no feature folder follows the same rules (fast mode; documents only as above).
+- [ ] T013 `test:db` runs in band: no worker flag (next to the Jest two-workers example).
+- [ ] T014 The review starts once the branch's commits, living-document updates included, are in.
+- [ ] T015 The session that opened the release pull request runs the full local run and the migration checks and
+  writes the three results in its description.
+- [ ] T016 "Pushed once": further pushes only fix CI or carry a person's review findings.
+- [ ] T017 The full gates list includes `npm run build` everywhere it is listed.
+- [ ] T018 A documents-only commit that changes `docs/openapi.yaml` also runs the contract test.
