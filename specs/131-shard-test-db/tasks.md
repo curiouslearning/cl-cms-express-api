@@ -51,7 +51,7 @@ the branch, in the gate containers.
 
 - [X] T004 `.specify/memory/constitution.md`: Principle V's sentence on CI's `test-db` job (four shards, `test-db`
   merges and applies the threshold); PATCH 1.7.0 → 1.7.1, Sync Impact Report, version line.
-- [ ] T005 `docs/specs/DEVSPEC.md` (v0.30): the CI section's `test-db` row becomes the shard job and the merge job;
+- [X] T005 `docs/specs/DEVSPEC.md` (v0.30): the CI section's `test-db` row becomes the shard job and the merge job;
   version, date, change-log line.
 - [ ] T006 `docs/specs/TESTSPEC.md` (v0.32): sections 1, 5 and 6 (the jobs, the per-shard threshold off and the merged
   threshold), the gates section, the expected wait as an estimate to be measured on the first CI run, T003's local
