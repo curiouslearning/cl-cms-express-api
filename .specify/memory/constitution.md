@@ -627,7 +627,10 @@ again, then merge.
 - **Machine load.** Up to five agents at once. Each runs one test, typecheck, lint or build
   process at a time, in the foreground, with Jest at two workers (`--maxWorkers=2`). A full
   local suite (a migration branch's `test:db`, the release check, full local mode) is a heavy
-  job; at most two heavy jobs run at once. Documents-only work never waits for a heavy-job slot.
+  job; at most two heavy jobs run at once. Heavy jobs are counted as the running
+  `cl-cms-gates-pg-*` containers (each heavy job's throwaway Postgres, `cl-cms-gates-pg-<issue>`;
+  `docker ps --format '{{.Names}}'`); a new one waits while two are up. Documents-only work never
+  waits for a heavy-job slot.
 
 ## Governance
 
