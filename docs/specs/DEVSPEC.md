@@ -1,6 +1,6 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.27 (MCP admin tools) · **Last updated:** 2026-12-16
+**Status:** v0.27 (MCP admin tools) · **Last updated:** 2026-12-17
 **Trace targets:** PRD v0.19 (R-01…R-51) · UISPEC v0.1 · TESTSPEC v0.29
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
@@ -353,7 +353,8 @@ A bearer token acts as `lowerRole(owner's current role, cap)`, where an `edit` t
 `upload` token at `contributor` (`TOKEN_ROLE` in `src/features/mcp-tokens/mcp-tokens.principal.ts`). An admin's edit
 token therefore acts as `user` on REST and for every MCP tool but the admin ones. The principal also carries the
 owner's own role (`ownerRole`), read again on every request, and only MCP's `admin` level reads it (section 28.2, Git
-Issue #113): an admin's `edit` token may call the admin tools, and loses them as soon as its owner is demoted.
+Issue #113): an admin's `edit` token may call the admin tools, and loses them as soon as its owner is demoted. A
+deactivated owner's token, an admin's included, is answered 401 before any tool runs.
 
 ### 6.5 Rate limits (`src/app.ts`, `src/shared/http/rate-limit.ts`)
 
@@ -1583,7 +1584,10 @@ not convert to a top-level JSON object.
 | anything else | `INTERNAL` ("The tool failed unexpectedly.") |
 
 An error result is `{ isError: true, content: [{ type: 'text', text: JSON.stringify({ code, message, details? }) }] }`
-with HTTP 200; each message ends with a next-step hint. Success returns `structuredContent` plus the same JSON as text.
+with HTTP 200; each message ends with a next-step hint. The admin tools fit a `NOT_FOUND`'s hint to what was not found
+(Git Issue #113): an unknown app names `apps_list`, an unknown revision of an app points to `apps_list`'s
+`latestSchemaRevision`; an unknown engine or book names `engines_list` and `engines_list_cores`, an unknown language
+`languages_list`, and an unknown requirements version gets no hint, as no tool lists a list's versions. Success returns `structuredContent` plus the same JSON as text.
 
 ### 28.5 Tools (67)
 
@@ -1626,7 +1630,7 @@ tools), language-apps, content-items, developer-spec, revisions. `languages_chan
 | `apps_check_schema` | apps | admin | Checks a definition against the latest version; stores nothing (idempotent) |
 | `apps_import_schema` | apps | admin | Converts an uploaded or app-URL JSON Schema to a definition; stores nothing (idempotent) |
 | `apps_save_schema_version` | apps | admin | Saves the next schema version, with `created` |
-| `apps_activate_schema_version` | apps | admin | Activates a schema version (reaches the apps at once, section 6.3.1) |
+| `apps_activate_schema_version` | apps | admin | Activates a schema version (reaches the apps at once, section 6.3.1; destructive, idempotent) |
 | `languages_list` | languages | read | Lists languages, optional status filter |
 | `languages_get` | languages | read | One language |
 | `languages_create` | languages | edit | Creates a draft language, optionally seeded |
@@ -1649,7 +1653,7 @@ tools), language-apps, content-items, developer-spec, revisions. `languages_chan
 | `requirements_check` | requirements | read | Checks a language against it |
 | `requirements_list_missing` | requirements | read | What a game still needs in a language: the gaps per asset type and per rule (capped), and the language's app entry for the game |
 | `requirements_save` | requirements | admin | Saves an engine's or a book's list as the next version |
-| `requirements_activate` | requirements | admin | Puts a version in force |
+| `requirements_activate` | requirements | admin | Puts a version in force (idempotent; not served to the apps, section 6.3.1) |
 | `requirements_dry_run` | requirements | admin | Checks a language against unsaved rules; stores nothing (idempotent) |
 | `requirements_import` | requirements | admin | Imports an `asset-requirements.json` file, with `created` |
 | `developer_spec_get` | developer-spec | read | A spec document's Markdown, version, URL and the document list |
@@ -2097,3 +2101,4 @@ last.
 - 2026-12-16 — George Dzavashvili — Users list with deactivated users (Git Issue #117, `specs/117-users-status`): section 10's `GET /api/users` takes `status=active|deactivated|all` (default `active`), and every `User` carries `status` and `deactivatedAt`; trace targets PRD v0.18 and TESTSPEC v0.27.
 - 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #71, a rollback that cannot be recorded, pull request #127) into the deactivated users branch (Git Issue #117): both sides' changes kept (25.2 step 7's advice to roll back again; section 10's `status` filter and `User` fields); v0.26, one above both sides' v0.25; the trace targets cite PRD v0.18 and TESTSPEC v0.28.
 - 2026-12-16 — George Dzavashvili — MCP admin tools (Git Issue #113, `specs/113-mcp-admin-tools`): 28.2 adds the `admin` level (an `edit` token whose owner is an admin, from the new `ownerRole`, read each call) and the unknown-name rule, 28.5 lists 67 tools with the eleven admin tools for schema apps, schema versions and requirement lists, 6.3.1 and 6.4 say what they reach and that REST is unchanged, and 19 and 20 name them; trace targets PRD v0.19 and TESTSPEC v0.29.
+- 2026-12-17 — George Dzavashvili — Review of pull request #129 (Git Issue #113): 28.5 marks `apps_activate_schema_version` destructive and idempotent and `requirements_activate` idempotent, 28.4 says how the admin tools fit a `NOT_FOUND`'s next step to what was not found, and 6.4 says a deactivated owner's token is refused before any tool runs.

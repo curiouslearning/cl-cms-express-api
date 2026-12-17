@@ -121,3 +121,6 @@ Findings of the independent review of pull request #129, one task and one commit
   (an admin tool call through `/api/mcp` succeeds, the owner is deactivated, the next call is 401 and runs nothing).
   It proves what the review only inferred (that the token's owner must be active, not just allowlisted); no code
   change unless it fails.
+- [X] T011 `docs/specs/DEVSPEC.md` after the review: 28.5's rows for `apps_activate_schema_version` (destructive,
+  idempotent) and `requirements_activate` (idempotent), 28.4 (a `NOT_FOUND`'s next step fits what was not found), 6.4
+  (a deactivated owner's token is refused before any tool runs); v0.27 kept, date, one change-log line.
