@@ -14,6 +14,10 @@ const TEST_DB = (file: string): boolean =>
   /\.db\.steps\.ts$/.test(file) || /^src\/shared\/db\/.*\.steps\.ts$/.test(file) || /\.api\.steps\.ts$/.test(file);
 const MCP_CATALOGUE = 'docs/mcp-tools.md';
 
+/** What the entry says when git does not see a repository here (the two ways a gate container gets there). */
+export const NOT_A_REPOSITORY =
+  'not in a git repository as git sees it, and the counts are taken from the files git tracks. In a container: a git worktree\'s .git points outside the mount (mount the main repository\'s .git at the same path), or git refuses a repository owned by another user as "dubious ownership" (git config --global --add safe.directory \'*\'); env.README.md gives a command that works';
+
 /** What the entry and the scenarios say when `git` is not on the PATH (the slim gate image has none). */
 export const GIT_MISSING =
   'the gate container needs git: git is not on the PATH; install it as env.README.md shows ("Local Postgres": apt-get install git)';

@@ -92,3 +92,9 @@ One task per finding, test first (the red result is in each commit body). Fast m
 - [X] T020 `docs/specs/TESTSPEC.md` sections 1, 5, 35 and 43; section 42's hand-written entry of T009 moved into the
   fragment `137-testspec-42.md`; the fragment `137-testspec.md`.
 - [X] T021 Section 42 fragment: the branch's full gates after the review.
+
+## Phase 6: The second review (APPROVE WITH NITS)
+
+- [X] T022 [Nit A] Outside git as git sees it (a worktree's `.git` outside the container's mount, or "dubious
+  ownership"), the entry names both causes and `env.README.md`; `env.README.md` gives a command that works from a
+  worktree.

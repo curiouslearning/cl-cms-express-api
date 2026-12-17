@@ -363,7 +363,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   and(/^it should have printed "(.*)"$/, (text: string) => {
-    expect(run?.output).toContain(text);
+    expect(run?.output).toContain(unescape(text));
   });
 
   and(/^the fragment "(.*)" should still be there$/, (name: string) => {

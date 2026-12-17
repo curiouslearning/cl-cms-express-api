@@ -365,7 +365,11 @@ Feature: The spec documents' numbers, set at merge by script (Git Issue #137)
 
   Scenario: Outside a git repository the entry's check is refused
     When "npm run specs" is run with "check"
-    Then it should exit 1 printing "not in a git repository: the counts are taken from the files git tracks"
+    Then it should exit 1 printing "not in a git repository as git sees it, and the counts are taken from the files git tracks"
+    And it should have printed "a git worktree's .git points outside the mount"
+    And it should have printed "\"dubious ownership\""
+    And it should have printed "safe.directory"
+    And it should have printed "env.README.md"
 
   Scenario: The npm scripts run the entry
     Then the "specs:stamp" script should be "tsx scripts/specs.ts stamp"

@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { SpecDocsError, check, fileSystem, stamp, type RepoReader } from './spec-docs';
-import { GIT_MISSING, specDocsConfig } from './spec-docs.config';
+import { GIT_MISSING, NOT_A_REPOSITORY, specDocsConfig } from './spec-docs.config';
 
 const USAGE =
   'usage: npm run specs:stamp -- [--dry-run] [--all] [--date YYYY-MM-DD] | npm run specs:check -- [--base <git ref>] [--require-stamped]';
@@ -75,7 +75,7 @@ function trackedRepository(root: string): RepoReader {
     tracked: (dir) => {
       const listed = git(root, ['ls-files', '-z', '--', dir]);
       if (listed.status !== 0) {
-        throw new SpecDocsError(['not in a git repository: the counts are taken from the files git tracks']);
+        throw new SpecDocsError([NOT_A_REPOSITORY]);
       }
       return listed.stdout
         .split('\0')
@@ -94,7 +94,7 @@ function branchIssue(root: string): number {
     throw new SpecDocsError([
       head.status === 0
         ? `cannot tell this branch's issue from its name "${name}" (<issue>-<short-name>); pass --all to stamp every fragment`
-        : "cannot tell this branch's issue (not in a git repository); pass --all to stamp every fragment",
+        : `cannot tell this branch's issue; pass --all to stamp every fragment. ${NOT_A_REPOSITORY}`,
     ]);
   }
   return Number(match[1]);
