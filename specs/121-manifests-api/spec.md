@@ -4,10 +4,11 @@
 
 **Created**: 2026-12-16
 
-**Status**: Decided, waiting for Tinsley. Written and clarified by the agent from the issues, the living documents and
-the code. George (product owner, covering as lead) answered every open question on 16 Dec 2026 (section "Decided by
-George, 16 Dec 2026"). Tinsley (product designer) still has to confirm the two items that shape the Manifests page
-("For Tinsley to confirm") before `/speckit-tasks` runs.
+**Status**: Decided; building. Written and clarified by the agent from the issues, the living documents and the code.
+George (product owner, covering as lead) answered every open question on 16 Dec 2026 (section "Decided by George, 16
+Dec 2026"), and on 17 Dec 2026 decided to build without waiting for Tinsley's (product designer) confirmation. The two
+items that shape the Manifests page ("For Tinsley to confirm") stay listed as points to tell him; they do not hold up
+the work.
 
 **Input**: GitHub issue #121 in curiouslearning/cl-cms-express-api ("F12 · Manifests in the API: games list, pinned
 versions, Publish from manifests"), part of #116. Decided on 16 Dec 2026: manifests own the games list again, with
@@ -611,7 +612,8 @@ George (product owner, covering as lead) took every recommendation, with two add
 
 ### For Tinsley to confirm
 
-Only the two decisions that shape the Manifests page (#123) and the Apps tab (#124):
+To tell Tinsley; George decided on 17 Dec 2026 not to wait for his confirmation before building. Only the two decisions
+that shape the Manifests page (#123) and the Apps tab (#124):
 
 1. **"Available to add" replaces "on by default" (Q1).** A new game's language pack no longer appears switched on: the
    page needs a place that lists the games available to add, and an "Add game" action for editors. Today's Apps tab

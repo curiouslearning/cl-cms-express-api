@@ -4,8 +4,8 @@
 
 **Input**: Feature specification from `specs/121-manifests-api/spec.md`, planned on **George's decisions of 16 Dec 2026**
 on its questions Q0 to Q11 (every recommendation, plus the rollback warning of Q7 and the #118 note of Q8).
-`research.md` R15 records what reversing a decision would cost. Tasks are not generated until Tinsley confirms the
-two items in the spec's "For Tinsley to confirm".
+`research.md` R15 records what reversing a decision would cost. On 17 Dec 2026 George decided to generate the tasks
+and build without waiting for Tinsley's confirmation of the two items in the spec's "For Tinsley to confirm".
 
 ## Summary
 
