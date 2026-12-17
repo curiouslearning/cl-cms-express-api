@@ -16,7 +16,7 @@ branch in the gate containers.
 
 ## Phase 1: Rules
 
-- [ ] T001 [US1, US2, US3, US4] `.specify/memory/constitution.md` via `/speckit-constitution`: Principle VI (the
+- [X] T001 [US1, US2, US3, US4] `.specify/memory/constitution.md` via `/speckit-constitution`: Principle VI (the
   per-commit gates are Principle VIII's), Principle VIII (fast mode the default; full local mode when a person asks),
   Development Workflow (release step 1 lists the three check results, step 2 names them; the review starts once the
   task commits are in; CI on the pull request is the one full run, red fixed one commit per failure; the migration
