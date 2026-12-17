@@ -13,6 +13,23 @@ Feature: GitHub Actions workflows
     Then the job "gates" should run "bash scripts/ci/boot-check.sh"
     And the job "gates" should not run "npm run build"
 
+  Scenario: The Postgres tests run as four shards, each with its own Postgres and the threshold off (Git Issue #131)
+    Given the workflow "ci.yml"
+    Then the job "test-db-shard" should run the matrix "shard" over "1", "2", "3" and "4"
+    And the job "test-db-shard" should have a "postgres:16.14" service
+    And the job "test-db-shard" should run "npm run test:db" with its shard of 4 and the coverage threshold off
+    And the job "test-db-shard" should set "SHARD" to the matrix "shard"
+    And the job "test-db-shard" should keep "coverage/db/coverage-final.json" as the artifact "test-db-coverage-${{ matrix.shard }}"
+    And the job "test-db-shard" should keep its artifacts for 3 days
+
+  Scenario: test-db merges every shard's coverage and applies the threshold, and is red when a shard is not green
+    Given the workflow "ci.yml"
+    Then the job "test-db" should need "test-db-shard"
+    And the job "test-db" should always run, even when the run was cancelled
+    And the job "test-db" should first fail unless the result of "test-db-shard" is "success"
+    And the job "test-db" should run "npm run test:db:merge-coverage -- coverage/db-shards 4" after the step using "actions/download-artifact"
+    And the job "test-db" should not run "npm run test:db --"
+
   Scenario: publish-image runs only on a push to main, after every check, in the test Environment, keyless
     Given the workflow "ci.yml"
     Then the job "publish-image" should need "gates", "test-db", "ci-scripts" and "workflows"
