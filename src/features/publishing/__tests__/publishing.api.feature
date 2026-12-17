@@ -138,6 +138,7 @@ Feature: Publishing API
     When I GET "/api/publishing/changes"
     Then the response list "changes.manifests" should have no "langCode" equal to ""
 
+  # #121 T025: the delete row names ...005, which no manifest pins (...006 is pinned by the French language manifest).
   Scenario Outline: Editorial changes schedule a rebuild and leave changes unpublished
     Given I am signed in as an editor
     When I send <method> "<path>" with the body <body>
@@ -159,7 +160,7 @@ Feature: Publishing API
       | PATCH  | /api/content-items/c0000000-0000-4000-8000-000000000005            | {"versionNotes": "Checked"}                            | 200    |
       | POST   | /api/content-items/c0000000-0000-4000-8000-000000000005/promotion  | none                                                   | 200    |
       | POST   | /api/content-items/c0000000-0000-4000-8000-000000000003/demotion   | none                                                   | 200    |
-      | DELETE | /api/content-items/c0000000-0000-4000-8000-000000000006            | none                                                   | 204    |
+      | DELETE | /api/content-items/c0000000-0000-4000-8000-000000000005            | none                                                   | 204    |
 
   Scenario: Reading data does not schedule a rebuild
     Given I am signed in as an editor

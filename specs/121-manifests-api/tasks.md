@@ -326,6 +326,8 @@ versions; the content copy moves manifests.
   `pinnedBy`, any purpose, two reads), also read by T026. The scenarios T018 left on `pinned-version-missing` (delete
   AC11 force, AC12, clean-up AC13) now move the pin first or expect the version kept; the old AC11 scenario became the
   pinned refusal, and a new AC11 scenario deletes a live version whose pin was moved.
+  The full gates at the end found one more: the old-model rebuild outline in `publishing.api.feature` deleted the pinned
+  ...006; its row now deletes the unpinned ...005 (a follow-up commit under this task id; fast mode had not run that file).
 - [X] T026 [US6] `pinnedBy` on content items. `GET /api/content-items`, `/{id}`, `content_items_list`,
   `content_items_get`: optional `pinnedBy [{ id, name, langCode }]`; `newest`'s description no longer says "what the
   next Publish ships". Scenarios first in the content-items API and MCP features.
