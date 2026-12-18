@@ -90,6 +90,7 @@ not used to choose what to cut.
 | A business rule (what is allowed, refused, defaulted, ordered, filtered) | a service scenario, with fakes | the API scenarios, the MCP scenarios |
 | Storage behaviour (what is kept, found, refused as taken, written atomically) | the repository contract, on the mock and on Postgres | the service scenarios |
 | The wiring of a route | the API scenarios: one happy path per route, the access and role checks, the error format, one scenario per error type per route | a second happy path, or the rule's every branch |
+| The wiring of an MCP tool | the MCP scenarios: one per tool showing it returns what the REST route returns, and its access check where the tool has one | the rule's branches |
 | A check one feature makes of another (a port wired in `src/app.ts`) | one API scenario per connection | the service scenarios of either feature |
 
 An API scenario that is the only test that two features are connected stays, even when it looks like a repeat.

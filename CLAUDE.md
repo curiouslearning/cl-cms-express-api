@@ -75,8 +75,9 @@ relevant sections before a task and update them in the same pull request (see "S
 - New tests test each rule once, at the lowest layer that can prove it (TESTSPEC section 2.1): a business rule in a
   service scenario with fakes, storage behaviour in the repository contract, and in the API scenarios only the wiring:
   one happy path per route, the access and role checks, the error format, one scenario per error type per route, and
-  one scenario per connection between features. Do not repeat a rule at every layer. This applies to new tests only;
-  never remove the only test of a behaviour, and never cut by coverage figures.
+  one scenario per connection between features. The wiring of an MCP tool is one scenario per tool showing it returns
+  what the REST route returns (and its access check where the tool has one); business rules are not repeated there. Do not
+  repeat a rule at every layer. This applies to new tests only; never remove the only test of a behaviour, and never cut by coverage figures.
 - Fast mode, the default: before each commit run typecheck, lint and the tests for the files the
   commit touches, and add `Gates (fast mode): <what was run>` to the commit body. The touched files' tests are the tests of each touched file's own folder: `npx jest <folder>`
   for every `src/features/<name>` touched (its `__tests__`), and for a file under `src/shared/<area>`,
