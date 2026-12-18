@@ -96,8 +96,9 @@ not used to choose what to cut.
 An API scenario that is the only test that two features are connected stays, even when it looks like a repeat.
 
 Example, `languages`: "the list can be limited to some statuses" is a scenario in `languages.service.feature`. A new
-rule of that kind (say, a second filter) gets one service scenario. The API scenarios keep the one filter that proves
-the query parameter reaches the service and the `400` for a bad value; they do not repeat each filter combination.
+rule of that kind (say, a second filter) gets one service scenario. The existing API file has several filter cases and
+they stay; new API scenarios keep one filter case, the one that proves the query parameter reaches the service, and the
+`400` for a bad value, and do not repeat each filter combination.
 Three scenarios for one rule (service, API, MCP) is what this section stops.
 
 ## 3. Shared test support (`test/support/`) [auto]
