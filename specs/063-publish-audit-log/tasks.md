@@ -45,7 +45,7 @@ branch adds a migration). CI is the full run.
 
 ## Phase 4: The publish hook
 
-- [ ] T005 [US1] Revisions call the port. `RevisionsServiceDeps.audit: AuditRecorder` (required); `publish(by)` and
+- [X] T005 [US1] Revisions call the port. `RevisionsServiceDeps.audit: AuditRecorder` (required); `publish(by)` and
   `rollback(number, by)` take `{ id, email }`; one line per call, after the outcome is recorded; the routes pass
   `currentUser(req)`; `src/app.ts` wires `auditLog.recorder`. Scenarios in `__tests__/audit-log.publish.api.feature`
   (+ steps): publish succeeded, missing pack failed with its revision, publish running failed with no revision,

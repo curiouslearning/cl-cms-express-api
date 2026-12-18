@@ -269,6 +269,7 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     Then the publish should fail with the unexpected error "database is down"
     And revision 1 should be "failed"
     And revision 1 should have the error "INTERNAL_ERROR"
+    And the one audit entry should be a "publish" that failed with "INTERNAL_ERROR", without "database is down"
 
   Scenario: A write that fails part-way leaves index.json old and tells the editor what is live (AC6, AC13 partial write failure)
     Given revisions exist:

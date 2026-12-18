@@ -452,6 +452,22 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     }
   });
 
+  given('the audit store refuses every write', () => {
+    ctx.repositories.auditLog.append = () => Promise.reject(new Error('the audit store failed on purpose'));
+  });
+
+  then(
+    /^an error log line "(.*)" should hold a "(.*)" entry that "(.*)" for revision (\d+)$/,
+    (msg: string, kind: string, outcome: string, revision: string) => {
+      const lines = ctx.logs
+        .map((line) => JSON.parse(line) as { level?: string; msg?: string; entry?: Record<string, unknown>; err?: unknown })
+        .filter((line) => line.level === 'error' && line.msg === msg);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]?.entry).toMatchObject({ kind, outcome, revision: Number(revision), actorUserId: MOCK_USER_IDS.editor });
+      expect(lines[0]?.err).toMatchObject({ message: 'the audit store failed on purpose' });
+    },
+  );
+
   given(/^a publish started by "(.*)" (?:(\d+) minutes ago )?is running$/, async (email: string, minutes: string | undefined) => {
     const startedAt = new Date(REVISIONS_TEST_NOW.getTime() - Number(minutes ?? '0') * 60_000);
     const result = await ctx.repositories.revisions.start({ startedBy: email, bucket: 'memory', startedAt, staleBefore: new Date(0) });
@@ -1549,6 +1565,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   then('the response should match:', (json: string) => {
     expect(last().body).toMatchObject(JSON.parse(json) as object);
+  });
+
+  then(/^the response field "(.*)" should match:$/, (path: string, json: string) => {
+    expect(field(path)).toMatchObject(JSON.parse(json) as object);
   });
 
   then(/^the response should be a list of (\d+) items?$/, (count: string) => {

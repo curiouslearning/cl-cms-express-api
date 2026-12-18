@@ -22,7 +22,7 @@ export function createRevisionsRouter(service: RevisionsService): Router {
       throw new UnsupportedMediaTypeError('Send no body, or an empty JSON object ({}) as application/json');
     }
     publishRequestSchema.parse(req.body ?? {});
-    const revision = await service.publish(currentUser(req).email);
+    const revision = await service.publish(currentUser(req));
     res.status(201).location(`${req.baseUrl}/${String(revision.number)}`).json(revision);
   });
 
@@ -33,7 +33,7 @@ export function createRevisionsRouter(service: RevisionsService): Router {
     }
     publishRequestSchema.parse(req.body ?? {});
     const { number } = revisionNumberParamsSchema.parse(req.params);
-    const revision = await service.rollback(number, currentUser(req).email);
+    const revision = await service.rollback(number, currentUser(req));
     res.status(201).location(`${req.baseUrl}/${String(revision.number)}`).json(revision);
   });
 

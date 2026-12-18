@@ -668,6 +668,7 @@ export function buildCms({
       assets: { forList: languageAssets.forList, logger },
     }),
     validator: createV2Validator(),
+    audit: auditLog.recorder,
   };
   // One service on the routes' deps for the reads outside the routes: the publish status tool and the Home summary.
   const revisionsService = createRevisionsService(revisionsServiceDeps);
