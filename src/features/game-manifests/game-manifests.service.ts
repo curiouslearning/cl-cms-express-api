@@ -249,6 +249,8 @@ export function createGameManifestsService({
       manifest: {
         id: newId(),
         purpose: 'language',
+        // #122: a new manifest starts in Development; it is published once promoted to QA and published.
+        state: 'development',
         langCode: target.code,
         name: target.displayName,
         description: '',
@@ -335,6 +337,7 @@ export function createGameManifestsService({
         manifest: {
           id: newId(),
           purpose: input.purpose,
+          state: 'development',
           langCode: input.langCode,
           name: manifestNameSchema.parse(input.name),
           description: input.description ?? '',

@@ -8,8 +8,8 @@ export function gameManifestsModule(service: GameManifestsService): Router {
   return createGameManifestsRouter(service);
 }
 
-export { GAME_MANIFEST_PURPOSES } from './game-manifests.types';
-export type { GameManifestPurpose } from './game-manifests.types';
+export { GAME_MANIFEST_PURPOSES, GAME_MANIFEST_STATES } from './game-manifests.types';
+export type { GameManifestPurpose, GameManifestState } from './game-manifests.types';
 export { gameManifestEntriesTable, gameManifestStepsTable, gameManifestsTable } from './game-manifests.schema';
 export type {
   GameManifestEntryRecord,

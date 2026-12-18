@@ -34,6 +34,11 @@ Feature: Today's app lists become the language manifests at the first start (#12
     And the language manifest of "sw" should be named "Swahili" at version 1, made by "system" at 08:00
     And the language manifest of "en" should list "ftm"
 
+  Scenario: The change-over makes its language manifests in Production, so what ships keeps shipping (#122, Story 1)
+    When the language manifests are ensured
+    Then the language manifest of "sw" should be in the state "production"
+    And the language manifest of "en" should be in the state "production"
+
   Scenario: Each part is pinned to the version today's rule would send next (Story 1, scenario 2)
     When the language manifests are ensured
     Then the game "ftm" of "sw" should pin "engine-ftm-v11, lang-ftm-sw-v3"

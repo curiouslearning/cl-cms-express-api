@@ -4,6 +4,13 @@ import type { AppEngineSettings, AppIcon, AppProblem } from '@/features/language
 export const GAME_MANIFEST_PURPOSES = ['language', 'study', 'pilot', 'other'] as const;
 export type GameManifestPurpose = (typeof GAME_MANIFEST_PURPOSES)[number];
 
+/**
+ * Where a manifest is (#122): `development` (new, being worked on), `qa` (promoted: frozen, in the QA location),
+ * `production` (published, or there before #122). Production is reached only through Publish.
+ */
+export const GAME_MANIFEST_STATES = ['development', 'qa', 'production'] as const;
+export type GameManifestState = (typeof GAME_MANIFEST_STATES)[number];
+
 /** The parts of a game a manifest pins: the game (engine), the book (core) and the language pack. */
 export type GameManifestPackKind = 'engine' | 'core' | 'lang';
 

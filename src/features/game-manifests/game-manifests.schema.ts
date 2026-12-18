@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { bigserial, boolean, check, index, integer, pgTable, primaryKey, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import { instant } from '@/shared/db/columns';
-import type { GameManifestPurpose } from './game-manifests.types';
+import type { GameManifestPurpose, GameManifestState } from './game-manifests.types';
 
 /**
  * Manifests (#121, data-model.md): a named, versioned list of games for one language. Each language has exactly one
@@ -13,6 +13,11 @@ export const gameManifestsTable = pgTable(
   {
     id: text('id').primaryKey(),
     purpose: text('purpose').$type<GameManifestPurpose>().notNull(),
+    /**
+     * #122: development, qa or production. The default is for the rows stored before 0038 and the previous image's
+     * inserts (it does not know the column): what they publish keeps shipping. This image always sets it.
+     */
+    state: text('state').$type<GameManifestState>().notNull().default('production'),
     langCode: text('lang_code').notNull(),
     name: text('name').notNull(),
     description: text('description').notNull().default(''),
@@ -28,6 +33,7 @@ export const gameManifestsTable = pgTable(
   },
   (table) => [
     check('game_manifests_purpose_check', sql`${table.purpose} in ('language', 'study', 'pilot', 'other')`),
+    check('game_manifests_state_check', sql`${table.state} in ('development', 'qa', 'production')`),
     uniqueIndex('game_manifests_one_language_manifest').on(table.langCode).where(sql`${table.purpose} = 'language'`),
     index('game_manifests_lang_code').on(table.langCode),
   ],

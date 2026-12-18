@@ -242,6 +242,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     });
   });
 
+  // #122: the change-over keeps what ships: Production.
+  then(/^the language manifest of "(.*)" should be in the state "(.*)"$/, async (code: string, state: string) => {
+    expect((await repository.findLanguageManifest(code))?.state).toBe(state);
+  });
+
   then(/^the game "(.*)" of "(.*)" should pin "(.*)"$/, async (key: string, code: string, pins: string) => {
     expect((await game(key, code)).packs.map((pack) => pack.pinned?.id ?? '-')).toEqual(list(pins));
   });

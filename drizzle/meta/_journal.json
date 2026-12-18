@@ -267,6 +267,13 @@
       "when": 1797521163570,
       "tag": "0037_game-manifest-steps",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797632124773,
+      "tag": "0038_game-manifest-state",
+      "breakpoints": true
     }
   ]
 }

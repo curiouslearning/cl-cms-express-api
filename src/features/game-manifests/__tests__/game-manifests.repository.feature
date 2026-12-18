@@ -118,3 +118,17 @@ Feature: Manifests repository contract (#121)
     And I record the step "refresh"
     Then the step "refresh" should be done
     And the step "other" should not be done
+
+  Scenario: The state is stored, written and filtered (#122)
+    Given a manifests repository holding:
+      | id   | purpose  | langCode | name    | state       |
+      | m-sw | language | sw       | Swahili | production  |
+      | m-s1 | study    | sw       | A study | development |
+      | m-s2 | pilot    | sw       | B pilot | qa          |
+      | m-en | language | en       | English | development |
+    Then the manifests in the state "qa" should be "m-s2"
+    And the manifests of the language "sw" in the state "development" should be "m-s1"
+    When I write the state of "m-s1" as "qa"
+    Then the manifest "m-s1" should be in the state "qa"
+    And the manifests in the state "qa" should be "m-s1, m-s2"
+    And the manifests in the state "production" should be "m-sw"

@@ -84,6 +84,8 @@ export async function ensureLanguageManifests({
         manifest: {
           id,
           purpose: 'language',
+          // #122: the change-over keeps what the language ships today, so its manifest is published as before.
+          state: 'production',
           langCode: language.code,
           name: language.displayName,
           description: '',

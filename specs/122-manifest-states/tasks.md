@@ -17,7 +17,7 @@ result, `Gates (fast mode): …`.
 
 ## Phase 1: Storage and initial states (US1, US5)
 
-- [ ] T001 State column, migration and initial states. `game-manifests.schema.ts`: `state` text not null default
+- [X] T001 State column, migration and initial states. `game-manifests.schema.ts`: `state` text not null default
   `'production'`, check `game_manifests_state_check`. `game-manifests.types.ts`: `GAME_MANIFEST_STATES`,
   `GameManifestState`. `npm run db:generate -- --name game-manifest-state` → `drizzle/0038_game-manifest-state.sql`
   and the hand-written down (drop the check, drop the column, guarded with its default). Repository: `findAll`
