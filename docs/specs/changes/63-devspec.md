@@ -1,0 +1,1 @@
+- George Dzavashvili — Audit log for Publish and rollback (Git Issue #63): section 40 added (the `audit_entries` table, `GET /api/audit-log` for admins, the `record` port that never throws), the publish flow's audit step, the revisions service's `audit` dependency, migration 0038 and the content copy leaving the table behind.
