@@ -61,3 +61,22 @@ branch adds a migration). CI is the full run.
   in the requirement coverage; fragment `docs/specs/changes/63-testspec.md`.
 
 `UISPEC.md` is unchanged: no screen in this branch.
+
+## Phase 6: Independent review findings
+
+- [X] T009 [M1] `docs/content-copy.md`: the "Stays behind" list names `audit_entries`.
+- [ ] T010 [L4] `docs/openapi.yaml`: a blank line before `/api/revisions:`.
+- [ ] T011 [M2] Backoff in `record`. `AuditLogServiceDeps.delay` (injected; defaults to a timer), 200 ms after the first
+  failed try and 1 s after the second, none after the last; still never throws. Scenarios in
+  `audit-log.service.feature`: no wait when the first try works; one wait of 200 ms after one failure; waits of 200 ms
+  then 1 s when all three fail.
+- [ ] T012 [M2] Documents: DEVSPEC section 40 says what the review found (the entry is written before the answer, so a
+  slow store delays it by the tries; an entry can be lost if the process dies between the revision record and the
+  append, or when all tries fail, when only the error log line `audit entry not recorded` holds it; an alert on that
+  line belongs to the infra repo, not built here); PRD R-54 says best effort with the log fallback.
+- [ ] T013 [L1] `revisions.service` scenarios assert the audit entry of the edge cases the spec names:
+  `PUBLISH_NOT_RECORDED` (failed; and the recovered record, `succeeded`), `PUBLISH_TAKEN_OVER`, and a new scenario for
+  `ROLLBACK_TARGET_NOT_PUBLISHED`.
+
+Review finding L3 (the two reads of a page are not in one transaction) is left as known and negligible: a consistent
+read needs `repeatable read`, which only `test:db` can prove, and this branch does not run it again.
