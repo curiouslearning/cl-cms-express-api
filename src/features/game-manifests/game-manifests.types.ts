@@ -11,6 +11,24 @@ export type GameManifestPurpose = (typeof GAME_MANIFEST_PURPOSES)[number];
 export const GAME_MANIFEST_STATES = ['development', 'qa', 'production'] as const;
 export type GameManifestState = (typeof GAME_MANIFEST_STATES)[number];
 
+/**
+ * A manifest moved from one state to another (#122): what the audit log (#63) will record. `promote` (Development to
+ * QA), `move-back` (QA to Development), `publish` (a Publish wrote it: QA to Production).
+ */
+export interface ManifestStateChange {
+  manifestId: string;
+  langCode: string;
+  purpose: GameManifestPurpose;
+  /** The manifest's version (a state change does not raise it). */
+  version: number;
+  from: GameManifestState;
+  to: GameManifestState;
+  action: 'promote' | 'move-back' | 'publish';
+  /** An editor's email. */
+  by: string;
+  at: Date;
+}
+
 /** The parts of a game a manifest pins: the game (engine), the book (core) and the language pack. */
 export type GameManifestPackKind = 'engine' | 'core' | 'lang';
 

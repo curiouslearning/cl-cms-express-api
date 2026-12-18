@@ -1258,6 +1258,96 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/ManifestConflict' }
+  /api/game-manifests/{id}/promotion:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [game-manifests]
+      operationId: promoteGameManifest
+      summary: "#122: move a manifest from Development to QA"
+      description: >-
+        Session only (a bearer token gets 403 `FORBIDDEN`, checked before the role): moving a manifest on is a person's
+        act. Refused while a game that would ship (on, no problem) fails its asset check (`blocking`) or the check cannot
+        run (`check-failed`): 409 `CROSS_CHECK_FAILED`. 422 `NOTHING_TO_PROMOTE` when no game would ship; 409
+        `MANIFEST_NOT_IN_DEVELOPMENT` from QA or Production. Writes the manifest's file to the QA location
+        (`static/qa/manifests/{id}.json`, a v2 language file made from the manifest, `revision` = its version), then
+        stores the state, then rewrites `static/qa/index.json`. Nothing under `static/v2/` (the live files) is written:
+        only Publish (`POST /api/revisions`) reaches Production. The version does not change. Send no body, `{}` or
+        `{ "expectedVersion": n }`.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: The manifest, in `qa`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+        '422': { $ref: '#/components/responses/ManifestRefused' }
+        '503':
+          description: '`SERVICE_UNAVAILABLE`: the QA location could not be written; nothing changed.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/game-manifests/{id}/demotion:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [game-manifests]
+      operationId: demoteGameManifest
+      summary: "#122: move a manifest back from QA to Development"
+      description: >-
+        Session only, as promotion. 409 `MANIFEST_NOT_IN_QA` unless the manifest is in QA. Removes its file from the QA
+        location, then stores the state, then rewrites `static/qa/index.json`. Send no body, `{}` or
+        `{ "expectedVersion": n }`.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: The manifest, in `development`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+        '503':
+          description: '`SERVICE_UNAVAILABLE`: the QA location could not be cleared; nothing changed.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/content-items:
     get:
       tags: [content]
@@ -5350,14 +5440,17 @@ components:
       description: >-
         #121: `MANIFEST_CHANGED` (`details.version`, the current version: load the manifest again and redo the change),
         `LANGUAGE_RETIRED`, `LANGUAGE_MANIFEST` (a language manifest cannot be deleted), `ENTRY_EXISTS` or
-        `MANIFEST_FULL` (500 games).
+        `MANIFEST_FULL` (500 games). #122: `MANIFEST_NOT_IN_DEVELOPMENT` and `MANIFEST_NOT_IN_QA` (`details.state`, the
+        manifest's state), `CROSS_CHECK_FAILED` (`details.games`: `{ appKey, status, message }` of each game that would
+        ship and is `blocking` or `check-failed`).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     ManifestRefused:
       description: >-
         #121: `LANGUAGE_PURPOSE`; adding a game: `NO_LANGUAGE_PACK`, `NO_ENGINE_PACK`, `NO_BOOK_PACK`, `PACK_NOT_READY`;
-        moving a pin: `UNKNOWN_VERSION`, `PIN_WRONG_SLOT`, `PACK_NOT_READY`.
+        moving a pin: `UNKNOWN_VERSION`, `PIN_WRONG_SLOT`, `PACK_NOT_READY`. #122, promoting: `NOTHING_TO_PROMOTE` (no
+        game would ship), `V2_INVALID_FILE` (the QA file could not be made; `details.file`, `details.issues`).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -6282,7 +6375,8 @@ components:
                      SCHEMA_FETCH_FAILED, SCHEMA_DEFINITION_INVALID, SCHEMA_REVISION_UNKNOWN, SCHEMA_REVISION_CONFLICT,
                      SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT,
                      LANGUAGE_RETIRED, LANGUAGE_PURPOSE, LANGUAGE_MANIFEST, MANIFEST_CHANGED, ENTRY_EXISTS, MANIFEST_FULL,
-                     NO_LANGUAGE_PACK, NO_ENGINE_PACK, NO_BOOK_PACK, PACK_NOT_READY, UNKNOWN_VERSION, PIN_WRONG_SLOT]
+                     NO_LANGUAGE_PACK, NO_ENGINE_PACK, NO_BOOK_PACK, PACK_NOT_READY, UNKNOWN_VERSION, PIN_WRONG_SLOT,
+                     MANIFEST_NOT_IN_DEVELOPMENT, MANIFEST_NOT_IN_QA, CROSS_CHECK_FAILED, NOTHING_TO_PROMOTE]
             message: { type: string }
             details:
               description: >-

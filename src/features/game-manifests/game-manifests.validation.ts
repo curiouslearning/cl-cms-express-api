@@ -71,4 +71,7 @@ export const changeGameManifestEntrySchema = z
 
 export const pinGameManifestEntrySchema = z.object({ itemId: z.string().min(1).max(200), expectedVersion: expectedVersionSchema.optional() }).strict();
 
+/** `POST /:id/promotion` and `/:id/demotion` (#122): no body, `{}`, or the version the change is based on. */
+export const stateChangeSchema = z.object({ expectedVersion: expectedVersionSchema.optional() }).strict();
+
 export const orderGameManifestSchema = z.object({ appKeys: z.array(appKeySchema).max(500), expectedVersion: expectedVersionSchema.optional() }).strict();

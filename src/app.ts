@@ -20,7 +20,7 @@ import { requirementsModule, requirementsTools, requirementsWriteTools } from '@
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
-import { createGameManifestsService, ensureLanguageManifests, gameManifestsModule, gameManifestsTools } from '@/features/game-manifests';
+import { createGameManifestsService, createQaLocation, ensureLanguageManifests, gameManifestsModule, gameManifestsTools } from '@/features/game-manifests';
 import {
   createMcpRegistry,
   DEFAULT_MAX_RESULT_BYTES,
@@ -146,7 +146,8 @@ export interface AppDeps {
    * one) and the name recorded as each revision's bucket (`contentTarget`: the GCS content bucket, `local`, or the
    * default `memory`). Never decides where files go: that is `repositories.contentObjects`.
    */
-  revisions?: { purger?: CdnPurger; now?: () => Date; contentTarget?: string } | undefined;
+  /** `qaRoot` (#122): where promote writes QA files in the content bucket; default `static/qa`, never inside `static/v2`. */
+  revisions?: { purger?: CdnPurger; now?: () => Date; contentTarget?: string; qaRoot?: string } | undefined;
 }
 
 export interface RateLimits {
@@ -511,11 +512,21 @@ export function buildCms({
     sentences: library.templateSentences,
   });
   // #121: manifests, per language lists of games with a pinned version of each part.
+  const manifestSlots = (langCodes: readonly string[]) =>
+    loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes);
   const gameManifests = createGameManifestsService({
     repository: repos.gameManifests,
     language: (code) => repos.languages.findByCode(code),
-    slots: (langCodes) =>
-      loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes),
+    slots: manifestSlots,
+    // #122: promote writes the manifest's file here, for QA builds of the parent app; the root is checked at build time.
+    qa: createQaLocation({
+      objects: repos.contentObjects,
+      ...(revisionsDeps?.qaRoot === undefined ? {} : { root: revisionsDeps.qaRoot }),
+      language: (code) => repos.languages.findByCode(code),
+      slots: manifestSlots,
+      inQa: () => repos.gameManifests.findAll({ state: 'qa' }),
+    }),
+    logger,
     findItem: (id) => repos.contentItems.findById(id),
     // The language assets' batch check (built below; only called on a request): one library read per manifest read.
     checkApps: async (apps, code) => (await languageAssets.checkMany(apps, code)).map(({ status, message }) => ({ status, message })),

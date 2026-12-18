@@ -38,7 +38,7 @@ result, `Gates (fast mode): …`.
   `assertQaRoot`. Service scenarios (`game-manifests.qa.service.feature`): the file is the manifest's language file
   with `revision` = its version; the index lists the manifests in QA; remove deletes the file; a root inside
   `static/v2` or not key-safe is refused; a storage failure is 503.
-- [ ] T004 Promote and move back: service `promote` and `demote` (cross-check gate, `NOTHING_TO_PROMOTE`, state and
+- [X] T004 Promote and move back: service `promote` and `demote` (cross-check gate, `NOTHING_TO_PROMOTE`, state and
   version checks, the QA file before the state, the index after), the state-change port `onStateChange`, routes
   `POST /:id/promotion` and `POST /:id/demotion` (session only, editors), `buildCms({ qaRoot })` wiring with
   `assertQaRoot` at build. OpenAPI: both operations and their codes. Scenarios: service (gate, events, version,

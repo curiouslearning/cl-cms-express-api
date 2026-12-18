@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { languageCodeParamsSchema } from '@/features/languages';
-import { currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import { currentUser, EDITOR_ROLES, requireRole, requireSession } from '@/shared/auth/auth';
 import type { GameManifestsService } from './game-manifests.service';
 import {
   addGameManifestEntrySchema,
@@ -14,16 +14,20 @@ import {
   pinGameManifestEntrySchema,
   listGameManifestsQuerySchema,
   readGameManifestQuerySchema,
+  stateChangeSchema,
   updateGameManifestSchema,
 } from './game-manifests.validation';
 
 /**
  * Mounted at /api/game-manifests (signed-in, #121). Anyone signed in reads; editors change (edit tokens too, as on the
- * other editor routes: nothing reaches phones before a signed-in Publish).
+ * other editor routes: nothing reaches phones before a signed-in Publish); editors with a session promote and move
+ * back (#122).
  */
 export function createGameManifestsRouter(service: GameManifestsService): Router {
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
+  // #122: moving a manifest on is a person's act (#83): bearer tokens get 403 here, before the role check.
+  const sessionOnly = requireSession();
 
   router.get('/', async (req, res) => {
     const { language, purpose, state } = listGameManifestsQuerySchema.parse(req.query);
@@ -97,6 +101,19 @@ export function createGameManifestsRouter(service: GameManifestsService): Router
     const { id } = gameManifestParamsSchema.parse(req.params);
     const { appKeys, expectedVersion } = orderGameManifestSchema.parse(req.body);
     res.json(await service.order(id, appKeys, expectedVersion, currentUser(req).email));
+  });
+
+  // #122: Development to QA, and back. Production is reached only through Publish (/api/revisions).
+  router.post('/:id/promotion', sessionOnly, editorOnly, async (req, res) => {
+    const { id } = gameManifestParamsSchema.parse(req.params);
+    const { expectedVersion } = stateChangeSchema.parse(req.body ?? {});
+    res.json(await service.promote(id, expectedVersion, currentUser(req).email));
+  });
+
+  router.post('/:id/demotion', sessionOnly, editorOnly, async (req, res) => {
+    const { id } = gameManifestParamsSchema.parse(req.params);
+    const { expectedVersion } = stateChangeSchema.parse(req.body ?? {});
+    res.json(await service.demote(id, expectedVersion, currentUser(req).email));
   });
 
   return router;

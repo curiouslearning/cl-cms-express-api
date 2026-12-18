@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { assembleManifestApps, type LanguageApp, type LanguageAppsInputs, type ManifestEntryPins, type PublishedManifest } from '@/features/language-apps';
 import type { ContentItemRecord } from '@/features/content-items';
 import { BadRequestError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
+import type { Logger } from '@/shared/http/logging';
 import type {
   GameManifestEntryRecord,
   GameManifestFilter,
@@ -10,7 +11,15 @@ import type {
   StoredGameManifest,
 } from './game-manifests.repository';
 import { ADOPT_ACTOR } from './game-manifests.adopt';
-import type { GameManifest, GameManifestCheck, GameManifestPackKind, GameManifestSummary } from './game-manifests.types';
+import type { QaLocation } from './game-manifests.qa';
+import type {
+  GameManifest,
+  GameManifestCheck,
+  GameManifestPackKind,
+  GameManifestState,
+  GameManifestSummary,
+  ManifestStateChange,
+} from './game-manifests.types';
 import { manifestNameSchema, type CreateGameManifestInput, type UpdateGameManifestInput } from './game-manifests.validation';
 import { newestOf, newestReadyOf, slotsOf, summarizeGameManifest, viewGameManifest, type Slots } from './game-manifests.view';
 
@@ -34,6 +43,15 @@ export interface GameManifestsDeps {
    * language assets' batch check; `include=checks`). Default: none.
    */
   checkApps?: (apps: readonly LanguageApp[], langCode: string) => Promise<GameManifestCheck[]>;
+  /** #122: where promote writes a manifest's file for QA builds. Default: none (nothing is written). */
+  qa?: QaLocation;
+  /**
+   * #122: told of each promote, move back and Publish to Production, after the change is stored: the port the audit log
+   * (#63) takes. Awaited; its failure reaches the caller (the change is stored).
+   */
+  onStateChange?: (change: ManifestStateChange) => Promise<void> | void;
+  /** Where a QA index that could not be rewritten is reported. */
+  logger?: Pick<Logger, 'warn'>;
   now?: () => Date;
   newId?: () => string;
 }
@@ -63,6 +81,14 @@ export interface GameManifestsService {
     expectedVersion: number | undefined,
     by: string,
   ) => Promise<GameManifest>;
+  /**
+   * #122: Development to QA. Refused (409 `CROSS_CHECK_FAILED`) while a game that would ship fails its asset check or
+   * the check cannot run; 422 `NOTHING_TO_PROMOTE` when no game would ship; 409 `MANIFEST_NOT_IN_DEVELOPMENT`. Writes
+   * the QA file before storing the state, then rewrites the QA index. The version does not change.
+   */
+  promote: (id: string, expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
+  /** #122: QA back to Development ("move back"): removes the QA file, stores the state; 409 `MANIFEST_NOT_IN_QA`. */
+  demote: (id: string, expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
   /** Puts the games in this order; it must name every game of the manifest exactly once. */
   order: (id: string, appKeys: readonly string[], expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
   /**
@@ -170,6 +196,21 @@ export function assertVersion(current: StoredGameManifest, expectedVersion: numb
   );
 }
 
+/** 409 `MANIFEST_NOT_IN_DEVELOPMENT` (`details.state`) unless the manifest is in Development: only it is promoted. */
+const assertInDevelopment = ({ manifest }: StoredGameManifest): void => {
+  if (manifest.state === 'development') return;
+  throw new CodedConflictError('MANIFEST_NOT_IN_DEVELOPMENT', `Only a manifest in development can be promoted; this one is in ${manifest.state}`, { state: manifest.state });
+};
+
+/** 409 `MANIFEST_NOT_IN_QA` (`details.state`) unless the manifest is in QA: only it is moved back. */
+const assertInQa = ({ manifest }: StoredGameManifest): void => {
+  if (manifest.state === 'qa') return;
+  throw new CodedConflictError('MANIFEST_NOT_IN_QA', `Only a manifest in qa can be moved back; this one is in ${manifest.state}`, { state: manifest.state });
+};
+
+/** Check results that keep a game from QA (#122): a needed library asset is missing, or the check could not run. */
+const FAILING_CHECKS: ReadonlySet<GameManifestCheck['status']> = new Set(['blocking', 'check-failed']);
+
 /** The manifests' rules (#121): versions, who and when, the one language manifest per language. */
 export function createGameManifestsService({
   repository,
@@ -177,9 +218,27 @@ export function createGameManifestsService({
   slots,
   findItem,
   checkApps,
+  qa,
+  onStateChange,
+  logger,
   now = () => new Date(),
   newId = randomUUID,
 }: GameManifestsDeps): GameManifestsService {
+  /** The QA index after a stored state change; a failure is logged (the change stands, the next one rewrites it). */
+  const refreshQaIndex = async (): Promise<void> => {
+    if (qa === undefined) return;
+    try {
+      await qa.refreshIndex();
+    } catch (error: unknown) {
+      logger?.warn('the QA index could not be rewritten', { error: error instanceof Error ? error.message : String(error) });
+    }
+  };
+
+  const told = async (stored: StoredGameManifest, from: GameManifestState, action: ManifestStateChange['action'], by: string, at: Date): Promise<void> => {
+    const { id, langCode, purpose, version, state } = stored.manifest;
+    await onStateChange?.({ manifestId: id, langCode, purpose, version, from, to: state, action, by, at });
+  };
+
   const view = async (stored: StoredGameManifest, options: ReadOptions = {}): Promise<GameManifest> => {
     const { langCode } = stored.manifest;
     const inputs = await slots([langCode]);
@@ -535,6 +594,52 @@ export function createGameManifestsService({
         version: manifest.version,
         entries: entries.filter((entry) => entry.manifestId === manifest.id),
       }));
+    },
+
+    promote: async (id, expectedVersion, by) => {
+      const before = await load(id);
+      assertInDevelopment(before);
+      assertVersion(before, expectedVersion);
+      // The cross-check (R-28 revised): every game that would ship must pass its asset check.
+      const checked = await view(before, { checks: true });
+      const failing = checked.entries.filter((entry) => entry.visible && entry.check !== undefined && FAILING_CHECKS.has(entry.check.status));
+      if (failing.length > 0) {
+        throw new CodedConflictError(
+          'CROSS_CHECK_FAILED',
+          `${String(failing.length)} game(s) that would ship do not pass their asset check; fix the library or switch them off, then promote again`,
+          { games: failing.map((entry) => ({ appKey: entry.appKey, status: entry.check?.status, message: entry.check?.message ?? null })) },
+        );
+      }
+      if (checked.visibleCount === 0) {
+        throw new UnprocessableEntityError('NOTHING_TO_PROMOTE', 'No game of this manifest would ship (each is off or has a problem): a QA build would have nothing to load');
+      }
+      const at = now();
+      const stored = await repository.write(id, async (current) => {
+        assertInDevelopment(current);
+        // Changed since it was checked: the check no longer speaks for it.
+        assertVersion(current, before.manifest.version);
+        await qa?.write(current);
+        return { manifest: { ...current.manifest, state: 'qa' }, entries: current.entries };
+      });
+      if (!stored) throw notFound(id);
+      await refreshQaIndex();
+      await told(stored, 'development', 'promote', by, at);
+      return view(stored);
+    },
+
+    demote: async (id, expectedVersion, by) => {
+      const at = now();
+      const stored = await repository.write(id, async (current) => {
+        assertInQa(current);
+        assertVersion(current, expectedVersion);
+        // The file goes first: a QA build never reads a manifest that is no longer in QA.
+        await qa?.remove(id);
+        return { manifest: { ...current.manifest, state: 'development' }, entries: current.entries };
+      });
+      if (!stored) throw notFound(id);
+      await refreshQaIndex();
+      await told(stored, 'qa', 'move-back', by, at);
+      return view(stored);
     },
 
     remove: async (id, expectedVersion) => {

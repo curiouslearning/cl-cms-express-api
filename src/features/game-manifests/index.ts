@@ -9,7 +9,7 @@ export function gameManifestsModule(service: GameManifestsService): Router {
 }
 
 export { GAME_MANIFEST_PURPOSES, GAME_MANIFEST_STATES } from './game-manifests.types';
-export type { GameManifestPurpose, GameManifestState } from './game-manifests.types';
+export type { GameManifestPurpose, GameManifestState, ManifestStateChange } from './game-manifests.types';
 export { gameManifestEntriesTable, gameManifestStepsTable, gameManifestsTable } from './game-manifests.schema';
 export type {
   GameManifestEntryRecord,
@@ -23,6 +23,8 @@ export { createMockGameManifestsRepository } from './game-manifests.repository.m
 export { pinnedItemIds } from './game-manifests.repository';
 export { createPostgresGameManifestsRepository, deleteGameManifestsOfLanguage, pinnedItemIdsIn } from './game-manifests.repository.postgres';
 export { ensureLanguageManifests } from './game-manifests.adopt';
+export { assertQaRoot, createQaLocation, DEFAULT_QA_ROOT } from './game-manifests.qa';
+export type { QaLocation } from './game-manifests.qa';
 export type { EnsureLanguageManifestsDeps } from './game-manifests.adopt';
 export { createGameManifestsService } from './game-manifests.service';
 export type { GameManifestsDeps, GameManifestsService } from './game-manifests.service';

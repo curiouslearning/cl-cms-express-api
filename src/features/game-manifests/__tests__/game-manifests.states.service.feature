@@ -1,0 +1,89 @@
+Feature: Manifest states: promote, move back (#122)
+  The manifests service over the mock repository, a recording QA location and a recording state-change port. Swahili
+  is active, with ready packs of Feed The Monster and The Cat. The clock reads 2026-12-19 11:00 UTC. Each game's asset
+  check is "complete" unless a scenario says otherwise.
+
+  Background:
+    Given the language "sw" with the ready packs of Feed The Monster and The Cat
+    And the manifest "m-1", a study of "sw" in "development" at version 2, holding "ftm, crwp:the-cat"
+
+  Scenario: Promoting moves a manifest from Development to QA: its file first, then the state, then the index (Story 3)
+    When "editor@curiouslearning.org" promotes "m-1"
+    Then the answer should be "m-1" in the state "qa" at version 2
+    And the stored manifest "m-1" should be in the state "qa"
+    And the QA location should have done "write m-1 (development), index"
+    And the state changes should be "m-1 sw study v2: development to qa, promote, by editor@curiouslearning.org at 11:00"
+
+  Scenario: Promoting is refused while a game that would ship fails its check; a game that is off is not checked (Story 3)
+    Given the asset check of "ftm" is "blocking" and of "crwp:the-cat" "check-failed"
+    When "editor@curiouslearning.org" promotes "m-1"
+    Then the conflict "CROSS_CHECK_FAILED" should name "ftm blocking, crwp:the-cat check-failed"
+    And the stored manifest "m-1" should be in the state "development"
+    And the QA location should have done ""
+    And the state changes should be ""
+    Given the game "crwp:the-cat" of "m-1" is off
+    And the asset check of "ftm" is "warnings" and of "crwp:the-cat" "blocking"
+    When "editor@curiouslearning.org" promotes "m-1"
+    Then the answer should be "m-1" in the state "qa" at version 2
+
+  Scenario: A check that cannot run at all refuses the promote too
+    Given the asset check itself breaks
+    When "editor@curiouslearning.org" promotes "m-1"
+    Then the conflict "CROSS_CHECK_FAILED" should name "ftm check-failed, crwp:the-cat check-failed"
+
+  Scenario: A manifest with no game that would ship is refused
+    Given the game "ftm" of "m-1" is off
+    And the game "crwp:the-cat" of "m-1" is off
+    When "editor@curiouslearning.org" promotes "m-1"
+    Then the refusal "NOTHING_TO_PROMOTE" should be raised
+    And the stored manifest "m-1" should be in the state "development"
+
+  Scenario Outline: Only a manifest in Development is promoted
+    Given the manifest "m-1" is in "<state>"
+    When "editor@curiouslearning.org" promotes "m-1"
+    Then the conflict "MANIFEST_NOT_IN_DEVELOPMENT" should be raised
+
+    Examples:
+      | state      |
+      | qa         |
+      | production |
+
+  Scenario: A promote based on an old version is refused
+    When "editor@curiouslearning.org" promotes "m-1" based on version 1
+    Then the conflict "MANIFEST_CHANGED" should be raised
+
+  Scenario: A QA location that cannot be written changes nothing
+    Given the QA location fails to write
+    When "editor@curiouslearning.org" promotes "m-1"
+    Then the error "SERVICE_UNAVAILABLE" should be raised
+    And the stored manifest "m-1" should be in the state "development"
+    And the state changes should be ""
+
+  Scenario: An index that cannot be rewritten after the promote is logged; the promote stands
+    Given the QA index fails to be rewritten
+    When "editor@curiouslearning.org" promotes "m-1"
+    Then the answer should be "m-1" in the state "qa" at version 2
+    And a warning "the QA index could not be rewritten" should have been logged
+
+  Scenario: Moving back returns a manifest from QA to Development and removes its file (Story 3)
+    Given the manifest "m-1" is in "qa"
+    When "admin@curiouslearning.org" moves "m-1" back
+    Then the answer should be "m-1" in the state "development" at version 2
+    And the QA location should have done "remove m-1, index"
+    And the state changes should be "m-1 sw study v2: qa to development, move-back, by admin@curiouslearning.org at 11:00"
+
+  Scenario Outline: Only a manifest in QA is moved back
+    Given the manifest "m-1" is in "<state>"
+    When "admin@curiouslearning.org" moves "m-1" back
+    Then the conflict "MANIFEST_NOT_IN_QA" should be raised
+
+    Examples:
+      | state       |
+      | development |
+      | production  |
+
+  Scenario: Unknown manifests are not found
+    When "editor@curiouslearning.org" promotes "m-9"
+    Then the error "NOT_FOUND" should be raised
+    When "editor@curiouslearning.org" moves "m-9" back
+    Then the error "NOT_FOUND" should be raised
