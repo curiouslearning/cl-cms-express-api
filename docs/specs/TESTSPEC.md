@@ -840,7 +840,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-51 | §45 `home.api` (through HTTP, on mocks and on Postgres: access, the seeded summary, after a publish, UI text, a running publish, a retired language), `home.service` (every count, row and table rule with fakes, the preview's error). The Home page itself: web repo |
 | R-52 | §46 `game-manifests.repository` (mock and Postgres), `.service`, `.adopt.service`, `.api`, `.mcp`; §11 `languages.api` and `languages.service` (a new language's manifest, a deleted language's manifests); §34 `startup.db`, `rollback.db` (the down of 0036) |
 | R-53 | §46 `game-manifests.view.service`, `.service`, `.api`; §21 `language-apps.assemble.service` (`assembleManifestApps`) |
-| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (admins only, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `rollback.db` (0038) |
+| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `rollback.db` (0038) |
 
 ## 40. Checks done by hand [manual]
 
@@ -1235,7 +1235,7 @@ Checks: the repository contract on the mock and on Postgres (an entry reads back
 later-stored first; paging; kind and time-range filters with `from` inclusive and `to` exclusive; a repeated id keeps
 the first entry); the service (a new id; a store failing once is retried and keeps one entry; a store failing three
 times leaves the whole entry in the error log and recording still resolves; the public shape); over HTTP on mocks and
-Postgres (an admin reads, pages and filters; malformed queries 400; editors and contributors 403, signed out 401;
+Postgres (an admin reads, pages and filters; malformed queries 400; editors and contributors 403, a bearer token of an admin 403 (session only), signed out 401;
 `POST`, `PUT`, `PATCH` and `DELETE` 404 and the log unchanged); and the publish hook: a publish that works (its
 languages and its language manifest), one refused for a missing file (its revision and reason), one refused while
 another runs (no revision), a write failing part-way (the languages it was sending), a rollback that works (each of

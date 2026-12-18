@@ -275,7 +275,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/public/syllables`, `/api/public/sentences` | public | `library` | Any origin, `Cache-Control: no-cache` (Git Issue #114) |
 | `/api/publishing` | signed-in | `publishing` | Old model |
 | `/api/revisions` | signed-in | `revisions` | Publish and rollback are session-only on the route |
-| `/api/audit-log` | signed-in | `audit-log` | Read only, admins (section 40) |
+| `/api/audit-log` | session | `audit-log` | Read only, admins; a bearer token is refused (section 40) |
 | `/api/previews` | public | `previews` | Token in the path is the capability; exempt from the general limit |
 | `/api/public/developer-spec` | public | `developer-spec` | Any origin, `Cache-Control: no-cache` |
 
@@ -2335,7 +2335,7 @@ change the language manifest (21.2).
 
 ## 40. Audit log (R-54)
 
-Folder `src/features/audit-log` (Git Issue #63, `specs/063-publish-audit-log`). Mount `/api/audit-log` (signed-in).
+Folder `src/features/audit-log` (Git Issue #63, `specs/063-publish-audit-log`). Mount `/api/audit-log` (session only).
 One entry per Publish and per rollback (section 25.2, step 8); promote and demote join with Git Issue #122. Entries
 are append-only: no route and no repository method changes or deletes one.
 
@@ -2343,10 +2343,10 @@ are append-only: no route and no repository method changes or deletes one.
 
 | Method | Path | Roles | Does |
 |---|---|---|---|
-| GET | `/?limit=1-200&offset=&kind=&from=&to=` | admin | 200 `{ items: AuditEntry[], total, limit, offset }`, newest first (ties: the later-stored first); 400 bad query (unknown `kind`, a `from` or `to` that is not an ISO 8601 date-time with an offset or `Z`, `from` after `to`); 403 other roles (a token too: tokens are capped at `user`) |
+| GET | `/?limit=1-200&offset=&kind=&from=&to=` | admin | 200 `{ items: AuditEntry[], total, limit, offset }`, newest first (ties: the later-stored first); 400 bad query (unknown `kind`, a `from` or `to` that is not an ISO 8601 date-time with an offset or `Z`, `from` after `to`); 403 other roles, and a bearer token of any owner or scope ("This action requires a signed-in session") |
 
 `from` is inclusive, `to` exclusive. `AuditEntry` is `{ id, kind, outcome, at, actor: { userId, email }, revision,
-rollbackOf, languages, manifests, reason }`. No spec named who reads audit data, so it is admins only. No other
+rollbackOf, languages, manifests, reason }`. No spec named who reads audit data, so it is admins only; the project owner decided on 2026-12-19 that it is read by a signed-in person only, so the mount is session-only and an admin's MCP token is refused like on the other session-only routes. No other
 method is routed (404). No MCP tool.
 
 ### 40.2 The `record` port

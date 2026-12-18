@@ -133,8 +133,9 @@ An admin reads the audit log, newest first, a page at a time, optionally narrowe
 
 ### Session 2026-12-19 (answered by the agent)
 
-- Q: Which roles read the log? → A: Admins only. Neither the PRD nor the DEVSPEC names audit data; admins already see
-  everything sensitive (users, all tokens).
+- Q: Which roles read the log? → A: Admins only, with a signed-in session only (decided by the project owner on
+  2026-12-19: `GET /api/audit-log` is session-only, so an admin's MCP bearer token is refused). Neither the PRD nor
+  the DEVSPEC names audit data; admins already see everything sensitive (users, all tokens).
 - Q: Is a refused attempt (publish running, rollback target live or not published, unknown target) logged? → A: Yes,
   as `failed`: "every Publish" means every press that reached the service. Requests refused by the route's guards
   (session, role, body) are not.

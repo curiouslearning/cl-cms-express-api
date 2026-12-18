@@ -1,6 +1,6 @@
 # Contract: `GET /api/audit-log`
 
-Signed in (session or bearer); `x-roles: [admin]` (an `edit` token is capped at `user`, so tokens get 403).
+Session only (decided 2026-12-19: a bearer token of any owner gets 403 "This action requires a signed-in session"); `x-roles: [admin]`.
 
 Query: `limit` 1–200 (50), `offset` 0–2147483647 (0), `kind` one of `publish|rollback|promote|demote`, `from`, `to`
 ISO 8601 date-times with offset (`from` ≤ `to`, else 400 `VALIDATION_ERROR`).

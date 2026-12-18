@@ -80,3 +80,13 @@ branch adds a migration). CI is the full run.
 
 Review finding L3 (the two reads of a page are not in one transaction) is left as known and negligible: a consistent
 read needs `repeatable read`, which only `test:db` can prove, and this branch does not run it again.
+
+## Phase 7: Decisions of the project owner, 2026-12-19
+
+- [X] T014 [US2] Decision 1: the log is read by a signed-in person only. `/api/audit-log` is mounted `session`;
+  OpenAPI `security` is `cookieAuth` only, `x-roles: [admin]` stays. Scenario in `audit-log.api.feature`: a bearer
+  token of an admin is refused with 403 "requires a signed-in session" (red: the answer was the role message);
+  the signed-in admin scenarios stay. The contract test passes. spec.md, PRD, DEVSPEC, TESTSPEC, the fragments.
+- [ ] T015 [US1] Decision 2: a bearer token refused on publish or rollback is logged. A new outcome `refused`, with the
+  reason `TOKEN_NOT_ALLOWED`; the actor is the token's owner; nothing of the token is stored. 0038 is regenerated (the
+  outcome check constraint), with its down file, and the shared rollback and scripts database files kept right.

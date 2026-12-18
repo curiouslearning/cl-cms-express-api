@@ -812,8 +812,9 @@ export function buildCms({
       access: 'signed-in',
       router: revisionsModule(revisionsServiceDeps),
     },
-    // Git Issue #63: the audit log, read only, for admins (the role check is on the route).
-    { path: '/api/audit-log', access: 'signed-in', router: auditLog.router },
+    // Git Issue #63: the audit log, read only, for admins (the role check is on the route); a signed-in person only,
+    // so a bearer token is refused (decided 2026-12-19).
+    { path: '/api/audit-log', access: 'session', router: auditLog.router },
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
     { path: '/api/previews', access: 'public', router: previews.router },
     // Public (CLT-131): the game developer spec, for anyone, revalidated on every read so a deploy shows at once.

@@ -1,5 +1,5 @@
 Feature: Reading the audit log through the API (Git Issue #63)
-  Admins read the audit log a page at a time, newest first, narrowed by kind and time. Nothing edits or deletes an
+  Signed-in admins (a session; a bearer token is refused) read the audit log a page at a time, newest first, narrowed by kind and time. Nothing edits or deletes an
   entry: the log has no write route.
 
   Background:
@@ -65,6 +65,18 @@ Feature: Reading the audit log through the API (Git Issue #63)
       | role          |
       | an editor     |
       | a contributor |
+
+  Scenario Outline: A bearer token cannot read the log, whoever owns it (decided 2026-12-19: signed-in persons only)
+    Given I use a bearer "<scope>" token owned by "admin@curiouslearning.org"
+    When I GET "/api/audit-log"
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+    And the error message should mention "requires a signed-in session"
+
+    Examples:
+      | scope  |
+      | edit   |
+      | upload |
 
   Scenario: Nobody signed in cannot read the log
     Given I am not signed in
