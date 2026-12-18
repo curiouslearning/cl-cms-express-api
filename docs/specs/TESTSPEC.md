@@ -1,6 +1,6 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.40 (Git Issue #143) · **Last updated:** 2026-12-18
+**Status:** v0.41 (Git Issue #133) · **Last updated:** 2026-12-18
 **Trace targets:** PRD v0.23 · DEVSPEC v0.37 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
@@ -78,6 +78,28 @@ rows next to each other in one table both keep theirs when the merge is resolved
 The constitution (`.specify/memory/constitution.md`, Principle III) asks every feature for API, repository-contract and
 service scenarios. Features without a repository of their own (`activity-library`, `home`, `language-assets`, `developer-spec`,
 `mcp`, `v2-format`, `v2-publish`) have none.
+
+### 2.1 Where a new test belongs
+
+Each rule is tested once, at the lowest layer that can prove it (Git Issue #133, decided in #80). This is about
+new tests; existing ones are not removed for it, and the only test of a behaviour is never removed. Coverage figures are
+not used to choose what to cut.
+
+| The rule is about | It is proved in | Not repeated in |
+|---|---|---|
+| A business rule (what is allowed, refused, defaulted, ordered, filtered) | a service scenario, with fakes | the API scenarios, the MCP scenarios |
+| Storage behaviour (what is kept, found, refused as taken, written atomically) | the repository contract, on the mock and on Postgres | the service scenarios |
+| The wiring of a route | the API scenarios: one happy path per route, the access and role checks, the error format, one scenario per error type per route | a second happy path, or the rule's every branch |
+| The wiring of an MCP tool | the MCP scenarios: one per tool showing it returns what the REST route returns, and its access check where the tool has one | the rule's branches |
+| A check one feature makes of another (a port wired in `src/app.ts`) | one API scenario per connection | the service scenarios of either feature |
+
+An API scenario that is the only test that two features are connected stays, even when it looks like a repeat.
+
+Example, `languages`: "the list can be limited to some statuses" is a scenario in `languages.service.feature`. A new
+rule of that kind (say, a second filter) gets one service scenario. The existing API file has several filter cases and
+they stay; new API scenarios keep one filter case, the one that proves the query parameter reaches the service, and the
+`400` for a bad value, and do not repeat each filter combination.
+Three scenarios for one rule (service, API, MCP) is what this section stops.
 
 ## 3. Shared test support (`test/support/`) [auto]
 
@@ -1361,3 +1383,4 @@ rollback of 0038 need the flag). Tests added by #63: the scenarios of the four f
 - 2026-12-18 — George Dzavashvili — Full gates of the CI-is-the-one-full-run branch (Git Issue #143, `specs/143-ci-one-full-run` T006): section 42 gives them for `6915e41` (typecheck, lint, `test:coverage` 4933 tests, `test:db` 2776 tests, all pass).
 - 2026-12-18 — George Dzavashvili — Review of CI is the one full test run (Git Issue #143, T007 to T018): section 43 defines the tests for the files a commit touches (the tests of each touched file's own folder, never `--findRelatedTests`, and `test:db` on the touched Postgres files with the threshold off), adds `npm run build` to the full gates, makes a change under `drizzle/` or to a `*.schema.ts` the trigger for the local `test:db`, stops for the person when CI stays red after two fix pushes, has the release session write the three results, runs the contract test for an `openapi.yaml` change and says a change with no feature folder follows the same rules; section 40's review starts once the living-document updates are in.
 - 2026-12-18 — George Dzavashvili — Merge of `develop` (`f05799b`, Git Issue #137, pull request 146) into the CI-is-the-one-full-run branch (Git Issue #143): both sides kept; this branch started under the old rule, so it adds no fragments, takes v0.40 above develop's stamped v0.39, and keeps every change-log line of both sides.
+- 2026-12-18 — George Dzavashvili — Section 2.1 says where a new test belongs: each rule is tested once, at the lowest layer that can prove it (Git Issue #133).
