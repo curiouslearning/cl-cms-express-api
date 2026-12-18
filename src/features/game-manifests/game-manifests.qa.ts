@@ -89,7 +89,14 @@ export function createQaLocation({ objects, root = DEFAULT_QA_ROOT, language, sl
     const inputs = await slots([manifest.langCode]);
     // The state is what it will be in QA: the publish rule leaves Development out. A language under test is often still
     // a draft, so it is taken as active here: only this file is kept, never an index entry.
-    const apps = assemblePublishedApps(inputs, manifest.langCode, { langCode: manifest.langCode, id: manifest.id, version: manifest.version, entries });
+    const apps = assemblePublishedApps(inputs, manifest.langCode, {
+      langCode: manifest.langCode,
+      id: manifest.id,
+      version: manifest.version,
+      // Written as QA: the file is what the manifest will be once promoted (the state is stored after the file).
+      state: 'qa',
+      entries,
+    });
     let files: ReadonlyMap<string, string>;
     try {
       files = generateV2Files({

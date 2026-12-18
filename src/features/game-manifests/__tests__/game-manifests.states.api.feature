@@ -112,6 +112,22 @@ Feature: Manifest states through HTTP: a live app never sees Development or QA (
       """
     Then the response status should be 403
 
+  Scenario: A language manifest in Development never reaches the live files, whatever its games (hard requirement)
+    Given the language "es" can be published with the app "ftm"
+    And the language manifest of "es" is in "development"
+    When I POST "/api/revisions"
+    Then the response status should be 201
+    And the content store index should list the languages "en"
+    And the content store should not hold "static/v2/languages/es.json"
+
+  Scenario: A language manifest in QA is published by Publish, and only by Publish (Story 4)
+    Given the language "es" can be published with the app "ftm"
+    And the language manifest of "es" is in "qa"
+    Then the content store should hold nothing under "static/v2/"
+    When I POST "/api/revisions"
+    Then the response status should be 201
+    And the content store index should list the languages "en, es"
+
   Scenario Outline: Bad requests
     When I POST "<url>" with:
       """

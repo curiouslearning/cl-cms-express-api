@@ -50,7 +50,7 @@ result, `Gates (fast mode): …`.
 
 ## Phase 4: Publish (US1, US2)
 
-- [ ] T006 Publish writes only language manifests in QA or Production: `PublishedManifest.state`, the list's
+- [X] T006 Publish writes only language manifests in QA or Production: `PublishedManifest.state`, the list's
   `manifest.state`, `isPublishableLanguage`, the preview drop reason `manifest-in-development` (revisions, Home's
   type, the MCP schema, OpenAPI). Scenarios: v2-publish generator (a Development manifest is not published; QA and
   Production are; no manifests port keeps the old rule), revisions preview (the reason), API (the hard requirement:

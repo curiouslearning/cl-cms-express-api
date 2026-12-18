@@ -104,7 +104,7 @@ const compareFiles = async (codes: readonly string[], given: LanguageAppsInputs)
       const manifest = await store.findLanguageManifest(code);
       if (!manifest) throw new Error(`No language manifest of "${code}"`);
       const entries = await store.findEntries([manifest.id]);
-      return assemblePublishedApps(inputs, code, { langCode: code, id: manifest.id, version: manifest.version, entries });
+      return assemblePublishedApps(inputs, code, { langCode: code, id: manifest.id, version: manifest.version, state: manifest.state, entries });
     }),
   );
   return { before, after: filesOf(lists) };

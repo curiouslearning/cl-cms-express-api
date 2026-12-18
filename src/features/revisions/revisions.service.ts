@@ -429,7 +429,9 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
   const dropReason = (entry: V2SnapshotLanguage | undefined): LanguageChange['reason'] => {
     if (entry === undefined) return 'deleted';
     const { status } = entry.language;
-    return status === 'active' ? 'no-visible-apps' : 'not-active';
+    if (status !== 'active') return 'not-active';
+    // #122: the language manifest was moved back to Development (by a later change of the rule's inputs).
+    return entry.apps.manifest?.state === 'development' ? 'manifest-in-development' : 'no-visible-apps';
   };
 
   /** Fills the drop reasons and the pack versions the pure diff leaves null. */

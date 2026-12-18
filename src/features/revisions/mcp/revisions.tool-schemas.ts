@@ -106,7 +106,7 @@ const appChange = z.object({
 const languageChange = z.object({
   langCode: z.string(),
   change,
-  reason: z.enum(['not-active', 'no-visible-apps', 'deleted']).nullable().describe('Why a dropped language leaves the index.'),
+  reason: z.enum(['not-active', 'no-visible-apps', 'deleted', 'manifest-in-development']).nullable().describe('Why a dropped language leaves the index.'),
   fields: z.array(z.string()).describe('Language fields that change (name, nativeName, englishName, script, direction, assets).'),
   apps: z.array(appChange).describe('Added, dropped and changed apps (at most maxItems).'),
   appsTotal: total('apps'),

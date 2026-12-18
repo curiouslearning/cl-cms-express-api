@@ -6536,7 +6536,7 @@ components:
         reason:
           description: Why a dropped language leaves the index; null otherwise.
           oneOf:
-            - { type: string, enum: [not-active, no-visible-apps, deleted] }
+            - { type: string, enum: [not-active, no-visible-apps, deleted, manifest-in-development] }
             - type: 'null'
         fields:
           type: array
@@ -6721,7 +6721,7 @@ components:
                           change: { type: string, enum: [added, dropped, changed] }
                           reason:
                             oneOf:
-                              - { type: string, enum: [not-active, no-visible-apps, deleted] }
+                              - { type: string, enum: [not-active, no-visible-apps, deleted, manifest-in-development] }
                               - type: 'null'
                           apps: { type: integer, minimum: 0, description: The number of app changes. }
                 - type: 'null'
@@ -6856,11 +6856,14 @@ components:
         langCode: { $ref: '#/components/schemas/LanguageCode' }
         manifest:
           type: [object, 'null']
-          description: '#121: the language manifest the list was built from, and its version; null when the language has none.'
-          required: [id, version]
+          description: >-
+            #121: the language manifest the list was built from, and its version; null when the language has none.
+            #122: its state; a language whose manifest is in `development` is not published.
+          required: [id, version, state]
           properties:
             id: { type: string }
             version: { type: integer, minimum: 1 }
+            state: { $ref: '#/components/schemas/GameManifestState' }
         visibleCount: { type: integer, minimum: 0, description: Apps Publish will ship (state on and no problem). }
         apps:
           type: array

@@ -603,6 +603,7 @@ export function createGameManifestsService({
         langCode: manifest.langCode,
         id: manifest.id,
         version: manifest.version,
+        state: manifest.state,
         entries: entries.filter((entry) => entry.manifestId === manifest.id),
       }));
     },

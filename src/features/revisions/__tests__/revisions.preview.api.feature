@@ -80,6 +80,21 @@ Feature: Preview what a publish would change (spec 036, CLT-220)
       { "changes": [{ "langCode": "es", "change": "dropped", "reason": "no-visible-apps" }] }
       """
 
+  Scenario: A language whose language manifest is back in Development is dropped for that reason (#122)
+    Given the language "en" can be published with the app "ftm"
+    And the language "es" can be published with the app "ftm"
+    And I am signed in as an editor
+    When I POST "/api/revisions"
+    Given the language manifest of "es" is in "development"
+    When I GET "/api/revisions/preview"
+    Then the response should match:
+      """
+      { "changes": [{ "langCode": "es", "change": "dropped", "reason": "manifest-in-development" }] }
+      """
+    Given the language manifest of "es" is in "qa"
+    When I GET "/api/revisions/preview"
+    Then the response field "changes" should be a list of 0 items
+
   Scenario: A changed title shows the old and the new title (AC2)
     Given the language "es" can be published with the app "ftm"
     And I am signed in as an editor

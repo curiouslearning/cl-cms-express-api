@@ -89,8 +89,10 @@ export const languageAppListSchema = z.object({
   apps: z.array(appSchema).describe('The language\'s apps, saved order first.'),
   visibleCount: z.number().describe('How many apps the next Publish shows.'),
   manifest: z
-    .object({ id: z.string(), version: z.number() })
+    .object({ id: z.string(), version: z.number(), state: z.enum(['development', 'qa', 'production']) })
     .nullable()
     .optional()
-    .describe('The language manifest the list is built from (game_manifests_get), and its version; null when the language has none.'),
+    .describe(
+      'The language manifest the list is built from (game_manifests_get), its version and its state; null when the language has none. A language whose manifest is in development is not published.',
+    ),
 });
