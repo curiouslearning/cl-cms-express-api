@@ -34,7 +34,7 @@ result, `Gates (fast mode): …`.
 
 ## Phase 3: Promote and move back (US3, US4)
 
-- [ ] T003 The QA location (`game-manifests.qa.ts`): `createQaLocation` (`write`, `remove`, `refreshIndex`) and
+- [X] T003 The QA location (`game-manifests.qa.ts`): `createQaLocation` (`write`, `remove`, `refreshIndex`) and
   `assertQaRoot`. Service scenarios (`game-manifests.qa.service.feature`): the file is the manifest's language file
   with `revision` = its version; the index lists the manifests in QA; remove deletes the file; a root inside
   `static/v2` or not key-safe is refused; a storage failure is 503.
