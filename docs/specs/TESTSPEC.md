@@ -566,8 +566,9 @@ bytes in a `<!-- bytes: … -->` block, with its size, MD5 and SHA-256). A drift
 refused when `CI` is set), so an update run never passes as a check.
 
 The document versions are pinned by scenarios: `game-developer-spec` 2.3 in `developer-spec.service.feature`,
-`developer-spec.api.feature` and `developer-spec.mcp.feature`; `parent-app-contract` 1.2 in the service and MCP files
-(Git Issue #121 pull request 3, which moved them from 2.2 and 1.1 with no sample change).
+`developer-spec.api.feature` and `developer-spec.mcp.feature`; `parent-app-contract` 1.3 in the service and MCP files
+(Git Issue #121 pull request 3 moved them from 2.2 and 1.1, Git Issue #122 the contract to 1.3, with no sample
+change).
 
 ## 30. Health checks (R-45) [auto]
 
@@ -1160,7 +1161,7 @@ language's summary or checks failing, and no languages. An API scenario with no 
 the harness seeds the fixtures, whose languages hold content and cannot be deleted. Tests added by #111: 24 scenarios
 (24 Jest tests), 7 of them after the review of pull request #126; none removed.
 
-## 46. Manifests (R-52, R-53) · 86 scenarios [auto]
+## 46. Manifests (R-52, R-53, R-54) · 86 scenarios [auto]
 
 Git Issue #121, `specs/121-manifests-api` (pull request 1: manifests exist and change; Publish does not read them
 yet). Placed after section 45 because sections are never renumbered; the change log stays last.
@@ -1175,6 +1176,10 @@ yet). Placed after section 45 because sections are never renumbered; the change 
 | `src/features/game-manifests/__tests__/game-manifests.mcp.feature` | 4 | test, db | R-38, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.expand.db.feature` | 1 | db | R-30, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.pin-lock.db.feature` | 4 | db | R-19, R-52 |
+| `src/features/game-manifests/__tests__/game-manifests.qa.service.feature` | 6 (1 outline) | test | R-54 |
+| `src/features/game-manifests/__tests__/game-manifests.state.db.feature` | 1 | db | R-44, R-54 |
+| `src/features/game-manifests/__tests__/game-manifests.states.service.feature` | 17 (4 outlines) | test | R-28, R-52, R-54 |
+| `src/features/game-manifests/__tests__/game-manifests.states.api.feature` | 12 (2 outlines) | test, db | R-05, R-32, R-54 |
 
 The review of pull request 2 (T050, T052) adds `pin-lock.db` (Postgres only, through the repositories as the app wires
 them): a pin written while a delete holds its version waits and is refused `UNKNOWN_VERSION`; a delete while a pin is
@@ -1198,6 +1203,25 @@ revisions (a newer unpinned upload does not ship, moving the pin does, off games
 version, a study manifest not published, revisions record their manifests, the rollback warning in the service, over
 HTTP and in `revisions_get_status`), §34 (the copy moves the manifests; 0037's rollback with a recorded step). In all
 39 scenarios added, 13 rewritten (they now move a pin first or expect the pinned version), none removed.
+
+Manifest states (Git Issue #122, `specs/122-manifest-states`) adds four files. `qa.service`: the QA location's files
+(a manifest as a v2 language file at its version, the index of the manifests in QA, no-cache, a refused root, a
+bucket error is 503). `state.db` (Postgres only): a row inserted without a state, as the previous image does, is
+Production, and an unknown state is refused by the check. `states.service`: promote (file, then state, then index;
+the event), the cross-check gate (`blocking` and `check-failed` refuse, a game that is off is not checked, a check
+that cannot run refuses), nothing to promote, wrong state, a stale version, a QA write failure that changes nothing,
+an index failure that is logged, move back, every write of a manifest in QA refused (nine writes and the Apps tab),
+writes in Development and Production keep the state, and `markPublished` (QA to Production with its file removed, a
+raced move back, deleted manifests passed over). `states.api`: the hard requirement (promoting writes only under
+`static/qa/`, never `static/v2/`; a language manifest in Development is never in the live files after Publish; one in
+QA is published only by Publish and becomes Production, its QA file gone), move back, the gate over HTTP, a stale
+version, bearer tokens and contributors refused, bad requests, a study in QA staying in QA, and a rollback changing
+no state. Elsewhere one scenario each in §46's repository (the state column), service (a new manifest in
+Development), adopt (the change-over makes Production), api (the state filter and field) and mcp (the state on the
+read tools); §23's generator (the rule by state, outline of three, and a language left out); §24's preview (the drop
+reason) and service (`onPublished`: reported after a recorded publish, a failure logged, nothing on a rollback or
+without manifests: three). 47 scenarios added; 2 rewritten (§29's developer-spec scenarios read the contract's
+version 1.3); none removed.
 
 Checks: the repository contract on the mock and on Postgres (one language manifest per language, list order, locked
 writes, deletes by language, a game listed twice refused on insert and write); the view (pinned and newest versions, newer available, a pinned version gone, the
