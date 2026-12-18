@@ -30,7 +30,7 @@ branch adds a migration). CI is the full run.
 
 ## Phase 2: Service
 
-- [ ] T003 [US1, US2] Service. `audit-log.service.ts`: `record` (id, three tries, then the error log; never throws)
+- [X] T003 [US1, US2] Service. `audit-log.service.ts`: `record` (id, three tries, then the error log; never throws)
   and `list`; `audit-log.types.ts`. Scenarios `__tests__/audit-log.service.feature`: a line is stored with a new id; a
   store that fails once is retried and stores one line; a store that always fails logs `audit entry not recorded`
   with the line's fields after three tries and resolves; the list maps records to the public shape, newest first.

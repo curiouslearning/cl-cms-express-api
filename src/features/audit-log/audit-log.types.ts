@@ -17,3 +17,32 @@ export interface AuditReason {
   code: string;
   message: string;
 }
+
+/** Who acted: the signed-in person's user id and their email at the time. */
+export interface AuditActor {
+  userId: string;
+  email: string;
+}
+
+/** One audit entry as the read route answers it. */
+export interface AuditEntry {
+  id: string;
+  kind: AuditKind;
+  outcome: AuditOutcome;
+  /** ISO 8601, UTC. */
+  at: string;
+  actor: AuditActor;
+  revision: number | null;
+  rollbackOf: number | null;
+  languages: string[];
+  manifests: AuditManifestRef[];
+  reason: AuditReason | null;
+}
+
+/** One page of the audit log, newest first; `total` counts every entry the filter matches. */
+export interface AuditEntryList {
+  items: AuditEntry[];
+  total: number;
+  limit: number;
+  offset: number;
+}

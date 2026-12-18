@@ -5,3 +5,6 @@ export type { AuditKind, AuditManifestRef, AuditOutcome, AuditReason } from './a
 export type { AuditEntryRecord, AuditLogRepository } from './audit-log.repository';
 export { createMockAuditLogRepository } from './audit-log.repository.mock';
 export { createPostgresAuditLogRepository } from './audit-log.repository.postgres';
+export type { AuditActor, AuditEntry, AuditEntryList } from './audit-log.types';
+export { createAuditLogService, NOT_RECORDED_MESSAGE, RECORD_ATTEMPTS } from './audit-log.service';
+export type { AuditEntryInput, AuditLogService, AuditRecorder } from './audit-log.service';
