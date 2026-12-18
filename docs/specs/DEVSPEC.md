@@ -2356,9 +2356,16 @@ method is routed (404). No MCP tool.
   rollbackOf, languages, manifests, reason }` and adds a random UUID as `id`.
 - It is called after the action's own outcome is recorded, and never throws. It tries `append` up to 3 times
   (`RECORD_ATTEMPTS`; an append of an id already stored keeps the first, so a write that succeeded but answered an
-  error is not doubled). After the third failure it logs `audit entry not recorded` at error level with `entry` (every
+  error is not doubled), waiting 200 ms after the first failure and 1 s after the second (the wait is an injected
+  `delay`, so tests do not wait). After the third failure it logs `audit entry not recorded` at error level with `entry` (every
   field, `at` as ISO) and `err` (`errorFields`, no stack; a database error's message is left out), and resolves. The
   revision row still holds who, when and the outcome.
+- What the log does not promise (found by the independent review of Git Issue #63, and decided: best effort with the
+  error-log fallback). The entry is written before the publish answers, so a slow audit store delays the answer by
+  the tries and their waits (about 1.2 s of waiting at most, plus the store's own time). An entry can be lost: when the
+  process dies between the revision being recorded and the entry being appended, nothing holds it but the revision
+  row; and when all three tries fail, it exists only in the error log line `audit entry not recorded`. An alert on
+  that log line belongs to the infra repo and is not built here.
 - An entry holds no token, request body, generated file, error `details` or storage error text.
 - For Git Issue #122: `promote` (Development to QA) and `demote` (QA to Development) are already allowed kinds; a call
   passes `revision: null`, `rollbackOf: null`, `languages: [<langCode>]` and `manifests: [{ langCode, manifestId,

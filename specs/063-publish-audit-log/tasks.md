@@ -70,7 +70,7 @@ branch adds a migration). CI is the full run.
   failed try and 1 s after the second, none after the last; still never throws. Scenarios in
   `audit-log.service.feature`: no wait when the first try works; one wait of 200 ms after one failure; waits of 200 ms
   then 1 s when all three fail.
-- [ ] T012 [M2] Documents: DEVSPEC section 40 says what the review found (the entry is written before the answer, so a
+- [X] T012 [M2] Documents: DEVSPEC section 40 says what the review found (the entry is written before the answer, so a
   slow store delays it by the tries; an entry can be lost if the process dies between the revision record and the
   append, or when all tries fail, when only the error log line `audit entry not recorded` holds it; an alert on that
   line belongs to the infra repo, not built here); PRD R-54 says best effort with the log fallback.

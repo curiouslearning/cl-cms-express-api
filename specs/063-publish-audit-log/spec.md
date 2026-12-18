@@ -148,6 +148,11 @@ An admin reads the audit log, newest first, a page at a time, optionally narrowe
   (searchable, and enough to re-enter it). The revision row keeps who, when and the outcome as a second record.
   Writing an "intent" line before the publish was rejected: it would need an update (not append-only) or a second
   line per action, and it would make Publish depend on the log being up.
+- Q: Can a publish succeed with no stored entry? → A: Yes (decided by the project owner on 2026-12-19, after the
+  independent review): writing the entry is best effort with the error-log fallback. A slow store delays the answer by
+  the tries and their waits (200 ms, then 1 s); an entry is lost if the process dies between the revision being
+  recorded and the append, and when all tries fail it exists only as the log line `audit entry not recorded`. An alert
+  on that line belongs to the infra repo (not built here).
 - Q: Kinds for #122 now? → A: Yes: `promote` and `demote` are allowed kinds already, so #122 needs no migration; it
   sets `revision` and `rollbackOf` to none and lists the manifest's language and manifest version.
 - Q: Who is "who"? → A: The user id and the email of the signed-in person (#118 moves older fields to ids; both kept).
