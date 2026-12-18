@@ -4,7 +4,7 @@
 **Trace targets:** PRD v0.23 · DEVSPEC v0.37 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
-how to run them, which requirement (R-01 to R-53, defined in the PRD) each test group checks, which checks are done by
+how to run them, which requirement (R-01 to R-54, defined in the PRD) each test group checks, which checks are done by
 hand, and what counts as passing. It introduces no behaviour: behaviour is in the DEVSPEC, requirements in the PRD.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the tests or the app, except where a
@@ -820,7 +820,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-31 | §22 `v2-format.*`; §23 `v2-publish.*`; `content-store.service` |
 | R-32 | §24 `revisions.api`, `.service`, `.snapshot`, `.start`, `.access.api`; `v2-publish.*`. The real CDN purge: not automated (it does nothing yet, CLT-216) |
 | R-33 | `revisions.preview.api`, `revisions.diff` |
-| R-34 | `revisions.history.api`, `revisions.rollback.api`, `revisions.access.api`, `revisions.repository`, `revisions.service` (a rollback that cannot be recorded, and its advice to roll back again, Git Issue #71) |
+| R-34 | `revisions.history.api`, `revisions.rollback.api`, `revisions.access.api`, `revisions.repository`, `revisions.service` (a rollback that cannot be recorded, and its advice to roll back again, Git Issue #71); §47 `audit-log.publish.api` (each rollback is logged) |
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
 | R-36 | §25 `manifests.*` |
 | R-37 | §26 `publishing.*` |
@@ -828,7 +828,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature |
-| R-42 | Partly: per-feature scenarios that check who and when fields (uploads, snapshots, overrides, activations, revisions, requirements versions, user removal). No dedicated audit test, as there is no audit log |
+| R-42 | Partly: per-feature scenarios that check who and when fields (uploads, snapshots, overrides, activations, revisions, requirements versions, user removal); the audit log of Publish and rollback in §47 (R-54). No test that every write is logged (Git Issue #118) |
 | R-43 | Not automated |
 | R-44 | §34 migrations, rollback, scripts, client, start-up (with the manifests change-over, `startup.db`); §46 `game-manifests.adopt.service`; `repositories.*`, `data-source.service`; `apps.mirror.api`, `apps.startup.api`, `languages.defaults.db` |
 | R-45 | §30 health; §31 CORS, the `Origin` check (`origin.api`), security headers, logging, rate limits; §32 config; §35 container, shutdown, CI scripts, workflows; CI jobs (section 5). The deploy itself: cl-cms-infra-tofu, not this repo |
@@ -840,6 +840,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-51 | §45 `home.api` (through HTTP, on mocks and on Postgres: access, the seeded summary, after a publish, UI text, a running publish, a retired language), `home.service` (every count, row and table rule with fakes, the preview's error). The Home page itself: web repo |
 | R-52 | §46 `game-manifests.repository` (mock and Postgres), `.service`, `.adopt.service`, `.api`, `.mcp`; §11 `languages.api` and `languages.service` (a new language's manifest, a deleted language's manifests); §34 `startup.db`, `rollback.db` (the down of 0036) |
 | R-53 | §46 `game-manifests.view.service`, `.service`, `.api`; §21 `language-apps.assemble.service` (`assembleManifestApps`) |
+| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (admins only, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `rollback.db` (0038) |
 
 ## 40. Checks done by hand [manual]
 
@@ -1217,6 +1218,32 @@ codes; 403 for contributors and upload tokens; an editor's `edit` token allowed 
 open for several apps, none for no apps, other errors thrown), `startup.db` and `rollback.db` (§34). Tests added by
 #121: 84 scenarios (73 here, 11 in other sections), 10 of them by the review of pull request #130; none removed. Checked by hand later: SC-007 (speed on a copy of real data,
 before `develop` goes into `main`).
+
+## 47. Audit log (R-54) · 25 scenarios [auto]
+
+Git Issue #63, `specs/063-publish-audit-log`. Placed after section 46 because sections are never renumbered; the
+change log stays last.
+
+| File | Scenarios | Runs in | R-ids |
+|---|---|---|---|
+| `src/features/audit-log/__tests__/audit-log.repository.feature` | 4 | test, db | R-54 |
+| `src/features/audit-log/__tests__/audit-log.service.feature` | 4 | test | R-54 |
+| `src/features/audit-log/__tests__/audit-log.api.feature` | 8 (3 outlines) | test, db | R-02, R-41, R-54 |
+| `src/features/audit-log/__tests__/audit-log.publish.api.feature` | 9 | test, db | R-05, R-34, R-54 |
+
+Checks: the repository contract on the mock and on Postgres (an entry reads back whole; newest first, ties the
+later-stored first; paging; kind and time-range filters with `from` inclusive and `to` exclusive; a repeated id keeps
+the first entry); the service (a new id; a store failing once is retried and keeps one entry; a store failing three
+times leaves the whole entry in the error log and recording still resolves; the public shape); over HTTP on mocks and
+Postgres (an admin reads, pages and filters; malformed queries 400; editors and contributors 403, signed out 401;
+`POST`, `PUT`, `PATCH` and `DELETE` 404 and the log unchanged); and the publish hook: a publish that works (its
+languages and its language manifest), one refused for a missing file (its revision and reason), one refused while
+another runs (no revision), a write failing part-way (the languages it was sending), a rollback that works (each of
+three actions one entry), a rollback to the live revision and to an unknown one (failed), the audit store refusing
+every write (the publish still answers 201 and the error log holds the entry), and requests refused by the route's
+guards (no entry). Elsewhere: one step in `revisions.service.feature` (§24: an unexpected error's entry is
+`INTERNAL_ERROR` without the error's text) and one scenario in `rollback.db.feature` (§34: a stored entry makes the
+rollback of 0038 need the flag). Tests added by #63: 26 scenarios (25 here, 1 in §34); none removed.
 
 ## 44. Change log
 
