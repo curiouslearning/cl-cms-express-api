@@ -989,7 +989,8 @@ game (`ftm`) or one book of a game (`crwp:the-cat`) in one language; it is not a
 takes `language` (the code, trimmed and lower-cased as on REST) and returns the language's app list as
 `GET /api/languages/:code/apps` does: `{ langCode, apps, visibleCount, manifest }`, each app with its `appKey`, `state`,
 `title`, `defaultTitle`, `isDefaultTitle`, `order`, `packs`, `icon`, `engine`, `problems` and `visible`. Since #121 the
-list is the language manifest (`manifest: { id, version }`, as `game_manifests_get` reads it): its games in order with
+list is the language manifest (`manifest: { id, version, state }`, as `game_manifests_get` reads it; a language whose
+manifest is in `development` is not published, #122): its games in order with
 the versions it pins (each pack with `newest`, the newest version of its part), then the games that have a language
 pack but are not in it, as `removed`. Every write changes the language manifest (a new version, recorded with the
 token's owner) and keeps the old override rows in step. Titles are text a person typed, and the descriptions say so. No tool publishes or rolls back, and none moves a single
@@ -1105,7 +1106,13 @@ and Publish builds the language's file from it: the pinned versions ship, and a 
 pilot and other manifests are kept but not published (#65). Both tools are read-only and open to any token, and show
 people as `{ userId, role, active }`, never by email.
 
-No tool changes a manifest (#122). An editor adds a game or moves a pin with the REST writes (`POST
+Each manifest has a `state` (#122): `development` (new manifests start here), `qa` (frozen: every change, REST, Apps
+tab or language app tool, answers 409 `MANIFEST_IN_QA`) or `production` (reached only through Publish; manifests that
+existed before #122 are here). No tool changes a state: promoting to QA (`POST /api/game-manifests/:id/promotion`,
+refused while a game that would ship fails its asset check) and moving back (`POST /api/game-manifests/:id/demotion`)
+need a person's session, as Publish does. A language manifest in `development` is never in the live files.
+
+No tool changes a manifest. An editor adds a game or moves a pin with the REST writes (`POST
 /api/game-manifests/:id/entries`, `PUT /api/game-manifests/:id/entries/:appKey/pins/:kind` with `{ itemId }`), or
 through the Apps tab and the language app tools above, which write the language manifest (removing a game and adding
 it back pins the newest ready version of every part, the newest if none is ready yet, which then shows as a problem,
@@ -1119,8 +1126,9 @@ them as `pinnedBy`). After a rollback the next Publish ships the pins again, not
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ language?, purpose?, maxItems? }` (`maxItems` 1 to 200, default 50). Returns `{ items, total, truncated }`:
-the manifests as `GET /api/game-manifests` lists them (#121), with `createdBy` and `updatedBy` as
+Input `{ language?, purpose?, state?, maxItems? }` (`maxItems` 1 to 200, default 50; `state` is `development`, `qa` or
+`production`, #122). Returns `{ items, total, truncated }`: the manifests as `GET /api/game-manifests` lists them
+(#121), each with its `state`, with `createdBy` and `updatedBy` as
 `{ userId, role, active }` or null for `system` (the start-up step and a new language make language manifests).
 
 ### `game_manifests_get`
@@ -1132,7 +1140,7 @@ Input exactly one of `{ id }` or `{ language }` (that language's language manife
 `maxItems?` (1 to 200, default 50). Returns the manifest as `GET /api/game-manifests/:id` does, people as above, with
 `entries` and `available` capped at `maxItems` and their `…Total` and `…Truncated`. `includeChecks` checks only the
 entries the answer keeps, reading the language's library once. An unknown id or language is
-`NOT_FOUND`; both or neither of `id` and `language` is `VALIDATION`. No tool changes a manifest (#122).
+`NOT_FOUND`; both or neither of `id` and `language` is `VALIDATION`. No tool changes a manifest or its state (#122).
 
 ## The upsert workflow
 

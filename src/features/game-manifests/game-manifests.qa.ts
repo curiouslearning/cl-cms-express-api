@@ -7,8 +7,8 @@ import type { GameManifestRecord, StoredGameManifest } from './game-manifests.re
 
 /**
  * The QA location (#122): where promoting a manifest writes its file, for a QA build of the parent app. One root in the
- * content bucket, set once (`buildCms({ qaRoot })`); the reading contract is still to be confirmed with the parent app
- * team (`docs/game-developer-spec/parent-app-contract.md`, "QA builds").
+ * content bucket, set once (`buildCms({ revisions: { qaRoot } })`); the reading contract is still to be confirmed with
+ * the parent app team (`docs/game-developer-spec/parent-app-contract.md`, section 17, "QA builds").
  */
 export const DEFAULT_QA_ROOT = 'static/qa';
 
