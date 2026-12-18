@@ -79,6 +79,26 @@ The constitution (`.specify/memory/constitution.md`, Principle III) asks every f
 service scenarios. Features without a repository of their own (`activity-library`, `home`, `language-assets`, `developer-spec`,
 `mcp`, `v2-format`, `v2-publish`) have none.
 
+### 2.1 Where a new test belongs
+
+Each rule is tested once, at the lowest layer that can prove it (Git Issue #133, decided in #80). This is about
+new tests; existing ones are not removed for it, and the only test of a behaviour is never removed. Coverage figures are
+not used to choose what to cut.
+
+| The rule is about | It is proved in | Not repeated in |
+|---|---|---|
+| A business rule (what is allowed, refused, defaulted, ordered, filtered) | a service scenario, with fakes | the API scenarios, the MCP scenarios |
+| Storage behaviour (what is kept, found, refused as taken, written atomically) | the repository contract, on the mock and on Postgres | the service scenarios |
+| The wiring of a route | the API scenarios: one happy path per route, the access and role checks, the error format, one scenario per error type per route | a second happy path, or the rule's every branch |
+| A check one feature makes of another (a port wired in `src/app.ts`) | one API scenario per connection | the service scenarios of either feature |
+
+An API scenario that is the only test that two features are connected stays, even when it looks like a repeat.
+
+Example, `languages`: "the list can be limited to some statuses" is a scenario in `languages.service.feature`. A new
+rule of that kind (say, a second filter) gets one service scenario. The API scenarios keep the one filter that proves
+the query parameter reaches the service and the `400` for a bad value; they do not repeat each filter combination.
+Three scenarios for one rule (service, API, MCP) is what this section stops.
+
 ## 3. Shared test support (`test/support/`) [auto]
 
 | File | What it gives the scenarios |
