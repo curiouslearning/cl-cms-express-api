@@ -72,6 +72,8 @@ tags:
     description: 'The per-language asset library (spec 019): counts, filtered lists and detail over graphemes, phonemes, syllables, words and sentences, and snapshots.'
   - name: requirements
     description: 'Game asset requirements (POC, CLT-129): what a game, or one of its books, needs from a language library, with versions, activation, a change log and checks of one language.'
+  - name: audit-log
+    description: 'The audit log (Git Issue #63): who published or rolled back, when, what went out and the outcome. Append-only; admins read it.'
   - name: revisions
     description: 'Publishing the v2 files to the content bucket and the live revision (spec 032).'
   - name: developer-spec
@@ -1751,6 +1753,44 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /api/audit-log:
+    get:
+      tags: [audit-log]
+      operationId: listAuditEntries
+      summary: The audit log, newest first, a page at a time (Git Issue #63)
+      description: >-
+        One entry per Publish and per rollback (and, with #122, per promote and demote): who (user id and email), when,
+        the revision, the revision rolled back to, the languages sent with the manifest and manifest version of each,
+        and the outcome, with the reason when it failed. Entries are never changed or deleted: the log has no other
+        route. Ties in time list the later-recorded entry first. Admins only.
+      x-roles: [admin]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 2147483647, default: 0 }
+        - name: kind
+          in: query
+          schema: { type: string, enum: [publish, rollback, promote, demote] }
+        - name: from
+          in: query
+          description: Entries at or after this instant (ISO 8601 with an offset or `Z`); not after `to`.
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          description: Entries before this instant (ISO 8601 with an offset or `Z`).
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: The page; `total` counts every entry the filter matches.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditEntryList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/revisions:
     get:
       tags: [revisions]
@@ -6349,6 +6389,48 @@ components:
                     code: { type: string }
                     message: { type: string }
                 - type: 'null'
+    AuditEntry:
+      type: object
+      required: [id, kind, outcome, at, actor, revision, rollbackOf, languages, manifests, reason]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [publish, rollback, promote, demote] }
+        outcome: { type: string, enum: [succeeded, failed] }
+        at: { type: string, format: date-time }
+        actor:
+          type: object
+          required: [userId, email]
+          properties:
+            userId: { type: string }
+            email: { type: string }
+        revision: { type: [integer, 'null'], description: The revision recorded; null when none was started. }
+        rollbackOf: { type: [integer, 'null'], description: The revision a rollback put back; null otherwise. }
+        languages: { type: array, items: { type: string }, description: The language codes of the files sent, in file order. }
+        manifests:
+          type: array
+          description: The manifest and manifest version behind each language, when known.
+          items:
+            type: object
+            required: [langCode, manifestId, version]
+            properties:
+              langCode: { type: string }
+              manifestId: { type: string }
+              version: { type: integer }
+        reason:
+          type: [object, 'null']
+          description: Failed only; the code and message the caller got.
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+    AuditEntryList:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 1 }
+        offset: { type: integer, minimum: 0 }
     RevisionList:
       type: object
       required: [items, total, limit, offset]

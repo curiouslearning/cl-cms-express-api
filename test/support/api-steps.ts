@@ -11,6 +11,7 @@ import request, { type Response, type Test } from 'supertest';
 // The explicit `.js` lets Node's ES module loader find the file (ajv has no `exports` map).
 import Ajv2020 from 'ajv/dist/2020.js';
 import { ftmDefinitionFixture, ftmEnglishStarterFixture, ftmSchemaFixture, ftmSchemaVersionFixture, type Definition } from '@/features/apps';
+import type { AuditKind } from '@/features/audit-log';
 import { mockDeleteGraphemeBehindGuard } from '@/features/phonics';
 import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
@@ -430,6 +431,25 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     const snapshots = ctx.repositories.library.snapshots;
     const latest = snapshots.latest.bind(snapshots);
     snapshots.latest = (code) => (code === lang ? Promise.reject(new Error('the snapshots failed on purpose')) : latest(code));
+  });
+
+  /** Git Issue #63: audit entries by the editor, stored through the repository (each lists the language "es"). */
+  given('the audit log holds:', async (rows: Record<string, string>[]) => {
+    for (const row of rows) {
+      await ctx.repositories.auditLog.append({
+        id: row['id'] ?? '',
+        kind: row['kind'] as AuditKind,
+        outcome: row['outcome'] as 'succeeded' | 'failed',
+        at: new Date(row['at'] ?? ''),
+        actorUserId: MOCK_USER_IDS.editor,
+        actorEmail: MOCK_USERS.editor,
+        revision: row['revision'] ? Number(row['revision']) : null,
+        rollbackOf: row['rollbackOf'] ? Number(row['rollbackOf']) : null,
+        languages: ['es'],
+        manifests: [],
+        reason: row['outcome'] === 'failed' ? { code: 'MISSING_FILES', message: 'A file is missing' } : null,
+      });
+    }
   });
 
   given(/^a publish started by "(.*)" (?:(\d+) minutes ago )?is running$/, async (email: string, minutes: string | undefined) => {

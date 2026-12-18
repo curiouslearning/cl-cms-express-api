@@ -37,7 +37,7 @@ branch adds a migration). CI is the full run.
 
 ## Phase 3: Route
 
-- [ ] T004 [US2, US3] Route. `audit-log.validation.ts`, `audit-log.routes.ts`, `auditLogModule` in `index.ts`; mounted
+- [X] T004 [US2, US3] Route. `audit-log.validation.ts`, `audit-log.routes.ts`, `auditLogModule` in `index.ts`; mounted
   at `/api/audit-log` (signed-in) in `src/app.ts`; `docs/openapi.yaml` (`listAuditEntries`, `x-roles: [admin]`,
   schemas). Scenarios `__tests__/audit-log.api.feature` (+ `.api.steps.ts`): an admin reads lines stored through the
   repository, newest first; filters; 400s; editor and contributor 403; anonymous 401; `POST`, `PUT`, `PATCH`,
