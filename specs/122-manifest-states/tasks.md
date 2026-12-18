@@ -67,7 +67,7 @@ result, `Gates (fast mode): …`.
   a manifest in Development or QA is never in the live files), `docs/mcp-tools.md` (the state on the manifest tools),
   their versions where they carry one.
 - [X] T009 PRD: R-54 (new), R-28, R-32, R-33, R-52, R-05; the traceability rows; fragment `docs/specs/changes/122-prd.md`.
-- [ ] T010 DEVSPEC: section 39 (states, routes, rules, error codes, QA location, ports), 25 (Publish rule, drop
+- [X] T010 DEVSPEC: section 39 (states, routes, rules, error codes, QA location, ports), 25 (Publish rule, drop
   reason, `onPublished`), 6.3 (promote and move back of a manifest are session-only), the migration row; fragment
   `122-devspec.md`.
 - [ ] T011 TESTSPEC: the new feature files' rows, the scenarios; fragments `122-testspec.md` and
