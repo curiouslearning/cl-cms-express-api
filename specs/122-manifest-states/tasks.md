@@ -70,5 +70,5 @@ result, `Gates (fast mode): …`.
 - [X] T010 DEVSPEC: section 39 (states, routes, rules, error codes, QA location, ports), 25 (Publish rule, drop
   reason, `onPublished`), 6.3 (promote and move back of a manifest are session-only), the migration row; fragment
   `122-devspec.md`.
-- [ ] T011 TESTSPEC: the new feature files' rows, the scenarios; fragments `122-testspec.md` and
+- [X] T011 TESTSPEC: the new feature files' rows, the scenarios; fragments `122-testspec.md` and
   `122-testspec-42.md` (the local `test:db` run). UISPEC unchanged (the Manifests page is the web repository's, #123).
