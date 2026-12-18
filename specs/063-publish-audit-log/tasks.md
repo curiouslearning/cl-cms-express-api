@@ -54,7 +54,7 @@ branch adds a migration). CI is the full run.
 
 ## Phase 5: Living documents
 
-- [ ] T006 `docs/specs/PRD.md`: R-54, R-42's note, R-34, the traceability table; fragment `docs/specs/changes/63-prd.md`.
+- [X] T006 `docs/specs/PRD.md`: R-54, R-42's note, R-34, the traceability table; fragment `docs/specs/changes/63-prd.md`.
 - [ ] T007 `docs/specs/DEVSPEC.md`: the audit log section (table, port, route, roles), section 35's line, the revisions
   section's hook, the migrations list; fragment `docs/specs/changes/63-devspec.md`.
 - [ ] T008 `docs/specs/TESTSPEC.md`: a new section for the audit log with its feature files, R-54's and R-42's rows

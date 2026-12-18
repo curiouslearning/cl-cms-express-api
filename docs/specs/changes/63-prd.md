@@ -1,0 +1,1 @@
+- George Dzavashvili — Audit log for Publish and rollback (Git Issue #63): R-54 added, an append-only audit log of every Publish and rollback with who, when, what went out and the outcome, read by admins; R-34 and R-42 point at it.

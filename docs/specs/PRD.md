@@ -171,7 +171,7 @@ hidden or read-only in the web app).
 | R-31 | Published files must follow the v2 format (index of languages, one file per language, per-pack manifests with size and MD5, icons), be validated against its JSON Schema before writing, and list languages alphabetically by English name ignoring case and accents. | API `v2-format`, `v2-publish`; published files |
 | R-32 | An editor with a session must be able to publish: the CMS generates the files from current data (only `active` languages with at least one visible app; each language's file from its language manifest, with the versions it pins; other manifests are not published), records which manifest and manifest version each language file came from, checks that every pack and icon they point to exists, writes the language files then the index, asks the CDN to purge, and records a numbered revision with its files; one publish runs at a time. **Partly built:** the CDN purge does nothing yet (CLT-216); files carry a 60-second cache time. | API `revisions`; web `publish` |
 | R-33 | Staff must be able to preview what a publish would change against the live revision, language by language and app by app, with the problems that keep apps out, without writing anything. When the live revision is a rollback, the preview warns that publishing sends the manifests' current pins again and names each app whose pins differ from the live files; it never stops a Publish. An AI client can read the same, with the live revision, through a read-only MCP tool. | API `revisions`; web `publish`; MCP |
-| R-34 | Staff must be able to see the live revision and the revision history, and an editor with a session must be able to roll back to an earlier published revision. | API `revisions`; web `publish` |
+| R-34 | Staff must be able to see the live revision and the revision history, and an editor with a session must be able to roll back to an earlier published revision. Each Publish and each rollback is recorded in the audit log (R-54). | API `revisions`, `audit-log`; web `publish` |
 
 ### 6.9 Old publishing model (kept, being retired)
 
@@ -194,12 +194,13 @@ hidden or read-only in the web app).
 | ID | Requirement | Delivered by |
 |---|---|---|
 | R-41 | All input must be validated before use, and every REST error must use one envelope `{ error: { code, message, details? } }` with HTTP status codes (the OAuth endpoints answer in the OAuth error format or with an HTML page, and MCP transport errors in JSON-RPC); the API must match its OpenAPI contract (routes, security, roles, error codes). | API all features, `docs/openapi.yaml`; web shows the messages |
-| R-42 | Writes must record who did them and when (uploads, schema and content versions, requirements versions, overrides, revisions, snapshots, user deactivation). **Partly built:** these are per-table fields; there is no separate audit log. | API all writing features |
+| R-42 | Writes must record who did them and when (uploads, schema and content versions, requirements versions, overrides, revisions, snapshots, user deactivation). **Partly built:** these are per-table fields; the separate audit log covers only Publish and rollback so far (R-54); logging every write is Git Issue #118. | API all writing features |
 | R-43 | The CMS must hold no learner data: only content, language assets and staff accounts (emails, roles, a note per user, tokens, and sessions with the Google profile name and picture). | API, web |
 | R-44 | Data must persist in PostgreSQL through committed migrations, each with a down file or a note saying it is irreversible, applied expand/contract so the previous image still works; operators can see the schema head and roll back, and can run the one-off catch-ups that bring data written by older releases up to today's rules (`register-library` for the library registry of R-10, `backfill-packs` for the packs and icons of R-18), each with a dry run first and safe to run again. One change-over runs by itself at start-up, before anything is served: each language without a language manifest gets one from its app list (R-52, Git Issue #121), and, once, at the first start of the release where Publish reads them, every language manifest nobody has edited is made again from the app list of that moment; it makes nothing on later starts, and a failure stops the start. An in-memory data source serves tests and CI. | API `drizzle/`, `src/shared/db` |
 | R-45 | The API must be operable: liveness and readiness checks, per-IP rate limits, request ids, JSON logs without secrets, graceful shutdown, security headers, CORS, refusal of signed-in changes sent from another site (the `Origin` check), and a container image deployed to the test environment by CI. CI must prove on every pull request into `main` that the built server boots and answers its liveness and readiness checks. | API `health`, `src/shared/http`, `.github/` |
 | R-46 | The web app must stay usable and accessible: error screens per section and for an unreachable server, keyboard use, and zero automated accessibility violations per page and role. | web `src/app`, `auth` |
 | R-50 | Operators must be able to copy an environment's content (languages, the language library and its media, engines, game files with their packs and icons, the requirement lists, apps with their schemas and gameplay data, each language's app list and its manifests) into an empty environment: an export into a bundle with checksums and row digests, read from one consistent snapshot, that leaves users, sessions, tokens, upload bookkeeping, publish history and old-model data behind and can leave named languages behind; a load that is a dry run unless asked to apply, refuses a damaged bundle, the wrong or source deployment, stores not meant for the target, another schema head, or a target that already holds content, writes the files before the rows, and points the gameplay documents' resolved media URLs at the target's API; and a verify report of the target against the bundle that compares row contents, not only counts. A runbook covers the move from test to prod, its undo and a commit whose outcome is unknown. **Not yet cleared to run against production:** the review findings listed at the top of `docs/content-copy.md` and the runbook are fixed (Git Issue #105) but stay listed until a trial and that review accept the fixes. | API `src/shared/db/copy`, `docs/content-copy.md`, `docs/prod-cutover-runbook.md` |
+| R-54 | Every Publish and every rollback must add one entry to an append-only audit log, whatever its outcome: who (the signed-in person's user id and email), when, the revision it recorded, the revision a rollback put back, the languages it sent with the manifest and manifest version of each, and whether it succeeded or failed, with the reason. No entry is ever changed or deleted. A failure to write an entry must neither change the action's answer nor lose the entry (it goes to the server's error log). Admins must be able to read the log a page at a time, newest first, narrowed by kind and time range. Promote and demote join it with Git Issue #122. **Partly built:** no web page yet (Git Issue #63's web part); who may export it and how long entries are kept are open. | API `audit-log`, `revisions` |
 
 ### 6.12 Home
 
@@ -287,7 +288,7 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 | R-31 | `v2-format`, `v2-publish` | none |
 | R-32 | `revisions`, `v2-publish` | `publish` |
 | R-33 | `revisions` (and its `mcp/` module) | `publish` |
-| R-34 | `revisions` | `publish` |
+| R-34 | `revisions`, `audit-log` | `publish` |
 | R-35 | `content-items` | `inventory` (hidden) |
 | R-36 | `manifests` | `manifests` (unreachable) |
 | R-37 | `publishing` | `publish` |
@@ -295,7 +296,7 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 | R-39 | `mcp-oauth` | none |
 | R-40 | `developer-spec` | none |
 | R-41 | all (`src/shared/http`) | all (`src/shared/api`) |
-| R-42 | all writing features | none |
+| R-42 | all writing features, `audit-log` | none |
 | R-43 | all | all |
 | R-44 | `src/shared/db` (with `register-library` and `backfill-packs`), `drizzle/` | none |
 | R-45 | `health`, `src/shared/http`, `scripts/ci/` | none |
@@ -307,6 +308,7 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 | R-51 | `home` | none yet (the Home page, Git Issue #111) |
 | R-52 | `game-manifests` (and its `mcp/` module), `languages`, `revisions` | none yet (Git Issue #123) |
 | R-53 | `game-manifests`, `language-apps` (`assemblePublishedApps`), `content-items` | none yet (Git Issue #123) |
+| R-54 | `audit-log`, `revisions` | none yet (Git Issue #63) |
 
 ## 11. Change log
 
