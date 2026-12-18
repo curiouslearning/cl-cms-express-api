@@ -128,6 +128,40 @@ Feature: Manifest states through HTTP: a live app never sees Development or QA (
     Then the response status should be 201
     And the content store index should list the languages "en, es"
 
+  Scenario: Publishing a language manifest in QA makes it Production and takes its file out of QA (Story 4)
+    Given the language manifest of "en" is in "development"
+    And I sign in with a session as an editor
+    When I GET "/api/game-manifests?purpose=language&language=en"
+    Then I remember the response field "items.0.id" as "en"
+    When I POST "/api/game-manifests/{{en}}/promotion" with:
+      """
+      {}
+      """
+    Then the response status should be 200
+    And the content store should hold "static/qa/manifests/{{en}}.json" typed "application/json" with Cache-Control "no-cache"
+    When I POST "/api/revisions"
+    Then the response status should be 201
+    And the content store index should list the languages "en"
+    And the content store should not hold "static/qa/manifests/{{en}}.json"
+    And the content store file "static/qa/index.json" field "manifests" should equal []
+    When I GET "/api/game-manifests/{{en}}"
+    Then the response field "state" should equal "production"
+
+  Scenario: A study in QA is never published and stays in QA; a rollback changes no state (Story 4)
+    Given I sign in with a session as an editor
+    When I POST "/api/game-manifests/{{study}}/promotion" with:
+      """
+      {}
+      """
+    And I POST "/api/revisions"
+    Then the response status should be 201
+    And the content store should hold "static/qa/manifests/{{study}}.json" typed "application/json" with Cache-Control "no-cache"
+    When I POST "/api/revisions"
+    And I POST "/api/revisions/1/rollback"
+    Then the response status should be 201
+    And I GET "/api/game-manifests/{{study}}"
+    Then the response field "state" should equal "qa"
+
   Scenario Outline: Bad requests
     When I POST "<url>" with:
       """

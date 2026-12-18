@@ -208,6 +208,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     }
   });
 
+  when(/^"(.*)" publishes "(.*)"$/, async (by: string, refs: string) => {
+    const manifests = list(refs).map((ref) => {
+      const [manifestId = '', version = 'v1'] = ref.split(' ');
+      return { langCode: 'sw', manifestId, version: Number(version.slice(1)) };
+    });
+    await service.markPublished(manifests, by);
+  });
+
   then(/^the stored manifest "(.*)" should be in the state "(.*)" at version (\d+)$/, async (id: string, state: string, version: string) => {
     expect(await repository.findById(id)).toMatchObject({ state, version: Number(version) });
   });

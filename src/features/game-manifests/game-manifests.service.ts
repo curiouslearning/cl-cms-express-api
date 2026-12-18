@@ -89,6 +89,12 @@ export interface GameManifestsService {
   promote: (id: string, expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
   /** #122: QA back to Development ("move back"): removes the QA file, stores the state; 409 `MANIFEST_NOT_IN_QA`. */
   demote: (id: string, expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
+  /**
+   * #122: a recorded Publish wrote these manifests' language files: each that is not in Production moves there (a move
+   * back that raced the Publish loses: the live files hold the manifest). A QA file is removed (a failure is logged)
+   * and the QA index rewritten; one `publish` change each. Manifests deleted since are passed over.
+   */
+  markPublished: (manifests: readonly { manifestId: string }[], by: string) => Promise<void>;
   /** Puts the games in this order; it must name every game of the manifest exactly once. */
   order: (id: string, appKeys: readonly string[], expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
   /**
@@ -652,6 +658,36 @@ export function createGameManifestsService({
       await refreshQaIndex();
       await told(stored, 'qa', 'move-back', by, at);
       return view(stored);
+    },
+
+    markPublished: async (manifests, by) => {
+      const at = now();
+      const moved: { stored: StoredGameManifest; from: GameManifestState }[] = [];
+      for (const { manifestId } of manifests) {
+        // The state it had under the lock (set by `apply`).
+        const seen: { from: GameManifestState } = { from: 'production' };
+        const stored = await repository.write(manifestId, (current) => {
+          seen.from = current.manifest.state;
+          if (seen.from === 'production') return Promise.resolve(undefined);
+          return Promise.resolve({ manifest: { ...current.manifest, state: 'production' as const }, entries: current.entries });
+        });
+        const { from } = seen;
+        if (stored === undefined || from === 'production') continue;
+        moved.push({ stored, from });
+        if (from === 'qa' && qa !== undefined) {
+          try {
+            await qa.remove(manifestId);
+          } catch (error: unknown) {
+            logger?.warn('a published manifest could not be removed from the QA location', {
+              manifestId,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+        }
+      }
+      if (moved.length === 0) return;
+      await refreshQaIndex();
+      for (const { stored, from } of moved) await told(stored, from, 'publish', by, at);
     },
 
     remove: async (id, expectedVersion) => {

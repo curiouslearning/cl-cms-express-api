@@ -55,7 +55,7 @@ result, `Gates (fast mode): …`.
   type, the MCP schema, OpenAPI). Scenarios: v2-publish generator (a Development manifest is not published; QA and
   Production are; no manifests port keeps the old rule), revisions preview (the reason), API (the hard requirement:
   a Development language manifest of an active language with visible games is not in the live files after Publish).
-- [ ] T007 Publish moves the manifests it wrote to Production: revisions `onPublished` port (publish only, after the
+- [X] T007 Publish moves the manifests it wrote to Production: revisions `onPublished` port (publish only, after the
   revision is recorded, failure logged), `markPublished` (QA file removed, index rewritten, `publish` events),
   wiring. Scenarios: revisions service (called with the refs and the publisher; not on rollback; a failure is logged
   and the publish answers), game-manifests service (markPublished), API (a QA language manifest is published and

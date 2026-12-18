@@ -595,3 +595,35 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     When the preview is asked for
     Then the rollback warning should list 200 apps of 201, the first for "l001"
 
+
+  # #122: Publish tells the manifests feature which manifests it wrote, after the revision is recorded; a rollback does not.
+  Scenario: A recorded publish reports the manifests it wrote and who published (#122 Story 4)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps | manifest    |
+      | en   | active | ftm  | m-en 3 qa   |
+      | es   | active | ftm  | m-es 1 production |
+    When "editor@curiouslearning.org" publishes
+    Then the bucket file "static/v2/index.json" should have revision 1
+    And the published manifests should have been reported as "en m-en v3, es m-es v1" by "editor@curiouslearning.org" at 09:30
+
+  Scenario: A report that fails is logged; the publish stands (#122)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps | manifest  |
+      | en   | active | ftm  | m-en 3 qa |
+    And reporting the published manifests fails with "database down"
+    When "editor@curiouslearning.org" publishes
+    Then the bucket file "static/v2/index.json" should have revision 1
+    And the logger should have the error "the published manifests could not be moved to production" with "database down"
+
+  Scenario: Without manifests, and on a rollback, nothing is reported (#122)
+    Given no revision exists
+    And revision 1 published the languages "en"
+    And the CMS has the languages:
+      | code | status | apps |
+      | en   | active | ftm  |
+    When "editor@curiouslearning.org" publishes
+    Then nothing should have been reported as published
+    When "editor@curiouslearning.org" rolls back to revision 1
+    Then nothing should have been reported as published

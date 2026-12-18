@@ -669,6 +669,8 @@ export function buildCms({
     now: revisionsDeps?.now ?? (() => new Date()),
     shutdownSignal,
     logger,
+    // #122: the manifests a recorded publish wrote move to Production.
+    onPublished: ({ manifests, by }) => gameManifests.markPublished(manifests, by),
     loadSnapshot: createV2SnapshotLoader({
       languages: repos.languages,
       apps: languageApps,

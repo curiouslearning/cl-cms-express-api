@@ -45,6 +45,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let finishFails: 'before' | 'after-recorded' | 'after-taken-over' | undefined;
   let failFails: boolean;
   let runningSince: Date | undefined;
+  /** #122: what onPublished was told, and whether it fails. */
+  let reported: { manifests: string; by: string; at: Date }[];
+  let reportError: string | undefined;
 
   let repository: RevisionsRepository;
   let store: ObjectStore;
@@ -73,6 +76,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     finishFails = undefined;
     failFails = false;
     runningSince = undefined;
+    reported = [];
+    reportError = undefined;
     service = undefined;
   };
   reset();
@@ -86,10 +91,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         const apps = appsOf(code, row['apps'] ?? '', row['title']).map((app) =>
           enginePack === undefined ? app : { ...app, packs: app.packs.map((pack) => (pack.kind === 'engine' ? { ...pack, id: enginePack } : pack)) },
         );
-        return snapshotLanguage(code, apps, {
+        const entry = snapshotLanguage(code, apps, {
           status: (row['status'] ?? 'active') as 'active' | 'draft' | 'retired',
           ...(nativeName === undefined ? {} : { nativeName: nativeName === '(empty)' ? '' : nativeName }),
         });
+        // #122: "m-en 3 qa" = the language manifest the list was built from.
+        const [id, version, state] = (row['manifest'] ?? '').split(' ');
+        if (id === undefined || id === '' || version === undefined) return entry;
+        return { ...entry, apps: { ...entry.apps, manifest: { id, version: Number(version), state: (state ?? 'production') as 'development' | 'qa' | 'production' } } };
       }),
       revision,
       publishedAt,
@@ -173,6 +182,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         return Promise.resolve(snapshot(meta.revision, meta.publishedAt));
       },
       now: () => new Date(NOW),
+      onPublished: async ({ manifests, by, at: when }) => {
+        await Promise.resolve();
+        if (reportError !== undefined) throw new Error(reportError);
+        reported.push({ manifests: manifests.map((ref) => `${ref.langCode} ${ref.manifestId} v${String(ref.version)}`).join(', '), by, at: when });
+      },
       shutdownSignal: controller.signal,
       logger: {
         error: (msg, fields) => errorLines.push({ msg, fields }),
@@ -401,6 +415,22 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(appError().details).not.toHaveProperty('revision');
     expect((await repository.findPage({ limit: 50, offset: 0 })).total).toBe(seed.length);
     expect(puts).toEqual([]);
+  });
+
+  given(/^reporting the published manifests fails with "(.*)"$/, (message: string) => {
+    reportError = message;
+  });
+
+  then(/^the published manifests should have been reported as "(.*)" by "(.*)" at (\d\d:\d\d)$/, (manifests: string, by: string, time: string) => {
+    expect(reported).toEqual([{ manifests, by, at: at(time) }]);
+  });
+
+  then('nothing should have been reported as published', () => {
+    expect(reported).toEqual([]);
+  });
+
+  then(/^the logger should have the error "(.*)" with "(.*)"$/, (msg: string, error: string) => {
+    expect(errorLines).toContainEqual({ msg, fields: expect.objectContaining({ error }) as unknown });
   });
 
   when(/^"(.*)" rolls back to revision (\d+)$/, async (email: string, number: string) => {
