@@ -1,0 +1,74 @@
+# Tasks: Manifest states and promote (API)
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md), [data-model.md](data-model.md),
+[contracts/rest-api.md](contracts/rest-api.md), [quickstart.md](quickstart.md). GitHub issue #122.
+
+**Tests**: mandatory (constitution Principle III). Each task writes its scenarios first and sees them fail (red),
+then implements; the scenarios are committed with the code that makes them pass.
+
+**Commits**: one task = one commit (its code, its tests, its `[X]`). Subject
+`<type>(122-manifest-states): <TaskID> <summary>`; body `Spec: specs/122-manifest-states/tasks.md#<TaskID>`, the red
+result, `Gates (fast mode): …`.
+
+**Gates**: fast mode (typecheck, lint, `npx jest --maxWorkers=2 <folder>` for each touched feature or area; a
+`*.postgres.ts` or `src/shared/db/` change also runs its `*.db.steps.ts` with `npm run test:db -- <paths>
+--coverageThreshold='{}'`; `docs/openapi.yaml` also runs the contract test). The branch adds a migration, so
+`npm run test:db` runs once locally at the end. CI on the pull request is the full run.
+
+## Phase 1: Storage and initial states (US1, US5)
+
+- [ ] T001 State column, migration and initial states. `game-manifests.schema.ts`: `state` text not null default
+  `'production'`, check `game_manifests_state_check`. `game-manifests.types.ts`: `GAME_MANIFEST_STATES`,
+  `GameManifestState`. `npm run db:generate -- --name game-manifest-state` → `drizzle/0038_game-manifest-state.sql`
+  and the hand-written down (drop the check, drop the column, guarded with its default). Repository: `findAll`
+  filters by `state` (mock and Postgres; contract scenario). Service: `create` and a new language's manifest make
+  `development`; adopt makes `production`. Scenarios: repository contract (state stored and filtered), service
+  (a study and a new language's manifest start in Development), adopt (the change-over makes Production), the expand
+  db feature (a row inserted without a state, as the previous image does, is `production`).
+
+## Phase 2: Reading the state (US6)
+
+- [ ] T002 `state` in the summaries (REST and MCP) and the `state` filter (`GET /?state=`, `game_manifests_list`
+  `state`). OpenAPI: `GameManifestState`, the summary's `state`, the list's query. Scenarios: API (every start-up
+  manifest is `production`; a new study is `development`; `?state=` filters; a bad state is 400), MCP.
+
+## Phase 3: Promote and move back (US3, US4)
+
+- [ ] T003 The QA location (`game-manifests.qa.ts`): `createQaLocation` (`write`, `remove`, `refreshIndex`) and
+  `assertQaRoot`. Service scenarios (`game-manifests.qa.service.feature`): the file is the manifest's language file
+  with `revision` = its version; the index lists the manifests in QA; remove deletes the file; a root inside
+  `static/v2` or not key-safe is refused; a storage failure is 503.
+- [ ] T004 Promote and move back: service `promote` and `demote` (cross-check gate, `NOTHING_TO_PROMOTE`, state and
+  version checks, the QA file before the state, the index after), the state-change port `onStateChange`, routes
+  `POST /:id/promotion` and `POST /:id/demotion` (session only, editors), `buildCms({ qaRoot })` wiring with
+  `assertQaRoot` at build. OpenAPI: both operations and their codes. Scenarios: service (gate, events, version,
+  states), API (`game-manifests.states.api.feature`: promote writes only under `static/qa`, nothing under
+  `static/v2`; move back removes the file; token 403; contributor 403; a failing check is 409; wrong state 409).
+- [ ] T005 A manifest in QA cannot be changed: `MANIFEST_IN_QA` on every write (rename, delete, entries, pins, order,
+  `changeLanguageEntries`, so the Apps tab and the `language_apps_*` tools too); a change in Development or Production
+  keeps the state. OpenAPI: the code on `ManifestConflict`. Scenarios: service and API.
+
+## Phase 4: Publish (US1, US2)
+
+- [ ] T006 Publish writes only language manifests in QA or Production: `PublishedManifest.state`, the list's
+  `manifest.state`, `isPublishableLanguage`, the preview drop reason `manifest-in-development` (revisions, Home's
+  type, the MCP schema, OpenAPI). Scenarios: v2-publish generator (a Development manifest is not published; QA and
+  Production are; no manifests port keeps the old rule), revisions preview (the reason), API (the hard requirement:
+  a Development language manifest of an active language with visible games is not in the live files after Publish).
+- [ ] T007 Publish moves the manifests it wrote to Production: revisions `onPublished` port (publish only, after the
+  revision is recorded, failure logged), `markPublished` (QA file removed, index rewritten, `publish` events),
+  wiring. Scenarios: revisions service (called with the refs and the publisher; not on rollback; a failure is logged
+  and the publish answers), game-manifests service (markPublished), API (a QA language manifest is published and
+  becomes Production, its QA file gone; a study in QA stays QA; rollback changes no state).
+
+## Phase 5: Documents
+
+- [ ] T008 Developer documents: `parent-app-contract.md` (the QA location, to be confirmed with the parent app team;
+  a manifest in Development or QA is never in the live files), `docs/mcp-tools.md` (the state on the manifest tools),
+  their versions where they carry one.
+- [ ] T009 PRD: R-54 (new), R-28, R-32, R-33, R-52, R-05; the traceability rows; fragment `docs/specs/changes/122-prd.md`.
+- [ ] T010 DEVSPEC: section 39 (states, routes, rules, error codes, QA location, ports), 25 (Publish rule, drop
+  reason, `onPublished`), 6.3 (promote and move back of a manifest are session-only), the migration row; fragment
+  `122-devspec.md`.
+- [ ] T011 TESTSPEC: the new feature files' rows, the scenarios; fragments `122-testspec.md` and
+  `122-testspec-42.md` (the local `test:db` run). UISPEC unchanged (the Manifests page is the web repository's, #123).
