@@ -31,6 +31,12 @@ Feature: Manifest states through HTTP: a live app never sees Development or QA (
     And the content store file "static/qa/manifests/{{study}}.json" field "langCode" should equal "en"
     And the content store file "static/qa/index.json" field "manifests.0.id" should be the remembered "study"
     And the content store should hold nothing under "static/v2/"
+    When I PATCH "/api/game-manifests/{{study}}" with:
+      """
+      { "name": "Renamed" }
+      """
+    Then the response status should be 409
+    And the error code should be "MANIFEST_IN_QA"
     When I POST "/api/game-manifests/{{study}}/promotion" with:
       """
       { "expectedVersion": 2 }
@@ -68,6 +74,12 @@ Feature: Manifest states through HTTP: a live app never sees Development or QA (
     And the error code should be "CROSS_CHECK_FAILED"
     And the response field "error.details.games.0.appKey" should equal "crwp:the-cat"
     And the content store should hold nothing under "static/qa/"
+
+  Scenario: The Apps tab cannot change a language manifest in QA (Story 3)
+    Given the language manifest of "en" is in "qa"
+    When I send PUT "/api/languages/en/apps/ftm/state" with the body { "state": "off" }
+    Then the response status should be 409
+    And the error code should be "MANIFEST_IN_QA"
 
   Scenario: A stale version is refused
     When I POST "/api/game-manifests/{{study}}/promotion" with:

@@ -758,6 +758,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '#122: `MANIFEST_IN_QA`: the language manifest is in QA and cannot be changed; move it back first.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/languages/{code}/apps/{appKey}/state:
     parameters:
       - name: code
@@ -797,6 +802,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '#122: `MANIFEST_IN_QA`: the language manifest is in QA and cannot be changed; move it back first.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/languages/{code}/apps/{appKey}/title:
     parameters:
       - name: code
@@ -834,6 +844,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '#122: `MANIFEST_IN_QA`: the language manifest is in QA and cannot be changed; move it back first.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/languages/{code}/apps/{appKey}/override:
     parameters:
       - name: code
@@ -855,6 +870,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '#122: `MANIFEST_IN_QA`: the language manifest is in QA and cannot be changed; move it back first.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/languages/{code}:
     parameters:
       - name: code
@@ -5440,7 +5460,8 @@ components:
       description: >-
         #121: `MANIFEST_CHANGED` (`details.version`, the current version: load the manifest again and redo the change),
         `LANGUAGE_RETIRED`, `LANGUAGE_MANIFEST` (a language manifest cannot be deleted), `ENTRY_EXISTS` or
-        `MANIFEST_FULL` (500 games). #122: `MANIFEST_NOT_IN_DEVELOPMENT` and `MANIFEST_NOT_IN_QA` (`details.state`, the
+        `MANIFEST_FULL` (500 games). #122: `MANIFEST_IN_QA` (any change of a manifest in QA: move it back first),
+        `MANIFEST_NOT_IN_DEVELOPMENT` and `MANIFEST_NOT_IN_QA` (`details.state`, the
         manifest's state), `CROSS_CHECK_FAILED` (`details.games`: `{ appKey, status, message }` of each game that would
         ship and is `blocking` or `check-failed`).
       content:
@@ -6376,7 +6397,7 @@ components:
                      SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT,
                      LANGUAGE_RETIRED, LANGUAGE_PURPOSE, LANGUAGE_MANIFEST, MANIFEST_CHANGED, ENTRY_EXISTS, MANIFEST_FULL,
                      NO_LANGUAGE_PACK, NO_ENGINE_PACK, NO_BOOK_PACK, PACK_NOT_READY, UNKNOWN_VERSION, PIN_WRONG_SLOT,
-                     MANIFEST_NOT_IN_DEVELOPMENT, MANIFEST_NOT_IN_QA, CROSS_CHECK_FAILED, NOTHING_TO_PROMOTE]
+                     MANIFEST_NOT_IN_DEVELOPMENT, MANIFEST_NOT_IN_QA, CROSS_CHECK_FAILED, NOTHING_TO_PROMOTE, MANIFEST_IN_QA]
             message: { type: string }
             details:
               description: >-

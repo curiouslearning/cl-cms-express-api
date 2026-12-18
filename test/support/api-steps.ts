@@ -442,6 +442,13 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(await ctx.repositories.contentObjects.get(fill(key))).toMatchObject({ contentType: type, cacheControl });
   });
 
+  // #122: a language manifest put in a state directly (as a promote or a Publish would leave it).
+  given(/^the language manifest of "(.*)" is in "(development|qa|production)"$/, async (code: string, state: 'development' | 'qa' | 'production') => {
+    const manifest = await ctx.repositories.gameManifests.findLanguageManifest(code);
+    if (!manifest) throw new Error(`"${code}" has no language manifest`);
+    await ctx.repositories.gameManifests.write(manifest.id, (current) => Promise.resolve({ manifest: { ...current.manifest, state }, entries: current.entries }));
+  });
+
   // #122: nothing written under a prefix (the live files after a promote, the QA location after a refusal).
   then(/^the content store should hold nothing under "(.*)"$/, async (prefix: string) => {
     expect(await ctx.repositories.contentObjects.list(prefix)).toEqual([]);

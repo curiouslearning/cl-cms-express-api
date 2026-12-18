@@ -196,6 +196,15 @@ export function assertVersion(current: StoredGameManifest, expectedVersion: numb
   );
 }
 
+/**
+ * 409 `MANIFEST_IN_QA` for any change of a manifest in QA (#122): QA holds exactly what was promoted and checked, and
+ * its QA file never goes stale. Move it back to Development first.
+ */
+export function assertEditable({ manifest }: StoredGameManifest): void {
+  if (manifest.state !== 'qa') return;
+  throw new CodedConflictError('MANIFEST_IN_QA', 'This manifest is in QA and cannot be changed: move it back to development first', { state: manifest.state });
+}
+
 /** 409 `MANIFEST_NOT_IN_DEVELOPMENT` (`details.state`) unless the manifest is in Development: only it is promoted. */
 const assertInDevelopment = ({ manifest }: StoredGameManifest): void => {
   if (manifest.state === 'development') return;
@@ -272,6 +281,7 @@ export function createGameManifestsService({
     edit: (current: StoredGameManifest) => GameManifestEntryRecord[],
   ): Promise<StoredGameManifest> => {
     const stored = await repository.write(id, (current) => {
+      assertEditable(current);
       assertVersion(current, expectedVersion);
       const at = now();
       const before = new Map(current.entries.map((entry) => [entry.appKey, entry]));
@@ -349,6 +359,7 @@ export function createGameManifestsService({
     edit: (current: StoredGameManifest) => Partial<Pick<StoredGameManifest['manifest'], 'name' | 'description'>>,
   ): Promise<GameManifest> => {
     const stored = await repository.write(id, (current) => {
+      assertEditable(current);
       assertVersion(current, expectedVersion);
       const fields = edit(current);
       const changed = Object.entries(fields).some(([key, value]) => current.manifest[key as keyof typeof fields] !== value);
@@ -647,6 +658,7 @@ export function createGameManifestsService({
         if (current.manifest.purpose === 'language') {
           throw new CodedConflictError('LANGUAGE_MANIFEST', 'A language manifest cannot be deleted: a language always has its one language manifest');
         }
+        assertEditable(current);
         assertVersion(current, expectedVersion);
       });
       if (!removed) throw notFound(id);

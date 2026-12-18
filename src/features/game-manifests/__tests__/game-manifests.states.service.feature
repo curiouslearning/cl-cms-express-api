@@ -87,3 +87,37 @@ Feature: Manifest states: promote, move back (#122)
     Then the error "NOT_FOUND" should be raised
     When "editor@curiouslearning.org" moves "m-9" back
     Then the error "NOT_FOUND" should be raised
+
+  Scenario Outline: A manifest in QA cannot be changed: move it back first (Story 3)
+    Given the manifest "m-1" is in "qa"
+    When "editor@curiouslearning.org" tries to <change> "m-1"
+    Then the conflict "MANIFEST_IN_QA" should be raised
+    And the stored manifest "m-1" should be in the state "qa" at version 2
+
+    Examples:
+      | change                      |
+      | rename                      |
+      | describe                    |
+      | add "crwp:the-dog" to       |
+      | switch "ftm" off in         |
+      | retitle "ftm" in            |
+      | remove "ftm" from           |
+      | pin the "lang" of "ftm" in  |
+      | reorder                     |
+      | delete                      |
+
+  Scenario: The Apps tab cannot change a language manifest in QA either (Story 3)
+    Given the language manifest "m-sw" of "sw" in "qa" holding "ftm"
+    When the Apps tab of "sw" switches "ftm" off
+    Then the conflict "MANIFEST_IN_QA" should be raised
+    And the stored manifest "m-sw" should be in the state "qa" at version 1
+
+  Scenario Outline: A change in Development or Production keeps the state (Story 1)
+    Given the manifest "m-1" is in "<state>"
+    When "editor@curiouslearning.org" tries to rename "m-1"
+    Then the stored manifest "m-1" should be in the state "<state>" at version 3
+
+    Examples:
+      | state       |
+      | development |
+      | production  |

@@ -168,6 +168,50 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(raised).toMatchObject({ code, ...(kind === 'conflict' ? { status: 409 } : kind === 'refusal' ? { status: 422 } : {}) });
   });
 
+  // T005: every write of a manifest.
+  when(/^"(.*)" tries to (.+) "(.*)"$/, async (by: string, change: string, id: string) => {
+    const run = async (): Promise<unknown> => {
+      if (change === 'rename') return service.update(id, { name: 'Renamed' }, by);
+      if (change === 'describe') return service.update(id, { description: 'New words' }, by);
+      if (change === 'reorder') return service.order(id, ['crwp:the-cat', 'ftm'], undefined, by);
+      if (change === 'delete') return service.remove(id, undefined);
+      const key = /"(.*?)"/u.exec(change)?.[1] ?? '';
+      if (change.startsWith('add ')) return service.addEntry(id, key, undefined, by);
+      if (change.startsWith('switch ')) return service.changeEntry(id, key, { enabled: false }, undefined, by);
+      if (change.startsWith('retitle ')) return service.changeEntry(id, key, { title: 'Monster' }, undefined, by);
+      if (change.startsWith('remove ')) return service.removeEntry(id, key, undefined, by);
+      if (change.startsWith('pin ')) return service.pin(id, 'ftm', 'lang', 'lang-ftm-sw-v1', undefined, by);
+      throw new Error(`Unknown change "${change}"`);
+    };
+    raised = undefined;
+    try {
+      await run();
+    } catch (error: unknown) {
+      raised = error;
+    }
+  });
+
+  given(/^the language manifest "(.*)" of "(.*)" in "(.*)" holding "(.*)"$/, async (id: string, code: string, state: string, keys: string) => {
+    const at = new Date('2026-12-18T10:00:00.000Z');
+    await repository.insert({
+      manifest: { id, purpose: 'language', state: state as GameManifestState, langCode: code, name: 'Swahili', description: '', version: 1, createdAt: at, createdBy: 'system', updatedAt: at, updatedBy: 'system' },
+      entries: list(keys).map((key, index) => entryOf(id, code, { appKey: key }, index)),
+    });
+  });
+
+  when(/^the Apps tab of "(.*)" switches "(.*)" off$/, async (code: string, key: string) => {
+    raised = undefined;
+    try {
+      await service.changeLanguageEntries(code, 'editor@curiouslearning.org', (entries) => entries.map((entry) => (entry.appKey === key ? { ...entry, enabled: false } : entry)));
+    } catch (error: unknown) {
+      raised = error;
+    }
+  });
+
+  then(/^the stored manifest "(.*)" should be in the state "(.*)" at version (\d+)$/, async (id: string, state: string, version: string) => {
+    expect(await repository.findById(id)).toMatchObject({ state, version: Number(version) });
+  });
+
   and(/^a warning "(.*)" should have been logged$/, (message: string) => {
     expect(warnings).toContain(message);
   });

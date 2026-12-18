@@ -44,7 +44,7 @@ result, `Gates (fast mode): …`.
   `assertQaRoot` at build. OpenAPI: both operations and their codes. Scenarios: service (gate, events, version,
   states), API (`game-manifests.states.api.feature`: promote writes only under `static/qa`, nothing under
   `static/v2`; move back removes the file; token 403; contributor 403; a failing check is 409; wrong state 409).
-- [ ] T005 A manifest in QA cannot be changed: `MANIFEST_IN_QA` on every write (rename, delete, entries, pins, order,
+- [X] T005 A manifest in QA cannot be changed: `MANIFEST_IN_QA` on every write (rename, delete, entries, pins, order,
   `changeLanguageEntries`, so the Apps tab and the `language_apps_*` tools too); a change in Development or Production
   keeps the state. OpenAPI: the code on `ManifestConflict`. Scenarios: service and API.
 
