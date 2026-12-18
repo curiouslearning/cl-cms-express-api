@@ -66,7 +66,7 @@ result, `Gates (fast mode): …`.
 - [X] T008 Developer documents: `parent-app-contract.md` (the QA location, to be confirmed with the parent app team;
   a manifest in Development or QA is never in the live files), `docs/mcp-tools.md` (the state on the manifest tools),
   their versions where they carry one.
-- [ ] T009 PRD: R-54 (new), R-28, R-32, R-33, R-52, R-05; the traceability rows; fragment `docs/specs/changes/122-prd.md`.
+- [X] T009 PRD: R-54 (new), R-28, R-32, R-33, R-52, R-05; the traceability rows; fragment `docs/specs/changes/122-prd.md`.
 - [ ] T010 DEVSPEC: section 39 (states, routes, rules, error codes, QA location, ports), 25 (Publish rule, drop
   reason, `onPublished`), 6.3 (promote and move back of a manifest are session-only), the migration row; fragment
   `122-devspec.md`.
