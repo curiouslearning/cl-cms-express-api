@@ -1,6 +1,42 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 1.9.0 → 1.10.0 (MINOR, Git Issue #143, specs/143-ci-one-full-run T001)
+Bump rationale: MINOR. Guidance is materially changed: fast mode is the default at every commit;
+  CI on the pull request is a branch's one full test run; the full local run moves into the CMS
+  release workflow's check step; machine load allows up to five agents. No principle is removed;
+  Principle VIII keeps one green, revertable commit per task.
+Modified principles:
+  - VI. Green Build Gate: `npm test` and the build pass on the head of every pull request merged
+    into `develop` or `main`, enforced by CI (was "every commit merged to the main branch"); the
+    per-commit gates are Principle VIII's.
+  - VIII. Atomic, Revertable Task Commits: a task commit passes typecheck, lint and the tests for
+    the files it touches (fast mode, the default); the full gates run in CI on the pull request,
+    and locally at every commit only in full local mode.
+  - II and III (NON-NEGOTIABLE): unchanged. Typecheck and lint still run at every commit; the 80%
+    coverage of `test:coverage` and `test:db` is enforced by CI on every pull request.
+Added sections: none (Development Workflow: CI is the one full run, a red check is fixed one
+  commit per failure, the migration exception; the release's step 2 names its three checks and
+  step 1 gives them a place in the release pull request. Living Specs: fast mode the default,
+  full local mode on request, heavy jobs)
+Removed sections: none
+Migration: none needed (process rules only; no code changes).
+Other changes: the independent review starts once the branch's commits, living-document updates included, are in, and runs the
+  fast-mode checks for what it reads, instead of waiting for a full local run.
+Templates requiring updates:
+  - .specify/templates/tasks-template.md ✅ updated (the gates line)
+  - CLAUDE.md ✅ updated (Workflow, Commands, Adding a feature)
+  - README.md ✅ updated (the gates sentences)
+  - env.README.md ✅ updated (Local Postgres: when the full local run is used)
+  - docs/specs/DEVSPEC.md ✅ updated (34.1, v0.37; a branch under the old rule, no fragments)
+  - docs/specs/TESTSPEC.md ✅ updated (sections 40, 42 and 43, v0.40; the same)
+Follow-up TODOs: the web repository's constitution and `CLAUDE.md`, the CL AI Workflow board
+  (outside this repository).
+Merged with 1.9.0 (Git Issue #137): "pushed once" is one push for the reviewed work; further
+  pushes only fix CI, carry a person's review findings, or are the stamp push at merge time.
+  The release's `gates` still runs `specs:check --require-stamped`.
+
+Previous change: 1.9.0 (record kept as written)
 Version change: 1.8.0 → 1.9.0 (MINOR, Git Issue #137, spec documents' numbers set at merge by
   script)
 Bump rationale: MINOR. Guidance is materially expanded: change-log lines are fragments, the
@@ -401,8 +437,8 @@ reviewable migrations make database change auditable.
 ### VI. Green Build Gate
 
 - `npm test` MUST pass and `npm run build` (typecheck + Vite SSR build to `dist/`) MUST succeed
-  on every commit merged to the main branch. The gates named in Principle VIII MUST also pass at
-  every individual task commit.
+  on the head of every pull request merged into `develop` or `main`, enforced by CI (`gates`).
+  Every individual task commit passes the gates named in Principle VIII.
 - The built artefact (`npm start`) MUST boot and serve `/health` without dev tooling.
 - A failing test, type error, lint error or build error blocks the merge; it is never
   "fixed later".
@@ -426,10 +462,12 @@ visible.
 - Each task in `specs/<feature>/tasks.md` is delivered as exactly one commit containing the
   task's code, its tests, and the `[X]` mark for that task in `tasks.md`. A commit MUST NOT
   contain work from more than one task, and a task MUST NOT be spread across several commits.
-- Every task commit MUST stand on its own: `npm run typecheck`, `npm run lint`,
-  `npm run test:coverage` (including the coverage threshold) and `npm run test:db` pass at that
-  commit, and `git revert <sha>` undoes exactly that one task. Fast mode (see "Living Specs
-  (SDAD) and Spec Kit") is the only exception to running all four locally.
+- Every task commit MUST stand on its own: `npm run typecheck`, `npm run lint` and the tests for
+  the files it touches pass at that commit (fast mode, the default; see "Living Specs (SDAD) and
+  Spec Kit"), and `git revert <sha>` undoes exactly that one task. The full gates
+  (`npm run test:coverage`, including the coverage threshold, `npm run build` and
+  `npm run test:db`) run in CI
+  on the branch's pull request, and locally at every commit only in full local mode.
 - Task commits MUST NOT be bundled, squashed, reordered or otherwise rewritten before review.
   Pull requests merge with a merge commit; no squash, no rebase.
 - Task commit messages follow Conventional Commits and cite the task:
@@ -479,14 +517,21 @@ changes follow the CMS flow without the Spec Kit steps.
 **CMS release workflow.** Five steps, meant to run once each working day. A release starts only
 when the person asks for it: no agent opens a release pull request on its own. When `develop` has
 merged work since the last release and no hold is recorded, the session says so, at most once a
-working day, and waits. Step 2 is where the release's checks run:
+working day, and waits. Step 2 is where the release's checks run, in full, once for the whole
+release:
 
 1. Open a pull request from `develop` into `main` that lists the issues it carries as
-   `Closes #n` lines.
-2. It gets a light final review, and CI, the Postgres tests (`test-db`) included, runs again.
-   Its `gates` job runs `npm run specs:check -- --require-stamped`: a fragment not stamped or a
-   count that differs from the code cannot reach `main`.
-3. A person says yes or no. No is a valid answer: on no, the pull request is closed with the
+   `Closes #n` lines and has a place for the three check results of step 2.
+2. It gets a light final review, and its checks run: (a) CI on the release pull request, the
+   Postgres tests (`test-db`) included, whose `gates` job runs
+   `npm run specs:check -- --require-stamped`, so a fragment not stamped or a count that differs
+   from the code cannot reach `main`; (b) one full local run of `develop` in Docker
+   (`npm run test:coverage`, `npm run build`, then `npm run test:db`), started when the pull request opens;
+   (c) when the release carries a migration, the up → down → up round trip (in that `test:db`
+   run) and the previous image's tests on the new schema (the previous release's tree with
+   `develop`'s `drizzle/` folder, `npm run test:db`). The session that opened the release pull
+   request runs (b) and (c) and writes the three results in its description.
+3. A person says yes or no, with the three results in front of them. No is a valid answer: on no, the pull request is closed with the
    reason, and the next working day starts again.
 4. It merges into `main` with a merge commit. This publishes the image and opens a pin pull
    request on cl-cms-infra-tofu; when that pull request merges, the live (test) server is
@@ -542,13 +587,14 @@ behaviour. Anything they settle is not a reason to stop.
 Reviewability comes from, in order:
 
 - per-task commits (Principle VIII), reviewable and revertable one at a time;
-- an independent review of every branch before its pull request: once the branch's full gates
-  pass, a reviewer separate from the author, started by the session that started the work,
-  reviews the branch locally, before it is pushed, checking every acceptance criterion in the
-  spec and running the gates below. Each finding becomes a task with its own commit on the same
+- an independent review of every branch before its pull request: once the branch's
+  commits, living-document updates included, are in, a reviewer separate from the author, started by the session that started the
+  work, reviews the branch locally, before it is pushed, checking every acceptance criterion in
+  the spec and running the fast-mode checks for what it reads. Each finding becomes a task with its own commit on the same
   branch. The pull request description lists the findings and the commits that fixed them. Then
   the branch is pushed, and CI runs: one push for the reviewed work, rather than before and after
-  the review, plus the stamp push at merge time (see "Merging several branches"). Findings from
+  the review; further pushes only fix CI, carry findings from the person's review, or are the
+  stamp push at merge time (see "Merging several branches"). Findings from
   the person's review of the pull request also become tasks with their own commits on the same
   branch, are added to the description's list, and are pushed together;
 - human review of the branch or pull request before it merges. This is the only mandatory
@@ -561,7 +607,14 @@ pull request merges only when the CI jobs `gates` (the spec-documents check, lin
 `test:coverage`, build),
 `test-db`, `ci-scripts` and `workflows` are green on its head. This is a rule people follow:
 GitHub does not enforce it on either branch. Nothing is published or deployed from `develop`.
-Outside fast mode the same gates have also passed locally at every commit (Principle VIII).
+CI on the pull request is the branch's one full test run: no full local run comes before the
+push. A red check is fixed on the branch, one commit per failure, and pushed again. When the
+same check is still red after two fix pushes, or the failure is flaky or in the infrastructure,
+the agent stops and tells the person. One
+exception: a branch that adds or changes a migration (anything under `drizzle/`, or any
+`*.schema.ts`) runs
+`npm run test:db` locally once before its push. In full local mode the same gates have also
+passed locally at every commit (Principle VIII).
 
 **Merging several branches.** One at a time: merge `develop` into the branch, run
 `npm run specs:stamp` and commit its result as the branch's last commit (see "Numbers at merge"),
@@ -630,19 +683,34 @@ by another branch is never relabelled. If `develop` moves before the merge, reve
   repositories use the same number for the same piece of work. One issue has one folder per
   repository. Folders up to `042` were numbered in sequence; six of them share a number (`033`,
   `036` and `037`, two each) and keep their names, because commits cite their paths.
-- **Fast mode.** Used only when the user asks for it for the work at hand. Before each commit:
-  typecheck, lint and the tests for the files the commit touches, with the line
-  `Gates (fast mode): <what was run>` in the commit body. The full gates run at the end of the
-  branch, before the review, and again after the review's last fix, before the push; when the
-  review has no findings, one run is enough. A commit that changes only documents runs lint
-  and the tests that read those documents (`env-docs`, `developer-spec.service`,
-  `architecture`). Every other commit rule holds. Without that
-  instruction the full gates run locally at every commit.
+- **Fast mode.** The default. Before each commit: typecheck, lint and the tests for the files
+  the commit touches, with the line `Gates (fast mode): <what was run>` in the commit body.
+  The tests for the files it touches are the tests of each touched file's own folder:
+  `npx jest <folder>` for every `src/features/<name>` touched (its `__tests__`), and for a file
+  under `src/shared/<area>`, `scripts/` or `test/`, that area's own tests. `--findRelatedTests`
+  is not used: every API steps file imports the whole app, so it runs the full suite; effects
+  across features are CI's to catch. A change to a
+  `*.postgres.ts` file or under `src/shared/db/` also runs its `*.db.steps.ts` files with
+  `npm run test:db -- <paths> --coverageThreshold='{}'` (a subset cannot meet the global threshold). A
+  commit that changes only documents runs lint and the tests that read those documents
+  (`env-docs`, `developer-spec.service`, `architecture`); one that changes `docs/openapi.yaml`
+  also runs the contract test (`src/shared/http/__tests__/contract.steps.ts`). Every other commit
+  rule holds. There
+  is no full local run at the end of the branch: CI on the pull request is the full run, and
+  the release's check step runs the full suite locally once (see "CMS release workflow").
+  **Full local mode** stays available when a person asks for it (for example when CI is down):
+  the full gates then run locally at every commit.
 - **Agents.** Plans and task lists live in the feature folder only. Orchestration tools (for
   example oh-my-claudecode) supply the agents that write, review and verify; their own planning
   workflows and plan files are not used in this repository.
-- **Machine load.** At most two agents at once. Each runs one test, typecheck, lint or build
-  process at a time, in the foreground, with Jest at two workers (`--maxWorkers=2`).
+- **Machine load.** Up to five agents at once. Each runs one test, typecheck, lint or build
+  process at a time, in the foreground, with Jest at two workers (`--maxWorkers=2`);
+  `npm run test:db` already runs in band, so it takes no worker flag. A full
+  local suite (a migration branch's `test:db`, the release check, full local mode) is a heavy
+  job; at most two heavy jobs run at once. Heavy jobs are counted as the running
+  `cl-cms-gates-pg-*` containers (each heavy job's throwaway Postgres, `cl-cms-gates-pg-<issue>`;
+  `docker ps --format '{{.Names}}'`); a new one waits while two are up. Documents-only work never
+  waits for a heavy-job slot.
 
 ## Governance
 
@@ -655,4 +723,4 @@ by another branch is never relabelled. If `develop` moves before the merge, reve
   violations block merge.
 - Runtime development guidance for agents lives in `CLAUDE.md`.
 
-**Version**: 1.9.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-12-18
+**Version**: 1.10.0 | **Ratified**: 2026-09-30 | **Last Amended**: 2026-12-18

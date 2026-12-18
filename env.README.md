@@ -134,6 +134,16 @@ host). The earlier native install (Laragon on Windows, `localhost:5432`) is no l
   `node_modules` must be Linux-built (`npm ci` in the container, as above, or once in WSL). Inside the container the
   database is `localhost`, so the local-only commands (`db:seed`, `db:reset`) and `test:db` accept it.
 
+  This is the full local run. A branch does not need it: each commit runs fast mode, and CI on the pull request is
+  the branch's full run (constitution, "Development Workflow & Quality Gates"). It is used for a branch that changes
+  anything under `drizzle/` or any `*.schema.ts` (`npm run test:db` once before the push), for the release check (once on `develop`, when the
+  release pull request opens), and when a person asks for full local mode. For a release that carries a migration,
+  the previous image's tests on the new schema run the same way in a worktree of the previous release (`main` before
+  the merge) with `develop`'s `drizzle/` folder copied in: `npm ci && npm run test:db`. A full local run is a heavy
+  job: at most two run on the machine at once. Name its throwaway Postgres `cl-cms-gates-pg-<issue>`; the heavy jobs
+  running are the `cl-cms-gates-pg-*` containers in `docker ps --format '{{.Names}}'`, and a new one waits while two
+  are up.
+
 For a development database of your own, run the same `postgres:16` container with `-p 127.0.0.1:<port>:5432` on a free
 port of your block and point `DATABASE_URL` at it:
 

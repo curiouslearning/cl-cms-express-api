@@ -22,7 +22,7 @@ description: "Task list template for feature implementation"
 ## Commits (constitution Principle VIII)
 
 - One task = exactly one commit: the task's code, its tests, and its `[X]` in this file.
-- typecheck, lint, test:coverage and test:db MUST pass at every task commit (fast mode excepted, see the constitution); `git revert <sha>` undoes exactly one task.
+- typecheck, lint and the tests for the files a task touches MUST pass at its commit (fast mode, the default; CI on the pull request runs test:coverage, build and test:db; see the constitution); `git revert <sha>` undoes exactly one task.
 - Size each task so it can be green on its own; split or merge tasks here, not at commit time.
 - Subject: `<type>(<feature>): <TaskID> <imperative summary>`; body line: `Spec: specs/<feature>/tasks.md#<TaskID>`.
 - Spec artifacts are committed as `docs(<feature>): ...` before the first task commit. No squashing or rewriting task commits before review.

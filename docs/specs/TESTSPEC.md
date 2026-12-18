@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.39 (Git Issue #137) · **Last updated:** 2026-12-17
-**Trace targets:** PRD v0.23 · DEVSPEC v0.36 · UISPEC v0.1
+**Status:** v0.40 (Git Issue #143) · **Last updated:** 2026-12-18
+**Trace targets:** PRD v0.23 · DEVSPEC v0.37 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-53, defined in the PRD) each test group checks, which checks are done by
@@ -857,7 +857,7 @@ Written procedures only; none runs in CI.
 | Boot check locally (R-45) | `bash scripts/ci/boot-check.sh` from the repository root after `npm ci` (`BOOT_CHECK_PORT=<port>` when 5719 is taken) | `boot check passed`, exit 0, nothing left listening on the port (the `gates` job runs the same) |
 | Workflow lint locally | `docs/deploy.md` "Checking changes locally": `bash -n` on `scripts/ci/*.sh`, `actionlint` in Docker | no findings (CI repeats this in `ci-scripts` and `workflows`) |
 | Dependabot action updates | `.github/dependabot.yml`: a person reviews and merges each pull request after CI | the four checks pass |
-| Independent review | Constitution, "Development Workflow & Quality Gates": once the branch's full gates pass, a reviewer separate from the author reviews the branch locally, before it is pushed and its pull request is opened, started by the session that started the work; each finding becomes a task, and the pull request description lists the findings and the commits that fixed them | findings closed as task commits on the same branch |
+| Independent review | Constitution, "Development Workflow & Quality Gates": once the branch's commits, living-document updates included, are in, a reviewer separate from the author reviews the branch locally, before it is pushed and its pull request is opened, started by the session that started the work; each finding becomes a task, and the pull request description lists the findings and the commits that fixed them | findings closed as task commits on the same branch |
 
 The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`deploy-vm.sh`, described in
 `docs/migrations.md`), not in this repo; they were not checked here.
@@ -1075,25 +1075,45 @@ typecheck and lint pass; `test:coverage` (2 workers) 262 of 262 suites, 4822 of 
 After the fixes of the independent review of pull request #130 (T037 to T045; `develop` had not moved), the same way
 on `b0f1951` (the next commit changes only this document): typecheck and lint pass; `test:coverage` (2 workers) 262
 of 262 suites, 4832 of 4832 tests (95.82%, 88.24%, 94.38%, 97.29%); build passes; `test:db` 146 of 146 suites, 2724 of 2724 tests (96.93%, 87.82%, 97.07%, 98.42%). All pass.
+CI is the one full test run (Git Issue #143, documents only), the last branch under the earlier rules: fast mode at
+each commit (lint and the `env-docs`, `developer-spec.service` and `architecture` tests: 3 of 3 suites, 51 of 51
+tests), then the full gates once on `6915e41` (the next commit changes only this document) in the gate container
+(`node:22-bookworm-slim`, arm64, `node_modules` in a volume) with a throwaway `postgres:16`: typecheck and lint pass;
+`test:coverage` (2 workers) 267 of 267 suites, 4933 of 4933 tests (95.78%, 88.29%, 94.46%, 97.25%); `test:db` 150 of
+150 suites, 2776 of 2776 tests (96.89%, 87.87%, 97.02%, 98.4%). All pass.
 
 Coverage threshold: 80% global, all four metrics, in both `test:coverage` and `test:db` (section 6).
 
 ## 43. What counts as passing [auto]
 
-**Before every commit** (`CLAUDE.md`, constitution Principle VIII), each run as its own step and all green:
+**Before every commit**, **fast mode**, the default (`CLAUDE.md`, constitution Principle VIII and "Living Specs (SDAD)
+and Spec Kit"): `npm run typecheck`, `npm run lint` and the tests for the files the commit touches, each run as its own
+step and all green, and the body carries the line `Gates (fast mode): <what was run>`. The tests for the files it
+touches are the tests of each touched file's own folder: `npx jest <folder>` for every `src/features/<name>` touched
+(its `__tests__`), and for a file under `src/shared/<area>`, `scripts/` or `test/`, that area's own tests.
+`--findRelatedTests` is not used: every API steps file imports the whole app, so it would run the full suite (4933
+tests for one service file); effects across features are CI's to catch. A change to a `*.postgres.ts` file or under `src/shared/db/`
+also runs its `*.db.steps.ts` files with `npm run test:db -- <paths> --coverageThreshold='{}'` (a subset cannot meet
+the global threshold, so it is turned off for that run only). A commit that changes only
+documents runs lint and the tests that read those documents (`env-docs`, `developer-spec.service`, `architecture`); one
+that changes `docs/openapi.yaml` also runs the contract test (`src/shared/http/__tests__/contract.steps.ts`).
+
+**The full gates** are:
 
 1. `npm run typecheck`
 2. `npm run lint`
 3. `npm run test:coverage`, with the 80% threshold met
-4. `npm run test:db`, with its 80% threshold met
+4. `npm run build`
+5. `npm run test:db`, with its 80% threshold met
 
-**Fast mode** (constitution, "Living Specs (SDAD) and Spec Kit") is the one exception, used only when the user asks
-for it: a commit runs typecheck, lint and the tests for the files it touches, and its body carries the line
-`Gates (fast mode): <what was run>`. The full gates run at the end of the branch, before the review, and again after
-the review's last fix, before the push; when the review has no findings, one run is enough. A commit that changes only documents runs lint and the tests that read those documents (`env-docs`,
-`developer-spec.service`, `architecture`).
+CI on the pull request is a branch's one full run (below); no full local run comes before the push (Git Issue #143).
+A red check is fixed on the branch, one commit per failure, and pushed again; when the same check is still red after
+two fix pushes, or the failure is flaky or in the infrastructure, the agent stops and tells the person. They run locally only: once before the
+push of a branch that changes anything under `drizzle/` or any `*.schema.ts` (`npm run test:db`); in the release check (one full run of
+`develop`, below); and at every commit in **full local mode**, when a person asks for it (for example when CI is down).
 
-A change that needs no feature folder (typos, dependency bumps, configuration, documentation only) runs the same gates.
+A change that needs no feature folder (typos, dependency bumps, configuration, documentation only) follows the same
+rules (fast mode; documents only as above).
 
 New scenarios are written first and seen to fail (red) before the code that makes them pass; they are committed with
 that code, never failing on their own. A change that removes code removes that code's tests in the same commit; its
@@ -1110,7 +1130,11 @@ both with `scripts/ci/boot-check.sh` (section 5). A failing test, type error, li
 A branch is reviewed by a reviewer separate from its author before it is pushed and its pull request into `develop` is
 opened (section 40), and a person reviews every pull request before it merges (constitution, "Development Workflow &
 Quality Gates"). The release pull request from `develop` into `main`, opened only when a person asks for it (meant once
-each working day), gets a light final review, runs the checks again, and merges only when a person says so.
+each working day), gets a light final review and its check step: CI on the release pull request; one full local run
+of `develop` in Docker (`test:coverage`, `build`, then `test:db`), started when it opens; and, when the release carries a
+migration, the up → down → up round trip (in that `test:db` run) and the previous image's tests on the new schema
+(`env.README.md`, "Local Postgres"). The session that opened the release pull request runs the full local run and the
+migration checks and writes the three results in its description; it merges only when a person says so.
 
 Skipped or focused tests (`.skip`, `.only`) and placeholder scenarios are blockers; none exist after the merge of
 `develop` (`6af7a60`) into `issue-72`.
@@ -1305,3 +1329,7 @@ before `develop` goes into `main`).
 - 2026-12-17 — George Dzavashvili — Section 1's rows `Feature files`, `Scenario lines`, `Step files` and the new `MCP tools`, the section tables' scenario counts and headings, and section 42's entries are written by `npm run specs:stamp` and checked by `npm run specs:check` (Git Issue #137); sections 5 and 43 add the check to `gates` (with `--require-stamped` into `main`), and section 35 adds `spec-docs.service.feature` and the two scenarios added to `workflows.service.feature`.
 - 2026-12-17 — George Dzavashvili — Section 42 gives the branch's full gates after its review.
 - 2026-12-17 — George Dzavashvili — Section 35 describes the scenarios the second review added: Gherkin synonyms, a singular heading, two rows for one file, a shared base name, and the messages for no repository and a fragment already on `develop`.
+- 2026-12-18 — George Dzavashvili — CI is the one full test run (Git Issue #143, `specs/143-ci-one-full-run`): section 43 makes fast mode the default at every commit, CI on the pull request a branch's one full run (a red check fixed one commit per failure), runs `test:db` locally once for a migration branch, names the release check's three results and keeps full local mode for when a person asks; section 40's independent review starts once the branch's task commits are in.
+- 2026-12-18 — George Dzavashvili — Full gates of the CI-is-the-one-full-run branch (Git Issue #143, `specs/143-ci-one-full-run` T006): section 42 gives them for `6915e41` (typecheck, lint, `test:coverage` 4933 tests, `test:db` 2776 tests, all pass).
+- 2026-12-18 — George Dzavashvili — Review of CI is the one full test run (Git Issue #143, T007 to T018): section 43 defines the tests for the files a commit touches (the tests of each touched file's own folder, never `--findRelatedTests`, and `test:db` on the touched Postgres files with the threshold off), adds `npm run build` to the full gates, makes a change under `drizzle/` or to a `*.schema.ts` the trigger for the local `test:db`, stops for the person when CI stays red after two fix pushes, has the release session write the three results, runs the contract test for an `openapi.yaml` change and says a change with no feature folder follows the same rules; section 40's review starts once the living-document updates are in.
+- 2026-12-18 — George Dzavashvili — Merge of `develop` (`f05799b`, Git Issue #137, pull request 146) into the CI-is-the-one-full-run branch (Git Issue #143): both sides kept; this branch started under the old rule, so it adds no fragments, takes v0.40 above develop's stamped v0.39, and keeps every change-log line of both sides.

@@ -339,7 +339,8 @@ Wiring it in:
    (`src/shared/http/__tests__/contract.feature`) fails until the mounted routes, their security and their roles
    all match the document.
 4. **Test it**: write the scenarios first, run them and see them fail (red), then implement. Run
-   `npm run typecheck`, `npm run lint`, `npm run test:coverage` (≥ 80%) and `npm run test:db` before committing.
+   `npm run typecheck`, `npm run lint` and the tests for the files you touched before committing (fast mode); CI on
+   the pull request runs `npm run test:coverage` (≥ 80%), `npm run build` and `npm run test:db`.
 
 ### Game developer spec
 
@@ -354,7 +355,8 @@ request**, with a version bump and a changelog line (the spec's section 15).
 
 Principles live in [.specify/memory/constitution.md](.specify/memory/constitution.md).
 In Claude Code: `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` →
-`/speckit-implement`, one commit per task with typecheck, lint, test:coverage and test:db green before each. Read the
+`/speckit-implement`, one commit per task with typecheck, lint and its tests green before each (fast mode); CI on the
+pull request is the full run. Read the
 relevant sections of [`docs/specs/`](docs/specs/) first and update them in the same pull request; a feature folder takes
 its GitHub issue's number (constitution, "Living Specs (SDAD) and Spec Kit"). Work branches are cut from `develop` and
 their pull requests target `develop`; only `develop` is merged into `main` (constitution, "Development Workflow &

@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.36 (Git Issue #137) · **Last updated:** 2026-12-17
-**Trace targets:** PRD v0.23 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.39
+**Status:** v0.37 (Git Issue #143) · **Last updated:** 2026-12-18
+**Trace targets:** PRD v0.23 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.40
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -2019,6 +2019,13 @@ From `.github/workflows/ci.yml`, `.github/workflows/dev.yml`, `scripts/ci/`, `Do
 The Postgres suite was one `test-db` job until Git Issue #131 split it (it set the wait: median 21 minutes for 143
 files run one at a time). Local `npm run test:db` is unchanged: one run with the threshold on.
 
+These checks are a branch's one full test run (constitution 1.10.0, Git Issue #143): its commits run fast mode
+(typecheck, lint and the tests of what each touches), and no full local run comes before the push. A red check is
+fixed on the branch, one commit per failure; when the same check is still red after two fix pushes, or the failure is
+flaky or in the infrastructure, the agent stops and tells the person. `npm run test:db` runs locally only for a branch that changes anything under
+`drizzle/` or any `*.schema.ts` (once before its push), in the release check (one full local run of `develop`, with the migration checks)
+and in full local mode, when a person asks for it.
+
 Pull requests into `develop` run the same four checks as pull requests into `main` (`test-db` standing for its four
 shards). The four must be green
 before a merge into either branch (constitution, Development Workflow; Git Issue #38). GitHub does not enforce this
@@ -2395,3 +2402,6 @@ change the language manifest (21.2).
 - 2026-12-17 — George Dzavashvili — Section 34.5 describes the spec documents' numbers set at merge by script (Git Issue #137): change-log fragments in `docs/specs/changes/`, `npm run specs:stamp` and `npm run specs:check`, and section 34.1 adds the check to the `gates` job.
 - 2026-12-17 — George Dzavashvili — Sections 34.1 and 34.5 add, after the review of the branch, the `--require-stamped` check on pull requests into main, section 42 fragments, the section tables' counts written by the stamp, only stamped documents changed, the branch's own fragments, the UTC date, tracked files only, and what still stays by hand.
 - 2026-12-17 — George Dzavashvili — Section 34.5 adds, after the second review, the Gherkin synonyms and the singular heading the stamp counts, the message when git sees no repository from a worktree, and the fix-up branch for a fragment already on `develop`.
+- 2026-12-18 — George Dzavashvili — CI is the one full test run (Git Issue #143, `specs/143-ci-one-full-run`): section 34.1 says the four checks are a branch's one full test run, its commits run fast mode, a red check is fixed one commit per failure, and `npm run test:db` runs locally only for a migration branch, the release check and full local mode.
+- 2026-12-18 — George Dzavashvili — Review of CI is the one full test run (Git Issue #143, T009, T010): section 34.1 makes a change under `drizzle/` or to a `*.schema.ts` the trigger for the local `test:db`, and the agent stops and tells the person when a check stays red after two fix pushes or fails for flaky or infrastructure reasons.
+- 2026-12-18 — George Dzavashvili — Merge of `develop` (`f05799b`, Git Issue #137, pull request 146) into the CI-is-the-one-full-run branch (Git Issue #143): both sides kept; this branch started under the old rule, so it adds no fragments, takes v0.37 above develop's stamped v0.36, and keeps every change-log line of both sides.
