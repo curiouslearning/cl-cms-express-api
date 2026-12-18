@@ -65,7 +65,7 @@ branch adds a migration). CI is the full run.
 ## Phase 6: Independent review findings
 
 - [X] T009 [M1] `docs/content-copy.md`: the "Stays behind" list names `audit_entries`.
-- [ ] T010 [L4] `docs/openapi.yaml`: a blank line before `/api/revisions:`.
+- [X] T010 [L4] `docs/openapi.yaml`: a blank line before `/api/revisions:`.
 - [ ] T011 [M2] Backoff in `record`. `AuditLogServiceDeps.delay` (injected; defaults to a timer), 200 ms after the first
   failed try and 1 s after the second, none after the last; still never throws. Scenarios in
   `audit-log.service.feature`: no wait when the first try works; one wait of 200 ms after one failure; waits of 200 ms
