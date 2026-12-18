@@ -39,7 +39,7 @@ export interface GameManifestsDeps {
 }
 
 export interface GameManifestsService {
-  /** Every manifest, or those of one language and/or purpose, in list order, as summaries. */
+  /** Every manifest, or those of one language, purpose and/or state, in list order, as summaries. */
   list: (filter: GameManifestFilter) => Promise<GameManifestSummary[]>;
   get: (id: string, options?: ReadOptions) => Promise<GameManifest>;
   /** The language manifest of a language (made empty, by `system`, when the language has none: T047). */

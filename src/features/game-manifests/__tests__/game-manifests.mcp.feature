@@ -32,6 +32,22 @@ Feature: Manifest read tools: game_manifests_list and game_manifests_get (#121)
     And the result has no "items.0.createdBy.email"
     And the result "items.0.name" equals "Study"
 
+  @tool:game_manifests_list
+  Scenario: Each manifest shows its state, and the list filters by it (#122)
+    Given an admin sends POST "/api/game-manifests" with {"purpose":"study","langCode":"en","name":"Study"}
+    And an "upload" token owned by a "contributor"
+    When I call the tool "game_manifests_list" with {"state":"development"}
+    Then the result "items" has 1 item
+    And the result "items.0.state" equals "development"
+    And the result "items.0.name" equals "Study"
+    When I call the tool "game_manifests_list" with {"state":"production"}
+    Then the result "total" equals 5
+    And the result "items.0.state" equals "production"
+    When I call the tool "game_manifests_get" with {"language":"en"}
+    Then the result "state" equals "production"
+    When I call the tool "game_manifests_list" with {"state":"live"}
+    Then the result is an error "VALIDATION"
+
   @tool:game_manifests_get
   Scenario: A manifest is read by language or by id, its lists capped at maxItems
     Given an "upload" token owned by a "contributor"

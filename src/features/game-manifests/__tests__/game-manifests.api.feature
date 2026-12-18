@@ -39,6 +39,25 @@ Feature: Manifests through HTTP (#121)
     When I GET "/api/game-manifests?language=sw&purpose=language"
     Then the response field "items" should be a list whose "langCode" values are "sw"
 
+  Scenario: Every manifest shows its state; the start-up's are in Production, a new one in Development (#122)
+    Given I am signed in as an editor
+    When I GET "/api/game-manifests?state=production"
+    Then the response status should be 200
+    And the response field "items" should be a list whose "langCode" values are "en, es, fr, haitian-creole, sw"
+    And every item of the response field "items" should have a "state" matching "^production$"
+    When I POST "/api/game-manifests" with:
+      """
+      { "purpose": "study", "langCode": "sw", "name": "Reading study" }
+      """
+    Then the response status should be 201
+    And the response field "state" should equal "development"
+    When I GET "/api/game-manifests?state=development"
+    Then the response field "items" should be a list whose "name" values are "Reading study"
+    When I GET "/api/game-manifests?state=qa&language=sw"
+    Then the response field "items" should be a list whose "id" values are ""
+    When I GET "/api/game-manifests/language/sw"
+    Then the response field "state" should equal "production"
+
   Scenario: A token reads manifests too
     Given I use a bearer "upload" token owned by "contributor@curiouslearning.org"
     When I GET "/api/game-manifests/language/en"
@@ -57,6 +76,7 @@ Feature: Manifests through HTTP (#121)
       | /api/game-manifests/not-a-uuid                             | 400    |
       | /api/game-manifests/language/Not%20A%20Code                | 400    |
       | /api/game-manifests?purpose=fun                            | 400    |
+      | /api/game-manifests?state=live                             | 400    |
       | /api/game-manifests/language/en?include=everything         | 400    |
 
   Scenario: Signed out, manifests are refused

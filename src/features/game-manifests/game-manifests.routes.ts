@@ -26,8 +26,14 @@ export function createGameManifestsRouter(service: GameManifestsService): Router
   const editorOnly = requireRole(EDITOR_ROLES);
 
   router.get('/', async (req, res) => {
-    const { language, purpose } = listGameManifestsQuerySchema.parse(req.query);
-    res.json({ items: await service.list({ ...(language === undefined ? {} : { langCode: language }), ...(purpose === undefined ? {} : { purpose }) }) });
+    const { language, purpose, state } = listGameManifestsQuerySchema.parse(req.query);
+    res.json({
+      items: await service.list({
+        ...(language === undefined ? {} : { langCode: language }),
+        ...(purpose === undefined ? {} : { purpose }),
+        ...(state === undefined ? {} : { state }),
+      }),
+    });
   });
 
   router.get('/language/:code', async (req, res) => {

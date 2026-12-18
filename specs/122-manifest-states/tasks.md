@@ -28,7 +28,7 @@ result, `Gates (fast mode): …`.
 
 ## Phase 2: Reading the state (US6)
 
-- [ ] T002 `state` in the summaries (REST and MCP) and the `state` filter (`GET /?state=`, `game_manifests_list`
+- [X] T002 `state` in the summaries (REST and MCP) and the `state` filter (`GET /?state=`, `game_manifests_list`
   `state`). OpenAPI: `GameManifestState`, the summary's `state`, the list's query. Scenarios: API (every start-up
   manifest is `production`; a new study is `development`; `?state=` filters; a bad state is 400), MCP.
 

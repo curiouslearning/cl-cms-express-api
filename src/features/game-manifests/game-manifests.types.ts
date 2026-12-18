@@ -64,6 +64,8 @@ export interface AvailableGame {
 export interface GameManifestSummary {
   id: string;
   purpose: GameManifestPurpose;
+  /** #122: development, qa or production. */
+  state: GameManifestState;
   langCode: string;
   name: string;
   description: string;

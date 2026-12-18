@@ -927,13 +927,14 @@ paths:
       operationId: listGameManifests
       summary: "#121: every manifest (each language's language manifest, then its study, pilot and other manifests), as summaries"
       description: >-
-        In list order: by language, the language manifest first, then by name. `language` and `purpose` filter. Every
+        In list order: by language, the language manifest first, then by name. `language`, `purpose` and `state` (#122) filter. Every
         language has its language manifest from the first start on (the start-up step makes it from the language's
         app list).
       x-roles: [admin, user, contributor]
       parameters:
         - { name: language, in: query, required: false, schema: { $ref: '#/components/schemas/LanguageCode' } }
         - { name: purpose, in: query, required: false, schema: { $ref: '#/components/schemas/GameManifestPurpose' } }
+        - { name: state, in: query, required: false, schema: { $ref: '#/components/schemas/GameManifestState' } }
       responses:
         '200':
           description: OK.
@@ -953,7 +954,7 @@ paths:
       description: >-
         The name is trimmed (1 to 200 characters); the description is at most 2000. An unknown language is 404; a
         retired language is 409 `LANGUAGE_RETIRED`; the purpose `language` is 422 `LANGUAGE_PURPOSE` (a language has
-        exactly one, made with it). Answers 201 with `Location` and the manifest.
+        exactly one, made with it). Answers 201 with `Location` and the manifest, in the state `development` (#122).
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -6804,13 +6805,21 @@ components:
       type: string
       enum: [language, study, pilot, other]
       description: '#121: `language` is the one manifest each language has (what Publish will ship); the others are for studies and pilots.'
+    GameManifestState:
+      type: string
+      enum: [development, qa, production]
+      description: >-
+        #122: `development` (new manifests; can be changed), `qa` (promoted: cannot be changed, its files are in the QA
+        location), `production` (published by Publish, or there before #122; can be changed, the change ships at the
+        next Publish). Only Publish moves a manifest to `production`.
     GameManifestSummary:
       type: object
       description: '#121: a manifest without its games. People are emails, as in other REST reads.'
-      required: [id, purpose, langCode, name, description, version, entryCount, visibleCount, problemCount, createdAt, createdBy, updatedAt, updatedBy]
+      required: [id, purpose, state, langCode, name, description, version, entryCount, visibleCount, problemCount, createdAt, createdBy, updatedAt, updatedBy]
       properties:
         id: { type: string, format: uuid }
         purpose: { $ref: '#/components/schemas/GameManifestPurpose' }
+        state: { $ref: '#/components/schemas/GameManifestState' }
         langCode: { $ref: '#/components/schemas/LanguageCode' }
         name: { type: string, maxLength: 200 }
         description: { type: string, maxLength: 2000 }
