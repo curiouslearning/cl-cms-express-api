@@ -5,6 +5,8 @@ import type { AuditActor, AuditEntry, AuditEntryList, AuditKind, AuditManifestRe
 
 /** How many times `record` tries to store an entry before it writes it to the error log instead. */
 export const RECORD_ATTEMPTS = 3;
+/** The waits after the first and the second failed try; there is none after the last (a slow store delays the answer). */
+export const RECORD_BACKOFF_MS = [200, 1000] as const;
 /** The error log's message for an entry the store refused three times (search the server log for it). */
 export const NOT_RECORDED_MESSAGE = 'audit entry not recorded';
 
@@ -40,6 +42,8 @@ export interface AuditLogServiceDeps {
   logger: Pick<Logger, 'error'>;
   /** Defaults to a random UUID. */
   newId?: () => string;
+  /** Waits between tries; defaults to a timer. Tests pass one that returns at once. */
+  delay?: (ms: number) => Promise<void>;
 }
 
 const toEntry = (row: AuditEntryRecord): AuditEntry => ({
@@ -55,7 +59,9 @@ const toEntry = (row: AuditEntryRecord): AuditEntry => ({
   reason: row.reason,
 });
 
-export function createAuditLogService({ repository, logger, newId = randomUUID }: AuditLogServiceDeps): AuditLogService {
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function createAuditLogService({ repository, logger, newId = randomUUID, delay = wait }: AuditLogServiceDeps): AuditLogService {
   return {
     record: async ({ actor, ...input }) => {
       const row: AuditEntryRecord = { id: newId(), ...input, actorUserId: actor.userId, actorEmail: actor.email };
@@ -67,6 +73,8 @@ export function createAuditLogService({ repository, logger, newId = randomUUID }
         } catch (error: unknown) {
           failure = error;
         }
+        const backoff = RECORD_BACKOFF_MS[attempt];
+        if (backoff !== undefined) await delay(backoff);
       }
       logger.error(NOT_RECORDED_MESSAGE, { entry: { ...row, at: row.at.toISOString() }, ...errorFields(failure, false) });
     },

@@ -27,6 +27,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let errors: { msg: string; fields: Record<string, unknown> | undefined }[];
   let service: AuditLogService;
   let resolved: boolean;
+  let waits: number[];
 
   given(/^an audit log service whose next id is "(.*)"$/, (id: string) => {
     base = createMockAuditLogRepository();
@@ -35,6 +36,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     nextId = id;
     errors = [];
     resolved = false;
+    waits = [];
     service = createAuditLogService({
       repository: {
         ...base,
@@ -46,6 +48,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       },
       logger: { error: (msg, fields) => errors.push({ msg, fields }) },
       newId: () => nextId,
+      delay: (ms) => {
+        waits.push(ms);
+        return Promise.resolve();
+      },
     });
   });
 
@@ -103,6 +109,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       manifests: publishOf4.manifests,
       reason: null,
     });
+  });
+
+  and(/^the waits between tries should be "(.*)"$/, (expected: string) => {
+    expect(waits.length === 0 ? 'none' : waits.join(', ')).toBe(expected);
   });
 
   and('no error should have been logged', () => {
