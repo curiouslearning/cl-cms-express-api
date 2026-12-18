@@ -25,10 +25,14 @@ Feature: Users API
     And the response header "Location" should be "/api/users/new.person%40example.org"
     And the response should match:
       """
-      { "email": "new.person@example.org", "role": "contributor", "addedBy": "admin@curiouslearning.org", "autoAddManifest": "a0000000-0000-4000-8000-000000000001" }
+      { "email": "new.person@example.org", "role": "contributor", "addedBy": "admin@curiouslearning.org", "autoAddManifest": "a0000000-0000-4000-8000-000000000001", "status": "active", "deactivatedAt": null }
       """
     When I GET the returned location
     Then the response status should be 200
+    And the response should match:
+      """
+      { "email": "new.person@example.org", "status": "active", "deactivatedAt": null }
+      """
 
   Scenario: The new user can sign in straight away
     Given I am signed in as an admin
@@ -76,7 +80,7 @@ Feature: Users API
     Then the response status should be 200
     And the response should match:
       """
-      { "role": "user", "autoAddManifest": "a0000000-0000-4000-8000-000000000002" }
+      { "role": "user", "autoAddManifest": "a0000000-0000-4000-8000-000000000002", "status": "active", "deactivatedAt": null }
       """
 
   Scenario: Admins cannot demote themselves
@@ -277,3 +281,49 @@ Feature: Users API
     Given I sign in with a session as an editor
     When I GET "/api/me"
     Then the response field "user.id" should equal "b1000000-0000-4000-8000-000000000002"
+
+  Scenario: An admin lists every user, active or deactivated, with their status (#117)
+    Given I am signed in as an admin
+    When I DELETE "/api/users/editor@curiouslearning.org"
+    And I GET "/api/users?status=all"
+    Then the response status should be 200
+    And the response list should have "email" values "admin@curiouslearning.org, contributor@curiouslearning.org, editor@curiouslearning.org"
+    And the response list should have "status" values "active, active, deactivated"
+    And the response list should contain an item matching:
+      """
+      { "id": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org", "role": "user", "status": "deactivated" }
+      """
+    And the response field "2.deactivatedAt" should match "^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$"
+    And the response field "0.deactivatedAt" should equal null
+
+  Scenario: An admin lists only the deactivated users (#117)
+    Given I am signed in as an admin
+    When I GET "/api/users?status=deactivated"
+    Then the response status should be 200
+    And the response should be a list of 0 items
+    When I DELETE "/api/users/editor@curiouslearning.org"
+    And I GET "/api/users?status=deactivated"
+    Then the response list should have "email" values "editor@curiouslearning.org"
+
+  Scenario: Without a status the list stays the active users, each marked active (#117)
+    Given I am signed in as an admin
+    When I DELETE "/api/users/editor@curiouslearning.org"
+    And I GET "/api/users"
+    Then the response status should be 200
+    And the response list should have "email" values "admin@curiouslearning.org, contributor@curiouslearning.org"
+    And every item in the response list should have "status" equal to "active"
+    And every item in the response list should have "deactivatedAt" equal to null
+    When I GET "/api/users?status=active"
+    Then the response list should have "email" values "admin@curiouslearning.org, contributor@curiouslearning.org"
+
+  Scenario: An unknown status is refused (#117)
+    Given I am signed in as an admin
+    When I GET "/api/users?status=removed"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+  Scenario: Only admins see the deactivated users (#117)
+    Given I am signed in as an editor
+    When I GET "/api/users?status=all"
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"

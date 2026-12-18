@@ -1,9 +1,9 @@
-import { getTableName, isTable } from 'drizzle-orm';
+import { getTableName, isTable, sql } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import * as schema from '@/shared/db/schema';
 import { featurePath } from '@test/support/test-app';
 import { LEFT_BEHIND, MOVED_TABLES, createLanguageResolver } from '../copy/copy-plan';
-import { createMemoryCopyTables, type CopyTables, type Row } from '../copy/tables';
+import { createMemoryCopyTables, type Row } from '../copy/tables';
 
 const schemaTables = (): string[] =>
   Object.values(schema)
@@ -14,7 +14,8 @@ const schemaTables = (): string[] =>
 const rowsOf = (count: number): Row[] => Array.from({ length: count }, (_, i) => ({ code: `l${String(i)}` }));
 
 const steps: StepDefinitions = ({ given, when, then }) => {
-  let tables: CopyTables;
+  let tables: ReturnType<typeof createMemoryCopyTables>;
+  let snapshotRows: Row[] = [];
   const parents = new Map<string, Row[]>();
   let innerLocked: boolean | undefined;
 
@@ -39,8 +40,38 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     });
   });
 
+  then(/^the tables "(.*)" should be moved after "(.*)", with no language and no files$/, (tables: string, before: string) => {
+    const names = MOVED_TABLES.map((table) => table.name);
+    const last = Math.max(...before.split(', ').map((name) => names.indexOf(name)));
+    for (const name of tables.split(', ')) {
+      expect(LEFT_BEHIND[name]).toBeUndefined();
+      expect(names.indexOf(name)).toBeGreaterThan(last);
+      expect(MOVED_TABLES.find((table) => table.name === name)).toEqual({ name, language: null, files: [] });
+    }
+  });
+
+  const movedAfter = (name: string, before: string): void => {
+    const names = MOVED_TABLES.map((table) => table.name);
+    expect(LEFT_BEHIND[name]).toBeUndefined();
+    expect(names.indexOf(name)).toBeGreaterThan(Math.max(...before.split(', ').map((other) => names.indexOf(other))));
+  };
+
+  then(/^the table "(.*)" should be moved after "(.*)", its language in "(.*)", with no files$/, (name: string, before: string, column: string) => {
+    movedAfter(name, before);
+    expect(MOVED_TABLES.find((table) => table.name === name)).toEqual({ name, language: { column }, files: [] });
+  });
+
+  then(
+    /^the table "(.*)" should be moved after "(.*)", its language from "(.*)" through "(.*)", with no files$/,
+    (name: string, before: string, parent: string, via: string) => {
+      movedAfter(name, before);
+      expect(MOVED_TABLES.find((table) => table.name === name)).toEqual({ name, language: { parent, via }, files: [] });
+    },
+  );
+
   given(/^a "(.*)" row "(.*)" of language "(.*)"$/, (table: string, id: string, language: string) => {
-    parents.set(table, [{ id, language_code: language }]);
+    // Both language column names in use: `language_code` (the library) and `lang_code` (content items, manifests).
+    parents.set(table, [{ id, language_code: language, lang_code: language }]);
   });
 
   then(/^the language of a "(.*)" row with (\w+) "(.*)" should be "(.*)"$/, (table: string, column: string, value: string, language: string) => {
@@ -78,6 +109,32 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       const inner = await tables.transaction(() => Promise.resolve());
       innerLocked = inner.locked;
     });
+  });
+
+  when(/^a snapshot reads the "(.*)" table$/, async (table: string) => {
+    snapshotRows = await tables.snapshot((read) => read(table));
+  });
+
+  let sqlError: unknown;
+  when('a snapshot runs a SQL statement', async () => {
+    sqlError = undefined;
+    try {
+      await tables.snapshot((_read, inSnapshot) => inSnapshot.execute(sql`select 1`));
+    } catch (thrown: unknown) {
+      sqlError = thrown;
+    }
+  });
+
+  then(/^it should fail naming "(.*)"$/, (text: string) => {
+    expect((sqlError as Error).message).toContain(text);
+  });
+
+  then(/^the snapshot should have read (\d+) rows$/, (count: string) => {
+    expect(snapshotRows).toHaveLength(Number(count));
+  });
+
+  then(/^the read log should show (\d+) reads? in snapshot (\d+)$/, (count: string, snapshot: string) => {
+    expect(tables.reads).toEqual(Array.from({ length: Number(count) }, () => ({ table: 'languages', snapshot: Number(snapshot) })));
   });
 
   then('the inner transaction should report the lock as held', () => {

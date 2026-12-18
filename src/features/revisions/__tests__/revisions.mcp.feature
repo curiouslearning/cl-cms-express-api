@@ -42,15 +42,35 @@ Feature: Publish status read tool: revisions_get_status (spec 085, issue #85)
     And the result "pending.comparedTo" equals {"number":1,"rollbackOf":null}
 
   @tool:revisions_get_status
-  Scenario: A newer language pack is a pending change of its language
+  Scenario: A newer language pack, once pinned, is a pending change of its language (#121)
     Given an "upload" token owned by a "contributor"
     And an admin publishes the language "en" with the app "ftm"
     And a new version of the "ftm" language pack of "en" is uploaded, remembered as "v3"
+    And the language manifest of "en" pins the "lang" version "v3" of "ftm"
     When I call the tool "revisions_get_status" with {}
     Then the result "pending" without its caps matches the REST response of GET "/api/revisions/preview"
     And the result "languages.0.langCode" equals "en"
     And the result "languages.0.pendingChange" equals "changed"
     And the result "pending.changes.0.langCode" equals "en"
+
+  @tool:revisions_get_status
+  Scenario: After a rollback the pending part warns that publishing sends the current pins again (#121 Story 7, scenario 4)
+    Given an "upload" token owned by a "contributor"
+    And an admin publishes the language "en" with the app "ftm"
+    And a new version of the "ftm" language pack of "en" is uploaded, remembered as "v3"
+    And the language manifest of "en" pins the "lang" version "v3" of "ftm"
+    And an admin publishes the language "en" with the app "ftm"
+    And an admin rolls back to revision 1
+    When I call the tool "revisions_get_status" with {"maxItems":1}
+    Then the result "pending.rollbackWarning.code" equals "REPUBLISHES_CURRENT_PINS"
+    And the result "pending.rollbackWarning.liveRevision" equals 3
+    And the result "pending.rollbackWarning.rollbackOf" equals 1
+    And the result "pending.rollbackWarning.apps.0.appId" equals "ftm::en"
+    And the result "pending.rollbackWarning.apps.0.packs.0.pinned.id" equals "{{v3}}"
+    And the result "pending.rollbackWarning.appsTotal" equals 1
+    And the result "pending.rollbackWarning.appsTruncated" equals false
+    When I call the tool "revisions_get_status" with {"language":"fr"}
+    Then the result has no "pending.rollbackWarning"
 
   @tool:revisions_get_status
   Scenario: One language: only its entry, its changes and its problems
@@ -81,6 +101,8 @@ Feature: Publish status read tool: revisions_get_status (spec 085, issue #85)
     And an admin publishes the language "fr" with the app "ftm"
     And a new version of the "ftm" language pack of "en" is uploaded, remembered as "v-en"
     And a new version of the "ftm" language pack of "fr" is uploaded, remembered as "v-fr"
+    And the language manifest of "en" pins the "lang" version "v-en" of "ftm"
+    And the language manifest of "fr" pins the "lang" version "v-fr" of "ftm"
     When I call the tool "revisions_get_status" with {"maxItems":1}
     Then the result "languages" has 1 item
     And the result "languagesTotal" equals 2

@@ -30,6 +30,7 @@ import {
   type NoLanguage,
   type NotFound,
   type SchemaVersionWrite,
+  type RefusedSchemaVersionWrite,
   type EngineTaken,
   type Taken,
 } from './apps.repository';
@@ -318,6 +319,25 @@ export function createPostgresAppsRepository(
         : orEngineTaken(() =>
             orTaken(async () => (await db.update(appsTable).set(patch).where(eq(appsTable.id, id)).returning())[0] ?? NOT_FOUND),
           ),
+    updateAppWithVersion: (id, patch, version) =>
+      orEngineTaken(() =>
+        orTaken(() =>
+          db.transaction(async (tx): Promise<AppRecord | NotFound | RefusedSchemaVersionWrite> => {
+            if (version) {
+              // Locks the app row and applies the rules on save; a refused version has written nothing.
+              const write = await writeSchemaVersion(tx, version.row, version.baseRevision, version.options);
+              if (write.outcome === 'not-found') return NOT_FOUND;
+              if (write.outcome !== 'inserted') return write;
+            }
+            // A taken name or engine throws here, and the transaction takes the version back with the change.
+            const [app] =
+              Object.keys(patch).length === 0
+                ? await tx.select().from(appsTable).where(eq(appsTable.id, id))
+                : await tx.update(appsTable).set(patch).where(eq(appsTable.id, id)).returning();
+            return app ?? NOT_FOUND;
+          }),
+        ),
+      ),
     findAppByEngine: async (engineSlug) => (await db.select().from(appsTable).where(eq(appsTable.engineSlug, engineSlug)))[0],
     deleteApp: (id) =>
       db.transaction(async (tx): Promise<AppRecord | NotFound | InUse> => {
@@ -383,7 +403,7 @@ export function createPostgresAppsRepository(
     findSchemaVersionById: async (id) => (await db.select().from(appSchemaVersionsTable).where(eq(appSchemaVersionsTable.id, id)))[0],
     insertSchemaVersion: (row, baseRevision, options) => db.transaction((tx) => writeSchemaVersion(tx, row, baseRevision, options)),
     readiness: async (appId, schemaId) => (await blockingFor(db, appId, schemaId)).blocking,
-    activateSchemaVersion: (appId, schemaId, { activationId, by, at }) =>
+    activateSchemaVersion: (appId, schemaId, { activationId, by, at, schemaFetchedAt }) =>
       db.transaction(async (tx): Promise<ActivationWrite> => {
         // The app row lock serialises activations, saves and content writes of the app (they lock it FOR SHARE).
         const [app] = await tx.select().from(appsTable).where(eq(appsTable.id, appId)).for('update');
@@ -398,7 +418,13 @@ export function createPostgresAppsRepository(
         if (blocking.length > 0) return { outcome: 'blocked', blocking };
         await tx
           .update(appsTable)
-          .set({ activeSchemaId: schemaId, schema: mirrorSchemaOf(target.compiled), schemaVersion: target.schemaVersion, updatedAt: at })
+          .set({
+            activeSchemaId: schemaId,
+            schema: mirrorSchemaOf(target.compiled),
+            schemaVersion: target.schemaVersion,
+            schemaFetchedAt,
+            updatedAt: at,
+          })
           .where(eq(appsTable.id, appId));
         if (live.size > 0) {
           const sources = await tx

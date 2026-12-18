@@ -1,11 +1,11 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.13 (review fixes for the work merged on 11 December) · **Last updated:** 2026-12-14
-**Trace targets:** PRD v0.12 (R-01…R-50) · UISPEC v0.1 · TESTSPEC v0.14
+**Status:** v0.37 (Git Issue #143) · **Last updated:** 2026-12-18
+**Trace targets:** PRD v0.23 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.40
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
-built and deployed. Why the product exists and the requirement ids (R-01 to R-50) are in the PRD; what staff see is in
+built and deployed. Why the product exists and the requirement ids (R-01 to R-53) are in the PRD; what staff see is in
 the UISPEC; how each rule is checked is in the TESTSPEC.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the app, except where a section says so.
@@ -83,7 +83,8 @@ anything but its `index.ts`; `src/features/__tests__/architecture.feature` enfor
 
 Feature folders at `934e6fe`: `activity-library`, `apps`, `content-items`, `developer-spec`, `engines`, `health`,
 `language-apps`, `language-assets`, `languages`, `library`, `manifests`, `mcp`, `mcp-oauth`, `mcp-tokens`, `phonics`,
-`previews`, `publishing`, `requirements`, `revisions`, `session`, `users`, `v2-format`, `v2-publish`.
+`previews`, `publishing`, `requirements`, `revisions`, `session`, `users`, `v2-format`, `v2-publish`. Added since:
+`home` (Git Issue #111, section 38), `game-manifests` (Git Issue #121, section 39).
 
 ### 3.3 Composition root and ports
 
@@ -127,7 +128,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `GCS_CONTENT_BUCKET` | Public content bucket; required with `gcs`; must differ from `GCS_CMS_BUCKET` | unset |
 | `CONTENT_PUBLIC_BASE_URL` | Public base of the content bucket; required with `gcs`; https; on `storage.googleapis.com` it must be `/<GCS_CONTENT_BUCKET>/`; no query, fragment or credentials; stored with one trailing slash | unset |
 | `CORS_ORIGINS` | Comma-separated origins allowed with credentials | empty |
-| `PUBLIC_API_BASE` | Origin used in public URLs and as the OAuth issuer; trailing slashes removed | unset (request origin) |
+| `PUBLIC_API_BASE` | Origin used in public URLs and as the OAuth issuer; trailing slashes removed; no query, fragment, user name or password | unset (request origin) |
 | `TRUST_PROXY` | Express `trust proxy` hop count | `0` (the image sets `1`) |
 | `AUTH_PROVIDER` | `mock` or `firebase` | `mock` |
 | `ALLOW_MOCK_AUTH` | Required (`true`) to run `mock` auth with `NODE_ENV=production` | `false` |
@@ -192,7 +193,8 @@ checks it stays in step with `env.ts` and `.env.example`.
 5. `createApp(...)`: `buildCms` wires features and reads the game developer spec. A `DeveloperSpecLoadError` logs one
    line, closes the database and exits 1.
 6. `startCms(...)`: with `CMS_DEPLOYMENT=test`, insert the fixed test admins (`src/features/users/users.test-seed.ts`)
-   if absent; reconcile the protected `all-development` manifest (old model); run the apps start-up sync (orphan sweep,
+   if absent; give each language without a language manifest one made from its app list (section 39.4; a failure
+   stops the start-up); reconcile the protected `all-development` manifest (old model); run the apps start-up sync (orphan sweep,
    legacy schema import and activation, adoption of the previous release's writes; one app's failure is logged and
    does not stop start-up).
 7. Postgres mode: write the deployment marker (`cms_deployment.marker`) when `CMS_DEPLOYMENT` is set. Any failure in
@@ -248,8 +250,10 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/engine-slugs` | signed-in | `engines` | |
 | `/api/core-slugs` | signed-in | `engines` | |
 | `/api/languages` | signed-in | `languages` | Three routers share this path, in order: languages, language assets, language apps |
+| `/api/game-manifests` | signed-in | `game-manifests` | Writes for editors (section 39) |
 | `/api/content-items` | signed-in | `content-items` | |
 | `/api/activity-library` | signed-in | `activity-library` | |
+| `/api/home` | signed-in | `home` | Read only, every role (section 38) |
 | `/api/manifests` | signed-in | `manifests` | Old model |
 | `/api/graphemes` | signed-in | `phonics` | |
 | `/api/phonemes` | signed-in | `phonics` | |
@@ -268,13 +272,15 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/public/contents` | public | `apps` | Any origin |
 | `/api/public/graphemes` | public | `phonics` | Any origin, `Cache-Control: no-cache` |
 | `/api/public/words` | public | `phonics` | Any origin, `Cache-Control: no-cache` |
+| `/api/public/syllables`, `/api/public/sentences` | public | `library` | Any origin, `Cache-Control: no-cache` (Git Issue #114) |
 | `/api/publishing` | signed-in | `publishing` | Old model |
 | `/api/revisions` | signed-in | `revisions` | Publish and rollback are session-only on the route |
 | `/api/previews` | public | `previews` | Token in the path is the capability; exempt from the general limit |
 | `/api/public/developer-spec` | public | `developer-spec` | Any origin, `Cache-Control: no-cache` |
 
 The contract test (`src/shared/http/__tests__/contract.feature`) fails when this table, each route's security and its
-`x-roles` differ from `docs/openapi.yaml`.
+`x-roles` differ from `docs/openapi.yaml`, and when the `Error` schema's code list and the codes the API sends differ
+(section 7.2).
 
 ### 6.3 Access levels and credentials
 
@@ -309,19 +315,22 @@ The contract test (`src/shared/http/__tests__/contract.feature`) fails when this
 ### 6.3.1 What a bearer token can change (Git Issue #83)
 
 The rule: nothing a token does reaches the apps before a signed-in person publishes. A token acts as at most `user`
-(section 6.4), so admin-only routes (schema apps, requirements writes, users) are out of its reach. The writes it can
-still make under a `signed-in` mount, and when they reach the apps:
+(section 6.4), so admin-only routes (schema apps, requirements writes, users) are out of its reach on REST. Through MCP,
+an `edit` token whose owner is an admin also calls the admin tools (section 28.2, Git Issue #113). The writes a token
+can make, and when they reach the apps:
 
 | Writes a token can make | What changes | Reaches the apps |
 |---|---|---|
 | Uploads (`POST /api/content-items`, upload or edit) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | At the next Publish |
 | Version notes, slugs, engine settings, languages, language app overrides | CMS rows | At the next Publish (or never) |
 | Old-model manifests | CMS rows; no files written | Never |
-| Library text assets, snapshots, UI text import and translations | CMS rows | Never through Publish (UI text never reaches published files) |
+| Library text assets, snapshots, UI text import and translations | CMS rows | Never through Publish (UI text never reaches published files); a syllable's or sentence's text reaches a document only when it is saved or re-resolved |
 | Gameplay documents (`/api/apps/:id/contents…` writes, `app_contents_*` tools) | Documents and content versions | **At once**, through `/api/public/contents/:id` |
-| Letter pictures, sound and word audio, and grapheme, word and sound deletes (REST and `library_*` tools) | Library rows and media | **At once**, through `/api/public/graphemes/…` and `/api/public/words/…` |
+| Letter pictures, sound, word, syllable and sentence audio, and grapheme, word and sound deletes (REST and `library_*` tools) | Library rows and media | **At once**, through `/api/public/graphemes/…`, `/api/public/words/…`, `/api/public/syllables/…` and `/api/public/sentences/…` |
+| Schema apps and schema versions (`apps_*` admin tools, an admin's `edit` token only) | Apps, schema versions, activations | **At once** for an activation: `/api/public/contents/:id` then serves each document's live version for the new schema |
+| Requirement lists (`requirements_*` admin tools, an admin's `edit` token only) | Requirement versions and activations | Not served to the apps; the checks and each language's asset set use the list in force from then on |
 
-The last two rows are an open decision (Git Issue #83): closing them needs either session-only writes there, which
+The gameplay documents, library media and schema activation rows are an open decision (Git Issues #83 and #113): closing them needs either session-only writes there, which
 would remove MCP tools R-15, R-24 and R-38 require, or public URLs served from published snapshots. They are not
 changed.
 
@@ -345,7 +354,10 @@ about them has changed:
 
 A bearer token acts as `lowerRole(owner's current role, cap)`, where an `edit` token is capped at `user` and an
 `upload` token at `contributor` (`TOKEN_ROLE` in `src/features/mcp-tokens/mcp-tokens.principal.ts`). An admin's edit
-token therefore acts as `user`.
+token therefore acts as `user` on REST and for every MCP tool but the admin ones. The principal also carries the
+owner's own role (`ownerRole`), read again on every request, and only MCP's `admin` level reads it (section 28.2, Git
+Issue #113): an admin's `edit` token may call the admin tools, and loses them as soon as its owner is demoted. A
+deactivated owner's token, an admin's included, is answered 401 before any tool runs.
 
 ### 6.5 Rate limits (`src/app.ts`, `src/shared/http/rate-limit.ts`)
 
@@ -382,8 +394,8 @@ Every limited response carries `RateLimit-Limit`, `RateLimit-Remaining`, `RateLi
   production. Allowed methods `GET, POST, PUT, PATCH, DELETE, OPTIONS`; allowed headers `Authorization`,
   `Content-Type`, `Idempotency-Key`, `X-Request-Id`; exposed `Location`, `Retry-After`, `X-Request-Id`, `RateLimit-*`;
   preflight max age 600 s. Other origins get no CORS headers.
-- Any-origin paths (`/api/public/contents`, `/api/public/graphemes`, `/api/public/words`,
-  `/api/public/developer-spec`): `Access-Control-Allow-Origin: *` without credentials, exposing
+- Any-origin paths (`/api/public/contents`, `/api/public/graphemes`, `/api/public/words`, `/api/public/syllables`,
+  `/api/public/sentences`, `/api/public/developer-spec`): `Access-Control-Allow-Origin: *` without credentials, exposing
   `X-Content-Schema-Version`, preflight methods `GET, OPTIONS`.
 - A preflight (an OPTIONS request with `Access-Control-Request-Method`) ends with 204. Any other OPTIONS request goes on to the router.
 - The same origin rule (plus the request's own origin, scheme included, and `PUBLIC_API_BASE`) decides the `Origin` check on signed-in
@@ -418,16 +430,29 @@ section 28.4.
 | 409 | `CONFLICT` | `ConflictError`, `DuplicateError` |
 | 409 | `REFERENCED` | `ReferencedError`: a library asset used by live content; details `{ contentCount }` |
 | 409 | `INVALID_TRANSITION` | State machine refusal; details `{ from, to, allowed }` |
-| 409 | feature codes | `CodedConflictError` (for example `PUBLISH_RUNNING`, `VERSION_IS_LIVE`, `ENGINE_ALREADY_LINKED`) |
+| 409 | feature codes | `CodedConflictError` (for example `PUBLISH_RUNNING`, `VERSION_IS_LIVE`, `ENGINE_ALREADY_LINKED`, the manifest codes of section 39.3) |
 | 413 | `PAYLOAD_TOO_LARGE` | Body or file too large |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | Wrong content type, charset or encoding |
-| 422 | feature codes | `UnprocessableEntityError` (for example `CONTENT_INVALID`, `MISSING_FILES`) |
+| 422 | feature codes | `UnprocessableEntityError` (for example `CONTENT_INVALID`, `MISSING_FILES`, the manifest codes of section 39.3) |
 | 429 | `TOO_MANY_REQUESTS` | Rate limits |
 | 500 | `CORRUPT_STATE` | A stored status that is not a state of its machine |
 | 500 | `INTERNAL_ERROR` | Anything unexpected ("Internal server error"); logged with the error |
 | 503 | `SERVICE_UNAVAILABLE` and feature codes | Dependencies down (Google keys, storage), shutdown |
 
-Other http-errors style 4xx keep their status with a generic code (`UNAUTHORIZED`, `CONFLICT`, `CLIENT_ERROR`).
+Other middleware's 4xx errors (http-errors style, marked safe to show) keep their status with a generic code:
+`UNAUTHORIZED` for a 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409, `TOO_MANY_REQUESTS` 429 and `CLIENT_ERROR`
+for any other; a 400 is `MALFORMED_BODY` when it has no type or one raised while reading the body (aborted, bad
+length, bad compression), and `BAD_REQUEST` otherwise.
+
+The `Error` schema's `code` enum in `docs/openapi.yaml` lists every code in this table and the paragraph above, and
+every feature code: 56 codes
+(Git Issue #110; the 12 manifest codes of Git Issue #121). The contract test reads the codes the API sends from its source (every file under `src/` outside the
+`__tests__` folders: the first string an error's constructor or the error handler's `envelope` gets, and every code the
+error handler writes) and fails when a code sent is not listed or a code listed is not sent. MCP tool error codes,
+OAuth error bodies, revision warning codes and a stored revision's error code are not envelope codes and are not in it.
+A code is written as a string where its error is built (a new error class passes its own code to `super`, and callers
+give `CodedConflictError` or `UnprocessableEntityError` the string): the test does not see a code passed through a
+variable.
 
 ## 8. Stored data (R-42, R-43, R-44)
 
@@ -457,7 +482,7 @@ Other http-errors style 4xx keep their status with a generic code (`UNAUTHORIZED
 
 | Table | Columns | Keys and meaning |
 |---|---|---|
-| `languages` | `code` (PK), `tag_id`, `display_name`, `display_name_native`, `language_in_english_name`, `description`, `created_at`, `status` varchar(32) default `active`, `script` varchar(32) default `Latin`, `direction` varchar(3) default `ltr` | The API always creates `draft`; the column default serves rows written by the old image |
+| `languages` | `code` (PK), `tag_id`, `display_name`, `display_name_native`, `language_in_english_name`, `description`, `created_at`, `status` varchar(32) default `draft`, `script` varchar(32) default `Latin`, `direction` varchar(3) default `ltr` | The API always creates `draft`, and since `0035` so does the column default (Git Issue #73; it was `active`) |
 | `graphemes` | `id`, `language_code`, `text`, `notes` default `''`, `image_key?`, `image_type?`, `image_fingerprint?`, `image_bytes?`, `created_at`, `updated_at` | Unique (`language_code`, `text`) |
 | `phonemes` | `id`, `language_code`, `label`, `ipa?`, `created_at`, `updated_at` | Unique (`language_code`, `label`) |
 | `grapheme_sounds` | `id`, `grapheme_id`, `phoneme_id`, `audio_key?`, `audio_type?`, `audio_fingerprint?`, `audio_bytes?`, `sort_order`, `created_at`, `updated_at` | Unique (`grapheme_id`, `phoneme_id`): a letter's sounds |
@@ -488,7 +513,7 @@ Other http-errors style 4xx keep their status with a generic code (`UNAUTHORIZED
 
 | Table | Columns | Keys and meaning |
 |---|---|---|
-| `apps` | `id`, `name`, `url`, `schema` (json mirror of the active compiled schema), `schema_version`, `schema_fetched_at?`, `active_schema_id?`, `engine_slug?`, `created_at`, `updated_at`, `created_by` | Unique `name`; unique `engine_slug` (one app per engine) |
+| `apps` | `id`, `name`, `url`, `schema` (json mirror of the active compiled schema), `schema_version`, `schema_fetched_at?`, `active_schema_id?`, `engine_slug?`, `created_at`, `updated_at`, `created_by` | Unique `name`; unique `engine_slug` (one app per engine); `schema_fetched_at` belongs to the active version, like `schema` (section 19) |
 | `app_schema_versions` | `id`, `app_id`, `revision`, `schema_version` (semver), `definition`, `compiled`, `public_schema`, `warnings`, `version_suggestion` (json), `source`, `source_url?`, `created_at`, `created_by` | Unique (`app_id`, `revision`) and (`app_id`, `schema_version`). Immutable |
 | `app_schema_activations` | `id`, `app_id`, `schema_id`, `revision`, `previous_schema_id?`, `activated_at`, `activated_by`, `seq` | Insert-only activation log |
 | `app_contents` | `id`, `app_id`, `name`, `lang_code`, `schema_version`, `data` (json mirror), `created_at`, `updated_at`, `created_by`, `updated_by`, `synced_at?` | Unique (`app_id`, `lang_code`, `name`): gameplay documents |
@@ -502,12 +527,15 @@ Other http-errors style 4xx keep their status with a generic code (`UNAUTHORIZED
 | `engine_requirement_versions` | `id`, `engine_slug`, `core_slug` default `''` (engine list), `revision`, `note`, `rules` (json), `source` (`admin`/`import`/`package`), `created_at`, `created_by` | Unique (`engine_slug`, `core_slug`, `revision`). Never updated |
 | `requirement_activations` | `id`, `engine_slug`, `core_slug`, `version_id`, `revision`, `previous_revision?`, `activated_at`, `activated_by`, `seq` | Insert-only; the latest row is the active version |
 | `language_app_overrides` | `lang_code`, `app_key`, `state` default `on` (check `on`/`off`/`removed`), `title?`, `sort_order?`, `updated_by?`, `updated_at` | PK (`lang_code`, `app_key`). Rows equal to the default are deleted |
+| `game_manifests` | `id`, `purpose` (check `language`/`study`/`pilot`/`other`), `lang_code`, `name`, `description` default `''`, `version` default 1, `created_at`, `created_by`, `updated_at`, `updated_by`, `seq` | Partial unique index on `lang_code` where `purpose = 'language'` (one language manifest per language); index on `lang_code`. No foreign keys (Git Issue #121, section 39) |
+| `game_manifest_entries` | `manifest_id`, `app_key`, `engine_slug`, `book_slug` default `''`, `position`, `engine_item_id?`, `core_item_id?`, `lang_item_id`, `title?`, `enabled` default true, `updated_at`, `updated_by` | PK (`manifest_id`, `app_key`); indexes on the three item columns (which manifests pin a version) |
+| `game_manifest_steps` | `name`, `done_at` | PK `name`. One row per one-time start-up step of the manifests that is done (39.4) |
 
 **Publishing**
 
 | Table | Columns | Keys and meaning |
 |---|---|---|
-| `revisions` | `number` (PK), `state` (`running`/`published`/`failed`), `started_by`, `bucket`, `started_at`, `finished_at?`, `files?` (json `[{path, json}]`), `summary?`, `warnings` default `[]`, `error?`, `rollback_of?` | Partial unique index on `state` where `running`: at most one running publish (v2 model) |
+| `revisions` | `number` (PK), `state` (`running`/`published`/`failed`), `started_by`, `bucket`, `started_at`, `finished_at?`, `files?` (json `[{path, json}]`), `summary?`, `warnings` default `[]`, `error?`, `rollback_of?`, `manifests?` (json `[{langCode, manifestId, version}]`, null until Publish reads manifests, Git Issue #121) | Partial unique index on `state` where `running`: at most one running publish (v2 model) |
 | `publishing_state` | one row (`id = 1`, checked): bucket descriptors, base URLs, `cdn_enabled`, `last_publish_at?`, rebuild fields (`rebuild_state`, `rebuild_running`, `rebuild_scheduled`, `rebuild_mode?`, `rebuild_phase?`, `rebuild_current_item?`, `rebuild_pending_reasons`, `rebuild_request_id`, `rebuild_completion_id`, timestamps, `rebuild_error?`, `rebuild_last_result?`), publish fields (`publish_state`, `publish_running`, `publish_intended_revision`, `publish_represented_revision`, `publish_running_revision?`, timestamps, `publish_error?`, `publish_last_result?`) | Old model delivery status |
 | `manifests` | `id`, `type` (`language`/`other`), `name`, `lang_code` (`''` for other), `display_name`, `display_name_native`, `description`, `enabled`, `entries` (json), `updated_by?`, `created_at`, `updated_at`, `seq` | Old model curated manifests |
 
@@ -563,8 +591,7 @@ Folder `src/features/session`. Mounts `/api/me` and `/api/session` (public).
 | Method | Path | Success | Errors |
 |---|---|---|---|
 | GET | `/api/me` | 200 `Session` (always, never 401) | none |
-| POST | `/api/session` (mock) | 201, `Location: /api/me`, `Set-Cookie`, `Session` | 400; 403 not on the allowlist; 403 no allowlisted user with that role |
-| POST | `/api/session` (firebase) | 200, `Set-Cookie`, `Session` (no `Location`) | 400; 401 "Invalid ID token: …"; 403 not on the allowlist; 503 Google keys unavailable |
+| POST | `/api/session` (mock or firebase) | 201, `Location: /api/me`, `Set-Cookie`, `Session`, for both providers (Git Issue #73; Firebase answered 200) | 400; 403 not on the allowlist; mock: 403 no allowlisted user with that role; firebase: 401 "Invalid ID token: …", 503 Google keys unavailable |
 | DELETE | `/api/session` | 204 always; deletes the row and clears the cookie | none |
 
 ### 9.2 Rules
@@ -607,7 +634,7 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
 
 | Method | Path | Success | Errors |
 |---|---|---|---|
-| GET | `/` | 200 active users, by email | 401, 403 |
+| GET | `/?status=active\|deactivated\|all` | 200 `User[]` by email; `active` (the default) lists the allowlist, `deactivated` the removed users, `all` both | 400 `VALIDATION_ERROR` any other `status`; 401, 403 |
 | GET | `/:email` | 200 `User` | 404 unknown or deactivated |
 | POST | `/` | 201, `Location: /api/users/<encoded email>` | 400 `BAD_REQUEST` unknown manifest; 409 already allowlisted |
 | PATCH | `/:email` | 200 `User` | 400 `BAD_REQUEST` "You cannot change your own admin role"; 400 unknown manifest; 404 |
@@ -616,12 +643,19 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
 ### 10.2 Rules
 
 - Email is trimmed, lowercased and validated; it is the primary key. `id` is a UUID kept for life (R-03).
+- `User` = `id`, `email`, `role`, `note`, `addedBy`, `autoAddManifest`, `createdAt`, `status` (`active` or
+  `deactivated`) and `deactivatedAt` (null while active). A deactivated user keeps the fields of their last entry. Only
+  the list shows deactivated users (Git Issue #117); `GET`, `PATCH` and `DELETE /:email` answer 404 for them, and who
+  removed them (`deactivatedBy`, a user id) is not answered. A client that sends no `status` gets the active users,
+  as before the filter existed (expand/contract).
 - Body fields: `role` (default `user`), `note` (max 500; `""` and `null` mean null), `autoAddManifest` (UUID, `""` or
   null; omitted on create means the `all-development` manifest id). `autoAddManifest` is an old-model field and must
   name an existing manifest.
 - `addedBy` is the acting admin's email; `createdAt` is now.
 - Remove = deactivate (`deactivatedAt`, `deactivatedBy` = the admin's id), then `onRemoved(email)` deletes all the
-  user's MCP tokens and sessions. A cleanup failure on remove is not caught: the DELETE fails with 500 and the row stays deactivated. Only when a removed user is added back is a cleanup failure logged (`onCleanupFailed`) without failing the request.
+  user's MCP tokens and sessions. A cleanup failure, on remove or when a removed user is added back, is logged as a
+  warning naming the email (`onCleanupFailed`) and does not fail the request: remove answers 204. The leftover tokens
+  and sessions stay refused, and a later re-add deletes them (Git Issue #71).
 - Re-adding a deactivated email reactivates the same row and id with a fresh entry (role, note, manifest, `addedBy`,
   `createdAt`). Old tokens and sessions stay refused because they predate the new entry.
 - Admins cannot demote or remove themselves. There is no other last-admin protection.
@@ -686,6 +720,8 @@ Folder `src/features/languages`, plus `src/workflows/seed-language-from-template
   (default `ltr`). Status is always `draft`. `tagId` and `languageInEnglishName` are set to `displayName` and never
   change. `status` in a body is refused. Update refuses both `status` and `code`.
 - Update: all fields optional; an empty `displayName` or `displayNameNative` is ignored; `description` may be `''`.
+  An update that leaves nothing to change (an empty body, or only empty display names) answers the language as it is,
+  writes nothing and asks for no rebuild; an unknown code is still 404 (Git Issue #71).
 - `Language` adds `allowedTransitions`, `counts { graphemes, phonemes, words, sentences }` (live registry counts), and
   `gamesInProduction` / `gamesInDevelopment` (distinct engine, book and language tiles of language packs, counted by
   the old channel model).
@@ -704,12 +740,14 @@ Folder `src/features/languages`, plus `src/workflows/seed-language-from-template
 - Retired languages keep all content. Edits to retired languages are allowed.
 - Delete is refused (409) when the language has language packs (counts by channel given), graphemes, phonemes or
   words, gameplay documents, or syllables, sentences, UI text or snapshots. The Postgres delete locks the row, re-checks
-  references and deletes dependents (overrides and similar) in one transaction.
+  references and deletes dependents (overrides, the language's manifests and their games, and similar) in one
+  transaction. Creating a language makes its empty language manifest (port `onCreated`, section 39.4) before the
+  rebuild is asked.
 - Seed from template (`SeedLanguageFromTemplate.run('en', code)`): the target must be `draft` (checked before and
   between steps). It copies English words (gloss = text; tags plus `template` unless already present or at 20 tags)
   and sentences (gloss = text), skipping texts the target already has, so a second run creates nothing. Graphemes,
   phonemes and syllables are not copied. A missing template language returns zeros.
-- Every write except seeding calls `onChange` (old model rebuild).
+- Every write except seeding calls `onChange` (old model rebuild); an update with nothing to change writes nothing.
 - Ports: `repository`, `listLangContent`, `countPhonics`, `countAppContents`, `countLibrary`, `liveCounts`,
   `seedFromTemplate`, `onChange`, `now`. `lockLanguageForShare` is exported so other features can insert rows that
   refer to a language under a `FOR SHARE` lock.
@@ -790,7 +828,7 @@ All list routes need `?language=`. "Editor" routes refuse contributors with 403.
 ## 14. Library (R-10, R-11, R-12, R-13, R-14, R-15, R-47, R-48, R-49)
 
 Folder `src/features/library`. Mounts `/api/library`, `/api/syllables`, `/api/sentences`, `/api/ui-texts` (signed-in;
-UI text in section 14.3).
+UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (public, Git Issue #114).
 
 ### 14.1 Routes
 
@@ -810,6 +848,7 @@ UI text in section 14.3).
 | GET/PATCH/DELETE | `/api/{syllables,sentences}/:id` | PATCH, DELETE editor | 200 / 200 / 204 | 404; 409; 409 `REFERENCED` |
 | GET | `/api/{syllables,sentences}/:id/usages` | any | 200 | 404 |
 | PUT/GET/DELETE | `/api/{syllables,sentences}/:id/audio` | PUT, DELETE editor | 200 / 200 bytes / 204 | 400, 404, 413, 415 |
+| GET | `/api/public/{syllables,sentences}/:id/audio` | public | 200 bytes, strong ETag, 304 (as `/api/public/words/:wordId/audio`) | 400 non-UUID; 404 unknown or no recording |
 
 Assets query: `language` and `type` (`grapheme|phoneme|syllable|word|sentence|ui_text`) required; `q` (max 100,
 case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`missing|linked`); `usedBy`
@@ -819,8 +858,9 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
 ### 14.2 Rules
 
 - **Keys** (`library.keys.ts`): `<languageCode>.<type>.<slug>`. Slug: trim, lowercase, whitespace to `-`, keep only
-  letters, marks, digits, `_` and `-`, collapse `--`, strip leading and trailing `-`, cut to 60 code points. Empty
-  result: `h` + first 8 hex of SHA-256 of the text. Collisions get `-2`, `-3`, and so on. UI text builds its slug from
+  letters, marks, digits, `_` and `-`, collapse `--`, strip leading and trailing `-`, cut to 60 code points, then
+  drop a `-` the cut leaves at the end, so no slug ends in `-` (Git Issue #73). Empty result: `h` + first 8 hex of
+  SHA-256 of the text. Collisions get `-2`, `-3`, and so on. UI text builds its slug from
   its app key instead of its text (section 14.3).
 - **Registry** (`library.registry.ts`): one `library_assets` row per asset, written in the same transaction as the
   asset. The key is assigned once and never rewritten; delete sets `retired_at` and keeps the key, so it is never
@@ -828,6 +868,18 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   word (text, gloss, tags, segment ids; audio), syllable and sentence likewise; UI text (app key, text; audio).
 - Syllable and sentence text is unique per language (409). Delete locks the row, refuses with `REFERENCED` when live
   content uses it, then retires the registry row and discards the audio. An empty patch changes nothing.
+- **References** (Git Issue #114, `specs/114-reference-kinds`): gameplay documents reference syllables and sentences
+  (section 19). The library projects them (`library.projection.ts`, the module's `projectReferences`, and
+  `libraryReferenceProjector` for the start-up sync): `{ type, id, text, audioUrl }` in the document's language,
+  reading each kind's rows of the language once; `audioUrl` is `<base>/api/public/{syllables,sentences}/<id>/audio` or
+  null without a recording (origin-relative with an empty base, the fingerprint form; a replaced recording keeps the
+  URL). A missing row is `not-found`, a row of another language `wrong-language`. A gloss is not projected.
+  `lockLibraryReferenceTargets` locks referenced rows `FOR SHARE` in id order inside the save
+  (`mockLibraryReferenceLocker` on the mocks); `src/shared/data/repositories.ts` runs it after phonics' lock and
+  unions the keys found. The reference-guard repository contract (`reference-guard.repository.feature`, mock and
+  Postgres) covers both kinds: a referenced row is refused, a save that references a deleted one is refused, and a
+  delete racing a save has exactly one winner. Usages and `usedBy` list these references; UI text is never a reference
+  kind.
 - Reads list only live registry rows. An asset without a registry row (or the reverse) is a server error (500).
 - **Snapshots**: one transaction with a per-language advisory lock. The digest covers the live rows' ids and
   fingerprints; if it equals the latest snapshot's, that snapshot is returned with `unchanged: true` and nothing is
@@ -953,7 +1005,7 @@ Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
 | GET | `/:id/icon` | any | no | 200 PNG, `Cache-Control: private, max-age=300` | 404 no icon |
 | POST | `/:id/previews` `{channel?}` | any | yes | 201, `Location: /api/previews/<token>/`, `Preview` | section 17 |
 | PATCH | `/:id` `{versionNotes <=2000}` | editor | no | 200 | 404 |
-| DELETE | `/:id?force=true` | editor | yes | 204, or 200 `{item, publicFilesKept: true, message}` when forced on a live version | 404; 409 `VERSION_IS_LIVE` `{liveRevision}` |
+| DELETE | `/:id?force=true` | editor | yes | 204, or 200 `{item, publicFilesKept, message}` when forced on a live version (`publicFilesKept` is the delete's own result: true while a recent revision uses the version, so true whenever this answer is sent) | 404; 409 `VERSION_IS_LIVE` `{liveRevision}` |
 | POST | `/:id/promotion` | editor | yes | 200 `{ item, replaced }` (old model) | 403; 404 |
 | POST | `/:id/demotion?dryRun=` | editor | yes | 200 `{ dryRun, item, cascaded }` (old model) | 403; 404; 409 not in production |
 
@@ -1004,20 +1056,34 @@ Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
 
 ### 16.3 Version rules
 
-- **Superseded**: status `development`, not one of the 2 newest of its slot (ties by id), and not used by the live
-  revision or the last 10 revisions. Removal records pending deletions, deletes rows and private files, then, unless a
+- **Superseded**: status `development`, not one of the 2 newest of its slot (ties by id), not pinned by any manifest
+  (section 39), and not used by the live revision or the last 10 revisions. Removal records pending deletions, deletes rows and private files, then, unless a
   publish is running, deletes public files no recent revision uses, and sweeps older pending deletions.
-  `freedBytes` sums ZIP sizes.
-- **Delete one version**: refused with `VERSION_IS_LIVE` when the live revision uses it, unless `force=true`. Public
+  `freedBytes` sums ZIP sizes. A version a manifest pinned after the scan stays: it is not deleted, its pending
+  deletion is taken back and the answer leaves it out.
+- **Pins and deletes are atomic** (review of #121 pull request 2): both deletes go through the repository's
+  `deleteUnpinned(ids)`, which reads the pins and deletes only the ids no manifest pins in one step, answering
+  `{ deleted, pinned }`. On Postgres it is one transaction: the rows are locked `for update` in id order, the pins
+  are read (game-manifests' `pinnedItemIdsIn`), the rest are deleted. Every manifest write locks the versions it newly
+  pins `for key share` in its own transaction (39.2), so a pin and the delete of its version wait for each other: a
+  pin that comes first keeps the version (409 `VERSION_IS_PINNED` on a single delete, even when the service's own
+  check found no pin), and a delete that comes first makes the pin 422 `UNKNOWN_VERSION`. On the mock nothing is
+  awaited between the pin check and the delete. No foreign keys.
+- **Delete one version**: refused with 409 `VERSION_IS_PINNED` `{ manifests: [{ id, name, langCode }] }` when a
+  manifest of any purpose pins it, checked first and whatever `force` says (move the pin first); then refused with
+  `VERSION_IS_LIVE` when the live revision uses it, unless `force=true`. Public
   files are kept while a publish runs or a recent revision uses the version; otherwise they are removed (manifest
   first, then files, then icon). A pending row stays until all public deletes succeed.
 - **Version notes**: PATCH replaces them (empty clears).
+- **Pinned by**: list, get and the notes update add `pinnedBy [{ id, name, langCode }]` to each version a manifest
+  pins (absent otherwise), from one read of the pins for the whole answer.
 - **Channels (old model)**: promote makes a version `production` and returns the previous production version of its
   slot to `development`; demote cascades (an engine takes its production cores and language packs; a book takes its
   production language packs; `dryRun` only reports). Both call `onChange`.
 - Ports: `packReferences()` (from revisions: live revision, live set, recent set, `publishRunning`),
   `pendingDeletions`, `engines`, `languages`, `objects`, `contentObjects`, `languageExists`, `readPackage`,
-  `createPreview`, `claims`, `packLimits`, `shutdownSignal`, `onChange`, `logger`.
+  `createPreview`, `claims`, `packLimits`, `shutdownSignal`, `onChange`, `logger`, `pinnedBy(itemIds)` (game-manifests,
+  two reads; empty when not wired).
 - `db backfill-packs` (`src/shared/db/backfill-packs.ts`, CLI only) extracts packs and copies icons for older rows
   that lack them.
 - MCP tools: section 28.5 (no upload tool; uploads are REST only).
@@ -1117,6 +1183,10 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   it (`import-upload`); with neither, the app is schemaless (`schemaStatus` needs import).
 - **Engine link** (R-22): at most one app per engine and one engine per app (409 `ENGINE_ALREADY_LINKED`
   `{engineSlug, appId, appName}`); the engine must be initialized (400); `null` unlinks.
+- **PATCH with `schema`** (deprecated): the new version and the name, URL or engine change are written in one
+  transaction (`updateAppWithVersion`, locking the app row): a refused version writes nothing, and a change refused at
+  the write (the app gone, its name or engine taken meanwhile) stores no version either (Git Issue #71). A schema equal
+  to the latest version saves no version, as a save does.
 - **Schema versions** (R-23): immutable, numbered 1, 2, ... per app, with a unique semver `schemaVersion`. Save order:
   same string and same definition as the latest returns 200 `created: false`; definition errors 422; `baseRevision`
   not the latest 409 `SCHEMA_REVISION_CONFLICT`; string used 409 `SCHEMA_VERSION_TAKEN`; string not greater 409
@@ -1124,8 +1194,12 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
 - **Definition format** `cms-definition/1` (`apps.definition.ts`, `apps.compile.ts`, `apps.guardrails.ts`): limits 5000
   nodes, 200 named definitions, keys up to 200 characters, 1 to 500 enum values, unions of 2 to 4 options, patterns up
   to 512 characters that compile with `u` and pass a ReDoS check, depth warning from 4 and error above 8, 100k
-  expansion budget. Reference kinds `grapheme`, `word`, `sound`. Compiles to an authoring schema (references as
-  `{type, id}` with `x-cms-ref`) and a public schema.
+  expansion budget. Reference kinds, in canonical order, `grapheme`, `word`, `sound`, `syllable`, `sentence` (the last two Git
+  Issue #114). Compiles to an authoring schema (references as `{type, id}` with `x-cms-ref`) and a public schema, whose
+  reserved definitions are appended in the order `cms-grapheme`, `cms-word`, `cms-sound`, `cms-grapheme-sound`,
+  `cms-syllable`, `cms-sentence` (only those the references need; the last two are `{ type, id, text, audioUrl }`, open
+  objects; the first four are spec 017's contract §5.3, unchanged). The fixture `cms-public-defs.json` holds all six:
+  the first four match ftm-cms's `CMS_DEFS`, the last two are this API's.
 - **Breaking changes** (`apps.versioning.ts`): changes are classed breaking (field removed, now required, type changed,
   constraint tightened, enum value removed, and others) or additive. Suggested bump: `major`, `minor`, `patch` or
   `none` (`initial`, 1.0.0, for the first). A version that bumps less than suggested gets a non-blocking warning.
@@ -1134,13 +1208,21 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
 - **Activation**: locks the app; activating the active version records nothing; refused (409 `ACTIVATION_BLOCKED`)
   while any document lacks a live version for the target or has an unadopted edit from the previous release. On
   success it updates the app's mirror columns and each document's mirror, and appends to the activation log.
+- **Fetch time** (Git Issue #73): `schemaFetchedAt` describes the version in force, as `schema` and
+  `schemaVersion` do. Activation sets it with the schema: the target's save time when it was fetched from the app's
+  URL (source `import-app-url`), null when it was uploaded or built, and null for a legacy version activated again.
+  A first version saved from the app's URL (the reload, or `importedFrom` `import-app-url`) sets its save time;
+  saving a later version leaves it; the start-up sync keeps a legacy app's earlier time.
 - **Gameplay documents** (R-24): unique per app, language and name; the language must exist (re-checked under a
   `FOR SHARE` lock). A schemaless app refuses documents (422). Each data write validates against the target schema
   version (Ajv 2020, strict, all errors, at most 50 issues listed) and stores an immutable content version (source
   `editor`, `re-resolve` or `adopted`). A rename alone writes no version. The live version is the newest per document
   and schema version; the served version is the live one for the active schema. `basedOnVersionId` must belong to the
   document but need not be the newest (last write wins).
-- **References**: `{type, id}` values at reference nodes. Each is projected in the document's language through phonics;
+- **References**: `{type, id}` values at reference nodes. Each is projected in the document's language through the
+  `projectReferences` port, which `src/app.ts` composes by kind: phonics for graphemes, words and sounds, the library
+  for syllables and sentences (section 14.2); a kind outside `REFERENCE_KINDS` is an error naming it, before either
+  owner is asked (`apps.reference-port.service.feature`);
   missing gives `REFERENCE_NOT_FOUND`, another language `REFERENCE_WRONG_LANGUAGE` (both inside 422
   `CONTENT_INVALID`). Referenced rows are locked `FOR SHARE` in the write; a reference row with a SHA-256 fingerprint
   is stored per reference. The resolved snapshot replaces each reference with its projection, with `...Url` values
@@ -1148,12 +1230,18 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
 - **Prepare** copies a version for another schema revision and checks it without storing. **Resolve** re-validates the
   live version, re-resolves references and stores a new version.
 - **Adoption** (`apps.startup.ts`): writes of the previous release (documents without a version, or edited since the
-  last sync) are adopted as versions at start-up and before the next write.
+  last sync) are adopted as versions at start-up and before the next write. A document PATCH runs every check the
+  adoption cannot change before it (the body rule, the language, the name in the resulting language, the target
+  revision, `basedOnVersionId`, the data and its references), so a refused PATCH adopts nothing. A language change
+  alone still adopts first, because it copies the live version the adoption may create; its own checks, and a change
+  someone else makes in the same instant, come after the adoption (Git Issue #71).
 - Deleting an app requires no documents; deleting a document removes its versions and reference rows. No soft delete.
 - Ports: `languageExists`, `engineExists`, `projectReferences` (phonics), `fetchSchema`. Exposes
   `references.usages`, `references.targetApps`, `references.appExists`, `references.count`, `service.engineSchema`,
   and `countReferencesIn(tx, ...)`, `countAppContentRows(tx, lang)` for other features' transactions.
-- Ids: UUID v4. Schema and activation operations have no MCP tools.
+- Ids: UUID v4. MCP: the editors' tools (`apps_list`, `apps_get_schema`, `app_contents_*`) and, for an admin's `edit`
+  token, the admin tools for apps and schema versions (`apps_create` … `apps_activate_schema_version`, section 28.5, Git
+  Issue #113). The deprecated `schema` field and `/schema/reload` have no tool.
 
 ## 20. Requirements (R-26, R-27)
 
@@ -1200,8 +1288,11 @@ Folder `src/features/requirements`. Mount `/api/requirements` (signed-in). Every
   and measured value (grapheme count, stone count, or null). Overall status is the worst rule's; no list at all is
   `no-requirements`.
 - Ports: `library.list`, `wordSegments(lang)`, `languageExists`, `engineExists`, `coreExists`, `appExists`,
-  `repository`. Exposes `openPackage`, `checkAssets` (keeps matched item ids), `get`, `check`.
-- MCP tools (read only): section 28.5. `requirements_list_missing` (spec 086, issue #86) answers `check` focused on
+  `repository`. Exposes `openPackage`, `checkAssets` (keeps matched item ids), `get`, `check`, and for the MCP admin
+  tools `save`, `activate`, `dryRun`, `importFile`.
+- MCP admin tools (Git Issue #113, an admin's `edit` token): `requirements_save`, `requirements_activate`,
+  `requirements_dry_run`, `requirements_import`, as the admin routes of 20.1 (section 28.5).
+- MCP read tools: section 28.5. `requirements_list_missing` (spec 086, issue #86) answers `check` focused on
   the gaps: the rules that are not `complete`, each with at most `maxItemsPerRule` (1 to 200, default 50) failing
   items, `failingTotal` and `failingTruncated`; per asset type `short` (summed over its rules), `missingAudio` and
   `failingItems` (distinct item keys); and the language's app entry for the game (`appKey`, `appId`, `state`,
@@ -1224,13 +1315,23 @@ Folder `src/features/language-apps`. Mount `/api/languages` (signed-in, third ro
 | PUT | `/:code/apps/:appKey/title` `{title (<=200) \| null}` | editor | 200 list | 404 |
 | DELETE | `/:code/apps/:appKey/override` | editor | 204 | 404 |
 
+Since Git Issue #121 the list is the language manifest (section 39) and every write above changes it as well as the
+overrides (21.2).
+
 `appKey` is `<engine>` or `<engine>:<book>` (max 200).
 
 ### 21.2 Rules
 
-- The list is built (`language-apps.builder.ts`, `assemble.ts`) from the language's packs: one app per (engine, book)
-  group of language packs. The live version of each pack (language, engine, book) is the highest version whatever its
-  channel, ties by id (`pickLiveVersion`). An override with no language pack shows no app.
+- The list (`language-apps.builder.ts`, `assemble.ts`) is built from the language manifest when the builder has its
+  `manifests(langCodes)` port (wired in `buildCms`: game-manifests `publishedManifests`, two reads for all languages):
+  `assemblePublishedApps` gives the manifest's games in position order with the versions they pin (state `on`/`off`
+  from `enabled`, its title, `order` = position), each pack with `newest { id, version }` (the newest version of that
+  part, `pickLiveVersion`), then every app of the automatic list that the manifest does not list, as `removed`,
+  not visible, in the automatic order. The list carries `manifest { id, version }` (null when the language has none).
+- The automatic list (`assembleLanguageApps`; the builder without the port, kept for the previous image's rule, the
+  start-up change-over and T024's comparison): one app per (engine, book) group of language packs. The live version
+  of each pack (language, engine, book) is the highest version whatever its channel, ties by id (`pickLiveVersion`).
+  An override with no language pack shows no app.
 - App fields: `appKey`, `appId` (`<engine>[:<book>]::<lang>`), `engine`, `book`, `packs` (only existing slots, with
   `size` = `packBytes`), `icon` (from the language pack: bytes and SHA-256, or null), engine settings (`orientation`,
   `userType` or null, `cacheable`, `urlTemplate`, `url` with `{lang}` and `{book}` filled), `defaultTitle` (engine or
@@ -1238,15 +1339,34 @@ Folder `src/features/language-apps`. Mount `/api/languages` (signed-in, third ro
   `problems`, `visible` (state `on` and no problems). The list has `visibleCount`.
 - Problems, in order: `missing-runtime` (`engine-record` or `engine-pack`); `invalid-engine-settings` (`userType` not
   child, parent or both; `url` with `{book}` unfilled, an unknown placeholder, or not absolute http(s));
-  `missing-book-pack`; `missing-icon`; `pack-not-ready` (a chosen pack with no `packBytes`).
-- Sort: apps with a saved order first (ascending), then title (shared collation), then key. Removed apps stay listed,
-  not visible.
+  `missing-book-pack`; `missing-icon`; `pack-not-ready` (a chosen pack with no `packBytes`). A manifest's games
+  (section 39) are built by `assembleManifestApps` from the versions they pin, with the same problems and one more,
+  `pinned-version-missing` (`kind`, `itemId`: the pinned version no longer exists), in each part's place of the order.
+- Sort (automatic list): apps with a saved order first (ascending), then title (shared collation), then key. Removed
+  apps stay listed, not visible.
 - Overrides: a change is merged into the stored row; a blank title becomes null; a row equal to the default (on, no
   title, no order) is deleted; otherwise it is upserted with `updatedBy` (email) and `updatedAt`. Reorder must name
   every app that is not removed exactly once; positions become 1, 2, ...; only changed rows are written, in one
   transaction. Reset deletes the row. `updatedBy` and `updatedAt` are not returned by the API.
+- Manifest writes (Git Issue #121, `LanguageManifestPort { change, previousList }`, game-manifests
+  `changeLanguageEntries`, no version check; a missing language manifest is made first): `on`/`off` sets the game's
+  `enabled`; an app turned on (or reset) that the manifest does not list is added at the end, pinned to the newest
+  ready version of each part (else the newest, which then shows its problem), with the title its override kept; a
+  part with no version at all (a Layout B game's core, when its language pack came first) is left unpinned, no later
+  upload fills that pin, and the game stays out of Publish (its problem shows) until an editor pins the core;
+  `removed` takes the game out; a title on an app that is not a game of the manifest (shown as removed) is 404 (before
+  #121 it was saved on the override; the web app offers "Edit title" only on apps that are not removed, so it never
+  sends one); reorder sets the
+  positions; reset switches the game on with its default title and keeps its place. An app with no language pack
+  changes only its override. The overrides are written right after the manifest (two features, not one transaction),
+  and when the previous image's automatic list would order the games differently every game gets its position as its
+  saved order (`keepOrder`), so the previous image publishes the same list. These are separate writes (the
+  manifest's transaction, then the override, then `keepOrder`'s overrides in one transaction): when a later one fails,
+  the request answers the error and the manifest keeps its change, so this image (and Publish) already shows it while
+  the previous image's overrides lag behind. Sending the same request again is safe: the manifest's side changes
+  nothing the second time (same version), and the overrides are written as they should have been.
 - Ports: builder (`contentItems.findAll`, `engines.findAll`, `engines.findCores`, `overrides.findByLanguages`);
-  overrides (`repository`, `builder.build`, `languageExists`, `now`). The builder's `buildAll` is used by publish and
+  overrides (`repository`, `builder.build`, `languageExists`, `now`, `manifest`). The builder's `buildAll` is used by publish and
   `build` by language assets and the activity library.
 
 ## 22. Language assets (R-28)
@@ -1257,19 +1377,23 @@ Folder `src/features/language-assets`. Mount `/api/languages` (signed-in, second
 |---|---|---|---|---|
 | GET | `/:code/assets` | any | 200 `LanguageAssets` | 404 'Unknown language "x"' |
 
-- Builds the language's app list and checks each **visible** app against its requirements (engine plus book scope),
+- Builds the language's app list (since Git Issue #121 from its language manifest, 21.2) and checks each **visible** app against its requirements (engine plus book scope),
   reading the library once. A check that throws an app error becomes status `check-failed`; other errors propagate.
-- The asset set is the union of the keys matched by any successful check (visible apps only) and every grapheme and
-  word that a live gameplay document of the language points at, whichever app the document belongs to; a reference
-  to one sound of a letter counts as the letter. Gameplay documents can point only at graphemes, words and sounds
-  (`REFERENCE_KINDS` in `src/features/apps/apps.definition.ts`), so phonemes, syllables and sentences join the set
-  only through a requirements rule. Each key once, sorted by key in code-unit order, with `type` and `size` (bytes of
+- The asset set is the union of the keys matched by any successful check (visible apps only) and every grapheme,
+  syllable, word and sentence that a live gameplay document of the language points at, whichever app the document
+  belongs to; a reference to one sound of a letter counts as the letter. Gameplay documents can point only at
+  graphemes, words, sounds, syllables and sentences (`REFERENCE_KINDS` in `src/features/apps/apps.definition.ts`;
+  syllables and sentences since Git Issue #114), so phonemes join the set only through a requirements rule. Each key once, sorted by key in code-unit order, with `type` and `size` (bytes of
   its files, or null when unknown). `estimate { bytes, unknownSizes, note }` sums known sizes.
 - Per-app results: `{ appId, engine, book, title, status (complete|warnings|blocking|no-requirements|check-failed),
   message, rules }`.
 - `published` is true when the language is `active` and has a visible app.
 - Informs only: Publish lists the set in the language file but never refuses because of a check.
 - Ports: `language(code)`, `apps.build`, `checkApp` (requirements `checkAssets`), `library.open`. No MCP tools.
+- For other features the module also exports `checkOne(app, code)` (one app, whatever its state; the activity
+  library) and `checkMany(apps, code)` (several apps, whatever their state, in the given order; the manifests of
+  section 39). Each opens the language's library once (`checkMany` not at all for no apps); an app error is
+  `check-failed`, any other error is thrown.
 
 ## 23. v2 format (R-31)
 
@@ -1346,7 +1470,10 @@ Folder `src/features/v2-publish` (no routes). `generateV2Files(snapshot: V2Snaps
 
 - Checks the snapshot (codes are slugs, unique, each app list matches its language).
 - Includes a language when `isPublishableLanguage`: status `active` and at least one visible app. Includes only
-  visible apps, in builder order.
+  visible apps, in builder order. Since Git Issue #121 the snapshot's lists are the language manifests' (21.2), so each
+  language file ships the versions its language manifest pins; other manifests are not published. The output for a
+  manifest made from an app list equals the output of that app list (scenarios over the fixtures and 300 seeded random
+  sets in `game-manifests.adopt.service.feature`).
 - A visible app missing engine settings, URL, user type, icon or a pack size raises `V2GenerateError`.
 - Output order: language files in index order, then `index.json`. Every file is validated; the first failure raises
   `V2GenerateError`, which revisions turn into 422 `V2_INVALID_FILE`.
@@ -1360,7 +1487,7 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
 
 | Method | Path | Roles | Session-only | Success | Errors |
 |---|---|---|---|---|---|
-| POST | `/` (body absent or `{}`) | editor | yes | 201, `Location: /api/revisions/<n>`, `Revision` | 415; 409 `PUBLISH_RUNNING`; 422 `V2_INVALID_FILE`, `NOTHING_TO_PUBLISH`, `MISSING_FILES`; 503 `STORAGE_UNAVAILABLE`, `PUBLISH_INTERRUPTED`, `PUBLISH_WRITE_FAILED`; 409 `PUBLISH_TAKEN_OVER`; 400 body not empty; 500 |
+| POST | `/` (body absent or `{}`) | editor | yes | 201, `Location: /api/revisions/<n>`, `Revision` | 415; 409 `PUBLISH_RUNNING`; 422 `V2_INVALID_FILE`, `NOTHING_TO_PUBLISH`, `MISSING_FILES`; 503 `STORAGE_UNAVAILABLE`, `PUBLISH_INTERRUPTED`, `PUBLISH_WRITE_FAILED`, `PUBLISH_NOT_RECORDED`; 409 `PUBLISH_TAKEN_OVER`; 400 body not empty; 500 |
 | POST | `/:number/rollback` | editor | yes | 201, `Location` of the new revision | 400 bad number or body not empty; 404; 409 `ROLLBACK_TARGET_NOT_PUBLISHED` `{number, state}`; 409 `ROLLBACK_TARGET_LIVE`; then the publish errors except `NOTHING_TO_PUBLISH` |
 | GET | `/?limit=1-200&offset=` | any | no | 200 `{ items, total, limit, offset }`, newest first | 400 |
 | GET | `/live` | any | no | 200 `{ live: Revision \| null, running: {number, startedBy, startedAt, releasesAt} \| null }` | none |
@@ -1391,8 +1518,17 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
 6. **Purge**: `purger.purge([index, ...language paths])`. The only purger is a no-op (CLT-216). A purge error adds a
    `CDN_PURGE_FAILED` warning and does not fail the publish.
 7. **Record**: set `published`, `finishedAt`, `files` (`[{path, json}]` in write order), `summary`, `warnings`,
+   `manifests` (`[{ langCode, manifestId, version }]`, the manifest each written language file came from, in file
+   order; null when the lists were not built from manifests; a rollback copies its target's),
    conditioned on still `running` (else 409 `PUBLISH_TAKEN_OVER`). Any error during the attempt records `failed` with
-   `{code, message, details}`; unexpected errors are stored as `INTERNAL_ERROR` and answer 500.
+   `{code, message, details}`; unexpected errors are stored as `INTERNAL_ERROR` and answer 500. If this record itself
+   fails (every file is written and live), the revision is recorded `failed` once with `PUBLISH_NOT_RECORDED`, its
+   files and summary, and the answer is 503 `PUBLISH_NOT_RECORDED` `{revision, written, indexWritten: true,
+   liveChanged: true}`. Its message says to publish again; for a rollback to revision N it says to roll back to N
+   again instead (N is not live in the database, so that rollback is accepted; publishing would put the CMS content
+   back over the rolled-back files). If that record fails too, the answer is the same and the row times out by step
+   1's rule; if the row turns out `published` after all, the answer is 201 with it; if a take-over failed it meanwhile,
+   409 `PUBLISH_TAKEN_OVER` with `indexWritten: true` (Git Issue #71).
 
 The live revision is the published revision with the highest number. Each revision records the content target name
 (`bucket`: the GCS content bucket, `local` or `memory`).
@@ -1409,6 +1545,10 @@ problems }`.
   the shared apps' order differs. `revision` and `publishedAt` never count.
 - `problems`: `{langCode, appId, problem}` for each problem of each app with state `on` in an `active` language.
 - `anythingToPublish` = at least one language and at least one change.
+- `rollbackWarning` (Git Issue #121), only when the live revision is a rollback and some app present on both sides has
+  pinned packs that differ from the live files: `{ code: 'REPUBLISHES_CURRENT_PINS', liveRevision, rollbackOf, message,
+  apps [{ langCode, appId, title, packs [{ kind, live, pinned }] }], appsTotal }`, by language code then file order,
+  at most `ROLLBACK_WARNING_MAX_APPS` (200). It informs; Publish never refuses because of it.
 
 ### 25.4 Rollback (R-34)
 
@@ -1426,7 +1566,8 @@ problems }`.
 the 10 highest revisions plus live, used by content-item deletes) and `createV2SnapshotLoader`. `buildCms` builds one
 deps object (with one shared `createV2Validator()`) for the routes and the MCP tool.
 
-- MCP tool `revisions_get_status` (read, spec 085, issue #85; section 28.5): `revisionsTools({ service, personOf,
+- MCP tool `revisions_get_status` (read, spec 085, issue #85; section 28.5; `pending.rollbackWarning` follows
+  `language` and `maxItems`, with `appsTotal`/`appsTruncated`, and is left out when nothing is left): `revisionsTools({ service, personOf,
   languageExists })` with a service built from the routes' deps. It answers `{ live, running, languages, pending,
   pendingError }`: `live` and `running` as `GET /live` with the person as `{ userId, role, active }` (`personOf` reads
   `users.findByEmail`, removed users included; null for an unknown email), never the email; `languages` = each language
@@ -1498,12 +1639,15 @@ Folder `src/features/mcp` plus each feature's `mcp/` folder. Tool reference for 
 
 ### 28.2 Caller context and permissions
 
-- Context: `{ user, role (capped), tokenId, permission, publicBase, ownerKey (owner email, lowercased), touched }`.
-- Each tool declares `requires`: `read`, `upload` or `edit`. `mayCall`: `read` and `upload` for every token; `edit`
-  only for an `edit` token whose capped role is an editor role. So an upload token, or an edit token owned by a
-  contributor, sees 27 tools (25 read, 2 upload).
+- Context: `{ user, role (capped), ownerRole (the owner's own role), tokenId, permission, publicBase, ownerKey (owner
+  email, lowercased), touched }`.
+- Each tool declares `requires`: `read`, `upload`, `edit` or `admin`. `mayCall`: `read` and `upload` for every token;
+  `edit` only for an `edit` token whose capped role is an editor role; `admin` (Git Issue #113) only for an `edit`
+  token whose owner's role is `admin`. So an upload token, or an edit token owned by a contributor, sees 30 tools (28
+  read, 2 upload); a user's edit token sees 58; an admin's edit token sees all 69.
 - `tools/list` hides tools the token may not call. Calling a hidden tool is `FORBIDDEN`; an unknown name is
-  `FORBIDDEN` for non-editors and `NOT_FOUND` for editors.
+  `NOT_FOUND` only for a token that may call every tool (an admin's edit token), else `FORBIDDEN`, so nobody else can
+  tell a hidden tool from a missing one.
 
 ### 28.3 Call path
 
@@ -1525,12 +1669,15 @@ not convert to a top-level JSON object.
 | anything else | `INTERNAL` ("The tool failed unexpectedly.") |
 
 An error result is `{ isError: true, content: [{ type: 'text', text: JSON.stringify({ code, message, details? }) }] }`
-with HTTP 200; each message ends with a next-step hint. Success returns `structuredContent` plus the same JSON as text.
+with HTTP 200; each message ends with a next-step hint. The admin tools fit a `NOT_FOUND`'s hint to what was not found
+(Git Issue #113): an unknown app names `apps_list`, an unknown revision of an app points to `apps_list`'s
+`latestSchemaRevision`; an unknown engine or book names `engines_list` and `engines_list_cores`, an unknown language
+`languages_list`, and an unknown requirements version gets no hint, as no tool lists a list's versions. Success returns `structuredContent` plus the same JSON as text.
 
-### 28.5 Tools (56)
+### 28.5 Tools (69)
 
-Registered in this order: library, apps, languages, engines, requirements, language-apps, content-items,
-developer-spec, revisions. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
+Registered in this order: library, apps (then its admin tools), languages, engines, requirements (then its admin
+tools), language-apps, game-manifests, content-items, developer-spec, revisions. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
 
 | Tool | Feature | Requires | What it does |
 |---|---|---|---|
@@ -1562,6 +1709,13 @@ developer-spec, revisions. `languages_change_status` is built by `src/shared/sta
 | `app_contents_delete` | apps | edit | Deletes a document and its versions (destructive) |
 | `app_contents_prepare_version` | apps | edit | Prepares a version for another schema revision |
 | `app_contents_resolve` | apps | edit | Re-resolves a document's references |
+| `apps_create` | apps | admin | Registers a schema app (name, URL, engine link, optional first definition) |
+| `apps_update` | apps | admin | Changes an app's name, URL or engine link (`null` unlinks) |
+| `apps_delete` | apps | admin | Deletes an app without documents and its schema versions (destructive) |
+| `apps_check_schema` | apps | admin | Checks a definition against the latest version; stores nothing (idempotent) |
+| `apps_import_schema` | apps | admin | Converts an uploaded or app-URL JSON Schema to a definition; stores nothing (idempotent) |
+| `apps_save_schema_version` | apps | admin | Saves the next schema version, with `created` |
+| `apps_activate_schema_version` | apps | admin | Activates a schema version (reaches the apps at once, section 6.3.1; destructive, idempotent) |
 | `languages_list` | languages | read | Lists languages, optional status filter |
 | `languages_get` | languages | read | One language |
 | `languages_create` | languages | edit | Creates a draft language, optionally seeded |
@@ -1577,22 +1731,30 @@ developer-spec, revisions. `languages_change_status` is built by `src/shared/sta
 | `engine_slugs_create` | engines | upload | Reserves an engine slug |
 | `core_slugs_list` | engines | read | Reserved book slugs |
 | `core_slugs_create` | engines | upload | Reserves a book slug |
-| `content_items_list` | content-items | read | Lists versions (kind, engine, language filters) with `newest` and `inLiveRevision` |
-| `content_items_get` | content-items | read | One version |
+| `content_items_list` | content-items | read | Lists versions (kind, engine, language filters) with `newest`, `inLiveRevision` and `pinnedBy` |
+| `content_items_get` | content-items | read | One version, with `pinnedBy` |
 | `content_items_update_notes` | content-items | edit | Replaces a version's notes |
 | `requirements_get` | requirements | read | The list in force for an engine or book |
 | `requirements_check` | requirements | read | Checks a language against it |
 | `requirements_list_missing` | requirements | read | What a game still needs in a language: the gaps per asset type and per rule (capped), and the language's app entry for the game |
+| `requirements_save` | requirements | admin | Saves an engine's or a book's list as the next version |
+| `requirements_activate` | requirements | admin | Puts a version in force (idempotent; not served to the apps, section 6.3.1) |
+| `requirements_dry_run` | requirements | admin | Checks a language against unsaved rules; stores nothing (idempotent) |
+| `requirements_import` | requirements | admin | Imports an `asset-requirements.json` file, with `created` |
 | `developer_spec_get` | developer-spec | read | A spec document's Markdown, version, URL and the document list |
-| `language_apps_list` | language-apps | read | A language's app list |
-| `language_apps_set_state` | language-apps | edit | Sets on, off or removed |
-| `language_apps_set_title` | language-apps | edit | Sets or clears a title |
-| `language_apps_set_order` | language-apps | edit | Reorders apps |
-| `language_apps_reset` | language-apps | edit | Deletes an app's override (destructive) |
-| `revisions_get_status` | revisions | read | The live revision (publisher as id and role), the running publish, each live language and the next Publish's preview |
+| `language_apps_list` | language-apps | read | A language's app list: its language manifest |
+| `language_apps_set_state` | language-apps | edit | Sets on, off or removed, in the language manifest |
+| `language_apps_set_title` | language-apps | edit | Sets or clears a title, in the language manifest |
+| `language_apps_set_order` | language-apps | edit | Reorders the language manifest's games |
+| `language_apps_reset` | language-apps | edit | Switches the game back on with its default title, in its place, and deletes its saved title and state (destructive) |
+| `game_manifests_list` | game-manifests | read | Manifests as summaries, filtered by language and purpose, capped at `maxItems`; people by id and role |
+| `game_manifests_get` | game-manifests | read | One manifest by id or language, with its games and the games available to add, capped at `maxItems`; optional asset checks |
+| `revisions_get_status` | revisions | read | The live revision (publisher as id and role), the running publish, each live language and the next Publish's preview, with the rollback warning |
 
-Totals: 26 read, 2 upload, 28 edit. No tool uploads packs, publishes, promotes or demotes, or manages schemas,
-requirements versions, users or tokens.
+Totals: 26 read, 2 upload, 28 edit, 11 admin. No tool uploads packs, publishes, promotes or demotes, reloads a schema
+(deprecated), or manages users or tokens; schema apps, schema versions and requirement lists are managed only by the
+admin tools, which call the services the admin-only REST routes use, with REST's rules and messages. A definition or
+uploaded schema above 5 MB (the `/api/apps` body limit) is `VALIDATION`.
 
 Tool-specific rules:
 
@@ -1652,6 +1814,15 @@ no-cache`).
 - Documents live in `docs/game-developer-spec/` (read from the working directory; the image copies them):
   `game-developer-spec` (`game-developer-spec.md`, the default), `asset-requirements` (`asset-requirements.md`) and
   `parent-app-contract` (`parent-app-contract.md`: how the parent app reads the v2 files of sections 23 to 25).
+- Since Git Issue #121 (pull request 3) they describe the manifests of section 39: `game-developer-spec` 2.3 says an
+  upload ships only once staff add the game to the language manifest or move its pin (11.1, 11.8 and item 13 of
+  section 13), how a pin is moved today (the route `PUT /api/game-manifests/:id/entries/:appKey/pins/:kind`, or
+  removing and re-adding the game on the Apps tab, which puts it at the end; the Manifests page is Git Issue #123),
+  `newest`, `pinnedBy` and `game_manifests_get` (11.7, 11.9), `VERSION_IS_PINNED`, a missing pinned version and the
+  rollback warning (11.8); `parent-app-contract` 1.2 says each language file is made from that language's manifest and
+  other manifests are not published (sections 1 and 14), and that a new pack id appears when a pin moves (9.3). The
+  files, their fields and the samples are unchanged. The versions are pinned by `developer-spec.service.feature`,
+  `developer-spec.api.feature` and `developer-spec.mcp.feature`.
 - Each starts with front matter of exactly `id`, `title` (1 to 200), `version` (`major.minor`), `updated`
   (`YYYY-MM-DD`). `loadDeveloperSpec` stops start-up when the folder or a file is missing, the front matter is absent,
   malformed or has other keys, its id differs from the catalogue, a `**Version X · date**` line disagrees with it, or
@@ -1681,7 +1852,7 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 | Consumer | Contract |
 |---|---|
 | Curious Reader app | `CONTENT_PUBLIC_BASE_URL` + `static/v2/index.json`, `static/v2/languages/<code>.json` (section 23), `static/packs/<itemId>/manifest.json` and `files/<path>`, `static/icons/<itemId>.png`. Paths are relative; no file contains the bucket URL. The reading contract for the app team: developer spec document `parent-app-contract` (section 30) |
-| Games (from their own origin) | `GET /api/public/contents/<contentId>` (UUID; header `X-Content-Schema-Version`); `GET /api/public/graphemes/<id>/image`, `/api/public/graphemes/<id>/sounds/<soundId>/audio`, `/api/public/words/<id>/audio`. Public URL origin is `PUBLIC_API_BASE` or the request origin |
+| Games (from their own origin) | `GET /api/public/contents/<contentId>` (UUID; header `X-Content-Schema-Version`); `GET /api/public/graphemes/<id>/image`, `/api/public/graphemes/<id>/sounds/<soundId>/audio`, `/api/public/words/<id>/audio`, `/api/public/syllables/<id>/audio`, `/api/public/sentences/<id>/audio`. Public URL origin is `PUBLIC_API_BASE` or the request origin |
 | Game developers | `GET /api/public/developer-spec[/<id>]`; uploads through `POST /api/content-items` with a staff token |
 | MCP clients | `POST /api/mcp` with `Bearer crmcp_...` or `Bearer crmcpat_...`; `docs/mcp-tools.md` |
 | Claude connector | OAuth discovery and endpoints (section 29) |
@@ -1712,13 +1883,14 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44, R-50)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 35 migrations exist, `0000_engines` to
-  `0034_session-token-expiry`.
+  <change>`; never edited once applied; never `drizzle-kit push`). 38 migrations exist, `0000_engines` to
+  `0037_game-manifest-steps`.
 - Every migration has a hand-written down `drizzle/down/<tag>.sql`. Downs reverse the up in reverse order, separated by
   `--> statement-breakpoint`. Directives: `-- guard: table <t>`, `-- guard: column <t>.<c> [default '<literal>']`
   (refuse when the object holds data), `-- irreversible: <reason>` plus manual steps. `CASCADE` and `DROP SCHEMA` are
   not allowed. `npm test` fails when a down is missing, malformed or drops something unguarded; `npm run test:db`
-  round-trips each migration (up, down, up) and compares the catalog. No current migration is irreversible.
+  round-trips each migration (up, down, up) and compares the catalog. No current migration is irreversible. A down
+  that destroys nothing needs no guard: `0035`'s only moves a column default back.
 - Expand/contract: the previous image must keep working on the new schema. Add nullable or defaulted columns, tables
   and indexes in one release; drop or tighten in a later one; never rename in one step (`docs/migrations.md`).
 - CLI (`scripts/db.ts` in development via `npm run db:*`, `node dist/db.js <command>` in the image):
@@ -1733,13 +1905,14 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
   | `seed:ftm` | Adds Feed The Monster English content and audio | Same |
   | `register-library` | One-off: registry rows for phonics rows written before the registry | `--dry-run`, `--language`, `--deployment` |
   | `backfill-packs` | One-off: extracts packs and icons for older uploads | `--dry-run`, `--deployment` (refuses a marked database without it); content store settings as the API |
-  | `copy-export --out <dir>` | Writes the moved content and its files into a bundle (R-50); reads only | `--exclude-language <code>` (repeatable), `--allow-missing`; schema at head |
-  | `copy-load --bundle <dir>` | Loads a bundle into an empty database and its stores (R-50) | Dry run unless `--apply`; `--deployment` on a marked database; refuses the bundle's own source deployment, another head, a non-empty target |
-  | `copy-verify --bundle <dir>` | Reports the target's rows per table and language and its files against the bundle (R-50); reads only | Exit 1 on any difference |
+  | `copy-export --out <dir>` | Writes the moved content and its files into a bundle (R-50); reads only; warns about links typed under the source's API base | `--exclude-language <code>` (repeatable), `--allow-missing`, `--api-base <url>`; schema at head |
+  | `copy-load --bundle <dir>` | Loads a bundle into an empty database and its stores (R-50) | Dry run unless `--apply`; `--deployment` on a marked database; `--uploads-bucket`, `--content-bucket`, `--api-base <url>`; refuses the bundle's own source deployment, buckets or API base, an `--api-base` that is not the target's `PUBLIC_API_BASE`, a `local` store on a marked database or for a store the source kept in GCS, another head, a non-empty target |
+  | `copy-verify --bundle <dir>` | Reports the target's rows per table and language and its files against the bundle (R-50); reads only | `--api-base <url>`; exit 1 on any difference |
 
 - Exit codes (`src/shared/db/exit-codes.ts`): 0 done or nothing to do; 1 failed (nothing changed); 2 usage; 3 data
   would be lost; 4 irreversible step; 5 `--deployment` missing or wrong (and, for `copy-load`, the bundle's own source
-  deployment); 6 the database has a migration this image does not know; 7 schema not at head (`register-library`,
+  deployment, stores not meant for the target, the source's API base given for the target, or an `--api-base` that is
+  not the target's `PUBLIC_API_BASE`; also `copy-verify`); 6 the database has a migration this image does not know; 7 schema not at head (`register-library`,
   `backfill-packs` and the copy commands); 8 the target of `copy-load` already holds content or a different file.
 - "Local" means `localhost`, `127.0.0.1` or `::1` (`src/shared/db/local.ts`).
 
@@ -1747,30 +1920,87 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 
 `src/shared/db/copy/` with the commands in `src/shared/db/copy-commands.ts`; operator guide `docs/content-copy.md`,
 cutover steps `docs/prod-cutover-runbook.md`. **Not yet cleared to run against production**: both documents open with
-the open review findings of Git Issue #84 (source API origins kept in `app_content_versions.resolved`, object stores
-not tied to the marked database, requirement lists left behind, a verify that compares counts and bytes only, thin
-Postgres tests, file uploads inside the transaction, no single read snapshot, runbook gaps).
+the review findings (a) to (h) of Git Issue #84, each marked fixed by Git Issue #105; the notice stays until the fixes
+pass a trial into throwaway databases and buckets and that review accepts them.
 
-- **Plan** (`copy-plan.ts`): 25 moved tables in load order, each with how a row belongs to a language (its column, or
+- **Plan** (`copy-plan.ts`): 29 moved tables in load order, each with how a row belongs to a language (its column, or
   its parent row: `grapheme_sounds`, `word_segments`, `library_snapshot_items`, `app_content_versions`,
-  `app_content_references`) and its uploads-store key columns; 14 tables left behind with their reasons (users,
-  sessions, MCP tokens and OAuth, upload claims, pending pack deletions, previews, revisions, publishing state,
-  manifests, requirements). A test fails when a schema table is in neither list. Leaving the requirement lists
-  behind is an open finding (Git Issue #84), not a design choice: the language asset set and Publish read them.
+  `app_content_references`, `game_manifest_entries`) and its uploads-store key columns; 13 tables left behind with
+  their reasons (users, sessions, MCP tokens and OAuth, upload claims, pending pack deletions, previews, revisions,
+  publishing state, manifests (old model), `game_manifest_steps`). `game_manifests` (every purpose, by `lang_code`)
+  and `game_manifest_entries` (through their manifest) move last, after the content items they pin and the overrides
+  (Git Issue #121); on the target the start-up step finds each copied language's manifest and makes none. The requirement lists (`engine_requirement_versions`, `requirement_activations`) move after the engines
+  and books with no language and no files; their copied `seq` keeps the active version (Git Issue #105). A test fails
+  when a schema table is in neither list.
 - **Files**: uploads-store keys of moved rows; per moved content item `static/packs/<id>/` and
   `static/icons/<id>.png` in the content store. Never `static/v2/`.
-- **Bundle** (`bundle.ts`): `bundle.json` (format `cl-cms-content-bundle` v1, Zod-validated; source deployment and
-  head, excluded languages, tables with rows and SHA-256, files with store, key, bytes, content type and SHA-256,
-  missing files), `tables/<t>.json`, `files/<store>/<key>`. Keys pass their store's key rule before becoming paths.
-- **Port** (`tables.ts`): `CopyTables` (`read`, `count`, `transaction` with `insert` and `resetCounters`); memory
-  implementation for tests; Postgres (`tables.postgres.ts`): `row_to_json` to read, `json_populate_recordset` with
-  `overriding system value` to write, `setval` on every serial or identity sequence, and
-  `pg_try_advisory_xact_lock(hashtext('cl-cms:copy-load'))` for the whole transaction.
-- **Load order of work**: deployment marker, the target's schema head, checksums, source deployment, the bundle's
-  head, empty target, file conflicts (the marker comes first so a wrong database says so, and an unmarked target given
-  `--deployment` is asked whether it is migrated yet, Git Issue #84); then (with
-  `--apply`) one transaction: empty again, files create-only (public ones `public, max-age=31536000, immutable`),
-  rows in chunks of 500, counters. A failure rolls the rows back and lists the files written.
+- **Bundle** (`bundle.ts`): `bundle.json` (format `cl-cms-content-bundle` **v2**; a v1 bundle is refused, exit 1; Zod-
+  validated; source deployment, head, its two stores (`stores.ts`: driver and bucket or folder) and API base,
+  excluded languages, tables with rows, SHA-256 and row digest, files with store, key, bytes, content type and
+  SHA-256, missing files), `tables/<t>.json`, `files/<store>/<key>`. Keys pass their store's key rule before becoming
+  paths. The **row digest** (`digest.ts`) is the SHA-256 of the table's rows as canonical JSON (keys sorted at every
+  level), one per line, lines sorted: independent of row order and of key order.
+- **Port** (`tables.ts`): `CopyTables` (`read`, `snapshot`, `count`, `transaction` with `insert` and `resetCounters`);
+  memory implementation for tests (its snapshot runs no SQL); Postgres (`tables.postgres.ts`): reads run in a
+  read-only, repeatable-read transaction with `set local time zone 'UTC'` (`snapshot` reads every table of the export
+  or the verify in one, and hands its work the transaction to run other queries in: the export reads the schema head
+  and the deployment marker there, before the tables),
+  `row_to_json` to read, `json_populate_recordset` with `overriding system value` to write, `setval` on every serial
+  or identity sequence, and `pg_try_advisory_xact_lock(hashtext('cl-cms:copy-load'))` for the whole transaction.
+- **API base** (`api-base.ts`, finding (a)): the URLs the API made are the non-empty string `...Url` values of
+  `app_content_versions.resolved` that `data` does not hold at the same place (`resolved` is `data` with each
+  reference replaced by its projection), in every version: `app_content_references` keeps rows only for the newest
+  version of each content and schema, so it is not used (review of #106). The export takes `--api-base <url>` or
+  `PUBLIC_API_BASE` (`loadPublicApiBase`, the API's own rule), records the source's base and refuses an API-made URL
+  that does not start with `<base>/api/` (exit 1) or such URLs with no base (exit 2). The load and the verify need
+  the target's base when the bundle holds such URLs (exit 2): on a marked target from `--api-base` only, on an
+  unmarked one also from `PUBLIC_API_BASE`. Refused (exit 5), in this order: an `--api-base` that is not the target's
+  `PUBLIC_API_BASE` when that is set, on any target (the message names both; review nits); a target base equal to the
+  bundle's source base when the bundle's source deployment is set and is not the target's marker. Both compare bases
+  with `sameApiBase` (review of #108): scheme, host and port as `new URL()` serialises them (scheme and host
+  lowercased, the scheme's default port dropped) and the path with trailing slashes removed (the path keeps its
+  case; `http` and `https` differ, except that the source-base refusal also refuses the source's host under the
+  other scheme, `sameApiBaseAnyScheme`). With `PUBLIC_API_BASE` set, the base written and expected is its spelling,
+  not `--api-base`'s, so a load and a verify typed differently agree (second review of #108). `--api-base` takes
+  `PUBLIC_API_BASE`'s rules (no query, fragment, user name or password; a usage error, exit 2, whose message shows
+  credentials as `***`), and `targetApiBase` refuses a user name or password first (exit 2), so no document or
+  message holds them (third review of #108). A bundle with such URLs but no recorded source base is refused (exit 1) just
+  before the missing target base (exit 2). The load replaces `<source base>` with the
+  target's at the start of those URLs that start with `<source base>/api/`, and nowhere else (authored URLs stay);
+  the verify expects those rows; this prefix match is exact, because `withBase` writes the base as configured and the
+  export refuses any API-made URL not under the recorded base byte for byte. Reference fingerprints carry no base, so
+  they stay.
+- **Typed links** (`typedLinksUnderBase`, review nits): the export lists every `...Url` string in the kept versions'
+  `data` that is the source's base or starts with it followed by `/`, `?` or `#`, compared as `sameApiBase` compares
+  (review of #108), as
+  `warning: typed link under the source's API base, copied unchanged: <version> <path>: <url>` lines of its report,
+  before the last line, which counts them (`..., <n> typed link warning(s)`). They are copied unchanged; the exit code
+  does not change. Not covered: the other scheme, keys not ending in `Url`, links inside longer text, values that do
+  not parse, other tables.
+- **Stores** (`stores.ts`, finding (b)): every report names the uploads and content stores. A `local` store is
+  refused on a marked target, and on any target for a store the bundle's source kept in GCS (review of #106); with
+  `gcs`, `--uploads-bucket` and `--content-bucket` must equal the configured buckets and differ from the bundle's
+  source buckets (exit 5). A local-to-local trial may use local folders.
+- **Load order of work** (as the code runs it): flags (2); the deployment marker and `--deployment` (5; the marker
+  comes first so a wrong database says so, and an unmarked target given `--deployment` is asked whether it is
+  migrated yet, Git Issue #84); the settings (the content store's, then `PUBLIC_API_BASE`: an invalid value fails at
+  config loading, exit 1, even with `--api-base`; the database and uploads store settings load before the flags); the target's schema head (6/7); the bundle's checksums and table list (1); the
+  bundle's source deployment (5); the stores (5); the target's API base (2, 5, 5, then 1, then 2); the target's head equal to the
+  bundle's (7); an empty target (8); file conflicts (8). Then (with
+  `--apply`) the files, create-only and **outside any transaction** (public ones `public, max-age=31536000,
+  immutable`; a file already in a store, before the load or put by another writer meanwhile, counts as present with
+  the same bytes, content type and Cache-Control and is a conflict otherwise, exit 8; the Cache-Control is compared on
+  every store whose driver is not `local`, a missing value as none, so a GCS file without the immutable cache time is
+  a conflict, and not compared on `local`, which does not keep it (review nits); a failed write stops the load before any row, exit 1), then one transaction: empty again, rows in
+  chunks of 500 (gameplay documents rebased), counters. A failure rolls the rows back and lists the files written,
+  which stay and are skipped by the next load. When the commit's outcome is unknown, the dry run tells: exit 8 naming
+  the tables means committed, exit 0 not; if `--apply` then finds another load running, wait and run the dry run
+  again (Git Issue #105, finding (f)).
+- **Runbook order**: the verify runs straight after the apply, before the API restart and `backfill-packs`, which may
+  change copied rows (start-up adoption of documents and schemas an older release wrote; pack and icon values of
+  `content_items`); a second verify shows those changes.
+- **Verify**: the target read in one snapshot; per table `ok`, `DIFFERS` (count) or `contents DIFFER` (row digest);
+  files by SHA-256.
 
 ## 34. CI and deploy (R-45)
 
@@ -1780,12 +2010,24 @@ From `.github/workflows/ci.yml`, `.github/workflows/dev.yml`, `scripts/ci/`, `Do
 
 | Job | Does |
 |---|---|
-| `gates` | `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:coverage` (80% threshold, JUnit and coverage uploaded 14 days), `scripts/ci/boot-check.sh` (below), `docker build` (not pushed) |
-| `test-db` | `npm run test:db` against a `postgres:16.14` service container |
+| `gates` | `npm ci`, the spec-documents check (34.5: on a pull request it fetches the base branch and runs `npm run specs:check -- --base FETCH_HEAD`, adding `--require-stamped` when the base is `main`; on a push to `main`, `npm run specs:check -- --require-stamped`), `npm run lint`, `npm run typecheck`, `npm run test:coverage` (80% threshold, JUnit and coverage uploaded 14 days), `scripts/ci/boot-check.sh` (below), `docker build` (not pushed) |
+| `test-db-shard` | Four jobs (matrix `shard` 1 to 4, checks `test-db (shard i/4)`), each with its own `postgres:16.14` service container: `npm run test:db -- --shard="$SHARD/4" --coverageThreshold='{}'` (Jest's shard `i` of 4, threshold off), then its `coverage/db/coverage-final.json` uploaded as `test-db-coverage-<i>` (3 days; a later re-run of `test-db` alone fails for want of reports, so re-run all jobs) |
+| `test-db` | The Postgres result. Needs `test-db-shard` and always runs, even in a cancelled run; fails unless every shard succeeded (a skipped job, for a failed need or a cancelled run, would read as passing); downloads the four reports and runs `npm run test:db:merge-coverage -- coverage/db-shards 4` (`scripts/merge-db-coverage.ts`: exactly four reports, merged with `istanbul-lib-coverage`, the 80% global threshold read from `jest.db.config.ts`); the merged report uploaded as `test-db-coverage` (14 days) |
 | `ci-scripts` | `bash -n` and `shellcheck` on `scripts/ci/*.sh` |
 | `workflows` | `actionlint` and `zizmor` on `.github` |
 
-Pull requests into `develop` run the same four checks as pull requests into `main`. The four must be green
+The Postgres suite was one `test-db` job until Git Issue #131 split it (it set the wait: median 21 minutes for 143
+files run one at a time). Local `npm run test:db` is unchanged: one run with the threshold on.
+
+These checks are a branch's one full test run (constitution 1.10.0, Git Issue #143): its commits run fast mode
+(typecheck, lint and the tests of what each touches), and no full local run comes before the push. A red check is
+fixed on the branch, one commit per failure; when the same check is still red after two fix pushes, or the failure is
+flaky or in the infrastructure, the agent stops and tells the person. `npm run test:db` runs locally only for a branch that changes anything under
+`drizzle/` or any `*.schema.ts` (once before its push), in the release check (one full local run of `develop`, with the migration checks)
+and in full local mode, when a person asks for it.
+
+Pull requests into `develop` run the same four checks as pull requests into `main` (`test-db` standing for its four
+shards). The four must be green
 before a merge into either branch (constitution, Development Workflow; Git Issue #38). GitHub does not enforce this
 today: neither `main` nor `develop` has branch protection. Nothing is published or deployed from a pull request or from `develop`:
 the jobs of 34.2 run only on a push to `main`. Actions are pinned by commit; workflow permissions default to none.
@@ -1825,6 +2067,54 @@ One Compute Engine VM with Docker Compose (Caddy, the web app, this API, Postgre
 Settings template: `deploy/test-vm.env.example`. The database is marked `test`. Cloud SQL and Cloud Run are a parked
 option (`docs/deploy.md`).
 
+### 34.5 Spec documents' numbers (Git Issue #137)
+
+The four documents in `docs/specs/` carry numbers every branch used to edit by hand: the `**Status:**` version and
+`**Last updated:**` date, the `**Trace targets:**`, the TESTSPEC's counts (section 1's rows, each section table's
+scenario counts and `· N scenarios` headings), section 42's entries and the end of each change log. A script sets
+them when a branch is brought up to date for merging.
+
+- **Fragments.** A branch writes each changed document's change-log lines in
+  `docs/specs/changes/<issue>-<prd|devspec|uispec|testspec>.md`, lines `- <author> — <one sentence>.` with no date,
+  and a TESTSPEC section 42 entry in `docs/specs/changes/<issue>-testspec-42.md`, one paragraph `**<title>.** <text>`
+  with no date, next to a line in the same issue's `testspec` fragment (`docs/specs/changes/README.md`). LF line
+  endings; a sentence ends with a full stop.
+- **`npm run specs:stamp [-- --dry-run] [-- --all] [-- --date YYYY-MM-DD]`** (`scripts/specs.ts`), run by the agent
+  in the branch's stamp commit after merging `develop`. It takes only the fragments of the branch's own issue (the
+  number its name starts with) and refuses any other unless `--all`. Each document with fragments goes to its next
+  version (`v0.36` → `v0.37`, once however many fragments), its Status note becomes `Git Issue #n` (or
+  `Git Issues #a, #b`) and its date the stamp date (today in UTC unless `--date`); the fragments' lines are appended,
+  in issue order, to its numbered `Change log` section as `- YYYY-MM-DD — <author> — <sentence>`; its section 42
+  fragments go to the top of section 42 as `**<title>, YYYY-MM-DD.** <text>`; its `**Trace targets:**` cite the
+  current versions; for the TESTSPEC, section 1's count rows (`Feature files`, `Scenario lines`, `Step files`,
+  `MCP tools`), each section-table row's count (`N` or `N (k outlines)`, the file's scenario lines: `Scenario:`,
+  `Example:`, `Scenario Outline:` and `Scenario Template:`, the last two outlines) and each `· N scenarios` heading
+  (the sum of its rows; `· 1 scenario` for one) are written from the code. A document without a fragment is not
+  changed; counts that would change with no TESTSPEC fragment are refused. The fragments are removed. Nothing else
+  changes, so sections and requirement ids are never renumbered. A second run changes nothing; `--dry-run` prints
+  what would be written and removed. Any problem (a malformed fragment or Status line, CRLF line endings, a missing
+  count row, change log or section, a feature file with no section-table row, a row naming no file, a bad date) exits
+  1 naming it and what to do, and nothing is written.
+- **`npm run specs:check [-- --base <git ref>] [-- --require-stamped]`**: exits 1, one line per problem, on a
+  malformed fragment; on a feature file with no section-table row or a row naming no file; on a count that differs
+  from the code, unless a TESTSPEC fragment is pending (the stamp will write it); given the base branch, on a branch
+  with any fragment, on any document whose Status line or change log differs from the base's (edited by hand); and,
+  with `--require-stamped`, on any file but `README.md` in `docs/specs/changes/`, the counts always checked. CI runs
+  it in `gates` (34.1): against the base on a pull request, with `--require-stamped` when the base is `main` and on a
+  push to `main`. CI never writes to a branch.
+- **Counted files.** The entry counts only the files git tracks (`git ls-files`); fragments are read from the folder.
+  Without `git` on the PATH it stops with "the gate container needs git: …"; where git sees no repository (a
+  worktree's `.git` outside a container's mount, or "dubious ownership") it names both causes (`env.README.md` gives
+  a command that works from a worktree). A fragment found by `--require-stamped` that already reached `develop` is
+  stamped by a fix-up branch from `develop` with `--all`.
+- **What stays by hand.** The documents' prose and the TESTSPEC's section-table rows (a new feature file's row, its
+  count left to the stamp). Two branches that edit one paragraph, or add rows next to each other in one table, still
+  conflict there; they are resolved by keeping both sides. Everything the stamp writes is conflict-free.
+- **Settings.** The engine (`scripts/spec-docs.ts`) is the same in every repository; `scripts/spec-docs.config.ts`
+  names the documents, the fragments folder, the count rows, the section tables and section 42 (the `npm test` and
+  `test:db` step-file selections mirror `jest.config.ts` and `jest.db.config.ts`; a scenario compares them with what
+  Jest lists). No dependency.
+
 ## 35. Out of scope and not built
 
 - Learner data of any kind (R-43).
@@ -1855,6 +2145,183 @@ option (`docs/deploy.md`).
 - The users' `autoAddManifest` field is old-model behaviour with no requirement beyond R-36.
 - `GET /api/publishing/changes` (change report since the last old-model publish) now has a home: R-37 names it.
 
+## 38. Home page summary (R-51)
+
+Folder `src/features/home` (Git Issue #111, `specs/111-home-summary`). Mount `/api/home` (signed-in). A read model: no
+table, no repository, no write, no MCP tool (the publish status, the UI text needs and the game checks already have
+their tools, R-38). Placed after section 37's number because sections are never renumbered; the change log stays
+last.
+
+| Method | Path | Roles | Success | Errors |
+|---|---|---|---|---|
+| GET | `/summary` | any | 200 `HomeSummary` | none of its own (500 for an unexpected error) |
+
+`HomeSummary` is `{ counts, attention, publish, languages }`:
+
+- `counts`: `languages {draft, active, retired}`; `missingAudio` (over languages that are not retired, the library
+  summary's `missingAudio` of the five game types; UI text never counts, section 14.2); `uiTextNotApproved` (missing +
+  draft + out of date over the UI text audit's languages, section 14.3); `appsThatCannotPublish` (the length of
+  `attention.appProblems`).
+- `attention.appProblems`: each app with state `on` and at least one problem in an `active` language (the preview's
+  rule, section 25.3), `{langCode, appId, title, problems}`, by language code, then the app list's order. Worked out
+  from the app lists, so it is answered even when the preview fails.
+- `attention.shortChecks`: each visible app's check (section 22), in languages that are not retired, whose status is
+  `blocking` or `check-failed`: `{langCode, appId, title, status, message}`. `warnings` is not short.
+- `attention.uiText`: the audit's languages with at least one missing or out-of-date string,
+  `{langCode, displayName, missing, outOfDate}`, in the audit's order (a draft alone waits for approval).
+- `publish.live`: null before the first publish, else `{number, publishedAt (finishedAt), publishedBy (startedBy, the
+  email, as GET /api/revisions/live), rollbackOf, summary}`; `publish.running`: null or `{number, startedBy,
+  startedAt}`; `publish.pending`: the preview's `{comparedTo, summary, anythingToPublish, changes}` with each change
+  reduced to `{langCode, change, reason, apps}` (`apps` = the number of its app changes), or null with
+  `publish.pendingError {code, message}` when the preview answers a client error (an `AppError` below 500: the 422
+  `V2_INVALID_FILE`), as `revisions_get_status` does; any other error, a 5xx `AppError` included, propagates (review
+  of pull request #126).
+- `languages`: one row per language that is not retired, in code order (root collation): `{code, displayName,
+  status, library {items, missingAudio} (the five game types), uiText {total, approved, draft, missing, outOfDate} or
+  null (English, or a language the audit leaves out), apps {published, total}, checks {complete, warnings, blocking,
+  noRequirements, checkFailed}, failed}`. `apps.published` is the number of apps in the language's file of the live revision
+  (0 when none); `apps.total` the language's apps that are not removed. Percentages are left to the web app.
+- Ports (wired in `buildCms`): `languages` (`repos.languages.findAll`), `librarySummary`
+  (`library.services.read.summary`), `uiTextAudit` (`library.services.uiTexts.audit`), `appLists` (the language apps
+  builder's `buildAll`), `checks` (language assets' `forList`), `logger`, and from one revisions service built from the routes'
+  deps: `publishStatus` (`status`), `preview`, `revisionFiles` (`get(number, true).files`). Retired languages are only
+  counted.
+- The live revision's stored JSON is read inside the API (`get(number, true)`, which on REST is the admin-only
+  `include=json`); the summary answers only the number of apps in each language file, never the JSON itself.
+- One language at a time: its library summary, then its checks (as Publish's snapshot, section 25.2), so the reads
+  never take the pool's connections all at once (review of pull request #126).
+- One bad language never fails the page (review of #126): any error from a language's library summary or checks is
+  logged (`langCode`, `part`, the error) and that row says so in `failed` (`library`, `checks`). A failed summary makes
+  `library` null and leaves the language out of `counts.missingAudio`; failed checks count each visible app as
+  `checkFailed` and list it in `attention.shortChecks` with the message "The library check of this language could not
+  run; the error is in the server log". Errors of the one-call sources (languages, app lists, the audit, the live
+  status, the live files) still fail the request (500).
+
+## 39. Manifests (R-52, R-53)
+
+Folder `src/features/game-manifests` (Git Issue #121, `specs/121-manifests-api`). Mount `/api/game-manifests`
+(signed-in). A manifest is a list of games for one language, each part pinned to one version. Since the second pull request of
+#121, Publish, the preview, the language assets and the Apps tab read each language's **language manifest** (21.2,
+24, 25): a pinned version ships, and a new upload ships only once a pin moves to it. Study, pilot and other manifests
+are not published. The Apps tab and the `language_apps_*` tools write the language manifest (21.2); a pinned version
+cannot be deleted (16.3). The previous image still publishes from the overrides. The Apps tab and the
+`language_apps_*` tools keep them in step, so for their edits the previous image publishes the same lists (T024
+proves the two lists agree); the manifest REST writes of 39.1 (`POST /:id/entries`, `PATCH` and `DELETE
+/:id/entries/:appKey`, `PUT /:id/entries/:appKey/pins/:kind`, `PUT /:id/order`) change only the manifest, so the
+previous image does not publish what they change. Game teams and the parent app team read this model in the developer
+documents (section 30: `game-developer-spec` 2.3, `parent-app-contract` 1.2) and `docs/mcp-tools.md` ("Manifests").
+
+### 39.1 Routes
+
+| Method | Path | Roles | Does |
+|---|---|---|---|
+| GET | `/` | any | `{ items: GameManifestSummary[] }`; `language` and `purpose` filter |
+| GET | `/:id`, `/language/:code` | any | One manifest (by UUID, or a language's language manifest): summary, `entries`, `available`; `include=checks` adds each game's asset check |
+| POST | `/` | editor | Creates a `study`, `pilot` or `other` manifest, empty, at version 1; 201 with `Location` |
+| PATCH | `/:id` | editor | Renames or describes |
+| DELETE | `/:id` | editor | Deletes a manifest that is not a language manifest; 204 |
+| POST | `/:id/entries` | editor | Adds a game; 201 with `Location: …/entries/<appKey>` |
+| PATCH | `/:id/entries/:appKey` | editor | `enabled` and/or `title` |
+| PUT | `/:id/entries/:appKey/pins/:kind` | editor | Moves the pin of one part (`engine`, `core`, `lang`) |
+| DELETE | `/:id/entries/:appKey` | editor | Removes a game; 200 with the manifest (the editor needs the new version) |
+| PUT | `/:id/order` | editor | Puts the games in this order |
+
+Every write takes an optional `expectedVersion` (body, or the query on deletes). Edit tokens may call the writes, as
+on the other editor routes (nothing reaches phones before a signed-in Publish); whether these REST writes should be
+session-only is an open question for the product owner (review of pull request #130).
+
+### 39.2 Rules
+
+- A manifest has `purpose` (`language`, `study`, `pilot`, `other`), `langCode`, `name` (trimmed, 1 to 200
+  characters), `description` (at most 2000), `version` and who created and last changed it (emails; `system` for the
+  manifests the start-up step and a new language make). Each language has exactly one language manifest (partial
+  unique index); it cannot be created by hand or deleted.
+- A change that changes something raises the version by one and stamps the manifest and the changed games with who
+  and when; a change that changes nothing answers the manifest as it is, at the same version. `expectedVersion` other
+  than the current version is 409 `MANIFEST_CHANGED` with `details.version`. Writes run under the repository's lock of
+  the manifest (`select … for update` on Postgres, a keyed lock on the mock).
+- Games: at most 500. Adding pins each part to its newest ready version (`pickLiveVersion` over the ready versions),
+  puts the game at the end, on, with the default title. Removing closes up the positions; switching off keeps the
+  place; a title is trimmed and null, empty or blank is the default. An order must name every game exactly once.
+- A pin moves only to an existing, ready version of the game's own part (same kind, engine, book and, for a language
+  pack, the manifest's language). A new upload changes no pin.
+- The view (`game-manifests.view.ts`, pure): each game is assembled by `assembleManifestApps` (section 21.2) from its
+  pins, with its problems and `visible`; per part `pinned { id, version, ready }` (null when nothing is pinned or the
+  version is gone), `newest { id, version }` (the newest version, ready or not) and `newerAvailable` (the newest is
+  another version the live-version rule prefers to the pinned one). `available`: the games with a ready language pack
+  in the language that the manifest does not list, with what adding would pin, by default title then key. Counts:
+  `entryCount`, `visibleCount`, `problemCount` (games with at least one problem).
+- With `include=checks` each game gets `check { status, message }` from the language assets' check (`complete`,
+  `warnings`, `blocking`, `no-requirements`, `check-failed`); it informs only, and a check that fails is
+  `check-failed`, never an error of the read. The games are checked in one call, so the language's library is read
+  once per manifest read, whatever the number of games; when that call fails, every checked game is `check-failed`
+  with its message. A read may limit the checks to the first games (`checkLimit`; the MCP tool, 39.5); the others
+  carry no `check`.
+- The repository refuses a manifest that lists a game twice (insert and write, mock and Postgres alike: an error
+  naming the game, nothing stored). On Postgres an insert's unique violation is told apart by its constraint:
+  `game_manifests_pkey` is `id-taken`, `game_manifests_one_language_manifest` is `language-taken`, any other is
+  thrown.
+- Pins and deletes (16.3): on Postgres, `insert` and `write` lock the versions their games newly pin (not those the
+  manifest already pinned) through the repository's `lockPins` port (content items' `lockContentItemsIn`,
+  `select … for key share` in id order, wired in `src/shared/data/repositories.ts`) inside their transaction; a
+  version already gone is 422 `UNKNOWN_VERSION` and nothing is stored. This covers adding a game, moving a pin, the
+  Apps tab, the start-up step and its refresh. The content copy loads into an empty database with its content items
+  in one transaction, so it locks nothing. The mock checks nothing (its writes never interleave with a delete).
+- Ports: `repository`, `language(code)`, `slots(langCodes)` (the language apps inputs, `loadLanguageAppsInputs`),
+  `findItem(id)` (`contentItems.findById`), `checkApps(apps, code)` (`languageAssets.checkMany`), `now`, `newId`.
+- Served to other features (wired in `buildCms`): `publishedManifests(langCodes)` (the language manifests with their
+  games, for the builder), `pinnedBy(itemIds)` (which manifests pin these versions, for content items),
+  `changeLanguageEntries(code, by, edit)` and `languageManifest(target)` (for the Apps tab; makes a missing language
+  manifest). `getLanguage` also makes a missing language manifest, by `system`, so a language whose create failed to
+  make it recovers without a restart.
+
+### 39.3 Error codes
+
+| Status | Code | When |
+|---|---|---|
+| 409 | `MANIFEST_CHANGED` | `expectedVersion` is not the current version (`details.version`) |
+| 409 | `LANGUAGE_RETIRED` | Creating a manifest for a retired language |
+| 409 | `LANGUAGE_MANIFEST` | Deleting a language manifest |
+| 409 | `ENTRY_EXISTS` | Adding a game the manifest lists |
+| 409 | `MANIFEST_FULL` | Adding a 501st game |
+| 422 | `LANGUAGE_PURPOSE` | Creating a manifest with the purpose `language` |
+| 422 | `NO_LANGUAGE_PACK`, `NO_ENGINE_PACK`, `NO_BOOK_PACK` | Adding a game a part of which has no version (the language pack in the manifest's language); REST only: the Apps tab adds it with that part unpinned (section 21.2) |
+| 422 | `PACK_NOT_READY` | Adding a game a part of which has no stored version yet, or pinning a version not stored yet |
+| 422 | `UNKNOWN_VERSION`, `PIN_WRONG_SLOT` | Pinning an unknown version, or a version of another part |
+| 400 | `BAD_REQUEST` | An order that does not name every game once; a book pin on a game without a book |
+
+### 39.4 Start-up change-over and languages
+
+- `ensureLanguageManifests` (`game-manifests.adopt.ts`) runs in `startCms` before anything is served. It reads the
+  existing language manifests in one query (`findAll({ purpose: 'language' })`); each language
+  without a language manifest gets one at version 1, by `system`, named after the language, with one game per app of
+  its app list (section 21) that is not removed, in the list's order, with the override title (null when default),
+  `enabled` = state `on`, and each part pinned to the version the list sends today (a missing part pinned to nothing,
+  a pack not ready pinned as it is). It logs `game manifest made` (`langCode`, `manifestId`, `games`) per manifest;
+  a language that has one is left alone, so later starts make nothing; a failure stops the start-up. A language
+  manifest another instance stored meanwhile (`language-taken`) is kept and the start goes on, so two starts at once
+  make one language manifest per language without an error. The fixtures and
+  `db:seed` hold no manifests: the step makes them on both data sources.
+- One-time refresh (Git Issue #121 T042): after that, if the step `121-refresh-untouched-language-manifests` is not in
+  `game_manifest_steps`, every language manifest nobody has edited (`version` 1 and `createdBy` `system`) gets its
+  games again from the app list of that moment, as above, and the step is recorded; later starts skip it. A manifest
+  someone edited is left alone. This brings the manifests made by the first pull request's image, which nothing kept
+  in step, up to date before Publish reads them. After a forced down of 0037 the next start refreshes once more.
+- Rolling forward after running the previous image (review of pull request 2): the previous image's Apps tab writes
+  only `language_app_overrides`, and the manifests, which this image publishes, never take those edits in. After the
+  roll forward, re-apply by hand every Apps-tab edit made on the previous image. Deleting the
+  `121-refresh-untouched-language-manifests` row of `game_manifest_steps` rebuilds only the manifests nobody edited
+  (version 1, by `system`); an edited manifest keeps its own list (`docs/migrations.md`, the 0036 and 0037 rows).
+- Creating a language makes its empty language manifest (languages port `onCreated`); if that fails, the create
+  answers the error and the next start makes the manifest. Deleting a language deletes its manifests and their games.
+
+### 39.5 MCP
+
+`game_manifests_list` and `game_manifests_get` (section 28.5), any token. People are `{ userId, role, active }` or null
+(`system`), never an email. `game_manifests_get` with `includeChecks` checks only the entries its answer keeps
+(`maxItems`). No `game_manifests_*` tool changes a manifest (until Git Issue #122); the `language_apps_*` write tools
+change the language manifest (21.2).
+
 ## 37. Change log
 
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
@@ -1880,3 +2347,61 @@ option (`docs/deploy.md`).
 - 2026-12-14 — George Dzavashvili — Git Issue #38: section 34.1 says pull requests into `develop` run the same four checks as those into `main`, that the checks are required on `main` only, and that nothing is published or deployed from `develop`.
 - 2026-12-14 — George Dzavashvili — Git Issue #38 (review of #101): section 34.1 no longer says the checks are required on `main` by branch protection; it says they must be green before a merge into `main` or `develop` and that GitHub enforces this on neither branch today.
 - 2026-12-14 — George Dzavashvili — Review fixes for the work merged on 11 December (Git Issues #68, #70, #74, #83, #84, #85, #86): the `Origin` check compares the scheme and, without an `Origin`, accepts only a `Sec-Fetch-Site` of `same-origin` or `none` (sections 6.1, 6.3, 6.7); public mounts other than `/api/me` do not renew the session (6.1, 9.2); snapshot authors on MCP only for an editor's `edit` token (14.2); uploads and rebuild requests recorded as open token-write decisions (6.3.1); the copy's open findings, check order and requirement lists (33.1); a listen error closes the database and exits 1, and the boot check requires a running server and bounds its stop (5.1, 34.1); `revisions_get_status` caps (its warnings included) and wording (25.5); `requirements_list_missing` without the #72 caveat, with `app`, `allMustPass` and `missingAudio` described (20.2); session and token expiry leave the not-built list (35).
+- 2026-12-14 — George Dzavashvili — Content copy review fixes (Git Issue #105): section 33.1 moves the requirement lists (27 moved tables, 12 left behind), describes bundle v2 with stores, API base and row digests, the UTC read snapshot, the API base rewrite of resolved gameplay URLs, the store checks (exit 5), the files written before and outside the row transaction, the unknown-commit check and the verify's `contents DIFFER`.
+- 2026-12-14 — George Dzavashvili — Content copy, review of pull request #106 (Git Issue #105): section 33.1 finds the API's URLs in every document version by comparing `resolved` with `data` under `<base>/api/`, requires `--api-base` on a marked target and refuses the source's base there (exit 5), refuses `local` stores for stores the source kept in GCS, compares a present file's content type and Cache-Control, reads the export's head and marker inside its snapshot, and gives the runbook's verify order; section 33's `copy-load` row says what it refuses.
+- 2026-12-14 — Bernhard Cena — Small API inconsistencies (Git Issue #73): a language's `status` defaults to `draft`
+  (section 8.2; migration `0035_language-status-draft`, section 33); both sign-ins answer 201 with `Location`
+  (section 9.1); a slug is cut before its trailing `-` is dropped (section 14.2); an app's schema fetch time follows
+  the version in force (sections 8.2, 19). No new route, table or tool.
+- 2026-12-15 — George Dzavashvili — Content copy review nits after pull request #106 (Git Issue #105, `specs/106-content-copy-nits`): section 33.1 gives the load's checks in the order the code runs them, compares Cache-Control on every driver but `local` with a missing value as none, refuses an `--api-base` that is not the target's `PUBLIC_API_BASE` (exit 5), and lists typed links under the source's base as export warnings, which section 33's exit codes and its `copy-export` and `copy-load` rows also say; the trace targets cite PRD v0.13 and TESTSPEC v0.18.
+- 2026-12-15 — George Dzavashvili — Merge of `develop` (`33899d2`, the API inconsistencies of Git Issue #73) into the content copy review nits branch (Git Issue #105): both sides' changes kept (sections 8.2, 9.1, 14.2, 19 and 33 from #73; sections 33 and 33.1 from the review nits); v0.17, one above both sides' v0.16; the trace targets cite PRD v0.14 and TESTSPEC v0.19.
+- 2026-12-15 — George Dzavashvili — Content copy, review of pull request #108 (Git Issue #105): section 33.1 compares API bases as URLs (scheme, host and default port normalised) in the `PUBLIC_API_BASE` check and the source-base refusal, says why the rewrite's prefix match stays exact, counts the typed link warnings on the export's last line and names what the scan does not cover, and adds to the load order the settings check (exit 1) and the bundle without a source API base (exit 1) before exit 2; the trace targets cite TESTSPEC v0.20.
+- 2026-12-15 — George Dzavashvili — Content copy, second review of pull request #108 (Git Issue #105): section 33.1 writes and expects `PUBLIC_API_BASE`'s own spelling when it is set, refuses an `--api-base` with a user name or password without it (exit 2), refuses the source's base under either scheme, and gives the load order's API base checks as 5, 2, 5, 1, 2; the trace targets cite TESTSPEC v0.21.
+- 2026-12-15 — George Dzavashvili — Content copy, third review of pull request #108 (Git Issue #105): section 4's `PUBLIC_API_BASE` row and section 33.1 refuse a query, a fragment, a user name or password in `PUBLIC_API_BASE` and `--api-base` (exit 2, credentials never shown), and the load order's API base checks are 2, 5, 5, 1, 2; the trace targets cite TESTSPEC v0.22.
+- 2026-12-15 — Bernhard Cena — Writes that finish or fail cleanly (Git Issue #71): removal answers 204 when its
+  clean-up fails (10.2); an update with nothing to change asks for no rebuild (12.2); the forced version delete answers
+  its own `publicFilesKept` (16.1); the app PATCH with `schema` writes both or neither, and a document PATCH checks
+  before it adopts (19.3); 503 `PUBLISH_NOT_RECORDED` when a written publish cannot be recorded (25.1, 25.2). No new
+  route, table or tool.
+- 2026-12-16 — George Dzavashvili — MCP tool count (Git Issue #113): section 28.2 says an upload token, or an edit token owned by a contributor, sees 28 tools (26 read, 2 upload), matching the 56 tools of section 28.5, instead of 27 (25 read); v0.22 after merging `develop` (v0.21, Git Issue #71), and the trace targets cite PRD v0.15 and TESTSPEC v0.24.
+- 2026-12-16 — Bernhard Cena — Error codes in the contract (Git Issue #110): the `Error` schema's code enum lists all
+  44 codes the API sends, and the contract test checks it both ways against the source (6.2, 7.2); 7.2 names the
+  generic code each status of other middleware's errors gets. No route, table or behaviour changes.
+- 2026-12-16 — Bernhard Cena — Review of the error codes change (Git Issue #110): 7.2 says a code is written as a
+  string where its error is built, because the contract test does not see a code passed through a variable.
+- 2026-12-16 — Bernhard Cena — Review of the error codes change (Git Issue #110): 7.2 says the enum also lists the
+  generic codes of the paragraph above its table.
+- 2026-12-16 — Bernhard Cena — Review of the error codes change (Git Issue #110): 7.2 says which 400s of other
+  middleware are `MALFORMED_BODY` (no type, or raised while reading the body) and which `BAD_REQUEST`.
+- 2026-12-16 — Bernhard Cena — Review of the error codes change (Git Issue #110): the trace targets cite PRD v0.15.
+- 2026-12-16 — Bernhard Cena — Merge of `develop` (`f0b09a8`, the MCP tool count of Git Issue #113) into the error
+  codes branch (Git Issue #110): both sides' changes kept (28.2's 28 tools; 6.2's and 7.2's error codes); v0.23, one
+  above both sides' v0.22; the trace targets cite PRD v0.16 and TESTSPEC v0.25.
+- 2026-12-16 — George Dzavashvili — Home page summary (Git Issue #111, `specs/111-home-summary`): new section 38 for `GET /api/home/summary` (feature `home`, R-51), its mount row in 6.2 and the feature folder list in 3.2; trace targets PRD v0.16 and TESTSPEC v0.25.
+- 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #110, error codes in the contract) into the Home page summary branch (Git Issue #111): both sides' changes kept (6.2's and 7.2's error codes; section 38 and the `/api/home` mount row); v0.24, one above both sides' v0.23; the trace targets cite PRD v0.17 and TESTSPEC v0.26.
+- 2026-12-16 — George Dzavashvili — Review of the Home page summary (pull request #126, Git Issue #111): section 38 reads one language at a time, keeps a language that cannot be read out of the way (`failed`, `library` null, failed checks counted), turns only a preview's client error into `pendingError`, and says the stored revision JSON is read and only a per-language app count answered.
+- 2026-12-16 — George Dzavashvili — A rollback that cannot be recorded (Git Issue #71, `specs/075-rollback-not-recorded`, from the review of #109): 25.2 step 7 says its `PUBLISH_NOT_RECORDED` advises rolling back to the same revision again, not publishing; trace target TESTSPEC v0.27.
+- 2026-12-16 — George Dzavashvili — Users list with deactivated users (Git Issue #117, `specs/117-users-status`): section 10's `GET /api/users` takes `status=active|deactivated|all` (default `active`), and every `User` carries `status` and `deactivatedAt`; trace targets PRD v0.18 and TESTSPEC v0.27.
+- 2026-12-16 — George Dzavashvili — Merge of `develop` (Git Issue #71, a rollback that cannot be recorded, pull request #127) into the deactivated users branch (Git Issue #117): both sides' changes kept (25.2 step 7's advice to roll back again; section 10's `status` filter and `User` fields); v0.26, one above both sides' v0.25; the trace targets cite PRD v0.18 and TESTSPEC v0.28.
+- 2026-12-16 — George Dzavashvili — MCP admin tools (Git Issue #113, `specs/113-mcp-admin-tools`): 28.2 adds the `admin` level (an `edit` token whose owner is an admin, from the new `ownerRole`, read each call) and the unknown-name rule, 28.5 lists 67 tools with the eleven admin tools for schema apps, schema versions and requirement lists, 6.3.1 and 6.4 say what they reach and that REST is unchanged, and 19 and 20 name them; trace targets PRD v0.19 and TESTSPEC v0.29.
+- 2026-12-17 — George Dzavashvili — Review of pull request #129 (Git Issue #113): 28.5 marks `apps_activate_schema_version` destructive and idempotent and `requirements_activate` idempotent, 28.4 says how the admin tools fit a `NOT_FOUND`'s next step to what was not found, and 6.4 says a deactivated owner's token is refused before any tool runs.
+- 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 1 (Git Issue #121, `specs/121-manifests-api`): new section 39 (`game-manifests`: tables, rules, routes, error codes, the start-up change-over, the two MCP read tools); tables `game_manifests`, `game_manifest_entries` and `revisions.manifests` in 8.2, migration `0036_game-manifests` in 33, the mount in 6.2, 56 error codes in 7.2, `pinned-version-missing` in 21.2, the language create and delete in 12.2, the start-up step in 5.1, 69 tools in 28.2 and 28.5 (with #113's 67 after merging `develop`), the copy leaving the new tables behind for now in 33.1; Publish does not read manifests yet; v0.28, one above `develop`'s v0.27 (#129); trace targets PRD v0.20 and TESTSPEC v0.30.
+- 2026-12-17 — George Dzavashvili — Review of pull request #130 (Git Issue #121): section 39 adds the release gate (no release of `develop` to `main` between the two pull requests; the second rebuilds the untouched language manifests first), checks a manifest's games in one call that reads the library once (`checkApps`, `checkLimit`; 22 gains `checkMany`), refuses a game listed twice and tells the insert's unique keys apart, reads the language manifests in one query at start-up and keeps one another instance made, and names the edit-token question; still v0.28.
+- 2026-12-17 — George Dzavashvili — Postgres tests in four shards (Git Issue #131, `specs/131-shard-test-db`): 34.1's `test-db` row becomes `test-db-shard` (four Jest shards, each with its own Postgres service, threshold off) and `test-db` (needs every shard, merges their coverage with `npm run test:db:merge-coverage` and applies the 80% threshold of `jest.db.config.ts`); trace target TESTSPEC v0.32.
+- 2026-12-17 — George Dzavashvili — Merge of `develop` (Git Issue #121, manifests in the API part 1, pull request #130) into the Postgres shards branch (Git Issue #131): both sides' changes kept (section 39 and its rows of #121; 34.1's `test-db-shard` and `test-db` of #131); v0.30, above `develop`'s v0.28; the trace targets cite PRD v0.20 and TESTSPEC v0.32.
+- 2026-12-17 — George Dzavashvili — Review of pull request #135 (Git Issue #131): 34.1's `test-db` always runs, even in a cancelled run, and the shards keep their reports 3 days; the trace targets cite PRD v0.20 and TESTSPEC v0.32; still v0.30, which follows v0.28 because v0.29 is pull request #134's.
+- 2026-12-17 — George Dzavashvili — Syllable and sentence references (Git Issue #114, `specs/114-reference-kinds`): section 19 adds the reference kinds `syllable` and `sentence` and the reserved definitions `cms-syllable` and `cms-sentence`, resolved through a projector the library owns; 14 adds their public audio routes, the projection and the `FOR SHARE` lock; 6 and 32 name the new public paths and the audio that reaches games at once; 22 puts referenced syllables and sentences in the asset set; no migration; v0.29 (v0.28 is taken by the work of #121).
+- 2026-12-17 — George Dzavashvili — Review of pull request #134 (Git Issue #114): 14 says the reference-guard contract covers syllables and sentences on both data sources, 19 says the composed reference port refuses a kind outside `REFERENCE_KINDS` by name before asking either owner, and that `cms-public-defs.json` holds ftm-cms's four definitions plus this API's two; stays v0.29.
+- 2026-12-17 — George Dzavashvili — Merge of `develop` (`2517861`, Git Issue #121 part 1, pull request #130) into the syllable and sentence references branch (Git Issue #114): both sides' changes kept (section 39, migration `0036_game-manifests`, 69 tools and the rest of #121; sections 6, 14, 19, 22 and 32 of #114); the manifests code names pack kinds (`engine`, `core`, `lang`), not reference kinds, and its game checks (`checkMany`) leave the asset set's referenced types, syllables and sentences included, unchanged; stays v0.29, above `develop`'s v0.28; the trace targets cite PRD v0.21 (R-01…R-53) and TESTSPEC v0.31.
+- 2026-12-17 — George Dzavashvili — Merge of `develop` (`a779eb5`, Git Issue #131, Postgres tests in four shards, pull request #135) into the syllable and sentence references branch (Git Issue #114): both sides' changes kept (34.1's `test-db-shard` and `test-db` of #131; sections 6, 14, 19, 22 and 32 of #114); this branch's changes, written above as v0.29, now land as v0.33, because `develop` moved past them to v0.30 and v0.31 and v0.32 are held by other open work (#121 part 2); the trace targets cite PRD v0.21 (R-01…R-53) and TESTSPEC v0.35.
+- 2026-12-17 — George Dzavashvili — Manifests in the API, pull request 2 (Git Issue #121): Publish, the preview, the language assets and the Apps tab read the language manifests (sections 21, 22, 24, 25, 39); the Apps tab and `language_apps_*` write them; revisions record their manifests and the preview warns after a rollback (25); `VERSION_IS_PINNED` and `pinnedBy` (16.3, 28.5); table `game_manifest_steps` and the one-time refresh of untouched language manifests (8.2, 33, 39.4); the copy moves the manifests (33.1); the release gate between the two pull requests is lifted.
+- 2026-12-17 — George Dzavashvili — Merge of `develop` (`63df276`, Git Issue #114, pull request #134) into Manifests in the API part 2 (Git Issue #121): both sides kept (section 19's reference kinds and #121's sections 8.2, 16, 21 to 25, 28.5, 33, 39); v0.34, one above `develop`'s v0.33, replacing the v0.31 this branch first took.
+- 2026-12-17 — George Dzavashvili — Review of Manifests in the API part 2 (Git Issue #121, T050 to T056): a pin and the delete of its version are atomic (16.3, 39.2: `deleteUnpinned`, the pin writes' `for key share` locks); rolling forward after the previous image and which edits it publishes (39, 39.4); the Apps tab's separate writes and retitling an app not in the manifest (21.2); still v0.34.
+- 2026-12-18 — George Dzavashvili — Manifests in the API, pull request 3 (Git Issue #121): section 30 records the developer documents' manifest model (`game-developer-spec` 2.3, `parent-app-contract` 1.2, samples unchanged) and section 39 points to them and to `docs/mcp-tools.md`; no behaviour change; v0.35.
+- 2026-12-18 — George Dzavashvili — Review of Manifests in the API part 3 (Git Issue #121, T059): a game the Apps tab adds before its core has no core pin, which no upload fills, and stays out of Publish until an editor pins the core (21.2); the 422 `NO_BOOK_PACK` row is REST only (39); still v0.35.
+- 2026-12-17 — George Dzavashvili — Section 34.5 describes the spec documents' numbers set at merge by script (Git Issue #137): change-log fragments in `docs/specs/changes/`, `npm run specs:stamp` and `npm run specs:check`, and section 34.1 adds the check to the `gates` job.
+- 2026-12-17 — George Dzavashvili — Sections 34.1 and 34.5 add, after the review of the branch, the `--require-stamped` check on pull requests into main, section 42 fragments, the section tables' counts written by the stamp, only stamped documents changed, the branch's own fragments, the UTC date, tracked files only, and what still stays by hand.
+- 2026-12-17 — George Dzavashvili — Section 34.5 adds, after the second review, the Gherkin synonyms and the singular heading the stamp counts, the message when git sees no repository from a worktree, and the fix-up branch for a fragment already on `develop`.
+- 2026-12-18 — George Dzavashvili — CI is the one full test run (Git Issue #143, `specs/143-ci-one-full-run`): section 34.1 says the four checks are a branch's one full test run, its commits run fast mode, a red check is fixed one commit per failure, and `npm run test:db` runs locally only for a migration branch, the release check and full local mode.
+- 2026-12-18 — George Dzavashvili — Review of CI is the one full test run (Git Issue #143, T009, T010): section 34.1 makes a change under `drizzle/` or to a `*.schema.ts` the trigger for the local `test:db`, and the agent stops and tells the person when a check stays red after two fix pushes or fails for flaky or infrastructure reasons.
+- 2026-12-18 — George Dzavashvili — Merge of `develop` (`f05799b`, Git Issue #137, pull request 146) into the CI-is-the-one-full-run branch (Git Issue #143): both sides kept; this branch started under the old rule, so it adds no fragments, takes v0.37 above develop's stamped v0.36, and keeps every change-log line of both sides.

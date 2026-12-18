@@ -144,6 +144,24 @@ export function createMockAppsRepository(
       Object.assign(row, copy(patch));
       return Promise.resolve(copy(row));
     },
+    updateAppWithVersion: async (id, patch, version) => {
+      const current = apps.get(id);
+      if (!current) return 'not-found';
+      // Postgres writes both in one transaction; the mock puts everything back when the change is refused.
+      const saved = { app: copy(current), versions: [...versions], activations: [...activations] };
+      if (version) {
+        const write = await repository.insertSchemaVersion(version.row, version.baseRevision, version.options);
+        if (write.outcome === 'not-found') return 'not-found';
+        if (write.outcome !== 'inserted') return write;
+      }
+      const changed = await repository.updateApp(id, patch);
+      if (typeof changed === 'string') {
+        apps.set(id, saved.app);
+        versions = saved.versions;
+        activations = saved.activations;
+      }
+      return changed;
+    },
     findAppByEngine: (engineSlug) => {
       const row = [...apps.values()].find((a) => a.engineSlug === engineSlug);
       return Promise.resolve(row && copy(row));
@@ -219,7 +237,7 @@ export function createMockAppsRepository(
     },
     readiness: (appId, schemaId) =>
       Promise.resolve(blockingContentsOf(contentsOf(appId), new Set(contentsOf(appId).filter((c) => liveOf(c.id).some((v) => v.schemaId === schemaId)).map((c) => c.id)))),
-    activateSchemaVersion: (appId, schemaId, { activationId, by, at }) => {
+    activateSchemaVersion: (appId, schemaId, { activationId, by, at, schemaFetchedAt }) => {
       const app = apps.get(appId);
       const target = versions.find((v) => v.id === schemaId && v.appId === appId);
       if (!app || !target) return Promise.resolve({ outcome: 'not-found' });
@@ -240,7 +258,13 @@ export function createMockAppsRepository(
         activatedAt: at,
         activatedBy: by,
       };
-      Object.assign(app, { activeSchemaId: schemaId, schema: mirrorSchemaOf(target.compiled), schemaVersion: target.schemaVersion, updatedAt: at });
+      Object.assign(app, {
+        activeSchemaId: schemaId,
+        schema: mirrorSchemaOf(target.compiled),
+        schemaVersion: target.schemaVersion,
+        schemaFetchedAt,
+        updatedAt: at,
+      });
       for (const c of own) {
         const v = live.get(c.id);
         if (v) Object.assign(c, { data: copy(v.data), schemaVersion: v.schemaVersion, syncedAt: c.updatedAt });

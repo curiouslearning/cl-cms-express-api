@@ -1,7 +1,7 @@
 import { NotFoundError, ValidationError, type ValidationIssue } from '@/shared/http/errors';
 import type { LanguageAppsBuilder } from './language-apps.builder';
 import type { LanguageAppOverrideRecord, LanguageAppOverridesRepository } from './language-apps.repository';
-import type { AppState, LanguageAppList } from './language-apps.types';
+import type { AppState, LanguageAppList, ManifestEntryPins } from './language-apps.types';
 
 /** What one change sets; the fields it leaves out keep their stored value. */
 export type OverrideChange = Partial<Pick<LanguageAppOverrideRecord, 'state' | 'title' | 'sortOrder'>>;
@@ -38,11 +38,35 @@ export function nextOverride(
   return isDefaultOverride(next) ? null : next;
 }
 
+/**
+ * The language manifest the Apps tab writes (#121 T022, ports wired in src/app.ts): the game-manifests feature's
+ * locked change of a language's games, and the list the previous image would show from the old choices alone.
+ */
+export interface LanguageManifestPort {
+  /**
+   * Changes the language manifest's games (version + 1 and who, when anything changed); `edit` gets the games in
+   * position order and a maker of a new game's entry (undefined when the game has no language pack). Answers the games
+   * after the change, in position order.
+   */
+  change: (
+    langCode: string,
+    by: string,
+    edit: (entries: readonly ManifestEntryPins[], newEntry: (appKey: string) => ManifestEntryPins | undefined) => ManifestEntryPins[],
+  ) => Promise<readonly ManifestEntryPins[]>;
+  /** The app list from the old choices alone (`assembleLanguageApps`), as the previous image builds it. */
+  previousList: (langCode: string) => Promise<LanguageAppList>;
+}
+
 export interface LanguageAppOverridesDeps {
   repository: Pick<LanguageAppOverridesRepository, 'find' | 'findByLanguages' | 'put' | 'remove' | 'putMany'>;
   builder: Pick<LanguageAppsBuilder, 'build'>;
   languageExists: (code: string) => Promise<boolean>;
   now: () => Date;
+  /**
+   * #121 T022: each change also changes the language manifest, and the old choices are kept in step with it (research
+   * R8), so the previous image publishes the same games, titles and order. Without it only the old choices change.
+   */
+  manifest?: LanguageManifestPort;
 }
 
 export interface LanguageAppOverridesService {
@@ -53,9 +77,13 @@ export interface LanguageAppOverridesService {
   setTitle: (langCode: string, appKey: string, title: string | null, by: string) => Promise<LanguageAppList>;
   /** Exactly the language's non-removed apps, each once, in the new order. */
   setOrder: (langCode: string, appKeys: readonly string[], by: string) => Promise<LanguageAppList>;
-  /** Back to automatic: deletes the app's row. */
-  reset: (langCode: string, appKey: string) => Promise<void>;
+  /** Back to automatic: deletes the app's row (and in the manifest: on, the default title, its place kept). */
+  reset: (langCode: string, appKey: string, by: string) => Promise<void>;
 }
+
+type ManifestEdit = Parameters<LanguageManifestPort['change']>[2];
+
+const sameKeys = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((key, i) => key === b[i]);
 
 /** The overrides of one language's apps (spec 035, CLT-213 AC1-AC9). */
 export function createLanguageAppOverridesService({
@@ -63,6 +91,7 @@ export function createLanguageAppOverridesService({
   builder,
   languageExists,
   now,
+  manifest,
 }: LanguageAppOverridesDeps): LanguageAppOverridesService {
   const requireLanguage = async (langCode: string): Promise<void> => {
     if (!(await languageExists(langCode))) throw new NotFoundError(`Language ${langCode} not found`);
@@ -83,9 +112,57 @@ export function createLanguageAppOverridesService({
     else await repository.put(next);
   };
 
+  /**
+   * The old choices kept in the manifest's order (research R8): when the previous image's list would order the
+   * manifest's games differently, every game gets its position as saved order, as an Apps tab order would.
+   */
+  const keepOrder = async (langCode: string, entries: readonly ManifestEntryPins[], by: string): Promise<void> => {
+    if (!manifest) return;
+    const previous = (await manifest.previousList(langCode)).apps.filter((app) => app.state !== 'removed').map((app) => app.appKey);
+    const listed = new Set(previous);
+    const games = entries.map((entry) => entry.appKey);
+    const inGames = new Set(games);
+    if (sameKeys(previous.filter((key) => inGames.has(key)), games.filter((key) => listed.has(key)))) return;
+    const rows = new Map((await repository.findByLanguages([langCode])).map((row) => [row.appKey, row]));
+    const at = now();
+    const changed: LanguageAppOverrideRecord[] = [];
+    for (const entry of entries) {
+      const current = rows.get(entry.appKey);
+      if (current?.sortOrder === entry.position) continue;
+      const next = nextOverride(current, { langCode, appKey: entry.appKey }, { sortOrder: entry.position }, { by, at });
+      if (next !== null) changed.push(next);
+    }
+    await repository.putMany(changed);
+  };
+
+  /** The language manifest's change first (what Publish reads), then the old choices; answers its games. */
+  const changeManifest = async (langCode: string, by: string, edit: ManifestEdit): Promise<readonly ManifestEntryPins[] | undefined> =>
+    manifest ? manifest.change(langCode, by, edit) : undefined;
+
+  /** The manifest's side of an app's change (T022): on/off sets `enabled`, removed takes it out, a title retitles. */
+  const manifestEdit =
+    (appKey: string, update: OverrideChange, savedTitle: string | null): ManifestEdit =>
+    (entries, newEntry) => {
+      const entry = entries.find((candidate) => candidate.appKey === appKey);
+      if (update.state === 'removed') return entries.filter((candidate) => candidate !== entry);
+      if (update.state !== undefined) {
+        if (entry) return entries.map((candidate) => (candidate === entry ? { ...candidate, enabled: update.state === 'on' } : candidate));
+        // An app shown as removed comes back at the end, with the title it kept; one with no language pack stays out.
+        const added = newEntry(appKey);
+        return added ? [...entries, { ...added, enabled: update.state === 'on', title: savedTitle }] : [...entries];
+      }
+      if ('title' in update) {
+        if (!entry) throw new NotFoundError(`The language manifest has no game ${appKey}; switch it on first`);
+        return entries.map((candidate) => (candidate === entry ? { ...candidate, title: normaliseTitle(update.title ?? null) } : candidate));
+      }
+      return [...entries];
+    };
+
   const change = async (langCode: string, appKey: string, update: OverrideChange, by: string): Promise<LanguageAppList> => {
     const current = await requireKnownApp(langCode, appKey);
+    const entries = await changeManifest(langCode, by, manifestEdit(appKey, update, current?.title ?? null));
     await write(langCode, appKey, nextOverride(current, { langCode, appKey }, update, { by, at: now() }));
+    if (entries) await keepOrder(langCode, entries, by);
     return builder.build(langCode);
   };
 
@@ -126,13 +203,29 @@ export function createLanguageAppOverridesService({
         const next = nextOverride(current, { langCode, appKey }, { sortOrder: i + 1 }, { by, at });
         if (next !== null) changed.push(next);
       });
+      // The manifest's games in the new order; a game the order does not name keeps its place after them.
+      const entries = await changeManifest(langCode, by, (games) => {
+        const byKey = new Map(games.map((entry) => [entry.appKey, entry]));
+        const named = appKeys.flatMap((key) => byKey.get(key) ?? []);
+        return [...named, ...games.filter((entry) => !named.includes(entry))];
+      });
       await repository.putMany(changed);
+      if (entries) await keepOrder(langCode, entries, by);
       return builder.build(langCode);
     },
 
-    reset: async (langCode, appKey) => {
+    reset: async (langCode, appKey, by) => {
       const current = await requireKnownApp(langCode, appKey);
+      // In the manifest: on and the default title in its place; an app that is not a game comes back at the end.
+      const entries = await changeManifest(langCode, by, (games, newEntry) => {
+        if (games.some((entry) => entry.appKey === appKey)) {
+          return games.map((entry) => (entry.appKey === appKey ? { ...entry, enabled: true, title: null } : entry));
+        }
+        const added = newEntry(appKey);
+        return added ? [...games, added] : [...games];
+      });
       if (current !== undefined) await repository.remove(langCode, appKey);
+      if (entries) await keepOrder(langCode, entries, by);
     },
   };
 }

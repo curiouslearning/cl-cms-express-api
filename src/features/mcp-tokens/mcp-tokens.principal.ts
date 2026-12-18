@@ -11,6 +11,11 @@ export interface TokenPrincipal {
   permission: TokenPermission;
   /** Role already capped by the token's permission and the owner's current role. */
   user: CurrentUser;
+  /**
+   * The owner's current role, not capped: only the MCP admin tools read it (Git Issue #113: an `edit` token whose owner
+   * is an admin may call them). REST and every other tool use `user.role`.
+   */
+  ownerRole: Role;
 }
 
 /**
@@ -53,6 +58,7 @@ const principalOf = async (
     tokenId: token.id,
     permission: token.permission,
     user: { id: owner.id, email: owner.email, role: lowerRole(owner.role, TOKEN_ROLE[token.permission]), credential: 'bearer' },
+    ownerRole: owner.role,
   };
 };
 

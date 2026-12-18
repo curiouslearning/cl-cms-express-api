@@ -31,7 +31,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     }
   };
 
-  given(/^a registered tool "(.*)" that requires "(read|upload|edit)"$/, (name: string, requires: Requires) => {
+  given(/^a registered tool "(.*)" that requires "(read|upload|edit|admin)"$/, (name: string, requires: Requires) => {
     registry.register({ tools: [makeTool(name, requires)] });
   });
 
@@ -60,7 +60,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when(
-    /^I register a tool named "(.*)" that requires "(read|upload|edit)" with (readOnlyHint|no hints)$/,
+    /^I register a tool named "(.*)" that requires "(read|upload|edit|admin)" with (readOnlyHint|no hints)$/,
     (name: string, requires: Requires, hints: string) => {
       attempt(() => {
         registry.register({ tools: [makeTool(name, requires, { annotations: ANNOTATIONS[hints] ?? WRITE_ANNOTATIONS })] });

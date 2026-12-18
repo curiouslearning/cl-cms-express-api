@@ -1,0 +1,1 @@
+ALTER TABLE "languages" ALTER COLUMN "status" SET DEFAULT 'draft';

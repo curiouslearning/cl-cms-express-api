@@ -338,6 +338,19 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`update languages set ${sql.identifier(column)} = ${value} where code = ${code}`);
   });
 
+  then(/^the default of the column "(.*)\.(.*)" should be "(.*)"$/, async (table: string, column: string, expected: string) => {
+    // Git Issue #73: the down of 0035 only moves languages.status's default back.
+    const result = await db().execute<{ column_default: string | null }>(
+      sql`select column_default from information_schema.columns where table_schema = 'public' and table_name = ${table} and column_name = ${column}`,
+    );
+    expect(result.rows[0]?.column_default).toBe(expected);
+  });
+
+  and(/^the language "(.*)" should still have status "(.*)"$/, async (code: string, status: string) => {
+    const result = await db().execute<{ status: string }>(sql`select status from languages where code = ${code}`);
+    expect(result.rows[0]?.status).toBe(status);
+  });
+
   and(/^a content item records an extracted pack of (\d+) bytes$/, async (bytes: string) => {
     await db().execute(sql`update content_items set pack_bytes = ${Number(bytes)} where id = (select id from content_items limit 1)`);
   });
@@ -352,6 +365,21 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and(/^an app override for "(.*)" "(.*)" is stored$/, async (langCode: string, appKey: string) => {
     await db().execute(sql`insert into language_app_overrides (lang_code, app_key, state, updated_at) values (${langCode}, ${appKey}, 'off', now())`);
+  });
+
+  // #121: a manifest with one game.
+  and(/^a game manifest for "(.*)" with one game is stored$/, async (langCode: string) => {
+    await db().execute(
+      sql`insert into game_manifests (id, purpose, lang_code, name, created_at, created_by, updated_at, updated_by) values ('m-1', 'language', ${langCode}, 'Manifest', now(), 'system', now(), 'system')`,
+    );
+    await db().execute(
+      sql`insert into game_manifest_entries (manifest_id, app_key, engine_slug, position, lang_item_id, updated_at, updated_by) values ('m-1', 'ftm', 'ftm', 1, 'item-1', now(), 'system')`,
+    );
+  });
+
+  // #121 T042: the manifests' one-time start-up step, recorded as done.
+  and(/^the manifests' start-up step "(.*)" is recorded$/, async (name: string) => {
+    await db().execute(sql`insert into game_manifest_steps (name, done_at) values (${name}, now())`);
   });
 
   and(/^an OAuth client "(.*)" is registered$/, async (id: string) => {

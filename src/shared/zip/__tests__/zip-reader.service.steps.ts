@@ -1,4 +1,4 @@
-import { readdirSync, readlinkSync } from 'node:fs';
+import fs from 'node:fs';
 import type { Readable } from 'node:stream';
 import { crc32 } from 'node:zlib';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
@@ -13,15 +13,39 @@ const readAll = async (stream: Readable): Promise<string> => {
   return Buffer.concat(chunks).toString('utf8');
 };
 
-/** Linux only: whether this process holds a descriptor on `file` (CI and the gate containers are Linux). */
-const isOpenByThisProcess = (file: string): boolean =>
-  readdirSync('/proc/self/fd').some((fd) => {
-    try {
-      return readlinkSync(`/proc/self/fd/${fd}`) === file;
-    } catch {
-      return false;
-    }
+type OpenCallback = (error: NodeJS.ErrnoException | null, fd: number) => void;
+
+/**
+ * The descriptors opened on the file `file()` names and every descriptor closed, seen through `fs` itself: yauzl 3.4.0
+ * opens the ZIP with `fs.open(path, 'r', callback)` and closes it with `fs.close(fd, callback)`. No path of the
+ * operating system is read, so the check runs on any system (Git Issue #73; it read `/proc/self/fd` before).
+ */
+const watchDescriptors = (file: () => string) => {
+  const opened: number[] = [];
+  const closed: number[] = [];
+  const realOpen = fs.open;
+  const realClose = fs.close;
+  const open = jest.spyOn(fs, 'open').mockImplementation((...args: unknown[]) => {
+    const callback = args.pop() as OpenCallback;
+    const watched: OpenCallback = (error, fd) => {
+      if (!error && args[0] === file()) opened.push(fd);
+      callback(error, fd);
+    };
+    Reflect.apply(realOpen, fs, [...args, watched]);
   });
+  const close = jest.spyOn(fs, 'close').mockImplementation((fd: number, ...rest: unknown[]) => {
+    closed.push(fd);
+    Reflect.apply(realClose, fs, [fd, ...rest]);
+  });
+  return {
+    opened,
+    closed,
+    restore: () => {
+      open.mockRestore();
+      close.mockRestore();
+    },
+  };
+};
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let scratch: ReturnType<typeof createZipScratch>;
@@ -30,8 +54,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let reader: ZipReader | undefined;
   let entries: ZipEntry[];
   let failure: unknown;
+  let descriptors: ReturnType<typeof watchDescriptors>;
 
   beforeEach(() => {
+    descriptors = watchDescriptors(() => zipFile);
     scratch = createZipScratch();
     fixture = [];
     reader = undefined;
@@ -42,6 +68,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   afterEach(() => {
     reader?.close();
     scratch.cleanup();
+    descriptors.restore();
   });
 
   const writeZip = (bytes: Uint8Array): void => {
@@ -162,10 +189,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then('the ZIP file should no longer be open', async () => {
-    for (let attempt = 0; attempt < 50 && isOpenByThisProcess(zipFile); attempt += 1) {
+    // Exactly one descriptor on the ZIP, so the check can't pass without having seen the reader open it.
+    expect(descriptors.opened).toHaveLength(1);
+    const [descriptor = -1] = descriptors.opened;
+    // The reader closes the file once its last entry stream has ended, which can be a moment after close().
+    for (let attempt = 0; attempt < 50 && !descriptors.closed.includes(descriptor); attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
-    expect(isOpenByThisProcess(zipFile)).toBe(false);
+    expect(descriptors.closed).toContain(descriptor);
   });
 };
 

@@ -37,7 +37,7 @@ export function createLanguageAppsRouter(service: LanguageAppOverridesService): 
 
   router.delete('/:code/apps/:appKey/override', editorOnly, async (req, res) => {
     const { code, appKey } = languageAppParamsSchema.parse(req.params);
-    await service.reset(code, appKey);
+    await service.reset(code, appKey, currentUser(req).email);
     // Not `res.status(…)`: the live-version guard of this folder flags any `.status` text (spec 029).
     res.statusCode = 204;
     res.end();

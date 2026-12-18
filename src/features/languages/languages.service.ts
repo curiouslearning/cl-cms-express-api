@@ -42,6 +42,11 @@ export interface LanguagesServiceDeps {
    * refuses a language that is not in setup (409). Default: copies nothing.
    */
   seedFromTemplate?: (code: string) => Promise<SeedFromTemplateResult>;
+  /**
+   * Called after a language is created, before `onChange`: makes its empty language manifest (#121; wired in app.ts).
+   * A failure answers the create's error; the language then gets its manifest at the next start.
+   */
+  onCreated?: (code: string) => Promise<void>;
   /** Called after a successful editorial change, e.g. to schedule a rebuild. */
   onChange?: (reason: string) => Promise<void>;
   now?: () => Date;
@@ -98,6 +103,7 @@ export function createLanguagesService({
   countLibrary = () => Promise.resolve(0),
   liveCounts = () => Promise.resolve(new Map()),
   seedFromTemplate = () => Promise.resolve({ words: 0, sentences: 0 }),
+  onCreated = () => Promise.resolve(),
   onChange = () => Promise.resolve(),
   now = () => new Date(),
 }: LanguagesServiceDeps): LanguagesService {
@@ -135,6 +141,7 @@ export function createLanguagesService({
         direction: input.direction,
       });
       if (!row) throw new ConflictError(`Language code "${input.code}" already exists`);
+      await onCreated(row.code);
       await onChange('language created');
       return toLanguage(row, new Map(), new Map());
     },
@@ -147,6 +154,8 @@ export function createLanguagesService({
       if (input.description !== undefined) patch.description = input.description;
       if (input.script) patch.script = input.script;
       if (input.direction) patch.direction = input.direction;
+      // Nothing to change (an empty body, or only empty display names): no write and no rebuild (Git Issue #71).
+      if (Object.keys(patch).length === 0) return get(code);
       const row = await repository.update(code, patch);
       if (!row) throw new NotFoundError(`Language "${code}" not found`);
       await onChange('language updated');

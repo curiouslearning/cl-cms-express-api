@@ -133,3 +133,32 @@ Feature: Rolling back to an earlier revision (spec 036, CLT-220)
       | /api/revisions/9/rollback     | 404    | NOT_FOUND        |
       | /api/revisions/abc/rollback   | 400    | VALIDATION_ERROR |
       | /api/revisions/0/rollback     | 400    | VALIDATION_ERROR |
+
+  # #121 Story 7 (T021): after a rollback the manifests keep their pins; the preview warns that publishing sends them
+  # again, naming each app whose pins differ from the live files. After the Background, revision 3 ships a new engine
+  # pin and revision 4 rolls back to revision 1.
+  Scenario: The preview warns after a rollback, names the app, and stops once the pin is moved back (#121 Story 7, scenarios 4 and 5)
+    Given I GET "/api/game-manifests/language/es"
+    And I remember the response field "id" as "es"
+    And I remember the pinned "engine" version of the game "ftm" in the response as "oldEngine"
+    And a new ready version of the "ftm" engine pack is uploaded as "newEngine"
+    And I send PUT "/api/game-manifests/{{es}}/entries/ftm/pins/engine" with the body { "itemId": "{{newEngine}}" }
+    And I POST "/api/revisions"
+    When I GET "/api/revisions/preview"
+    Then the response field "rollbackWarning" should be absent
+    When I POST "/api/revisions/1/rollback"
+    And I GET "/api/revisions/preview"
+    Then the response status should be 200
+    And the response field "rollbackWarning.code" should equal "REPUBLISHES_CURRENT_PINS"
+    And the response field "rollbackWarning.liveRevision" should equal 4
+    And the response field "rollbackWarning.rollbackOf" should equal 1
+    And the response field "rollbackWarning.message" should match "rollback to revision 1"
+    And the response field "rollbackWarning.appsTotal" should equal 1
+    And the response field "rollbackWarning.apps.0.langCode" should equal "es"
+    And the response field "rollbackWarning.apps.0.appId" should equal "ftm::es"
+    And the response field "rollbackWarning.apps.0.packs.0.kind" should equal "engine"
+    And the response field "rollbackWarning.apps.0.packs.0.live.id" should be the remembered "oldEngine"
+    And the response field "rollbackWarning.apps.0.packs.0.pinned.id" should be the remembered "newEngine"
+    When I send PUT "/api/game-manifests/{{es}}/entries/ftm/pins/engine" with the body { "itemId": "{{oldEngine}}" }
+    And I GET "/api/revisions/preview"
+    Then the response field "rollbackWarning" should be absent

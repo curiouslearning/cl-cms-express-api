@@ -18,6 +18,7 @@ import {
   ContentCheckError,
   hasStorageCause,
   PublishInterruptedError,
+  PublishNotRecordedError,
   PublishTakenOverError,
   PublishWriteFailedError,
   RollbackTargetLiveError,
@@ -37,13 +38,49 @@ import type {
   RevisionList,
   RevisionListItem,
   RevisionPreview,
+  RollbackWarning,
+  RollbackWarningPack,
   LanguageChange,
   PackSide,
   PreviewProblem,
   RevisionFile,
+  RevisionManifestRef,
   RevisionSummary,
   RevisionWarning,
 } from './revisions.types';
+
+/** The most apps a preview's rollback warning lists (#121 R16); `appsTotal` counts them all. */
+export const ROLLBACK_WARNING_MAX_APPS = 200;
+
+/**
+ * #121 FR-026 (research R16): from the preview's own comparison, the apps present on both sides whose pinned packs
+ * differ from the live files, when the live revision is a rollback. Undefined when it is not, or when none differs.
+ */
+const rollbackWarningOf = (live: { number: number; rollbackOf: number | null } | undefined, changes: readonly LanguageChange[]): RollbackWarning | undefined => {
+  if (live?.rollbackOf === null || live?.rollbackOf === undefined) return undefined;
+  const apps = [...changes]
+    .sort((a, b) => (a.langCode < b.langCode ? -1 : a.langCode > b.langCode ? 1 : 0))
+    .flatMap((language) =>
+      language.apps
+        .filter((app) => app.change === 'changed')
+        .map((app) => ({
+          langCode: language.langCode,
+          appId: app.appId,
+          title: app.title,
+          packs: app.packs.flatMap((pack): RollbackWarningPack[] => (pack.to === null ? [] : [{ kind: pack.kind, live: pack.from, pinned: pack.to }])),
+        }))
+        .filter((app) => app.packs.length > 0),
+    );
+  if (apps.length === 0) return undefined;
+  return {
+    code: 'REPUBLISHES_CURRENT_PINS',
+    liveRevision: live.number,
+    rollbackOf: live.rollbackOf,
+    message: `The live files come from a rollback to revision ${String(live.rollbackOf)}. Publishing now sends the manifests' current pins again.`,
+    apps: apps.slice(0, ROLLBACK_WARNING_MAX_APPS),
+    appsTotal: apps.length,
+  };
+};
 
 /** A running revision older than this is failed by the next publish and no longer reported as running (AC9). */
 export const STALE_AFTER_MS = 600_000;
@@ -106,6 +143,8 @@ interface Produced {
   files: GeneratedFile[];
   summary: RevisionSummary;
   warnings: RevisionWarning[];
+  /** #121: the manifest each language file was made from, in file order (null when not known). */
+  manifests: RevisionManifestRef[] | null;
 }
 
 /**
@@ -127,6 +166,7 @@ const toRevision = (head: RevisionHead): Revision => ({
   summary: head.summary,
   warnings: head.warnings,
   rollbackOf: head.rollbackOf,
+  ...(head.manifests === null ? {} : { manifests: head.manifests }),
 });
 
 const toListItem = (head: RevisionHead): RevisionListItem => ({
@@ -254,6 +294,20 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     appCount: index.languages.reduce((sum, entry) => sum + entry.appCount, 0),
   });
 
+  /**
+   * #121 FR-019: the manifest each written language file was made from, in file order; null when the lists were not
+   * built from manifests (the builder without its manifests port: nothing to record).
+   */
+  const manifestsOf = (files: readonly GeneratedFile[], snapshot: V2Snapshot): RevisionManifestRef[] | null => {
+    if (snapshot.languages.every((entry) => entry.apps.manifest === undefined)) return null;
+    const byCode = new Map(snapshot.languages.map((entry) => [entry.language.code, entry.apps.manifest]));
+    return files.flatMap((file): RevisionManifestRef[] => {
+      const code = LANGUAGE_FILE.exec(file.path)?.[1];
+      const manifest = code === undefined ? undefined : byCode.get(code);
+      return code === undefined || manifest === undefined || manifest === null ? [] : [{ langCode: code, manifestId: manifest.id, version: manifest.version }];
+    });
+  };
+
   /** Publish's producer: the current CMS data through the generator; an empty index is refused (AC10). */
   const fromCms: Producer = async (number, startedAt, record) => {
     const snapshot = await loadSnapshot({ revision: number, publishedAt: iso(startedAt) });
@@ -269,7 +323,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
         { revision: number },
       );
     }
-    return { files, summary, warnings: [] };
+    return { files, summary, warnings: [], manifests: manifestsOf(files, snapshot) };
   };
 
   /** One stored file with `revision` (and the index's `publishedAt`) set to the new revision's, keys kept in place (R2). */
@@ -323,7 +377,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
 
   /** Rollback's producer: the target's stored files, restamped with the new number and time, index last (R2). */
   const fromRevision =
-    (stored: readonly RevisionFile[]): Producer =>
+    (stored: readonly RevisionFile[], manifests: RevisionManifestRef[] | null): Producer =>
     async (number, startedAt, record) => {
       checkStoredSet(stored, number);
       const ordered = [...stored.filter((file) => file.path !== indexPath()), ...stored.filter((file) => file.path === indexPath())];
@@ -332,7 +386,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       const index = files[files.length - 1]?.json as V2Index;
       const summary = summaryOf(index);
       record.summary = summary;
-      return { files, summary, warnings: await inactiveLanguages(index) };
+      return { files, summary, warnings: await inactiveLanguages(index), manifests };
     };
 
   /**
@@ -368,7 +422,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     } catch (error: unknown) {
       warnings.push({ code: 'CDN_PURGE_FAILED', message: `The CDN cache could not be cleared: ${messageOf(error)}` });
     }
-    return { files, summary: produced.summary, warnings };
+    return { files, summary: produced.summary, warnings, manifests: produced.manifests };
   };
 
   /** Why a language would leave the index, from the current data (spec 036 I6). */
@@ -423,6 +477,32 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     }
   };
 
+  /**
+   * The files are live but recording the revision failed (Git Issue #71). It is recorded as failed once, best effort,
+   * with its files and summary, so it frees the slot and keeps its pack versions counted; then the answer says what is
+   * known. A revision no longer running was recorded after all, or taken over by the 10-minute rule.
+   */
+  const notRecorded = async (number: number, written: string[], record: Recorded, rollbackOf: number | null): Promise<Revision> => {
+    const refusal = new PublishNotRecordedError(number, written, rollbackOf);
+    let failed: RevisionHead | undefined;
+    try {
+      failed = await repository.fail(number, {
+        finishedAt: now(),
+        error: { code: refusal.code, message: refusal.message, details: refusal.details },
+        files: record.files,
+        summary: record.summary,
+      });
+    } catch (failure: unknown) {
+      logger.error('a failed publish could not be recorded', { revision: number, ...errorFields(failure, false) });
+      throw refusal;
+    }
+    if (failed !== undefined) throw refusal;
+    const row = await repository.findByNumber(number).catch(() => undefined);
+    if (row?.state === 'published') return toRevision(row);
+    if (row?.state === 'failed') throw new PublishTakenOverError(number, written, true);
+    throw refusal;
+  };
+
   /** Takes the one running slot, runs the attempt and records its outcome (publish and rollback, spec 036 R1). */
   const run = async (startedBy: string, rollbackOf: number | null, produce: Producer): Promise<Revision> => {
     const startedAt = now();
@@ -459,16 +539,21 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       throw error;
     }
     const files = outcome.files.map(({ path, json }) => ({ path, json }));
+    const written = outcome.files.slice(0, -1).map((file) => file.path);
     let head: RevisionHead | undefined;
     try {
-      head = await repository.finish(number, { finishedAt: now(), files, summary: outcome.summary, warnings: outcome.warnings });
+      head = await repository.finish(number, {
+        finishedAt: now(),
+        files,
+        summary: outcome.summary,
+        warnings: outcome.warnings,
+        manifests: outcome.manifests,
+      });
     } catch (error: unknown) {
       logger.error('a publish wrote its files but its revision could not be recorded', { revision: number, ...errorFields(error, false) });
-      throw error;
+      return notRecorded(number, written, record, rollbackOf);
     }
-    if (head === undefined) {
-      throw new PublishTakenOverError(number, outcome.files.slice(0, -1).map((file) => file.path), true);
-    }
+    if (head === undefined) throw new PublishTakenOverError(number, written, true);
     return toRevision(head);
   };
 
@@ -494,7 +579,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       if (target.state !== 'published' || target.files === null) throw new RollbackTargetNotPublishedError(number, target.state);
       // A target that is not live now cannot become live before the rollback starts: only higher numbers go live.
       if ((await repository.findLive())?.number === number) throw new RollbackTargetLiveError(number);
-      return run(startedBy, number, fromRevision(target.files));
+      return run(startedBy, number, fromRevision(target.files, target.manifests));
     },
 
     preview: async () => {
@@ -505,12 +590,14 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       const files = generate((live?.number ?? 0) + 1, snapshot, false);
       const summary = summaryOf(files[files.length - 1]?.json as V2Index);
       const changes = await explain(diffRevisionFiles(liveRow?.files ?? null, files), snapshot);
+      const rollbackWarning = rollbackWarningOf(live, changes);
       return {
         comparedTo: live === undefined ? null : { number: live.number, rollbackOf: live.rollbackOf },
         summary,
         anythingToPublish: summary.languageCount > 0 && changes.length > 0,
         changes,
         problems: problemsOf(snapshot),
+        ...(rollbackWarning === undefined ? {} : { rollbackWarning }),
       };
     },
 

@@ -41,6 +41,42 @@ Feature: Apps service rules
     Then the app should have the schema version "1.1.0" and no schema fetch time
     And the app should have been updated at "2026-11-02T00:00:00.000Z"
 
+  Scenario: Saving a first version imported from the app's URL sets the fetch time to the save's time (Git Issue #73)
+    Given "https://garden.example.org/content-schema.json" serves a schema at version "4.0.0"
+    And "admin@curiouslearning.org" creates the app "Word Garden" without a schema
+    When the clock reads "2026-11-03T00:00:00.000Z"
+    And an admin imports the app's schema from its URL and saves it as its first version
+    Then the app should have the schema version "4.0.0"
+    And the app should have the schema fetch time "2026-11-03T00:00:00.000Z"
+
+  Scenario: Activating a version sets the fetch time from it: a fetched one gives its save time, an uploaded one none (Git Issue #73)
+    Given "admin@curiouslearning.org" creates the app "Word Garden" with a schema at version "1.0.0"
+    And "https://garden.example.org/content-schema.json" serves a schema at version "1.5.0"
+    When the clock reads "2026-11-03T00:00:00.000Z"
+    And an admin reloads the schema of the app "Word Garden"
+    Then the app should have the schema version "1.0.0" and no schema fetch time
+    When the clock reads "2026-11-04T00:00:00.000Z"
+    And an admin activates revision 2 of the app "Word Garden"
+    Then the app should have the schema version "1.5.0"
+    And the app should have the schema fetch time "2026-11-03T00:00:00.000Z"
+    And the app should have been updated at "2026-11-04T00:00:00.000Z"
+    When an admin activates revision 1 of the app "Word Garden"
+    Then the app should have the schema version "1.0.0" and no schema fetch time
+
+  Scenario: Activating an older fetched version gives its own fetch time (Git Issue #73)
+    Given "https://garden.example.org/content-schema.json" serves a schema at version "1.0.0"
+    And "admin@curiouslearning.org" creates the app "Word Garden" without a schema
+    When the clock reads "2026-11-03T00:00:00.000Z"
+    And an admin reloads the schema of the app "Word Garden"
+    And "https://garden.example.org/content-schema.json" serves a schema at version "1.1.0"
+    And the clock reads "2026-11-05T00:00:00.000Z"
+    And an admin reloads the schema of the app "Word Garden"
+    And an admin activates revision 2 of the app "Word Garden"
+    Then the app should have the schema fetch time "2026-11-05T00:00:00.000Z"
+    When an admin activates revision 1 of the app "Word Garden"
+    Then the app should have the schema version "1.0.0"
+    And the app should have the schema fetch time "2026-11-03T00:00:00.000Z"
+
   Scenario: Renaming keeps the schema and its fetch time
     Given the app "Fetched" whose schema was fetched at "2026-10-30T00:00:00.000Z"
     When an admin renames the app "Fetched" to "Renamed"

@@ -1,5 +1,5 @@
 // Public API types of the apps feature (what the routes send back). Dates are ISO 8601 strings.
-import type { Definition, Problem } from './apps.definition';
+import type { Definition, Problem, ReferenceKind } from './apps.definition';
 import type { VersionSuggestion } from './apps.versioning';
 
 export type { Definition, Problem } from './apps.definition';
@@ -46,7 +46,7 @@ export interface LiveContentVersion {
 /** A reference whose snapshot no longer matches its target (contract §9). */
 export interface OutdatedReference {
   path: string;
-  type: 'grapheme' | 'word' | 'sound';
+  type: ReferenceKind;
   id: string;
   reason: 'changed' | 'missing' | 'wrong-language' | 'snapshot-stale';
 }
@@ -136,7 +136,10 @@ export interface App extends AppSummary {
   createdBy: string;
   /** Where the app serves its schema: derived from `url` (contract v2 §4). */
   schemaUrl: string;
-  /** The last successful fetch of the schema from the app; null when it was uploaded. */
+  /**
+   * When the schema in force was fetched from the app (the save time of a version imported from the app's URL); null
+   * when it was uploaded or built in the CMS (Git Issue #73).
+   */
   schemaFetchedAt: string | null;
   /** Why the app needs an import (only when `schemaStatus` is `needs-import`). */
   schemaProblems?: Problem[];
@@ -184,7 +187,7 @@ export interface Usage {
   /** That schema version is the app's active one. */
   active: boolean;
   /** By path. */
-  references: { path: string; type: 'grapheme' | 'word' | 'sound'; id: string }[];
+  references: { path: string; type: ReferenceKind; id: string }[];
 }
 
 /** A content that blocks activating a schema version (contract §8.1a). */

@@ -59,6 +59,7 @@ Feature: Revisions repository contract
     Then the answer should be revision 1 "published" without files
     And revision 1 should be "published", finished at 09:31, with 2 languages, 3 apps and a "CDN_PURGE_FAILED" warning
     And revision 1 should have the two files in order, with their key order kept
+    And revision 1 should record the manifest "m-sw" at version 7 for "sw"
 
   Scenario: Failing records a failed revision
     Given a revisions repository holding:

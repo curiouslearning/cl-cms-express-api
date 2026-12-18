@@ -1,0 +1,97 @@
+import { Router } from 'express';
+import { languageCodeParamsSchema } from '@/features/languages';
+import { currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import type { GameManifestsService } from './game-manifests.service';
+import {
+  addGameManifestEntrySchema,
+  changeGameManifestEntrySchema,
+  createGameManifestSchema,
+  expectedVersionQuerySchema,
+  gameManifestEntryParamsSchema,
+  gameManifestParamsSchema,
+  gameManifestPinParamsSchema,
+  orderGameManifestSchema,
+  pinGameManifestEntrySchema,
+  listGameManifestsQuerySchema,
+  readGameManifestQuerySchema,
+  updateGameManifestSchema,
+} from './game-manifests.validation';
+
+/**
+ * Mounted at /api/game-manifests (signed-in, #121). Anyone signed in reads; editors change (edit tokens too, as on the
+ * other editor routes: nothing reaches phones before a signed-in Publish).
+ */
+export function createGameManifestsRouter(service: GameManifestsService): Router {
+  const router = Router();
+  const editorOnly = requireRole(EDITOR_ROLES);
+
+  router.get('/', async (req, res) => {
+    const { language, purpose } = listGameManifestsQuerySchema.parse(req.query);
+    res.json({ items: await service.list({ ...(language === undefined ? {} : { langCode: language }), ...(purpose === undefined ? {} : { purpose }) }) });
+  });
+
+  router.get('/language/:code', async (req, res) => {
+    const { code } = languageCodeParamsSchema.parse(req.params);
+    const { include } = readGameManifestQuerySchema.parse(req.query);
+    res.json(await service.getLanguage(code, { checks: include === 'checks' }));
+  });
+
+  router.get('/:id', async (req, res) => {
+    const { id } = gameManifestParamsSchema.parse(req.params);
+    const { include } = readGameManifestQuerySchema.parse(req.query);
+    res.json(await service.get(id, { checks: include === 'checks' }));
+  });
+
+  router.post('/', editorOnly, async (req, res) => {
+    const input = createGameManifestSchema.parse(req.body);
+    const created = await service.create(input, currentUser(req).email);
+    res.status(201).location(`/api/game-manifests/${created.id}`).json(created);
+  });
+
+  router.patch('/:id', editorOnly, async (req, res) => {
+    const { id } = gameManifestParamsSchema.parse(req.params);
+    const input = updateGameManifestSchema.parse(req.body);
+    res.json(await service.update(id, input, currentUser(req).email));
+  });
+
+  router.delete('/:id', editorOnly, async (req, res) => {
+    const { id } = gameManifestParamsSchema.parse(req.params);
+    const { expectedVersion } = expectedVersionQuerySchema.parse(req.query);
+    await service.remove(id, expectedVersion);
+    res.status(204).end();
+  });
+
+  router.post('/:id/entries', editorOnly, async (req, res) => {
+    const { id } = gameManifestParamsSchema.parse(req.params);
+    const { appKey, expectedVersion } = addGameManifestEntrySchema.parse(req.body);
+    const manifest = await service.addEntry(id, appKey, expectedVersion, currentUser(req).email);
+    res.status(201).location(`/api/game-manifests/${id}/entries/${appKey}`).json(manifest);
+  });
+
+  router.patch('/:id/entries/:appKey', editorOnly, async (req, res) => {
+    const { id, appKey } = gameManifestEntryParamsSchema.parse(req.params);
+    const { expectedVersion, ...change } = changeGameManifestEntrySchema.parse(req.body);
+    res.json(await service.changeEntry(id, appKey, change, expectedVersion, currentUser(req).email));
+  });
+
+  router.put('/:id/entries/:appKey/pins/:kind', editorOnly, async (req, res) => {
+    const { id, appKey, kind } = gameManifestPinParamsSchema.parse(req.params);
+    const { itemId, expectedVersion } = pinGameManifestEntrySchema.parse(req.body);
+    res.json(await service.pin(id, appKey, kind, itemId, expectedVersion, currentUser(req).email));
+  });
+
+  // 200 with the manifest, not 204: the editor needs the new version (contracts/rest-api.md).
+  router.delete('/:id/entries/:appKey', editorOnly, async (req, res) => {
+    const { id, appKey } = gameManifestEntryParamsSchema.parse(req.params);
+    const { expectedVersion } = expectedVersionQuerySchema.parse(req.query);
+    res.json(await service.removeEntry(id, appKey, expectedVersion, currentUser(req).email));
+  });
+
+  router.put('/:id/order', editorOnly, async (req, res) => {
+    const { id } = gameManifestParamsSchema.parse(req.params);
+    const { appKeys, expectedVersion } = orderGameManifestSchema.parse(req.body);
+    res.json(await service.order(id, appKeys, expectedVersion, currentUser(req).email));
+  });
+
+  return router;
+}

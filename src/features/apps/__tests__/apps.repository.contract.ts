@@ -7,6 +7,7 @@ import type {
   BlockingContentRecord,
   AppContentSummaryRecord,
   AppContentVersionRecord,
+  AppPatch,
   AppRecord,
   AppsRepository,
   NewReference,
@@ -236,6 +237,35 @@ export const appsRepositoryContract =
 
     then(/^the write should report "(.*)"$/, (outcome: string) => {
       expect(result).toBe(outcome);
+    });
+
+    /** An app's change with a schema version, in one write (Git Issue #71): a builder save by BY at AT. */
+    const changeWith = async (id: string, patch: AppPatch, version: string | undefined, base: string | undefined): Promise<void> => {
+      result = await repo.updateAppWithVersion(
+        id,
+        patch,
+        version === undefined
+          ? undefined
+          : { row: schemaVersionRow(id, version, BY, AT), baseRevision: base === undefined ? null : Number(base), options: { activationId: randomUUID() } },
+      );
+    };
+
+    when(
+      /^I rename the app "([^"]*)" to "([^"]*)" with (?:the version "([^"]*)" on (?:no base|base (\d+))|no version)$/,
+      async (from: string, to: string, version: string | undefined, base: string | undefined) => {
+        await changeWith((await appNamed(from)).id, { name: to }, version, base);
+      },
+    );
+
+    when(
+      /^I link the app "([^"]*)" to the engine "([^"]*)" with the version "([^"]*)" on (?:no base|base (\d+))$/,
+      async (name: string, engineSlug: string, version: string, base: string | undefined) => {
+        await changeWith((await appNamed(name)).id, { engineSlug }, version, base);
+      },
+    );
+
+    when(/^I rename an unknown app to "([^"]*)" with the version "([^"]*)" on no base$/, async (name: string, version: string) => {
+      await changeWith(randomUUID(), { name }, version, undefined);
     });
 
     // Contents ----------------------------------------------------------------------------------------------------
@@ -798,20 +828,24 @@ export const appsRepositoryContract =
       expect(blockersOf(await repo.readiness(target.id, schema?.id ?? ''))).toEqual(list(expected));
     });
 
-    when(/^I activate revision (\d+) of "([^"]*)" by "([^"]*)" at "([^"]*)"$/, async (revision: string, name: string, by: string, at: string) => {
-      const target = await appNamed(name);
-      const schema = await repo.findSchemaVersion(target.id, Number(revision));
-      result = await repo.activateSchemaVersion(target.id, schema?.id ?? '', { activationId: randomUUID(), by, at: new Date(at) });
-    });
+    when(
+      /^I activate revision (\d+) of "([^"]*)" by "([^"]*)" at "([^"]*)"(?: with the fetch time "([^"]*)")?$/,
+      async (revision: string, name: string, by: string, at: string, fetchedAt?: string) => {
+        const target = await appNamed(name);
+        const schema = await repo.findSchemaVersion(target.id, Number(revision));
+        const schemaFetchedAt = fetchedAt === undefined ? null : new Date(fetchedAt);
+        result = await repo.activateSchemaVersion(target.id, schema?.id ?? '', { activationId: randomUUID(), by, at: new Date(at), schemaFetchedAt });
+      },
+    );
 
     when(/^I activate revision (\d+) of "([^"]*)" as a version of "([^"]*)"$/, async (revision: string, owner: string, name: string) => {
       const schema = await repo.findSchemaVersion((await appNamed(owner)).id, Number(revision));
-      result = await repo.activateSchemaVersion((await appNamed(name)).id, schema?.id ?? '', { activationId: randomUUID(), by: BY, at: AT });
+      result = await repo.activateSchemaVersion((await appNamed(name)).id, schema?.id ?? '', { activationId: randomUUID(), by: BY, at: AT, schemaFetchedAt: null });
     });
 
     when('I activate a version of an unknown app', async () => {
       const schema = await repo.findSchemaVersion((await appNamed('Zebra')).id, 1);
-      result = await repo.activateSchemaVersion(randomUUID(), schema?.id ?? '', { activationId: randomUUID(), by: BY, at: AT });
+      result = await repo.activateSchemaVersion(randomUUID(), schema?.id ?? '', { activationId: randomUUID(), by: BY, at: AT, schemaFetchedAt: null });
     });
 
     then(/^the activation should report "([^"]*)"$/, (outcome: string) => {

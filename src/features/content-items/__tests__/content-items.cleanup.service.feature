@@ -115,3 +115,19 @@ Feature: Which versions the clean-up removes (spec 035, CLT-213 AC13, FR-013, FR
     Then the versions left should be "v2, v3"
     And the public files of "v1, gone-1" should still be there
     And the pending deletions should be "gone-1, v1"
+
+  Scenario: A version a manifest pins after the scan stays, and the clean-up does not report it (#121 review)
+    Given the "ftm" "fr" language pack versions:
+      | id | version |
+      | v1 | 1       |
+      | v2 | 2       |
+      | v3 | 3       |
+      | v4 | 4       |
+    And every version has public files
+    And a manifest pins "v1" just after the clean-up's scan
+    When the clean-up runs
+    Then the versions left should be "v1, v3, v4"
+    And the clean-up should report "v2" removed, 40100000 bytes freed
+    And the public files of "v2" should be gone
+    And the public files of "v1, v3, v4" should still be there
+    And nothing should be pending

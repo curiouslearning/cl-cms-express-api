@@ -12,12 +12,14 @@ export interface LanguageAssetsModule {
   forList: LanguageAssetsService['forList'];
   /** For the activity library (CLT-132): one app's check in one language, whatever the app's state. */
   checkOne: LanguageAssetsService['checkOne'];
+  /** For the manifests (#121): several apps' checks in one language, reading its library once. */
+  checkMany: LanguageAssetsService['checkMany'];
 }
 
 /** Composition root of the feature. */
 export function languageAssetsModule(deps: LanguageAssetsDeps): LanguageAssetsModule {
   const service = createLanguageAssetsService(deps);
-  return { router: createLanguageAssetsRouter(service), forList: service.forList, checkOne: service.checkOne };
+  return { router: createLanguageAssetsRouter(service), forList: service.forList, checkOne: service.checkOne, checkMany: service.checkMany };
 }
 
 export type { LanguageAssetsDeps } from './language-assets.service';

@@ -58,13 +58,19 @@ export interface LanguageAssetsService {
    * language's library once; a check that answers an API error is `check-failed`, any other error is thrown.
    */
   checkOne: (app: LanguageApp, langCode: string) => Promise<AppAssetCheck>;
+  /**
+   * Several apps' checks in one language, whatever their state, in the given order (#121: a manifest's games). Opens
+   * the language's library once for all of them, and not at all for no apps; a check that answers an API error is
+   * `check-failed`, any other error is thrown.
+   */
+  checkMany: (apps: readonly LanguageApp[], langCode: string) => Promise<AppAssetCheck[]>;
 }
 
 /**
- * The library types a content document can point at. A reference to one sound of a letter counts as that letter
- * (PIN P9): the library lists a letter as used when any of its sounds is.
+ * The library types a content document can point at (syllables and sentences since Git Issue #114). A reference to one
+ * sound of a letter counts as that letter (PIN P9): the library lists a letter as used when any of its sounds is.
  */
-const REFERENCED_TYPES: readonly GameAssetType[] = ['grapheme', 'word'];
+const REFERENCED_TYPES: readonly GameAssetType[] = ['grapheme', 'syllable', 'word', 'sentence'];
 
 /** The library list's largest page. */
 const PAGE = 200;
@@ -110,5 +116,10 @@ export function createLanguageAssetsService({ language: findLanguage, apps, chec
     },
     forList,
     checkOne: async (app, langCode) => crossCheck(await check(app, langCode, await library.open(langCode))),
+    checkMany: async (list, langCode) => {
+      if (list.length === 0) return [];
+      const opened = await library.open(langCode);
+      return (await Promise.all(list.map((app) => check(app, langCode, opened)))).map(crossCheck);
+    },
   };
 }

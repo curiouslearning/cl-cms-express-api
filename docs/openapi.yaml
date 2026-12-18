@@ -47,8 +47,12 @@ tags:
   - name: session
   - name: engines
   - name: activity-library
+  - name: home
+    description: 'The Home page (issue #111): what needs attention, in one read.'
   - name: slugs
   - name: languages
+  - name: game-manifests
+    description: 'Manifests (#121): each language''s list of games with a pinned version of each part, and study, pilot and other manifests.'
   - name: content
   - name: manifests
   - name: publishing
@@ -152,16 +156,17 @@ paths:
       summary: Sign in (mock or Firebase, by AUTH_PROVIDER)
       description: |
         **AUTH_PROVIDER=mock** (development only): `{email}` signs in as that allowlisted email, `{role}` as the first
-        allowlisted user (ordered by email) holding the role. Answers 201.
+        allowlisted user (ordered by email) holding the role.
 
         **AUTH_PROVIDER=firebase** (spec 012): `{idToken}` is a Firebase ID token from a Google sign-in with the
         Firebase JS SDK (initialised from `firebase` in `GET /api/me`). The API checks Google's signature, issuer and
         audience (`FIREBASE_PROJECT_ID`), expiry, issue and auth times (60 s tolerance), a verified email, the
         `google.com` sign-in provider and the tenant (`FIREBASE_TENANT_ID`, or none), then the allowlist
-        (case-insensitive). Answers 200 with the token's name and picture.
+        (case-insensitive). The session carries the token's name and picture.
 
-        A body of the other provider's shape is a 400. Either way the session cookie is set and any previous session
-        sent in the cookie is invalidated. Shares the strict sign-in rate limit.
+        A body of the other provider's shape is a 400. Either way the answer is 201 with `Location: /api/me`, the
+        session cookie is set and any previous session sent in the cookie is invalidated. Shares the strict sign-in
+        rate limit.
       security: []
       x-roles: []
       requestBody:
@@ -170,18 +175,10 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/SignInRequest' }
       responses:
-        '200':
-          description: Signed in with a Firebase ID token (AUTH_PROVIDER=firebase).
-          headers:
-            Set-Cookie:
-              description: '`__session=<id>; Path=/; HttpOnly; SameSite=Lax` (plus `Secure` in production). Named `__session`: the only cookie Firebase Hosting forwards to Cloud Run.'
-              schema: { type: string }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Session' }
         '201':
-          description: Signed in with mock auth (AUTH_PROVIDER=mock).
+          description: Signed in, with mock auth or a Firebase ID token (by AUTH_PROVIDER).
           headers:
+            Location: { $ref: '#/components/headers/Location' }
             Set-Cookie:
               description: '`__session=<id>; Path=/; HttpOnly; SameSite=Lax` (plus `Secure` in production). Named `__session`: the only cookie Firebase Hosting forwards to Cloud Run.'
               schema: { type: string }
@@ -303,6 +300,26 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/home/summary:
+    get:
+      tags: [home]
+      operationId: getHomeSummary
+      summary: 'Issue #111 (F24): everything the Home page shows, in one read'
+      description: >-
+        The languages counted by status; library items missing audio and UI text not yet approved; apps switched on in
+        an Active language that cannot be published, with their problems; visible apps whose library check is short
+        (`blocking`) or could not run (`check-failed`); languages with missing or out-of-date UI text; the publish card
+        (the live revision with the email of the person who published it, a running publish, and what a Publish now
+        would change, or the preview's client error such as 422 V2_INVALID_FILE; a server-side error fails the request); and one readiness row per language that is not retired, in code order.
+        Apps published are the apps in the language's file of the live revision. Writes nothing; every signed-in role.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HomeSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /api/activity-library:
     get:
       tags: [activity-library]
@@ -691,7 +708,10 @@ paths:
       tags: [languages]
       operationId: listLanguageApps
       summary: "CLT-213: the language's app list (spec 029), with each app's state, title, order, packs and problems"
-      description: An unknown language is 404.
+      description: >-
+        Since #121 the list is the language manifest: its games in their order, with the versions it pins (each pack
+        with the newest version of its part), then the games that have a language pack in the language but are not in
+        the manifest, as `removed`. A language with no manifest gets its empty one. An unknown language is 404.
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -715,7 +735,8 @@ paths:
       description: >-
         `appKeys` names each of the language's apps that are not removed exactly once; they get the saved orders 1, 2,
         3 … (only rows whose order changes are written). A missing, unknown, removed or repeated key is a 400
-        `VALIDATION_ERROR` and nothing changes. Removed apps keep their saved order. Answers the app list.
+        `VALIDATION_ERROR` and nothing changes. Removed apps keep their saved order. #121: the language manifest's
+        games take this order (a new manifest version). Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -751,7 +772,10 @@ paths:
       description: >-
         Overrides are kept by language and app key, so new pack versions keep them. Setting `on` on an app with no
         title and no saved order deletes its override. A key that is neither in the list nor has an override is 404;
-        a removed app can always be set back to `on`. Answers the app list.
+        a removed app can always be set back to `on`. #121: the change goes to the language manifest (a new version):
+        `on`/`off` sets the game's `enabled`, and a game not in the manifest is added at the end, pinned to the newest
+        stored version of each part (else the newest), with the title its override kept; `removed` takes it out. An
+        app with no language pack changes only its override. Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -786,7 +810,9 @@ paths:
       summary: "CLT-213: set or clear an app's title in one language"
       description: >-
         The title is trimmed; null, empty or whitespace only clears it and the default title (the book's or engine's)
-        applies. Answers the app list.
+        applies. #121: the language manifest's game takes the title (a new version); an app that is not a game of the
+        manifest (shown as removed) is 404: switch it on first (before #121 the title was saved on the app's override;
+        the web app offers no title edit on a removed app). Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -819,6 +845,9 @@ paths:
       tags: [languages]
       operationId: resetLanguageApp
       summary: "CLT-213: reset an app to automatic in one language (deletes its override)"
+      description: >-
+        #121: in the language manifest the game is switched on with its default title and keeps its place (a new
+        version); a game not in it is added at the end. The override row keeps the place as its saved order.
       x-roles: [admin, user]
       responses:
         '204': { description: The app is automatic. }
@@ -892,6 +921,342 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
 
   # ── Content items (inventory and lifecycle) ────────────────────────────────
+  /api/game-manifests:
+    get:
+      tags: [game-manifests]
+      operationId: listGameManifests
+      summary: "#121: every manifest (each language's language manifest, then its study, pilot and other manifests), as summaries"
+      description: >-
+        In list order: by language, the language manifest first, then by name. `language` and `purpose` filter. Every
+        language has its language manifest from the first start on (the start-up step makes it from the language's
+        app list).
+      x-roles: [admin, user, contributor]
+      parameters:
+        - { name: language, in: query, required: false, schema: { $ref: '#/components/schemas/LanguageCode' } }
+        - { name: purpose, in: query, required: false, schema: { $ref: '#/components/schemas/GameManifestPurpose' } }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/GameManifestSummary' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [game-manifests]
+      operationId: createGameManifest
+      summary: "#121: create a study, pilot or other manifest of a language, empty, at version 1"
+      description: >-
+        The name is trimmed (1 to 200 characters); the description is at most 2000. An unknown language is 404; a
+        retired language is 409 `LANGUAGE_RETIRED`; the purpose `language` is 422 `LANGUAGE_PURPOSE` (a language has
+        exactly one, made with it). Answers 201 with `Location` and the manifest.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purpose, langCode, name]
+              properties:
+                purpose: { $ref: '#/components/schemas/GameManifestPurpose' }
+                langCode: { $ref: '#/components/schemas/LanguageCode' }
+                name: { type: string, minLength: 1, maxLength: 200 }
+                description: { type: string, maxLength: 2000 }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+        '422': { $ref: '#/components/responses/ManifestRefused' }
+  /api/game-manifests/language/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+    get:
+      tags: [game-manifests]
+      operationId: getLanguageGameManifest
+      summary: "#121: a language's language manifest, with its games and the games available to add"
+      description: An unknown language is 404. `include=checks` adds each game's asset check.
+      x-roles: [admin, user, contributor]
+      parameters:
+        - { name: include, in: query, required: false, schema: { type: string, enum: [checks] } }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/game-manifests/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [game-manifests]
+      operationId: getGameManifest
+      summary: "#121: one manifest, with its games and the games available to add"
+      description: '`include=checks` adds each game''s asset check.'
+      x-roles: [admin, user, contributor]
+      parameters:
+        - { name: include, in: query, required: false, schema: { type: string, enum: [checks] } }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [game-manifests]
+      operationId: updateGameManifest
+      summary: "#121: rename or describe a manifest"
+      description: >-
+        A change that changes something raises the version by one and records who and when; one that changes nothing
+        answers the manifest as it is. `expectedVersion`, when sent, must be the current version, or the change is 409
+        `MANIFEST_CHANGED` with `details.version`.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 200 }
+                description: { type: string, maxLength: 2000 }
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+    delete:
+      tags: [game-manifests]
+      operationId: deleteGameManifest
+      summary: "#121: delete a study, pilot or other manifest"
+      description: A language manifest cannot be deleted (409 `LANGUAGE_MANIFEST`); a stale `expectedVersion` is 409 `MANIFEST_CHANGED`.
+      x-roles: [admin, user]
+      parameters:
+        - { name: expectedVersion, in: query, required: false, schema: { type: integer, minimum: 1 } }
+      responses:
+        '204': { description: Deleted. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+  /api/game-manifests/{id}/entries:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [game-manifests]
+      operationId: addGameManifestEntry
+      summary: "#121: add a game at the end of a manifest, on, pinned to the newest ready version of each part"
+      description: >-
+        A game the manifest lists is 409 `ENTRY_EXISTS`; a manifest holds at most 500 games (409 `MANIFEST_FULL`). A
+        part with no version is 422 `NO_LANGUAGE_PACK` (in the manifest's language), `NO_ENGINE_PACK` or
+        `NO_BOOK_PACK`; a part none of whose versions is stored yet is 422 `PACK_NOT_READY`. Answers 201 with
+        `Location: /api/game-manifests/{id}/entries/{appKey}` and the manifest.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [appKey]
+              properties:
+                appKey: { $ref: '#/components/schemas/AppKey' }
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: Added.
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+        '422': { $ref: '#/components/responses/ManifestRefused' }
+  /api/game-manifests/{id}/entries/{appKey}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: appKey
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/AppKey' }
+    patch:
+      tags: [game-manifests]
+      operationId: changeGameManifestEntry
+      summary: "#121: switch a game on or off and/or set its title"
+      description: >-
+        `title` is trimmed; null, empty or whitespace only is the default title. Switching off keeps the game's place.
+        A change that changes something raises the manifest's version by one.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                enabled: { type: boolean }
+                title: { type: [string, 'null'], maxLength: 200 }
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+    delete:
+      tags: [game-manifests]
+      operationId: removeGameManifestEntry
+      summary: "#121: remove a game from a manifest; the positions close up"
+      description: >-
+        Answers 200 with the manifest (not 204): the editor needs the new version. A deliberate exception to "deletes
+        answer 204" for this sub-resource.
+      x-roles: [admin, user]
+      parameters:
+        - { name: expectedVersion, in: query, required: false, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+  /api/game-manifests/{id}/entries/{appKey}/pins/{kind}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: appKey
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/AppKey' }
+      - name: kind
+        in: path
+        required: true
+        schema: { type: string, enum: [engine, core, lang] }
+    put:
+      tags: [game-manifests]
+      operationId: pinGameManifestEntry
+      summary: "#121: move one part's pin of a game to another version of the same part, forward or back"
+      description: >-
+        `itemId` must be a version of the game's own part (same kind, game, book and, for a language pack, the
+        manifest's language), or 422 `PIN_WRONG_SLOT`; an unknown id is 422 `UNKNOWN_VERSION`; a version not stored
+        yet is 422 `PACK_NOT_READY`. `core` on a game without a book is 400 `BAD_REQUEST`. Only this game of this
+        manifest changes.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [itemId]
+              properties:
+                itemId: { type: string }
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+        '422': { $ref: '#/components/responses/ManifestRefused' }
+  /api/game-manifests/{id}/order:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [game-manifests]
+      operationId: orderGameManifest
+      summary: "#121: put a manifest's games in this order"
+      description: '`appKeys` must name every game of the manifest exactly once, or 400 `BAD_REQUEST` and nothing changes.'
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [appKeys]
+              properties:
+                appKeys: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/AppKey' } }
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
   /api/content-items:
     get:
       tags: [content]
@@ -1050,8 +1415,9 @@ paths:
       operationId: deleteContentItemVersion
       summary: "CLT-213: delete one pack version: its row, its ZIP and icon, and its public pack files and icon"
       description: >-
-        A version the live revision uses is refused (409 `VERSION_IS_LIVE`, `details.liveRevision`) unless
-        `force=true`. The public files (`static/packs/<id>/`, `static/icons/<id>.png`) stay while any of the last 10
+        A version a manifest pins is refused (409 `VERSION_IS_PINNED`, `details.manifests`; #121), `force` or not,
+        before the live check. A version the live revision uses is refused (409 `VERSION_IS_LIVE`,
+        `details.liveRevision`) unless `force=true`. The public files (`static/packs/<id>/`, `static/icons/<id>.png`) stay while any of the last 10
         revisions uses the version; the superseded clean-up deletes them later. A forced delete of a live version
         answers 200 with a message to publish again; every other delete answers 204.
         Session only (spec 083): a bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session"),
@@ -1074,7 +1440,11 @@ paths:
                 required: [item, publicFilesKept, message]
                 properties:
                   item: { $ref: '#/components/schemas/ContentItem' }
-                  publicFilesKept: { type: boolean, const: true }
+                  publicFilesKept:
+                    type: boolean
+                    description: >-
+                      Whether the version's public files were kept. They stay while any of the last 10 revisions uses
+                      the version, and the live revision is one of them.
                   message: { type: string }
         '204': { description: Deleted. }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -1082,7 +1452,10 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: '`VERSION_IS_LIVE`: the live revision uses the version; `details.liveRevision` is its number.'
+          description: >-
+            `VERSION_IS_PINNED` (#121): a manifest pins the version; `details.manifests` lists them as
+            `{ id, name, langCode }`, and `force` does not skip it. `VERSION_IS_LIVE`: the live revision uses the
+            version; `details.liveRevision` is its number.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1408,7 +1781,9 @@ paths:
       summary: Publish the v2 files to this environment's content bucket and record the revision (spec 032)
       description: |
         Session only (spec 032 AC14, the spec 024 rule): a bearer token gets 403 `FORBIDDEN` ("This action requires a
-        signed-in session"), checked before the role. Runs synchronously: generates the v2 files from the CMS, checks
+        signed-in session"), checked before the role. Runs synchronously: generates the v2 files from the CMS (since
+        #121 each language file from that language's manifest, with the versions it pins; other manifests are not
+        published), checks
         every referenced pack manifest and icon exists in the content bucket, writes the language files and then
         `static/v2/index.json` (`application/json`, `Cache-Control: public, max-age=60`), asks the CDN to clear them and
         records the revision. The bucket comes only from the server configuration. Send no body or `{}` as
@@ -1478,6 +1853,9 @@ paths:
             `PUBLISH_WRITE_FAILED`: a write failed; `index.json` was not written, and `details { failedPath, written,
             liveChanged }` say which language files were already written (they are live when `liveChanged` is true).
             `PUBLISH_INTERRUPTED`: the server is restarting. The revision is recorded as failed.
+            `PUBLISH_NOT_RECORDED`: every file was written and is live, but the revision could not be recorded as
+            published; `details { written, indexWritten: true, liveChanged: true }`. The revision is recorded as failed
+            when that works (else the 10-minute rule fails it). Publish again to record a revision.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1505,7 +1883,8 @@ paths:
         Generates the v2 files from the current CMS data as a publish would, writes nothing and records no revision, and
         compares them with the live revision's stored files (a rollback's when the live revision is one): languages by
         code, apps by id. The revision number and the publish time are never a change. `problems` lists the apps
-        switched on in active languages that cannot be published.
+        switched on in active languages that cannot be published (#121 adds `pinned-version-missing`). After a
+        rollback, `rollbackWarning` names the apps whose pins differ from the live files.
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -1613,7 +1992,10 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '503':
-          description: '`STORAGE_UNAVAILABLE`, `PUBLISH_WRITE_FAILED` or `PUBLISH_INTERRUPTED`, as for publish.'
+          description: >-
+            `STORAGE_UNAVAILABLE`, `PUBLISH_WRITE_FAILED`, `PUBLISH_INTERRUPTED` or `PUBLISH_NOT_RECORDED`, as for
+            publish, except that a rollback's `PUBLISH_NOT_RECORDED` says to roll back to the same revision again, not
+            to publish again (publishing would put the CMS content back over the rolled-back files).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -2021,15 +2403,23 @@ paths:
     get:
       tags: [users]
       operationId: listUsers
+      description: >-
+        Users by email. `status` chooses who is listed (issue #117): `active` (the default, the allowlist), `deactivated`
+        (removed users) or `all`. Each user says which it is.
       security:
         - cookieAuth: []
       x-roles: [admin]
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [active, deactivated, all], default: active }
       responses:
         '200':
-          description: Allowlisted users (removed users are not listed).
+          description: The users `status` asks for; without it, the allowlisted users (removed users are not listed).
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/User' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
@@ -2126,6 +2516,8 @@ paths:
         Deactivates the user (spec 037-user-ids): their MCP tokens are deleted, they can no longer sign in or use a
         session, and they leave the allowlist, but the row and its id stay, so records that store the id still resolve.
         A removed user's email answers 404 here and on GET and PATCH; adding it again brings back the same id.
+        If deleting their tokens and sessions fails, the removal still stands (204): they are refused anyway, and adding
+        the user again deletes them.
       security:
         - cookieAuth: []
       x-roles: [admin]
@@ -3693,7 +4085,8 @@ paths:
         redirects, a 2xx JSON object; 422 `SCHEMA_FETCH_FAILED` otherwise), imports it (422 `IMPORT_FAILED` or
         `SCHEMA_DEFINITION_INVALID`) and saves it as a new version on the latest revision (`source: import-app-url`;
         409 `SCHEMA_VERSION_TAKEN` / `SCHEMA_VERSION_NOT_GREATER`). It is not activated, unless it is the app's first
-        version (then `schemaFetchedAt` is set). An unchanged schema saves nothing. Answers carry
+        version. An unchanged schema saves nothing. `schemaFetchedAt` follows the version in force: this version's
+        save time once it is active, null while an uploaded or built version is. Answers carry
         `Deprecation: @1792627200` and `Link: </api/apps/{id}/schema/versions>; rel="successor-version"`; use
         `POST …/schema/import` with `{ "from": "app-url" }` and `POST …/schema/versions`.
       x-roles: [admin]
@@ -4321,6 +4714,44 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
+  /api/public/syllables/{id}/audio:
+    parameters:
+      - $ref: '#/components/parameters/PublicSyllableId'
+    get:
+      tags: [library]
+      operationId: getPublicSyllableAudio
+      summary: A syllable's recording, for games (no credential, any origin)
+      description: >-
+        Like `getPublicWordAudio`, for a syllable (Git Issue #114); a resolved syllable reference's `audioUrl` points
+        here. 404 when the syllable is unknown or has no recording. Known MVP risk: anyone with the link can fetch the
+        audio (ids are random UUIDs).
+      security: []
+      x-roles: []
+      responses:
+        '200': { $ref: '#/components/responses/PublicAudio' }
+        '304': { $ref: '#/components/responses/PublicAudioNotModified' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/public/sentences/{id}/audio:
+    parameters:
+      - $ref: '#/components/parameters/PublicSentenceId'
+    get:
+      tags: [library]
+      operationId: getPublicSentenceAudio
+      summary: A sentence's recording, for games (no credential, any origin)
+      description: >-
+        Like `getPublicWordAudio`, for a sentence (Git Issue #114); a resolved sentence reference's `audioUrl` points
+        here. 404 when the sentence is unknown or has no recording. Known MVP risk: anyone with the link can fetch the
+        audio (ids are random UUIDs).
+      security: []
+      x-roles: []
+      responses:
+        '200': { $ref: '#/components/responses/PublicAudio' }
+        '304': { $ref: '#/components/responses/PublicAudioNotModified' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /api/public/developer-spec:
     get:
       tags: [developer-spec]
@@ -4824,6 +5255,16 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    PublicSyllableId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PublicSentenceId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     PublicContentId:
       name: contentId
       in: path
@@ -4901,6 +5342,21 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     Conflict:
       description: '`CONFLICT`: already exists, protected, wrong state or still in use. `ENGINE_ALREADY_LINKED` (`details.engineSlug`, `appId`, `appName`): the engine is linked to another app (spec 040, `/api/apps`).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ManifestConflict:
+      description: >-
+        #121: `MANIFEST_CHANGED` (`details.version`, the current version: load the manifest again and redo the change),
+        `LANGUAGE_RETIRED`, `LANGUAGE_MANIFEST` (a language manifest cannot be deleted), `ENTRY_EXISTS` or
+        `MANIFEST_FULL` (500 games).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ManifestRefused:
+      description: >-
+        #121: `LANGUAGE_PURPOSE`; adding a game: `NO_LANGUAGE_PACK`, `NO_ENGINE_PACK`, `NO_BOOK_PACK`, `PACK_NOT_READY`;
+        moving a pin: `UNKNOWN_VERSION`, `PIN_WRONG_SLOT`, `PACK_NOT_READY`.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -5124,7 +5580,7 @@ components:
       required: [path, type, id, reason]
       properties:
         path: { type: string }
-        type: { type: string, enum: [grapheme, word, sound] }
+        type: { type: string, enum: [grapheme, word, sound, syllable, sentence] }
         id: { type: string, format: uuid }
         reason: { type: string, enum: [changed, missing, wrong-language, snapshot-stale] }
     PreparedContentVersion:
@@ -5178,7 +5634,11 @@ components:
             schemaFetchedAt:
               type: [string, 'null']
               format: date-time
-              description: The last successful fetch of the schema from the app; null when it was uploaded.
+              description: >-
+                When the schema in force was fetched from the app: the save time of a version imported from the
+                app's URL, or, for an app whose first version the start-up sync made from its stored schema, the
+                time kept from before versions. Null when the version was uploaded or built in the CMS, or is a
+                legacy version activated again. Set with the app's first version and on every activation.
             schemaProblems:
               type: array
               items: { $ref: '#/components/schemas/Problem' }
@@ -5273,7 +5733,7 @@ components:
             required: [path, type, id]
             properties:
               path: { type: string }
-              type: { type: string, enum: [grapheme, word, sound] }
+              type: { type: string, enum: [grapheme, word, sound, syllable, sentence] }
               id: { type: string, format: uuid }
     BlockingContent:
       type: object
@@ -5806,11 +6266,22 @@ components:
           properties:
             code:
               type: string
+              description: >-
+                Every code the API answers with; the API's contract test checks that it sends no other and that each
+                one listed is sent. `UNAUTHORIZED` (a 401) and `CLIENT_ERROR` (any other 4xx without a code of its
+                own) come only from errors that other middleware raises; the API's own refusals use the other codes,
+                and a missing or invalid credential is `UNAUTHENTICATED`.
               enum: [VALIDATION_ERROR, MALFORMED_JSON, MALFORMED_BODY, BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT,
                      PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, TOO_MANY_REQUESTS, INTERNAL_ERROR,
+                     UNAUTHORIZED, CLIENT_ERROR, SERVICE_UNAVAILABLE, CORRUPT_STATE, REFERENCED, INVALID_TRANSITION,
                      PUBLISH_RUNNING, PUBLISH_TAKEN_OVER, NOTHING_TO_PUBLISH, MISSING_FILES, V2_INVALID_FILE, STORAGE_UNAVAILABLE,
-                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, VERSION_IS_LIVE, ROLLBACK_TARGET_LIVE,
-                     ROLLBACK_TARGET_NOT_PUBLISHED, ENGINE_ALREADY_LINKED]
+                     PUBLISH_WRITE_FAILED, PUBLISH_INTERRUPTED, PUBLISH_NOT_RECORDED, VERSION_IS_LIVE, VERSION_IS_PINNED, ROLLBACK_TARGET_LIVE,
+                     ROLLBACK_TARGET_NOT_PUBLISHED, ENGINE_ALREADY_LINKED,
+                     CONTENT_INVALID, CONTENT_NOT_RESOLVED, CONTENT_VERSION_MISSING, CONTENT_VERSION_UNKNOWN, IMPORT_FAILED,
+                     SCHEMA_FETCH_FAILED, SCHEMA_DEFINITION_INVALID, SCHEMA_REVISION_UNKNOWN, SCHEMA_REVISION_CONFLICT,
+                     SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT,
+                     LANGUAGE_RETIRED, LANGUAGE_PURPOSE, LANGUAGE_MANIFEST, MANIFEST_CHANGED, ENTRY_EXISTS, MANIFEST_FULL,
+                     NO_LANGUAGE_PACK, NO_ENGINE_PACK, NO_BOOK_PACK, PACK_NOT_READY, UNKNOWN_VERSION, PIN_WRONG_SLOT]
             message: { type: string }
             details:
               description: >-
@@ -5851,6 +6322,18 @@ components:
             - $ref: '#/components/schemas/RevisionSummary'
             - type: 'null'
         warnings: { type: array, items: { $ref: '#/components/schemas/RevisionWarning' } }
+        manifests:
+          type: array
+          description: >-
+            #121: the manifest (and its version) each language file was made from, in file order; a rollback records
+            its target's. Absent for revisions published before #121 and for failed ones.
+          items:
+            type: object
+            required: [langCode, manifestId, version]
+            properties:
+              langCode: { $ref: '#/components/schemas/LanguageCode' }
+              manifestId: { type: string }
+              version: { type: integer, minimum: 1 }
     RevisionListItem:
       allOf:
         - $ref: '#/components/schemas/Revision'
@@ -5979,6 +6462,215 @@ components:
               langCode: { type: string }
               appId: { type: string }
               problem: { type: object, description: 'A spec 029 app problem: `code` plus its own fields.' }
+        rollbackWarning:
+          type: object
+          description: >-
+            #121: present only when the live revision is a rollback and some app's pinned versions differ from the
+            live files: publishing now sends the manifests' current pins again. Apps by language code, then the
+            language file's order, at most 200 (`appsTotal` counts them all). It informs; Publish never refuses
+            because of it.
+          required: [code, liveRevision, rollbackOf, message, apps, appsTotal]
+          properties:
+            code: { type: string, enum: [REPUBLISHES_CURRENT_PINS] }
+            liveRevision: { type: integer, minimum: 1 }
+            rollbackOf: { type: integer, minimum: 1 }
+            message: { type: string }
+            apps:
+              type: array
+              maxItems: 200
+              items:
+                type: object
+                required: [langCode, appId, title, packs]
+                properties:
+                  langCode: { type: string }
+                  appId: { type: string }
+                  title: { type: string }
+                  packs:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind, live, pinned]
+                      properties:
+                        kind: { $ref: '#/components/schemas/ContentKind' }
+                        live:
+                          oneOf:
+                            - $ref: '#/components/schemas/RevisionPackSide'
+                            - type: 'null'
+                        pinned: { $ref: '#/components/schemas/RevisionPackSide' }
+            appsTotal: { type: integer, minimum: 0 }
+    HomeSummary:
+      type: object
+      description: 'The Home page summary (issue #111). Percentages are left to the page: the counts are given.'
+      required: [counts, attention, publish, languages]
+      properties:
+        counts:
+          type: object
+          required: [languages, missingAudio, uiTextNotApproved, appsThatCannotPublish]
+          properties:
+            languages:
+              type: object
+              required: [draft, active, retired]
+              properties:
+                draft: { type: integer, minimum: 0 }
+                active: { type: integer, minimum: 0 }
+                retired: { type: integer, minimum: 0 }
+            missingAudio: { type: integer, minimum: 0, description: 'Library items (the five game types) without a recording, in languages that are not retired.' }
+            uiTextNotApproved: { type: integer, minimum: 0, description: 'UI text strings missing, draft or out of date, over the UI text audit''s languages.' }
+            appsThatCannotPublish: { type: integer, minimum: 0, description: 'Apps switched on in an Active language with at least one problem.' }
+        attention:
+          type: object
+          required: [appProblems, shortChecks, uiText]
+          properties:
+            appProblems:
+              type: array
+              items:
+                type: object
+                required: [langCode, appId, title, problems]
+                properties:
+                  langCode: { $ref: '#/components/schemas/LanguageCode' }
+                  appId: { type: string }
+                  title: { type: string }
+                  problems: { type: array, items: { type: object, description: 'A spec 029 app problem: `code` plus its own fields.' } }
+            shortChecks:
+              type: array
+              items:
+                type: object
+                required: [langCode, appId, title, status, message]
+                properties:
+                  langCode: { $ref: '#/components/schemas/LanguageCode' }
+                  appId: { type: string }
+                  title: { type: string }
+                  status: { type: string, enum: [blocking, check-failed] }
+                  message: { type: [string, 'null'], description: 'Why the check could not run (a fixed message when none of the language''s checks could run); null otherwise.' }
+            uiText:
+              type: array
+              items:
+                type: object
+                required: [langCode, displayName, missing, outOfDate]
+                properties:
+                  langCode: { $ref: '#/components/schemas/LanguageCode' }
+                  displayName: { type: string }
+                  missing: { type: integer, minimum: 0 }
+                  outOfDate: { type: integer, minimum: 0 }
+        publish:
+          type: object
+          required: [live, running, pending, pendingError]
+          properties:
+            live:
+              oneOf:
+                - type: object
+                  required: [number, publishedAt, publishedBy, rollbackOf, summary]
+                  properties:
+                    number: { type: integer, minimum: 1 }
+                    publishedAt: { type: [string, 'null'], format: date-time }
+                    publishedBy: { type: string, description: 'The email of the person who started it, as GET /api/revisions/live gives it.' }
+                    rollbackOf: { type: [integer, 'null'] }
+                    summary:
+                      oneOf:
+                        - $ref: '#/components/schemas/RevisionSummary'
+                        - type: 'null'
+                - type: 'null'
+            running:
+              oneOf:
+                - type: object
+                  required: [number, startedBy, startedAt]
+                  properties:
+                    number: { type: integer, minimum: 1 }
+                    startedBy: { type: string }
+                    startedAt: { type: string, format: date-time }
+                - type: 'null'
+            pending:
+              description: What a Publish now would change; null when the preview failed (see pendingError).
+              oneOf:
+                - type: object
+                  required: [comparedTo, summary, anythingToPublish, changes]
+                  properties:
+                    comparedTo:
+                      oneOf:
+                        - type: object
+                          required: [number, rollbackOf]
+                          properties:
+                            number: { type: integer, minimum: 1 }
+                            rollbackOf: { type: [integer, 'null'] }
+                        - type: 'null'
+                    summary: { $ref: '#/components/schemas/RevisionSummary' }
+                    anythingToPublish: { type: boolean }
+                    changes:
+                      type: array
+                      items:
+                        type: object
+                        required: [langCode, change, reason, apps]
+                        properties:
+                          langCode: { $ref: '#/components/schemas/LanguageCode' }
+                          change: { type: string, enum: [added, dropped, changed] }
+                          reason:
+                            oneOf:
+                              - { type: string, enum: [not-active, no-visible-apps, deleted] }
+                              - type: 'null'
+                          apps: { type: integer, minimum: 0, description: The number of app changes. }
+                - type: 'null'
+            pendingError:
+              oneOf:
+                - type: object
+                  required: [code, message]
+                  properties:
+                    code: { type: string }
+                    message: { type: string }
+                - type: 'null'
+        languages:
+          type: array
+          items: { $ref: '#/components/schemas/HomeLanguageReadiness' }
+    HomeLanguageReadiness:
+      type: object
+      required: [code, displayName, status, library, uiText, apps, checks, failed]
+      properties:
+        code: { $ref: '#/components/schemas/LanguageCode' }
+        displayName: { type: string }
+        status: { $ref: '#/components/schemas/LanguageStatus' }
+        library:
+          description: Null when the language's library summary could not be read (`failed` names `library`).
+          oneOf:
+            - type: object
+              required: [items, missingAudio]
+              properties:
+                items: { type: integer, minimum: 0 }
+                missingAudio: { type: integer, minimum: 0 }
+            - type: 'null'
+        uiText:
+          description: Null for any language the UI text audit leaves out, which among the languages listed here is English, the source language.
+          oneOf:
+            - type: object
+              required: [total, approved, draft, missing, outOfDate]
+              properties:
+                total: { type: integer, minimum: 0, description: English strings. }
+                approved: { type: integer, minimum: 0 }
+                draft: { type: integer, minimum: 0 }
+                missing: { type: integer, minimum: 0 }
+                outOfDate: { type: integer, minimum: 0 }
+            - type: 'null'
+        apps:
+          type: object
+          required: [published, total]
+          properties:
+            published: { type: integer, minimum: 0, description: Apps in the language's file of the live revision. }
+            total: { type: integer, minimum: 0, description: The language's apps that are not removed. }
+        checks:
+          type: object
+          description: The number of the visible apps' library checks in each status.
+          required: [complete, warnings, blocking, noRequirements, checkFailed]
+          properties:
+            complete: { type: integer, minimum: 0 }
+            warnings: { type: integer, minimum: 0 }
+            blocking: { type: integer, minimum: 0 }
+            noRequirements: { type: integer, minimum: 0 }
+            checkFailed: { type: integer, minimum: 0 }
+        failed:
+          type: array
+          description: >-
+            The parts of this language that could not be read (the error is in the server log); empty when everything
+            was. One language that cannot be read never fails the summary. With `checks`, its visible apps are counted
+            as `checkFailed` and listed in `attention.shortChecks` with a fixed message.
+          items: { type: string, enum: [library, checks] }
     RunningRevision:
       type: object
       required: [number, startedBy, startedAt, releasesAt]
@@ -6040,10 +6732,19 @@ components:
     AppState: { type: string, enum: [on, off, removed], description: '`off` and `removed` are both unpublished; a removed app is hidden from the order.' }
     LanguageAppList:
       type: object
-      description: "Spec 029: one language's apps, in list order (saved orders first, then title, then app key)."
+      description: >-
+        Spec 029, since #121 built from the language manifest: its games in position order, then the games with a
+        language pack that are not in it (`removed`, in the automatic list's order).
       required: [langCode, apps, visibleCount]
       properties:
         langCode: { $ref: '#/components/schemas/LanguageCode' }
+        manifest:
+          type: [object, 'null']
+          description: '#121: the language manifest the list was built from, and its version; null when the language has none.'
+          required: [id, version]
+          properties:
+            id: { type: string }
+            version: { type: integer, minimum: 1 }
         visibleCount: { type: integer, minimum: 0, description: Apps Publish will ship (state on and no problem). }
         apps:
           type: array
@@ -6062,6 +6763,7 @@ components:
               order: { type: [integer, 'null'] }
               packs:
                 type: array
+                description: The versions the language manifest pins (what the next Publish ships).
                 items:
                   type: object
                   required: [kind, id, version, size]
@@ -6070,6 +6772,15 @@ components:
                     id: { type: string }
                     version: { type: integer }
                     size: { type: [integer, 'null'] }
+                    newest:
+                      type: object
+                      description: >-
+                        #121: the newest version of this part. When it is not this pack, a newer upload exists; it
+                        ships only once someone moves the pin.
+                      required: [id, version]
+                      properties:
+                        id: { type: string }
+                        version: { type: integer }
               icon:
                 type: [object, 'null']
                 properties:
@@ -6089,6 +6800,120 @@ components:
                 description: Why the app cannot be published; an open list of codes (spec 029).
                 items: { type: object, required: [code], properties: { code: { type: string } } }
               visible: { type: boolean }
+    GameManifestPurpose:
+      type: string
+      enum: [language, study, pilot, other]
+      description: '#121: `language` is the one manifest each language has (what Publish will ship); the others are for studies and pilots.'
+    GameManifestSummary:
+      type: object
+      description: '#121: a manifest without its games. People are emails, as in other REST reads.'
+      required: [id, purpose, langCode, name, description, version, entryCount, visibleCount, problemCount, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id: { type: string, format: uuid }
+        purpose: { $ref: '#/components/schemas/GameManifestPurpose' }
+        langCode: { $ref: '#/components/schemas/LanguageCode' }
+        name: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 2000 }
+        version: { type: integer, minimum: 1, description: Raised by one by every change that changes something. }
+        entryCount: { type: integer, minimum: 0 }
+        visibleCount: { type: integer, minimum: 0, description: Games that are on and have no problem. }
+        problemCount: { type: integer, minimum: 0, description: Games with at least one problem. }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, description: 'An email, or `system` for the manifests the start-up step and a new language make.' }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string }
+    GameManifest:
+      description: '#121: a manifest with its games in position order and the games available to add.'
+      allOf:
+        - { $ref: '#/components/schemas/GameManifestSummary' }
+        - type: object
+          required: [entries, available]
+          properties:
+            entries: { type: array, items: { $ref: '#/components/schemas/GameManifestEntry' } }
+            available: { type: array, items: { $ref: '#/components/schemas/AvailableGame' } }
+    GameManifestEntry:
+      type: object
+      description: >-
+        #121: one game of a manifest, with the version each part pins and the newest version of each part. `problems`
+        has the codes of the language app list (spec 029) and `pinned-version-missing` (`kind`, `itemId`): the pinned
+        version no longer exists.
+      required: [appKey, appId, engine, book, position, title, defaultTitle, isDefaultTitle, enabled, packs, icon, engineSettings, problems, visible]
+      properties:
+        appKey: { $ref: '#/components/schemas/AppKey' }
+        appId: { type: string, description: '`<appKey>::<langCode>`' }
+        engine: { type: string }
+        book: { type: [string, 'null'] }
+        position: { type: integer, minimum: 1 }
+        title: { type: string }
+        defaultTitle: { type: string }
+        isDefaultTitle: { type: boolean }
+        enabled: { type: boolean }
+        packs:
+          type: array
+          description: Engine, book (book games only) and language, in that order.
+          items:
+            type: object
+            required: [kind, pinned, newest, newerAvailable]
+            properties:
+              kind: { type: string, enum: [engine, core, lang] }
+              pinned:
+                type: [object, 'null']
+                description: Null when nothing is pinned or the pinned version is gone.
+                required: [id, version, ready]
+                properties:
+                  id: { type: string }
+                  version: { type: integer }
+                  ready: { type: boolean, description: True once its pack is stored. }
+              newest:
+                type: [object, 'null']
+                required: [id, version]
+                properties:
+                  id: { type: string }
+                  version: { type: integer }
+              newerAvailable: { type: boolean }
+        icon:
+          type: [object, 'null']
+          properties:
+            path: { type: string }
+            size: { type: integer }
+            sha256: { type: string }
+        engineSettings:
+          type: [object, 'null']
+          properties:
+            orientation: { type: string }
+            userType: { type: [string, 'null'] }
+            cacheable: { type: boolean }
+            urlTemplate: { type: string }
+            url: { type: [string, 'null'] }
+        problems:
+          type: array
+          items: { type: object, required: [code], properties: { code: { type: string } } }
+        visible: { type: boolean, description: On and no problem. }
+        check:
+          type: object
+          description: 'With `include=checks`: the asset check of the game against the language library.'
+          required: [status, message]
+          properties:
+            status: { type: string, enum: [complete, warnings, blocking, no-requirements, check-failed] }
+            message: { type: [string, 'null'] }
+    AvailableGame:
+      type: object
+      description: '#121: a game with a ready language pack in the language that the manifest does not list, with what adding it would pin.'
+      required: [appKey, engine, book, defaultTitle, newest]
+      properties:
+        appKey: { $ref: '#/components/schemas/AppKey' }
+        engine: { type: string }
+        book: { type: [string, 'null'] }
+        defaultTitle: { type: string }
+        newest:
+          type: array
+          items:
+            type: object
+            required: [kind, id, version]
+            properties:
+              kind: { type: string, enum: [engine, core, lang] }
+              id: { type: string }
+              version: { type: integer }
     LanguageAssets:
       type: object
       description: 'CLT-130: one language''s asset set and the check of each visible app.'
@@ -6529,6 +7354,18 @@ components:
         promotedBy: { type: [string, 'null'] }
         promotedAt: { $ref: '#/components/schemas/NullableDateTime' }
         createdAt: { $ref: '#/components/schemas/DateTime' }
+        pinnedBy:
+          type: array
+          description: >-
+            #121: the manifests that pin this version (list, get and the notes change only); absent when none does. A
+            pinned version cannot be deleted (409 `VERSION_IS_PINNED`) and is never superseded.
+          items:
+            type: object
+            required: [id, name, langCode]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              langCode: { type: string }
     PromotionResult:
       type: object
       required: [item, replaced]
@@ -6890,7 +7727,7 @@ components:
 
     User:
       type: object
-      required: [id, email, role, note, addedBy, autoAddManifest, createdAt]
+      required: [id, email, role, note, addedBy, autoAddManifest, createdAt, status, deactivatedAt]
       properties:
         id: { type: string, format: uuid, description: 'Stable id (spec 037-user-ids); a removed user who is added again keeps it.' }
         email: { type: string, format: email }
@@ -6899,3 +7736,11 @@ components:
         addedBy: { type: [string, 'null'], description: Email of the admin who added (or added again) this user. }
         autoAddManifest: { type: [string, 'null'], description: Manifest that receives this user's language uploads. }
         createdAt: { $ref: '#/components/schemas/DateTime' }
+        status:
+          type: string
+          enum: [active, deactivated]
+          description: '`active` while on the allowlist; `deactivated` once removed (only `GET /api/users?status=deactivated|all` lists those).'
+        deactivatedAt:
+          type: [string, 'null']
+          format: date-time
+          description: When the user was removed; null while active.

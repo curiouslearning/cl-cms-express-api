@@ -7,6 +7,7 @@ import type { UsersRepository } from '../users.repository';
 import { createMockUsersRepository } from '../users.repository.mock';
 import { createUsersService, type UsersService } from '../users.service';
 import type { User } from '../users.types';
+import { listUsersQuerySchema } from '../users.validation';
 
 const asRole = (value: string): Role => {
   const role = ROLES.find((r) => r === value);
@@ -27,6 +28,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let reported: string[];
   /** For each email, whether it was active at each onRemoved call. */
   let removals: Map<string, boolean[]>;
+  let listed: User[] = [];
 
   beforeEach(() => {
     clock = new Date();
@@ -126,6 +128,26 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and(/^the allowlist should be "(.*)"$/, async (emails: string) => {
     expect((await service.list()).map((user) => user.email).join(', ')).toBe(emails);
+  });
+
+  when(/^the admin lists the users with the status "(.*)"$/, async (status: string) => {
+    listed = await service.list(listUsersQuerySchema.parse({ status }).status);
+  });
+
+  when('the admin lists the users', async () => {
+    listed = await service.list();
+  });
+
+  then(/^the list should be "(.*)"$/, (expected: string) => {
+    const describe = (user: User): string =>
+      user.status === 'active' && user.deactivatedAt === null
+        ? `${user.email} active`
+        : `${user.email} ${user.status} at ${user.deactivatedAt ?? 'never'}`;
+    expect(listed.map(describe).join(', ')).toBe(expected);
+  });
+
+  then('the removal should succeed', () => {
+    expect(error).toBeUndefined();
   });
 
   then('it should fail as not found', () => {

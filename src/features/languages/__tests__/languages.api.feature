@@ -543,12 +543,61 @@ Feature: Languages API
       """
     Then the response status should be 404
 
+  Scenario: A change with nothing to change answers the language as it is and asks for no rebuild (Git Issue #71)
+    Given I am signed in as an editor
+    When I PATCH "/api/languages/fr" with:
+      """
+      {}
+      """
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "code": "fr", "displayName": "French" }
+      """
+    When I GET "/api/publishing"
+    Then the response field "rebuild.requestId" should equal 3
+    When I PATCH "/api/languages/zz" with:
+      """
+      {}
+      """
+    Then the response status should be 404
+
+  Scenario: A change asks for one rebuild (Git Issue #71)
+    Given I am signed in as an editor
+    When I PATCH "/api/languages/fr" with:
+      """
+      { "description": "Changed" }
+      """
+    Then the response status should be 200
+    When I GET "/api/publishing"
+    Then the response field "rebuild.requestId" should equal 4
+
   Scenario: Deleting a language without content
     Given I am signed in as an editor
     When I DELETE "/api/languages/haitian-creole"
     Then the response status should be 204
     And the response body should be empty
     When I GET "/api/languages/haitian-creole"
+    Then the response status should be 404
+
+  Scenario: A created language has an empty language manifest; deleting the language deletes it (#121, Story 3 scenario 8)
+    Given I am signed in as an editor
+    When I POST "/api/languages" with:
+      """
+      { "code": "pt", "displayName": "Portuguese" }
+      """
+    Then the response status should be 201
+    When I GET "/api/game-manifests/language/pt"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "purpose": "language", "langCode": "pt", "name": "Portuguese", "version": 1, "entries": [], "createdBy": "system" }
+      """
+    When I DELETE "/api/languages/pt"
+    Then the response status should be 204
+    When I GET "/api/game-manifests?language=pt"
+    Then the response field "items" should be a list whose "id" values are ""
+    When I GET "/api/game-manifests/language/pt"
     Then the response status should be 404
 
   Scenario: A retired language with content is still not deleted

@@ -1,9 +1,7 @@
-import { createHash } from 'node:crypto';
-import { Router, type Request, type Response } from 'express';
+import { Router, type Request } from 'express';
 import { EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
 import { publicBaseOf } from '@/shared/http/public-base';
-import { asBuffer, sendFile, withFile, type MediaLimits } from '@/shared/http/media-types';
-import type { StoredObject } from '@/shared/storage/object-store';
+import { sendFile, sendPublicFile, withFile, type MediaLimits } from '@/shared/http/media-types';
 import type { PhonicsMedia } from './phonics.media';
 import type { PhonicsService } from './phonics.service';
 import {
@@ -199,15 +197,6 @@ export function createWordsRouter(
   });
 
   return router;
-}
-
-/**
- * A strong ETag from the bytes, so it is the same for every object-store driver and changes with the file. Express's
- * `send` keeps it and answers 304 when `If-None-Match` matches (research R1).
- */
-function sendPublicFile(res: Response, file: StoredObject): void {
-  res.setHeader('ETag', `"${createHash('sha256').update(file.bytes).digest('base64url')}"`);
-  res.type(file.contentType).send(asBuffer(file.bytes));
 }
 
 /**

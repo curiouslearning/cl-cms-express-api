@@ -46,6 +46,12 @@ export interface ContentItemsRepository {
   update: (id: string, patch: ContentItemPatch) => Promise<ContentItemRecord | undefined>;
   /** How many of the given (distinct) ids existed and were deleted. */
   deleteByIds: (ids: string[]) => Promise<number>;
+  /**
+   * #121 review: deletes those of the given (distinct, existing) ids that no manifest pins, with the pin check and the
+   * delete in one step (one transaction on Postgres, no await between them on the mock), so a pin stored before it
+   * cannot be missed. Answers the ids deleted and the ids kept because a manifest pins them, in the order given.
+   */
+  deleteUnpinned: (ids: string[]) => Promise<{ deleted: string[]; pinned: string[] }>;
   /** Stores the item; an existing item with the same id is replaced and keeps its place. */
   insert: (row: ContentItemRecord) => Promise<ContentItemRecord>;
   /** The next version of a logical item (highest existing + 1, or 1); allocated atomically. */

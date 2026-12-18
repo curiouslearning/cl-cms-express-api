@@ -17,6 +17,10 @@ Feature: Languages service
     When I create the language "de" named "German"
     Then the created language should have native name "German" and be created at "2026-10-01T09:00:00.000Z"
 
+  Scenario: A created language gets its language manifest before the rebuild is asked (#121)
+    When I create the language "de" named "German"
+    Then the language manifest of "de" should have been asked for, then the rebuild "language created"
+
   Scenario: A new language is a draft with the moves the state machine allows
     When I create the language "de" named "German"
     Then the created language should be a "draft" with allowed transitions "active,retired"
@@ -100,3 +104,23 @@ Feature: Languages service
     When I try to delete the language "sw"
     Then a "ConflictError" should be raised
     And the error message should mention "app contents"
+
+  Scenario Outline: A change that leaves nothing to change answers the language as it is and asks for no rebuild (Git Issue #71)
+    When I change the language "fr" with <body>
+    Then the language should be answered as it is
+    And no rebuild should have been asked
+
+    Examples:
+      | body                                              |
+      | {}                                                |
+      | {"displayName": "", "displayNameNative": "   "}   |
+
+  Scenario: A change with nothing to change to an unknown language is not found (Git Issue #71)
+    When I change the language "zz" with {}
+    Then a "NotFoundError" should be raised
+    And no rebuild should have been asked
+
+  Scenario: A change asks for one rebuild (Git Issue #71)
+    When I change the language "fr" with {"description": "Changed"}
+    Then the language "fr" should have the description "Changed"
+    And one rebuild should have been asked

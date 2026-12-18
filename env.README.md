@@ -38,7 +38,7 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `GCS_CONTENT_BUCKET` | when `OBJECT_STORE_DRIVER=gcs` | (none) | no | leave empty: with `local` content goes to the fixed folder `data/content` | the public content bucket (spec 027), e.g. `cl-cms-test-content`; never the uploads bucket `GCS_CMS_BUCKET`. Set by OpenTofu from the VM metadata, never in a committed file; the VM account has `roles/storage.objectUser` on it |
 | `CONTENT_PUBLIC_BASE_URL` | when `OBJECT_STORE_DRIVER=gcs` | (none) | no | leave empty | where the content bucket is public, e.g. `https://storage.googleapis.com/cl-cms-test-content/` (https; no user name or password; kept normalised with one trailing `/`; on `storage.googleapis.com` exactly `/<GCS_CONTENT_BUCKET>/`). Public content links are this + the key. Set by OpenTofu (`content_public_base_url`) |
 | `CORS_ORIGINS` | only for a cross-origin SPA | (empty) | no | empty (same origin via the dev proxy, D4) | depends on M1: empty for same-origin hosting, else the SPA origin(s), comma-separated |
-| `PUBLIC_API_BASE` | when the API is reached through another origin | (empty: the request's origin) | no | empty | the public API origin, e.g. `https://cms-api.example.org` (absolute http(s); trailing `/` removed). Base of every content's `publicUrl` (spec 010) and every sound's and word's `publicAudioUrl` (spec 011), which launched apps fetch without credentials |
+| `PUBLIC_API_BASE` | when the API is reached through another origin | (empty: the request's origin) | no | empty | the public API origin, e.g. `https://cms-api.example.org` (absolute http(s), no query, fragment, user name or password; trailing `/` removed). Base of every content's `publicUrl` (spec 010) and every sound's and word's `publicAudioUrl` (spec 011), which launched apps fetch without credentials |
 | `RATE_LIMIT_ENABLED` | no | `true` | no | `true` (`false` only for load tests) | `true` |
 | `RATE_LIMIT_MAX` | no | `300` | no | default | tune from traffic; counters are per instance. Not counted: previews, `/api/mcp` (per-owner limits) and `POST /api/oauth/register|token|revoke` (`RATE_LIMIT_OAUTH_MAX`) |
 | `RATE_LIMIT_AUTH_MAX` | no | `10` | no | default | default (also limits pasting MCP tokens on the Claude connector's sign-in page) |
@@ -108,12 +108,41 @@ host). The earlier native install (Laragon on Windows, `localhost:5432`) is no l
   docker run -d --name cl-cms-gates-pg -e POSTGRES_USER=cms -e POSTGRES_PASSWORD=cms -e POSTGRES_DB=cms postgres:16
   docker run --rm --network container:cl-cms-gates-pg -v "$PWD":/app -w /app \
     -e DATABASE_URL=postgres://cms:cms@localhost:5432/cms node:22-bookworm-slim \
-    bash -c 'npm ci && npm run typecheck && npm run lint && npm run test:coverage && npm run build && npm run test:db'
+    bash -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends git >/dev/null &&
+      npm ci && npm run typecheck && npm run lint && npm run test:coverage && npm run build && npm run test:db'
   docker rm -f cl-cms-gates-pg
   ```
 
+  The slim image has no `git`, which the spec-documents scenarios (`spec-docs.service.feature`, Git Issue #137) run
+  in a temporary folder and `npm run specs:stamp` and `specs:check` run in the repository; hence the first line.
+  Without it they stop with "the gate container needs git: …", pointing here.
+
+  From a git worktree (`git worktree add`, as every work branch is), the worktree's `.git` file points into the main
+  repository's `.git`, outside the mount, and git in the container sees no repository; as root, git may also refuse
+  the mounted repository as "dubious ownership". `specs:stamp` and `specs:check` then stop with "not in a git
+  repository as git sees it …". Mount the main repository's `.git` at the same path and trust the mount:
+
+  ```sh
+  docker run --rm -v "$PWD":/app -v "$(git rev-parse --git-common-dir)":"$(git rev-parse --git-common-dir)" -w /app \
+    node:22-bookworm-slim bash -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends git >/dev/null &&
+      git config --global --add safe.directory "*" && npm ci && npm run specs:check'
+  ```
+
+  (`git rev-parse --git-common-dir` gives an absolute path from a worktree; from the main checkout use the command above
+  without the second mount.)
+
   `node_modules` must be Linux-built (`npm ci` in the container, as above, or once in WSL). Inside the container the
   database is `localhost`, so the local-only commands (`db:seed`, `db:reset`) and `test:db` accept it.
+
+  This is the full local run. A branch does not need it: each commit runs fast mode, and CI on the pull request is
+  the branch's full run (constitution, "Development Workflow & Quality Gates"). It is used for a branch that changes
+  anything under `drizzle/` or any `*.schema.ts` (`npm run test:db` once before the push), for the release check (once on `develop`, when the
+  release pull request opens), and when a person asks for full local mode. For a release that carries a migration,
+  the previous image's tests on the new schema run the same way in a worktree of the previous release (`main` before
+  the merge) with `develop`'s `drizzle/` folder copied in: `npm ci && npm run test:db`. A full local run is a heavy
+  job: at most two run on the machine at once. Name its throwaway Postgres `cl-cms-gates-pg-<issue>`; the heavy jobs
+  running are the `cl-cms-gates-pg-*` containers in `docker ps --format '{{.Names}}'`, and a new one waits while two
+  are up.
 
 For a development database of your own, run the same `postgres:16` container with `-p 127.0.0.1:<port>:5432` on a free
 port of your block and point `DATABASE_URL` at it:

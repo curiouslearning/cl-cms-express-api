@@ -1,0 +1,547 @@
+import { randomUUID } from 'node:crypto';
+import { assembleManifestApps, type LanguageApp, type LanguageAppsInputs, type ManifestEntryPins, type PublishedManifest } from '@/features/language-apps';
+import type { ContentItemRecord } from '@/features/content-items';
+import { BadRequestError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
+import type {
+  GameManifestEntryRecord,
+  GameManifestFilter,
+  GameManifestRecord,
+  GameManifestsRepository,
+  StoredGameManifest,
+} from './game-manifests.repository';
+import { ADOPT_ACTOR } from './game-manifests.adopt';
+import type { GameManifest, GameManifestCheck, GameManifestPackKind, GameManifestSummary } from './game-manifests.types';
+import { manifestNameSchema, type CreateGameManifestInput, type UpdateGameManifestInput } from './game-manifests.validation';
+import { newestOf, newestReadyOf, slotsOf, summarizeGameManifest, viewGameManifest, type Slots } from './game-manifests.view';
+
+/** What the manifests feature needs to know of a language (wired in src/app.ts). */
+export interface ManifestLanguage {
+  code: string;
+  displayName: string;
+  status: string;
+}
+
+export interface GameManifestsDeps {
+  repository: GameManifestsRepository;
+  /** A language by code; undefined when there is none. */
+  language: (code: string) => Promise<ManifestLanguage | undefined>;
+  /** The loaded packs, engines and books the given languages' manifests are shown from (the language apps inputs). */
+  slots: (langCodes: readonly string[]) => Promise<LanguageAppsInputs>;
+  /** A content item (pack version) by id, whatever its kind and language. */
+  findItem: (id: string) => Promise<ContentItemRecord | undefined>;
+  /**
+   * The asset checks of several games in one language, in the given order, reading the language's library once (the
+   * language assets' batch check; `include=checks`). Default: none.
+   */
+  checkApps?: (apps: readonly LanguageApp[], langCode: string) => Promise<GameManifestCheck[]>;
+  now?: () => Date;
+  newId?: () => string;
+}
+
+export interface GameManifestsService {
+  /** Every manifest, or those of one language and/or purpose, in list order, as summaries. */
+  list: (filter: GameManifestFilter) => Promise<GameManifestSummary[]>;
+  get: (id: string, options?: ReadOptions) => Promise<GameManifest>;
+  /** The language manifest of a language (made empty, by `system`, when the language has none: T047). */
+  getLanguage: (code: string, options?: ReadOptions) => Promise<GameManifest>;
+  create: (input: CreateGameManifestInput, by: string) => Promise<GameManifest>;
+  /** A new language's empty language manifest, by `system`, named after the language; an existing one is kept. */
+  createLanguageManifest: (code: string) => Promise<GameManifest>;
+  update: (id: string, input: UpdateGameManifestInput, by: string) => Promise<GameManifest>;
+  remove: (id: string, expectedVersion: number | undefined) => Promise<void>;
+  /** Adds a game at the end, on, pinned to the newest ready version of each part. */
+  addEntry: (id: string, appKey: string, expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
+  /** Switches a game on or off and/or sets its title (empty or null = the default). */
+  changeEntry: (id: string, appKey: string, change: EntryChange, expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
+  removeEntry: (id: string, appKey: string, expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
+  /** Moves one part's pin of a game to another existing, ready version of the same part. */
+  pin: (
+    id: string,
+    appKey: string,
+    kind: GameManifestPackKind,
+    itemId: string,
+    expectedVersion: number | undefined,
+    by: string,
+  ) => Promise<GameManifest>;
+  /** Puts the games in this order; it must name every game of the manifest exactly once. */
+  order: (id: string, appKeys: readonly string[], expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
+  /**
+   * The Apps tab's and the `language_apps_*` tools' write (T022): a locked change of a language's language manifest
+   * (made when the language has none, T047), with no version check. `edit` gets the games in position order and a
+   * maker of a new game's entry, and returns the new list (positions are renumbered). Unchanged → no new version.
+   * Answers the games after the change, in position order.
+   */
+  changeLanguageEntries: (code: string, by: string, edit: LanguageEntriesEdit) => Promise<ManifestEntryPins[]>;
+  /**
+   * The manifest Publish writes each of these languages' file from (T018), for those that have one: today the language
+   * manifest. The seam for #122, which chooses by state here and nowhere else. Two reads for any number of languages.
+   */
+  publishedManifests: (langCodes: readonly string[]) => Promise<PublishedManifest[]>;
+  /**
+   * #121 (Q6): the manifests (any purpose) that pin each of these content items, by language then name; only pinned
+   * items are in the map. Two reads for any number of items.
+   */
+  pinnedBy: (itemIds: readonly string[]) => Promise<Map<string, { id: string; name: string; langCode: string }[]>>;
+}
+
+/**
+ * A change of a language manifest's games (T022). `newEntry(appKey)` makes a game's entry as the change-over pins it:
+ * each part's newest ready version, else its newest (which then shows its problem), none for a part with no version;
+ * undefined when the game has no language pack in the language.
+ */
+export type LanguageEntriesEdit = (
+  entries: readonly ManifestEntryPins[],
+  newEntry: (appKey: string) => ManifestEntryPins | undefined,
+) => ManifestEntryPins[];
+
+export interface ReadOptions {
+  /** Adds each game's asset check (it informs only: a check that fails is `check-failed`). */
+  checks?: boolean;
+  /** Checks only the first this many games (in position order); the others carry no check. Default: every game. */
+  checkLimit?: number;
+}
+
+export interface EntryChange {
+  enabled?: boolean | undefined;
+  title?: string | null | undefined;
+}
+
+/** At most this many games in a manifest (the Apps tab's limit). */
+export const MAX_ENTRIES = 500;
+
+/** A title as stored: trimmed; empty or whitespace only is the default title (null). */
+const normaliseTitle = (title: string | null): string | null => {
+  const trimmed = title?.trim() ?? '';
+  return trimmed === '' ? null : trimmed;
+};
+
+/** The fields of a game that a change can move; two lists that agree on them are the same list. */
+const sameEntries = (a: readonly GameManifestEntryRecord[], b: readonly GameManifestEntryRecord[]): boolean =>
+  a.length === b.length &&
+  a.every((entry, index) => {
+    const other = b[index];
+    return (
+      other !== undefined &&
+      entry.appKey === other.appKey &&
+      entry.position === other.position &&
+      entry.engineItemId === other.engineItemId &&
+      entry.coreItemId === other.coreItemId &&
+      entry.langItemId === other.langItemId &&
+      entry.title === other.title &&
+      entry.enabled === other.enabled
+    );
+  });
+
+const entryNotFound = (appKey: string): NotFoundError => new NotFoundError(`The manifest has no game "${appKey}"`);
+
+/**
+ * The newest ready version of one part of a game, for adding it: 422 `NO_LANGUAGE_PACK`, `NO_ENGINE_PACK` or
+ * `NO_BOOK_PACK` when the part has no version, `PACK_NOT_READY` when none of its versions is stored yet.
+ */
+const readyPart = (
+  slots: Slots,
+  kind: GameManifestPackKind,
+  engineSlug: string,
+  bookSlug: string,
+  key: string,
+  langCode: string,
+): ContentItemRecord => {
+  const ready = newestReadyOf(slots, kind, engineSlug, bookSlug);
+  if (ready) return ready;
+  const what = kind === 'lang' ? `a language pack in "${langCode}"` : kind === 'engine' ? 'a game (engine) pack' : 'a book pack';
+  if (slots.versions(kind, engineSlug, bookSlug).length > 0) {
+    throw new UnprocessableEntityError('PACK_NOT_READY', `"${key}" has ${what}, but none of its versions is stored yet; try again once its upload finished`);
+  }
+  const message = `"${key}" has no ${what.replace(/^an? /u, '')}; upload one first`;
+  if (kind === 'lang') throw new UnprocessableEntityError('NO_LANGUAGE_PACK', message);
+  if (kind === 'engine') throw new UnprocessableEntityError('NO_ENGINE_PACK', message);
+  throw new UnprocessableEntityError('NO_BOOK_PACK', message);
+};
+
+const notFound = (id: string): NotFoundError => new NotFoundError(`Manifest "${id}" not found`);
+
+/** 409 `MANIFEST_CHANGED` when a change was based on a version that is no longer the current one (research R6). */
+export function assertVersion(current: StoredGameManifest, expectedVersion: number | undefined): void {
+  if (expectedVersion === undefined || expectedVersion === current.manifest.version) return;
+  throw new CodedConflictError(
+    'MANIFEST_CHANGED',
+    `This manifest changed since you loaded it: it is at version ${String(current.manifest.version)}. Load it again and redo the change`,
+    { version: current.manifest.version },
+  );
+}
+
+/** The manifests' rules (#121): versions, who and when, the one language manifest per language. */
+export function createGameManifestsService({
+  repository,
+  language,
+  slots,
+  findItem,
+  checkApps,
+  now = () => new Date(),
+  newId = randomUUID,
+}: GameManifestsDeps): GameManifestsService {
+  const view = async (stored: StoredGameManifest, options: ReadOptions = {}): Promise<GameManifest> => {
+    const { langCode } = stored.manifest;
+    const inputs = await slots([langCode]);
+    const shown = viewGameManifest(stored, inputs);
+    if (!options.checks || checkApps === undefined) return shown;
+    // The same apps the view shows (one per entry, in position order), checked in one call: one library read.
+    const apps = assembleManifestApps(inputs, langCode, [...stored.entries].sort((a, b) => a.position - b.position)).apps.slice(0, options.checkLimit);
+    let checked: GameManifestCheck[];
+    try {
+      checked = await checkApps(apps, langCode);
+    } catch (error: unknown) {
+      const failed: GameManifestCheck = { status: 'check-failed', message: error instanceof Error ? error.message : String(error) };
+      checked = apps.map(() => failed);
+    }
+    return {
+      ...shown,
+      entries: shown.entries.map((entry, index) =>
+        index < apps.length ? { ...entry, check: checked[index] ?? { status: 'check-failed', message: null } } : entry,
+      ),
+    };
+  };
+
+  /**
+   * A locked change of the games: `edit` returns the new list (positions are renumbered 1…n here). Changed games are
+   * stamped with who and when; an unchanged list makes no new version.
+   */
+  const writeEntries = async (
+    id: string,
+    expectedVersion: number | undefined,
+    by: string,
+    edit: (current: StoredGameManifest) => GameManifestEntryRecord[],
+  ): Promise<StoredGameManifest> => {
+    const stored = await repository.write(id, (current) => {
+      assertVersion(current, expectedVersion);
+      const at = now();
+      const before = new Map(current.entries.map((entry) => [entry.appKey, entry]));
+      const next = edit(current).map((entry, index) => ({ ...entry, position: index + 1 }));
+      if (sameEntries(current.entries, next)) return Promise.resolve(undefined);
+      return Promise.resolve({
+        manifest: { ...current.manifest, version: current.manifest.version + 1, updatedAt: at, updatedBy: by },
+        entries: next.map((entry) => {
+          const old = before.get(entry.appKey);
+          return old !== undefined && sameEntries([old], [entry]) ? entry : { ...entry, updatedAt: at, updatedBy: by };
+        }),
+      });
+    });
+    if (!stored) throw notFound(id);
+    return stored;
+  };
+
+  const changeEntries = async (
+    id: string,
+    expectedVersion: number | undefined,
+    by: string,
+    edit: (current: StoredGameManifest) => GameManifestEntryRecord[],
+  ): Promise<GameManifest> => view(await writeEntries(id, expectedVersion, by, edit));
+
+  /**
+   * The language manifest of an existing language; a language that has none (its create failed to make it) gets its
+   * empty one now, by `system`, so recovery does not wait for the next start (T047).
+   */
+  const languageManifest = async (target: ManifestLanguage): Promise<GameManifestRecord> => {
+    const existing = await repository.findLanguageManifest(target.code);
+    if (existing) return existing;
+    const at = now();
+    const created = await repository.insert({
+      manifest: {
+        id: newId(),
+        purpose: 'language',
+        langCode: target.code,
+        name: target.displayName,
+        description: '',
+        version: 1,
+        createdAt: at,
+        createdBy: ADOPT_ACTOR,
+        updatedAt: at,
+        updatedBy: ADOPT_ACTOR,
+      },
+      entries: [],
+    });
+    if (created === 'id-taken') throw new Error('Creating a language manifest failed: the id is taken');
+    if (created !== 'language-taken') return created.manifest;
+    // Made meanwhile (the start-up step or a second create): that one is the language's.
+    const made = await repository.findLanguageManifest(target.code);
+    if (!made) throw new Error(`The language manifest of "${target.code}" was made and is gone`);
+    return made;
+  };
+
+  const requireLanguage = async (code: string): Promise<ManifestLanguage> => {
+    const target = await language(code);
+    if (!target) throw new NotFoundError(`Language "${code}" not found`);
+    return target;
+  };
+
+  const load = async (id: string): Promise<StoredGameManifest> => {
+    const manifest = await repository.findById(id);
+    if (!manifest) throw notFound(id);
+    return { manifest, entries: await repository.findEntries([id]) };
+  };
+
+  /** A locked change of the manifest's own fields; nothing changed → no new version. */
+  const change = async (
+    id: string,
+    expectedVersion: number | undefined,
+    by: string,
+    edit: (current: StoredGameManifest) => Partial<Pick<StoredGameManifest['manifest'], 'name' | 'description'>>,
+  ): Promise<GameManifest> => {
+    const stored = await repository.write(id, (current) => {
+      assertVersion(current, expectedVersion);
+      const fields = edit(current);
+      const changed = Object.entries(fields).some(([key, value]) => current.manifest[key as keyof typeof fields] !== value);
+      if (!changed) return Promise.resolve(undefined);
+      return Promise.resolve({
+        manifest: { ...current.manifest, ...fields, version: current.manifest.version + 1, updatedAt: now(), updatedBy: by },
+        entries: current.entries,
+      });
+    });
+    if (!stored) throw notFound(id);
+    return view(stored);
+  };
+
+  return {
+    list: async (filter) => {
+      const manifests = await repository.findAll(filter);
+      if (manifests.length === 0) return [];
+      const [entries, inputs] = await Promise.all([
+        repository.findEntries(manifests.map((manifest) => manifest.id)),
+        slots([...new Set(manifests.map((manifest) => manifest.langCode))]),
+      ]);
+      return manifests.map((manifest) =>
+        summarizeGameManifest({ manifest, entries: entries.filter((entry) => entry.manifestId === manifest.id) }, inputs),
+      );
+    },
+
+    get: async (id, options) => view(await load(id), options),
+
+    getLanguage: async (code, options) => {
+      const manifest = await languageManifest(await requireLanguage(code));
+      return view({ manifest, entries: await repository.findEntries([manifest.id]) }, options);
+    },
+
+    create: async (input, by) => {
+      const target = await language(input.langCode);
+      if (!target) throw new NotFoundError(`Language "${input.langCode}" not found`);
+      if (input.purpose === 'language') {
+        throw new UnprocessableEntityError('LANGUAGE_PURPOSE', 'A language has exactly one language manifest, made with the language; create a study, pilot or other manifest');
+      }
+      if (target.status === 'retired') {
+        throw new CodedConflictError('LANGUAGE_RETIRED', `The language "${input.langCode}" is retired; reactivate it to give it new manifests`);
+      }
+      const at = now();
+      const created = await repository.insert({
+        manifest: {
+          id: newId(),
+          purpose: input.purpose,
+          langCode: input.langCode,
+          name: manifestNameSchema.parse(input.name),
+          description: input.description ?? '',
+          version: 1,
+          createdAt: at,
+          createdBy: by,
+          updatedAt: at,
+          updatedBy: by,
+        },
+        entries: [],
+      });
+      // A random id that is taken, or a language manifest, cannot happen here; fail loudly if it ever does.
+      if (typeof created === 'string') throw new Error(`Creating a manifest failed: ${created}`);
+      return view(created);
+    },
+
+    createLanguageManifest: async (code) => {
+      const manifest = await languageManifest(await requireLanguage(code));
+      return view({ manifest, entries: await repository.findEntries([manifest.id]) });
+    },
+
+    update: (id, input, by) =>
+      change(id, input.expectedVersion, by, () => ({
+        ...(input.name === undefined ? {} : { name: manifestNameSchema.parse(input.name) }),
+        ...(input.description === undefined ? {} : { description: input.description }),
+      })),
+
+    addEntry: async (id, key, expectedVersion, by) => {
+      const manifest = await repository.findById(id);
+      if (!manifest) throw notFound(id);
+      const versions = slotsOf(await slots([manifest.langCode]), manifest.langCode);
+      return changeEntries(id, expectedVersion, by, (current) => {
+        if (current.entries.some((entry) => entry.appKey === key)) {
+          throw new CodedConflictError('ENTRY_EXISTS', `The manifest already lists "${key}"`);
+        }
+        if (current.entries.length >= MAX_ENTRIES) {
+          throw new CodedConflictError('MANIFEST_FULL', `A manifest holds at most ${String(MAX_ENTRIES)} games`);
+        }
+        const [engineSlug = '', bookSlug = ''] = key.split(':');
+        const lang = readyPart(versions, 'lang', engineSlug, bookSlug, key, manifest.langCode);
+        const engine = readyPart(versions, 'engine', engineSlug, bookSlug, key, manifest.langCode);
+        const core = bookSlug === '' ? undefined : readyPart(versions, 'core', engineSlug, bookSlug, key, manifest.langCode);
+        return [
+          ...current.entries,
+          {
+            manifestId: id,
+            appKey: key,
+            engineSlug,
+            bookSlug,
+            position: current.entries.length + 1,
+            engineItemId: engine.id,
+            coreItemId: core?.id ?? null,
+            langItemId: lang.id,
+            title: null,
+            enabled: true,
+            updatedAt: now(),
+            updatedBy: by,
+          },
+        ];
+      });
+    },
+
+    changeEntry: (id, key, entryChange, expectedVersion, by) =>
+      changeEntries(id, expectedVersion, by, (current) => {
+        if (!current.entries.some((entry) => entry.appKey === key)) throw entryNotFound(key);
+        return current.entries.map((entry) =>
+          entry.appKey === key
+            ? {
+                ...entry,
+                ...(entryChange.enabled === undefined ? {} : { enabled: entryChange.enabled }),
+                ...(entryChange.title === undefined ? {} : { title: normaliseTitle(entryChange.title) }),
+              }
+            : entry,
+        );
+      }),
+
+    removeEntry: (id, key, expectedVersion, by) =>
+      changeEntries(id, expectedVersion, by, (current) => {
+        if (!current.entries.some((entry) => entry.appKey === key)) throw entryNotFound(key);
+        return current.entries.filter((entry) => entry.appKey !== key);
+      }),
+
+    pin: async (id, key, kind, itemId, expectedVersion, by) => {
+      const [stored, item] = await Promise.all([load(id), findItem(itemId)]);
+      const target = stored.entries.find((entry) => entry.appKey === key);
+      if (!target) throw entryNotFound(key);
+      if (kind === 'core' && target.bookSlug === '') throw new BadRequestError(`"${key}" is a two-part game: it has no book to pin`);
+      if (!item) throw new UnprocessableEntityError('UNKNOWN_VERSION', `There is no version "${itemId}"`);
+      const fits =
+        item.kind === kind &&
+        item.engineSlug === target.engineSlug &&
+        (kind === 'engine' || item.bookSlug === target.bookSlug) &&
+        (kind !== 'lang' || item.langCode === stored.manifest.langCode);
+      if (!fits) {
+        throw new UnprocessableEntityError('PIN_WRONG_SLOT', `"${itemId}" is not a version of the ${kind} part of "${key}" in "${stored.manifest.langCode}"`);
+      }
+      if (item.packBytes === null) {
+        throw new UnprocessableEntityError('PACK_NOT_READY', `Version ${String(item.version)} is not stored yet; pin it once its upload finished`);
+      }
+      const field = kind === 'engine' ? 'engineItemId' : kind === 'core' ? 'coreItemId' : 'langItemId';
+      return changeEntries(id, expectedVersion, by, (current) => {
+        if (!current.entries.some((entry) => entry.appKey === key)) throw entryNotFound(key);
+        return current.entries.map((entry) => (entry.appKey === key ? { ...entry, [field]: item.id } : entry));
+      });
+    },
+
+    order: (id, appKeys, expectedVersion, by) =>
+      changeEntries(id, expectedVersion, by, (current) => {
+        const byKey = new Map(current.entries.map((entry) => [entry.appKey, entry]));
+        const named = new Set(appKeys);
+        if (named.size !== appKeys.length || appKeys.length !== current.entries.length || appKeys.some((key) => !byKey.has(key))) {
+          throw new BadRequestError('The order must name every game of the manifest exactly once');
+        }
+        return appKeys.flatMap((key) => byKey.get(key) ?? []);
+      }),
+
+    changeLanguageEntries: async (code, by, edit) => {
+      const manifest = await languageManifest(await requireLanguage(code));
+      const versions = slotsOf(await slots([code]), code);
+      const pick = (kind: GameManifestPackKind, engineSlug: string, bookSlug: string): string | null =>
+        (newestReadyOf(versions, kind, engineSlug, bookSlug) ?? newestOf(versions, kind, engineSlug, bookSlug))?.id ?? null;
+      const newEntry = (key: string): ManifestEntryPins | undefined => {
+        const [engineSlug = '', bookSlug = ''] = key.split(':');
+        const langItemId = pick('lang', engineSlug, bookSlug);
+        if (langItemId === null) return undefined;
+        return {
+          appKey: key,
+          engineSlug,
+          bookSlug,
+          position: Number.MAX_SAFE_INTEGER,
+          engineItemId: pick('engine', engineSlug, bookSlug),
+          coreItemId: bookSlug === '' ? null : pick('core', engineSlug, bookSlug),
+          langItemId,
+          title: null,
+          enabled: true,
+        };
+      };
+      const changed = await writeEntries(manifest.id, undefined, by, (current) => {
+        const before = new Map(current.entries.map((entry) => [entry.appKey, entry]));
+        const sorted = [...current.entries].sort((a, b) => a.position - b.position);
+        return edit(sorted, newEntry).map((pins) => {
+          const old = before.get(pins.appKey);
+          return {
+            ...pins,
+            title: normaliseTitle(pins.title),
+            manifestId: manifest.id,
+            updatedAt: old?.updatedAt ?? now(),
+            updatedBy: old?.updatedBy ?? by,
+          };
+        });
+      });
+      return [...changed.entries].sort((a, b) => a.position - b.position).map(({ appKey, engineSlug, bookSlug, position, engineItemId, coreItemId, langItemId, title, enabled }) => ({
+        appKey,
+        engineSlug,
+        bookSlug,
+        position,
+        engineItemId,
+        coreItemId,
+        langItemId,
+        title,
+        enabled,
+      }));
+    },
+
+    pinnedBy: async (itemIds) => {
+      const wanted = new Set(itemIds);
+      const pinned = new Map<string, { id: string; name: string; langCode: string }[]>();
+      if (wanted.size === 0) return pinned;
+      // findAll answers by language, then purpose, then name: each list keeps that order.
+      const manifests = await repository.findAll();
+      const entries = await repository.findEntries(manifests.map((manifest) => manifest.id));
+      const pinsOf = new Map<string, Set<string>>();
+      for (const entry of entries) {
+        for (const itemId of [entry.engineItemId, entry.coreItemId, entry.langItemId]) {
+          if (itemId === null || !wanted.has(itemId)) continue;
+          pinsOf.set(entry.manifestId, (pinsOf.get(entry.manifestId) ?? new Set()).add(itemId));
+        }
+      }
+      for (const manifest of manifests) {
+        for (const itemId of pinsOf.get(manifest.id) ?? []) {
+          pinned.set(itemId, [...(pinned.get(itemId) ?? []), { id: manifest.id, name: manifest.name, langCode: manifest.langCode }]);
+        }
+      }
+      return pinned;
+    },
+
+    publishedManifests: async (langCodes) => {
+      const wanted = new Set(langCodes);
+      const manifests = (await repository.findAll({ purpose: 'language' })).filter((manifest) => wanted.has(manifest.langCode));
+      if (manifests.length === 0) return [];
+      const entries = await repository.findEntries(manifests.map((manifest) => manifest.id));
+      return manifests.map((manifest) => ({
+        langCode: manifest.langCode,
+        id: manifest.id,
+        version: manifest.version,
+        entries: entries.filter((entry) => entry.manifestId === manifest.id),
+      }));
+    },
+
+    remove: async (id, expectedVersion) => {
+      const removed = await repository.remove(id, (current) => {
+        if (current.manifest.purpose === 'language') {
+          throw new CodedConflictError('LANGUAGE_MANIFEST', 'A language manifest cannot be deleted: a language always has its one language manifest');
+        }
+        assertVersion(current, expectedVersion);
+      });
+      if (!removed) throw notFound(id);
+    },
+  };
+}

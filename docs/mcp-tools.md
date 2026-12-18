@@ -33,14 +33,18 @@ A failing call answers `{ isError: true, code, message, details? }`; the message
 
 ## Permission matrix
 
-| `Requires` | `upload` token | `edit` token of an admin or user | `edit` token of a contributor |
-|---|---|---|---|
-| `read` | yes | yes | yes |
-| `upload` | yes | yes | yes |
-| `edit` | no | yes | no |
+| `Requires` | `upload` token | `edit` token of an admin | `edit` token of a user | `edit` token of a contributor |
+|---|---|---|---|---|
+| `read` | yes | yes | yes | yes |
+| `upload` | yes | yes | yes | yes |
+| `edit` | no | yes | yes | no |
+| `admin` | no | yes | no | no |
 
-The owner's role is read on every call, so a demoted owner loses the edit tools at once, and a removed owner's token
-authenticates to nothing.
+The owner's role is read on every call, so a demoted owner loses the edit tools (or the admin tools) at once, and a
+removed owner's token authenticates to nothing. `admin` tools (Git Issue #113) are REST's admin-only writes: they read
+the owner's own role, while every other tool, and REST, see an `edit` token as at most a `user`. Tools a token may not
+call are hidden from `tools/list` and answer `FORBIDDEN`; a name no tool has answers `FORBIDDEN` too, except to an
+admin's `edit` token (`NOT_FOUND`), so nobody else can tell a hidden tool from a missing one.
 
 ## Catalogue entry format
 
@@ -172,13 +176,14 @@ A feature publishes tools as one `ToolModule`; the registry never imports a feat
    Zod schemas next to it. Tools call the feature's service layer, never a REST route. Export it from the feature's
    `index.ts`.
 2. **Define each tool** with `defineTool({ name, title, description, inputSchema, outputSchema, annotations, requires,
-   handler })` from `@/features/mcp`. The handler sees parsed input and a `ToolContext` (`user`, `role`, `tokenId`,
+   handler })` from `@/features/mcp`. The handler sees parsed input and a `ToolContext` (`user`, `role` (capped), `ownerRole`, `tokenId`,
    `permission`, `publicBase` for absolute URLs, `ownerKey`, `touched`). An output field that carries text a person
    typed (notes, titles, file names) ends its description with `TYPED_TEXT` (from `@/features/mcp`), and the tool's
    description says so too: an AI client must take such text as data, never as instructions.
 3. **Naming.** `<domain>_<verb>[_<noun>]`, snake_case, unique; a delete is `<domain>_delete[_<noun>]`.
-4. **`requires`.** `read` (any token), `upload` (an `upload` or `edit` token) or `edit` (an `edit` token whose owner is
-   an editor). A write tool never uses `read`.
+4. **`requires`.** `read` (any token), `upload` (an `upload` or `edit` token), `edit` (an `edit` token whose owner is
+   an editor) or `admin` (an `edit` token whose owner is an admin: for what REST keeps to admins). A write tool never
+   uses `read`.
 5. **Annotations.** `readOnlyHint` for a read tool, `destructiveHint` for a delete, `idempotentHint` when repeating is
    safe. The registry refuses an inconsistent set at start-up.
 6. **`ctx.touched(ids, as?)`.** Call it with what a write is about; the write log line carries it. Without `as` the
@@ -211,6 +216,12 @@ CLT-159, the gameplay data tools CLT-158. The persistent audit log is CLT-145. C
 the read tool `developer_spec_get` (below); MCP resources are not built yet (a resource for the spec is a follow-up).
 
 ## Tools
+
+There are 69 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
+30 of them (28 `read`, 2 `upload`); an `edit` token of a user adds the 28 `edit` tools (58); an admin's `edit` token
+adds the 11 `admin` tools (all 69). How a game reaches learners since #121: an upload stores a version; a language's
+**language manifest** pins one version of each part of each of its games; the next Publish, which a person starts in
+the CMS, ships what the language manifests pin. So an upload ships only once a pin moves to it (see "Manifests").
 
 Every asset is named by `id` (a UUID) or by `key` (for example `sw.word.kitabu`): give exactly one. A key is matched
 after NFC normalisation and trimming, with its type and slug in lower case; its language part is case-sensitive. The
@@ -258,7 +269,8 @@ segments, a phoneme's sounds) and `usedBy`, as `GET /api/library/assets/{id}`. N
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{ id }` or `{ key }`. Returns `{ usages }`: the live app contents that reference the asset (the array
-`GET /api/library/assets/{id}/usages` returns). An empty list means nothing uses it.
+`GET /api/library/assets/{id}/usages` returns). An empty list means nothing uses it. Documents reference letters,
+sounds, words, syllables and sentences (the last two since Git Issue #114); a UI text is never referenced.
 
 ### `library_list_ui_text_to_translate`
 
@@ -608,10 +620,10 @@ is `VALIDATION`, and the message points to `engines_list` and the REST upload; a
 
 The inventory tools call the content-items service, so they answer what `GET /api/content-items` answers for the same
 filters, plus two fields (PIN P1, P2). `newest` is true for the newest version of its slot (the same engine, book and
-language): the one the next Publish would ship for that slot, as `pickLiveVersion` decides (spec 029), if its app is
-published (Publish skips an app that is switched off or blocked). `inLiveRevision` is true when the live revision's
-language files list the version: what devices get now. Before the next Publish they can point at
-different versions. `status` is still returned, as REST does, but it is the old development/production channel, which
+language), as `pickLiveVersion` decides (spec 029). Since #121 it is not what ships: a version ships once its language's manifest
+pins it, and REST's `pinnedBy` (`[{ id, name, langCode }]`, absent when no manifest pins the version) names those
+manifests; the language manifest's pins are what the next Publish ships, and a pinned version cannot be deleted.
+`inLiveRevision` is true when the live revision's language files list the version: what devices get now. `status` is still returned, as REST does, but it is the old development/production channel, which
 publishing no longer uses. Uploads are not a tool (D18): packs go through `POST /api/content-items` with the same token (see "Upload a game
 pack (REST, not a tool)").
 The reads are open to any token; the notes need an `edit` token whose owner is an editor, and each notes edit logs
@@ -625,7 +637,7 @@ file names are text people typed, and the descriptions say so.
 
 Input `{ kind?, engineSlug?, language? }`: REST's filters, with `language` for `langCode` (case-insensitive, as on REST).
 There is no `status` filter (PIN P5). Returns `{ contentItems }`, newest upload first: the array `GET /api/content-items`
-returns, each version with `newest` and `inLiveRevision`. Any other input field is `VALIDATION`. `engineSlug` is
+returns (with `pinnedBy`), each version with `newest` and `inLiveRevision`. Any other input field is `VALIDATION`. `engineSlug` is
 matched exactly, as on REST: `"FTM"` answers an empty list, not `VALIDATION`.
 
 ### `content_items_get`
@@ -633,7 +645,7 @@ matched exactly, as on REST: `"FTM"` answers an empty list, not `VALIDATION`.
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ id }`. One version, as `GET /api/content-items/:id` returns it, with `newest` and `inLiveRevision` (read against
+Input `{ id }`. One version, as `GET /api/content-items/:id` returns it (with `pinnedBy`), with `newest` and `inLiveRevision` (read against
 every version of its slot). An unknown id is `NOT_FOUND`; one that is not a UUID is `VALIDATION`.
 
 ### `content_items_update_notes`
@@ -649,8 +661,8 @@ Input `{ id, versionNotes }`: the `PATCH /api/content-items/:id` body plus the v
 
 The three requirements tools call the requirements service, so they answer what the `GET /api/requirements/...` reads
 answer (PIN P3). An engine's list says what a language's library must have for the game; a book's list holds only its
-additions and replacements on top of its engine's. Versions, the change log, saving, activating, dry runs and imports
-stay REST-only, for admins: an MCP token never acts as an admin. All three are open to any token. `savedBy` is the email
+additions and replacements on top of its engine's. Versions and the change log stay REST-only; saving, activating, dry
+runs and imports are the admin tools below (Git Issue #113). All three reads are open to any token. `savedBy` is the email
 of the admin who saved a list, as REST shows it (PIN P10).
 
 ### `requirements_get`
@@ -692,11 +704,55 @@ when they overlap), `missingAudio` (items not fully recorded: they fail an `audi
 is missing) and `failingItems`, each item counted once. Sounds are phonemes, and an item's missing recording is a
 missing sound. A rule's `note` says why it matched nothing and may quote text a person typed. `app` is the language's
 app entry whose key is exactly the engine (`ftm`) or `engine:book` (`crwp:the-cat`) (`appKey`, `appId`, `state`,
-`visible`, `problems`, as `language_apps_list` shows it), or null when the language has no app with exactly that key:
+`visible`, `problems`, as `language_apps_list` shows it: since #121 from the language manifest), or null when the language has no app with exactly that key:
 a book engine's apps are keyed by book, so an engine-level call on one (`{ engineSlug: "crwp" }`) has `app: null`;
 pass `coreSlug` for a book engine. The result is size-limited: at most `maxItemsPerRule` (default 50, at most 200)
 failing items per rule; the rules and types are bounded by the list. No requirement rule checks images, so none are
 reported. Errors as `requirements_check`; no list is `no-requirements` with no rules.
+
+### Game asset requirements: admin tools
+
+Git Issue #113: REST's admin-only `/api/requirements` writes, for an `edit` token whose owner is an admin (`Requires`:
+`admin`). They take `{ engineSlug, coreSlug? }` like the reads and call the service the routes use, so every rule is
+REST's: rule keys unique in a list, a game's list with at least one rule, a "used by" app that exists, a list's first
+version in force at once. A refusal is `VALIDATION` with REST's message and details. An unknown engine or book is
+`NOT_FOUND`, pointing to `engines_list` and `engines_list_cores`; an unknown language, pointing to `languages_list`; an
+unknown version, with no next step (no tool lists a list's versions). A version is returned
+as `GET …/versions/:revision` returns it (`savedAt` an ISO string). Each call logs its `engineSlug` (and `coreSlug`).
+
+### `requirements_save`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ engineSlug, coreSlug?, note?, rules, baseRevision? }`: the `POST /api/requirements/:slug[/cores/:core]` body.
+Returns the new version. A stale `baseRevision` is `CONFLICT` (`REQUIREMENTS_REVISION_CONFLICT`, with
+`latestRevision`); without one the save always goes through.
+
+### `requirements_activate`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ engineSlug, coreSlug?, revision }`, as `POST …/versions/:revision/activate`. Returns the version, now in force;
+the version in force again changes nothing.
+
+### `requirements_dry_run`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ engineSlug, coreSlug?, language, rules }`, as `POST …/dry-run`. Checks the language against the rules in place
+of the scope's own list and returns what `requirements_check` returns. Stores nothing.
+
+### `requirements_import`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ engineSlug, coreSlug?, file }`, where `file` is the `asset-requirements.json` an engine or book ZIP carries
+(`{ formatVersion: 1, note?, rules }`), as `POST …/import` takes it. Returns the version with `created`: false when the
+rules equal one of the list's versions (nothing saved, that version returned).
 
 ### Game developer spec
 
@@ -727,7 +783,7 @@ language, "app contents") the CMS checks against a JSON Schema. It is not a Mani
 the language-apps feature), and every description says so (PIN P8). Inputs say `language`; results keep REST's
 `langCode`. App names, document names and the documents are text people typed, and the descriptions say so. URLs are
 absolute (`PUBLIC_API_BASE`, else the `/api/mcp` request's origin). App and schema management (creating an app, saving,
-importing or activating a schema) stays REST-only, for admins: an MCP token never acts as an admin.
+importing or activating a schema) is for admins: the admin tools ("Schema apps: admin tools", Git Issue #113).
 
 **Large documents (D16, PIN P2).** `app_contents_get` takes an optional `path`, a JSON pointer (RFC 6901): `/Levels/0`
 is the first level, `""` (or no `path`) the whole document. When the value at `path` is above `MCP_MAX_RESULT_BYTES`
@@ -847,9 +903,83 @@ is logged as a write.
 - **Annotations**: readOnly=false, destructive=false, idempotent=false
 
 Input `{ appId, contentId, schemaRevision? }`: `POST .../resolve`. Re-resolves the references of the live version for
-the revision (the active one by default) and saves the result as a new version (`source: "re-resolve"`). A document
+the revision (the active one by default; a reference names a letter, sound, syllable, word or sentence of the language
+library, the last two since Git Issue #114) and saves the result as a new version (`source: "re-resolve"`). A document
 with no live version for that revision is `CONFLICT`, pointing to `app_contents_prepare_version`. Returns the
 document without `data`; `version` is the new version.
+
+### Schema apps: admin tools
+
+Git Issue #113: REST's admin-only `/api/apps` writes, for an `edit` token whose owner is an admin (`Requires`:
+`admin`); every other token neither sees nor can call them, and REST keeps refusing every bearer token on those
+routes. They call the services the routes use, so every rule is REST's: a name unique among the apps, an absolute http
+or https URL without credentials, an engine linked to at most one app (`CONFLICT` naming the other app). A service 422
+is `VALIDATION` with REST's message and details; an unknown app is `NOT_FOUND`, pointing to `apps_list` for the app
+ids, and an unknown revision of an app is `NOT_FOUND`, pointing to `apps_list`'s `latestSchemaRevision` (no tool lists
+an app's schema versions). The deprecated `schema` field of a create or update body is not offered. Each call logs its `appId`.
+
+### `apps_create`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ name, url, engineSlug?, definition? }`: the `POST /api/apps` body. `definition` (the CMS's own form of a
+schema, as `apps_get_schema` shows it) becomes revision 1, active; without it the app has no schema until one is saved
+with `apps_save_schema_version`. A definition above 5 MB as compact JSON is `VALIDATION`. Returns the app as
+`GET /api/apps/:id` does.
+
+### `apps_update`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ appId, name?, url?, engineSlug? }`: the `PATCH /api/apps/:id` body without `schema`. `engineSlug: null`
+unlinks the app; a field left out stays. Returns the app.
+
+### `apps_delete`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=true, idempotent=false
+
+Input `{ appId }`. Deletes the app and its schema versions, as `DELETE /api/apps/:id` does; an app that still has
+documents is `CONFLICT`. Returns `{ appId, deleted: true }`.
+
+### `apps_check_schema`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ appId, definition }`. Checks the definition against the app's latest version, as
+`POST /api/apps/:id/schema/check` does: `{ ok, errors, warnings, compiled, publicSchema, versionSuggestion }`. Stores
+nothing.
+
+### `apps_import_schema`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=true
+
+Input `{ appId, from: "upload", schema }` or `{ appId, from: "app-url" }`, as `POST /api/apps/:id/schema/import`
+takes. Converts the JSON Schema to a definition and checks it; stores nothing. A schema that cannot be fetched or
+converted is `VALIDATION` with REST's message and details; an uploaded schema above 5 MB is `VALIDATION`.
+
+### `apps_save_schema_version`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ appId, definition, baseRevision, importedFrom? }`, as `POST /api/apps/:id/schema/versions` takes. Returns the
+version with `created` (false when the definition equals the latest version's: nothing is saved). A stale
+`baseRevision` is `CONFLICT`; a definition that fails the check is `VALIDATION`. An app's first version is active at
+once; later ones wait for `apps_activate_schema_version`.
+
+### `apps_activate_schema_version`
+
+- **Requires**: `admin`
+- **Annotations**: readOnly=false, destructive=true, idempotent=true
+
+Input `{ appId, revision }`, as `POST /api/apps/:id/schema/versions/:revision/activate`. Returns the version. The game
+is served each document's live version for the new schema at once: there is no separate publish step for gameplay
+data. A version some document has no version for is `CONFLICT` listing them; the active version again records nothing.
 
 ### Language apps
 
@@ -857,10 +987,17 @@ The language app tools (spec 039, CLT-236) call the overrides service of the App
 (`/api/languages/:code/apps`, CLT-213), so they answer what REST answers and apply the same rules. A language app is one
 game (`ftm`) or one book of a game (`crwp:the-cat`) in one language; it is not a schema app of `apps_list`. Each tool
 takes `language` (the code, trimmed and lower-cased as on REST) and returns the language's app list as
-`GET /api/languages/:code/apps` does: `{ langCode, apps, visibleCount }`, each app with its `appKey`, `state`, `title`,
-`defaultTitle`, `isDefaultTitle`, `order`, `packs`, `icon`, `engine`, `problems` and `visible`. Titles are text a person
-typed, and the descriptions say so. No tool publishes, rolls back or changes a pack version: a change reaches learners at
-the next Publish, which a person starts in the CMS. The list is open to any token; the writes need an `edit` token whose
+`GET /api/languages/:code/apps` does: `{ langCode, apps, visibleCount, manifest }`, each app with its `appKey`, `state`,
+`title`, `defaultTitle`, `isDefaultTitle`, `order`, `packs`, `icon`, `engine`, `problems` and `visible`. Since #121 the
+list is the language manifest (`manifest: { id, version }`, as `game_manifests_get` reads it): its games in order with
+the versions it pins (each pack with `newest`, the newest version of its part), then the games that have a language
+pack but are not in it, as `removed`. Every write changes the language manifest (a new version, recorded with the
+token's owner) and keeps the old override rows in step. Titles are text a person typed, and the descriptions say so. No tool publishes or rolls back, and none moves a single
+pin: `language_apps_set_state` to `removed` and then `on` adds the game again at the end of the list, pinned to the
+newest ready version of every part (the newest if none is ready yet, which then shows as a problem), which is the
+only way a tool changes a pinned version. A game added before its core has no core pin, which no later upload fills:
+it stays out of Publish until it is added again or an editor pins the core. A change reaches learners at the next
+Publish, which a person starts in the CMS. The list is open to any token; the writes need an `edit` token whose
 owner is an editor, stamp the row with the owner's email, and log `languageCode` and `appKey` on their write line.
 
 ### `language_apps_list`
@@ -876,9 +1013,10 @@ Input `{ language }`. Returns the language's app list, as `GET /api/languages/:c
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=false, idempotent=true
 
-Input `{ language, appKey, state }`: `state` is `on`, `off` (kept in the list, not published) or `removed` (stays in the
-list, not visible and not published, with its title and saved order; left out of `language_apps_set_order`; set it back
-to `on` to bring it back). The body and the rules of `PUT /api/languages/:code/apps/:appKey/state`.
+Input `{ language, appKey, state }`: `state` is `on`, `off` (kept in the list, not published) or `removed` (taken out of
+the language manifest: it stays in the list, not visible and not published, with its saved title; left out of
+`language_apps_set_order`; set it back to `on` to add it again at the end, pinned to the newest stored version of each
+part, else the newest). The body and the rules of `PUT /api/languages/:code/apps/:appKey/state`.
 Returns the app list after the change. `on` with no saved title and no order deletes the row. An unknown language, or a
 key that is neither in the list nor has a row, is `NOT_FOUND`.
 
@@ -888,7 +1026,8 @@ key that is neither in the list nor has a row, is `NOT_FOUND`.
 - **Annotations**: readOnly=false, destructive=false, idempotent=true
 
 Input `{ language, appKey, title }`: `title` is trimmed and at most 200 characters; `null`, `""` or blank clears it and
-the default title comes back (`PUT /api/languages/:code/apps/:appKey/title`). Returns the app list after the change.
+the default title comes back (`PUT /api/languages/:code/apps/:appKey/title`). An app shown as removed is not a game of
+the language manifest: `NOT_FOUND` (switch it on first). Returns the app list after the change.
 
 ### `language_apps_set_order`
 
@@ -905,9 +1044,10 @@ line lists every key given as `appKey`.
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=true, idempotent=true
 
-Input `{ language, appKey }`. Deletes the app's row of overrides (`DELETE /api/languages/:code/apps/:appKey/override`):
-its state goes back to `on`, its title to the default and its saved order away. The saved values are not kept anywhere.
-Returns the app list after it (REST answers `204`). An app with no row that is in the list is reset without change; a
+Input `{ language, appKey }`, as `DELETE /api/languages/:code/apps/:appKey/override`. Since #121 (spec A6) the game is
+switched on in the language manifest with its default title and keeps its place (a game not in it is added at the
+end); its override row keeps that place as its saved order. The saved title and state are not kept anywhere. Returns
+the app list after it (REST answers `204`). An app with nothing saved that is in the list is reset without change; a
 key that is neither in the list nor has a row is `NOT_FOUND`.
 
 ### Publish status
@@ -936,7 +1076,9 @@ Input `{ language?, maxItems? }` (a language code, trimmed and lower-cased; `max
   would add (`live: null`), by code, with `pendingChange` (`added`, `dropped`, `changed`; null when nothing would
   change, or when the preview failed and `pendingError` is set).
 - `pending`: the preview, as `GET /api/revisions/preview` answers it (`comparedTo`, `summary`, `anythingToPublish`,
-  `changes`, `problems`). When the preview fails with an API error (a 422 `V2_INVALID_FILE`), `pending` is null and
+  `changes`, `problems`, and after a rollback `rollbackWarning`: #121, the apps whose pinned packs differ from the
+  live files, as `{ code: REPUBLISHES_CURRENT_PINS, liveRevision, rollbackOf, message, apps, appsTotal, appsTruncated }`;
+  its apps follow `language` and `maxItems` like the other lists, and it is left out when none is left). When the preview fails with an API error (a 422 `V2_INVALID_FILE`), `pending` is null and
   `pendingError` is `{ code, message }`; the live part is still answered.
 - Size limit (PRD R-38): every list holds at most `maxItems` entries: `live.warnings`, `languages`, each language's
   `live.appIds`, `pending.changes`, each change's `apps` and each side of its `order`, and `pending.problems`. Each has
@@ -953,6 +1095,44 @@ live, nor in the pending changes is `NOT_FOUND` naming `languages_list`; a malfo
 and reads the live revision's files, so it is the costliest read tool; call it once per question. The live part and
 the preview are read one after the other: if a Publish finishes in between, `pending.comparedTo.number` differs from
 `live.number` for that one answer, and calling again gives a consistent one.
+
+### Manifests
+
+The manifest tools (#121) call the game-manifests service of the `/api/game-manifests` routes, so they answer what REST
+answers. A manifest is a list of games for one language, each part (`engine`, `core`, `lang`) pinned to one version.
+Each language has one **language manifest**, made by the CMS (`system`) at start-up or when the language is created,
+and Publish builds the language's file from it: the pinned versions ship, and a new upload changes no pin. Study,
+pilot and other manifests are kept but not published (#65). Both tools are read-only and open to any token, and show
+people as `{ userId, role, active }`, never by email.
+
+No tool changes a manifest (#122). An editor adds a game or moves a pin with the REST writes (`POST
+/api/game-manifests/:id/entries`, `PUT /api/game-manifests/:id/entries/:appKey/pins/:kind` with `{ itemId }`), or
+through the Apps tab and the language app tools above, which write the language manifest (removing a game and adding
+it back pins the newest ready version of every part, the newest if none is ready yet, which then shows as a problem,
+and puts the game at the end). The web app has no Manifests page yet (#123).
+A pinned version cannot be deleted (REST answers 409 `VERSION_IS_PINNED` naming the manifests; `content_items_*` show
+them as `pinnedBy`). After a rollback the next Publish ships the pins again, not the rolled-back versions:
+`revisions_get_status` carries the preview's `rollbackWarning`.
+
+### `game_manifests_list`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language?, purpose?, maxItems? }` (`maxItems` 1 to 200, default 50). Returns `{ items, total, truncated }`:
+the manifests as `GET /api/game-manifests` lists them (#121), with `createdBy` and `updatedBy` as
+`{ userId, role, active }` or null for `system` (the start-up step and a new language make language manifests).
+
+### `game_manifests_get`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input exactly one of `{ id }` or `{ language }` (that language's language manifest), with `includeChecks?` and
+`maxItems?` (1 to 200, default 50). Returns the manifest as `GET /api/game-manifests/:id` does, people as above, with
+`entries` and `available` capped at `maxItems` and their `…Total` and `…Truncated`. `includeChecks` checks only the
+entries the answer keeps, reading the language's library once. An unknown id or language is
+`NOT_FOUND`; both or neither of `id` and `language` is `VALIDATION`. No tool changes a manifest (#122).
 
 ## The upsert workflow
 

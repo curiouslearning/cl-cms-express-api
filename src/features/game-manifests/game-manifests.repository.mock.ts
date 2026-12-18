@@ -1,0 +1,119 @@
+import { createKeyedLock } from '@/shared/data/keyed-lock';
+import { gameManifestsFixtures } from './game-manifests.fixtures';
+import {
+  assertDistinctEntries,
+  byListOrder,
+  byManifestThenPosition,
+  type GameManifestEntryRecord,
+  type GameManifestRecord,
+  type GameManifestsRepository,
+  type StoredGameManifest,
+} from './game-manifests.repository';
+import { GAME_MANIFEST_PURPOSES } from './game-manifests.types';
+
+interface Row {
+  manifest: GameManifestRecord;
+  seq: number;
+}
+
+/**
+ * In-memory manifests over a private copy of the seed. Writes and removals of one manifest run one after the other
+ * (a keyed lock, the mock's stand-in for `select … for update`).
+ */
+export function createMockGameManifestsRepository(
+  seed: { manifests: GameManifestRecord[]; entries: GameManifestEntryRecord[] } = gameManifestsFixtures(),
+): GameManifestsRepository {
+  const manifests = new Map<string, Row>();
+  const entries = new Map<string, GameManifestEntryRecord[]>();
+  const steps = new Map<string, Date>();
+  const lock = createKeyedLock();
+  let seq = 0;
+
+  /** The table's purpose check, so the mock refuses what Postgres refuses. */
+  const checked = (manifest: GameManifestRecord): GameManifestRecord => {
+    if (!(GAME_MANIFEST_PURPOSES as readonly string[]).includes(manifest.purpose)) throw new Error(`Invalid purpose "${manifest.purpose}"`);
+    return structuredClone(manifest);
+  };
+  const languageTaken = (manifest: GameManifestRecord): boolean =>
+    manifest.purpose === 'language' &&
+    [...manifests.values()].some((row) => row.manifest.purpose === 'language' && row.manifest.langCode === manifest.langCode && row.manifest.id !== manifest.id);
+  const stored = (id: string): StoredGameManifest | undefined => {
+    const row = manifests.get(id);
+    return row && structuredClone({ manifest: row.manifest, entries: entries.get(id) ?? [] });
+  };
+
+  for (const manifest of seed.manifests) manifests.set(manifest.id, { manifest: structuredClone(manifest), seq: (seq += 1) });
+  for (const entry of seed.entries) entries.set(entry.manifestId, [...(entries.get(entry.manifestId) ?? []), structuredClone(entry)].sort(byManifestThenPosition));
+
+  return {
+    findAll: (filter = {}) =>
+      Promise.resolve(
+        [...manifests.values()]
+          .filter(({ manifest }) => (filter.langCode === undefined || manifest.langCode === filter.langCode) && (filter.purpose === undefined || manifest.purpose === filter.purpose))
+          .sort((a, b) => byListOrder({ ...a.manifest, seq: a.seq }, { ...b.manifest, seq: b.seq }))
+          .map(({ manifest }) => structuredClone(manifest)),
+      ),
+
+    findById: (id) => Promise.resolve(stored(id)?.manifest),
+
+    findLanguageManifest: (langCode) =>
+      Promise.resolve(structuredClone([...manifests.values()].find(({ manifest }) => manifest.purpose === 'language' && manifest.langCode === langCode)?.manifest)),
+
+    findEntries: (manifestIds) =>
+      Promise.resolve(manifestIds.flatMap((id) => structuredClone(entries.get(id) ?? [])).sort(byManifestThenPosition)),
+
+    insert: (next) =>
+      Promise.resolve().then(() => {
+        assertDistinctEntries(next);
+        if (manifests.has(next.manifest.id)) return 'id-taken' as const;
+        if (languageTaken(next.manifest)) return 'language-taken' as const;
+        manifests.set(next.manifest.id, { manifest: checked(next.manifest), seq: (seq += 1) });
+        entries.set(next.manifest.id, structuredClone(next.entries));
+        return structuredClone(next);
+      }),
+
+    write: (id, apply) =>
+      lock(id, async () => {
+        const current = stored(id);
+        if (!current) return undefined;
+        const next = await apply(current);
+        if (next === undefined) return stored(id);
+        assertDistinctEntries({ ...next, manifest: { ...next.manifest, id } });
+        const row = manifests.get(id);
+        if (!row) return undefined;
+        const manifest = checked({ ...next.manifest, id, langCode: row.manifest.langCode });
+        if (languageTaken(manifest)) throw new Error(`The language "${manifest.langCode}" already has a language manifest`);
+        manifests.set(id, { manifest, seq: row.seq });
+        entries.set(id, structuredClone(next.entries).map((entry) => ({ ...entry, manifestId: id })));
+        return stored(id);
+      }),
+
+    remove: (id, check) =>
+      lock(id, () => {
+        const current = stored(id);
+        if (!current) return Promise.resolve(false);
+        check(current);
+        manifests.delete(id);
+        entries.delete(id);
+        return Promise.resolve(true);
+      }),
+
+    deleteByLanguage: (langCode) => {
+      let deleted = 0;
+      for (const [id, { manifest }] of manifests) {
+        if (manifest.langCode !== langCode) continue;
+        manifests.delete(id);
+        entries.delete(id);
+        deleted += 1;
+      }
+      return Promise.resolve(deleted);
+    },
+
+    stepDone: (name) => Promise.resolve(steps.has(name)),
+
+    recordStep: (name, at) => {
+      if (!steps.has(name)) steps.set(name, new Date(at));
+      return Promise.resolve();
+    },
+  };
+}

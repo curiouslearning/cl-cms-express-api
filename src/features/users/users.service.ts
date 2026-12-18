@@ -3,17 +3,19 @@ import type { CurrentUser } from '@/shared/auth/auth';
 import { BadRequestError, ConflictError, NotFoundError } from '@/shared/http/errors';
 import { isActive, type Reactivation, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
 import type { User } from './users.types';
-import type { CreateUserInput, UpdateUserInput } from './users.validation';
+import type { CreateUserInput, UpdateUserInput, UserListStatus } from './users.validation';
 
 /** The admin making the change. */
 export type Actor = Pick<CurrentUser, 'id' | 'email'>;
 
 /**
- * The allowlist (spec 037-user-ids): only active users are listed or found by email. Removing a user deactivates the
+ * The allowlist (spec 037-user-ids): only active users are found by email; the list shows active users unless asked
+ * for the deactivated ones too (issue #117). Removing a user deactivates the
  * row, keeping their id; adding the email of a removed user reactivates that row and id.
  */
 export interface UsersService {
-  list: () => Promise<User[]>;
+  /** By email; `active` (the default), `deactivated` or `all`. */
+  list: (status?: UserListStatus) => Promise<User[]>;
   get: (email: string) => Promise<User>;
   create: (input: CreateUserInput, by: Actor) => Promise<User>;
   update: (email: string, input: UpdateUserInput, by: Actor) => Promise<User>;
@@ -31,7 +33,10 @@ export interface UsersServiceDeps {
    * after a removed user is reactivated, to tidy what is left from before (it is refused anyway, research R6).
    */
   onRemoved?: (email: string) => Promise<void>;
-  /** A re-add's clean-up failed; the re-add still succeeds (the leftovers are refused). Default: ignored. */
+  /**
+   * A removal's or a re-add's clean-up failed; the removal or re-add still succeeds (the leftovers are refused).
+   * Default: ignored.
+   */
   onCleanupFailed?: (email: string, error: unknown) => void;
   now?: () => Date;
   /** A new user's id (a UUID). */
@@ -46,7 +51,15 @@ const toUser = (row: UserRecord): User => ({
   addedBy: row.addedBy,
   autoAddManifest: row.autoAddManifest,
   createdAt: row.createdAt.toISOString(),
+  status: isActive(row) ? 'active' : 'deactivated',
+  deactivatedAt: row.deactivatedAt?.toISOString() ?? null,
 });
+
+const listed: Record<UserListStatus, (row: UserRecord) => boolean> = {
+  active: isActive,
+  deactivated: (row) => !isActive(row),
+  all: () => true,
+};
 
 export function createUsersService({
   repository,
@@ -67,6 +80,12 @@ export function createUsersService({
     return row;
   };
 
+  /** Deletes what is left of a user's tokens and sessions. Only tidying (they are refused): a failure is reported. */
+  const tidy = (email: string): Promise<void> =>
+    onRemoved(email).catch((error: unknown) => {
+      onCleanupFailed(email, error);
+    });
+
   /**
    * The email is taken: a removed user comes back on the same row and id (spec 037-user-ids); an active one answers
    * undefined (a conflict). The conditional write picks one winner among concurrent re-adds, and only the winner then
@@ -75,17 +94,13 @@ export function createUsersService({
    */
   const reactivate = async (email: string, entry: Reactivation): Promise<UserRecord | undefined> => {
     const row = await repository.reactivate(email, entry);
-    if (row) {
-      // Only tidying: a 500 here would hide that the user is back, and turn the admin's retry into a 409.
-      await onRemoved(email).catch((error: unknown) => {
-        onCleanupFailed(email, error);
-      });
-    }
+    // Only tidying: a 500 here would hide that the user is back, and turn the admin's retry into a 409.
+    if (row) await tidy(email);
     return row;
   };
 
   return {
-    list: async () => (await repository.findAll()).filter(isActive).map(toUser),
+    list: async (status = 'active') => (await repository.findAll()).filter(listed[status]).map(toUser),
 
     get: async (email) => toUser(await requireUser(email)),
 
@@ -124,7 +139,8 @@ export function createUsersService({
       // every credential at once and stops new sign-ins and tokens; what is left is then deleted. Should that fail, the
       // leftovers stay refused (and older than any later re-add's entry), and a re-add tidies them after reactivating.
       if (!(await repository.deactivate(email, { at: now(), by: by.id }))) throw new NotFoundError(`User ${email} not found`);
-      await onRemoved(email);
+      // Only tidying, as on a re-add: a 500 here would hide that the user is removed, and turn the retry into a 404.
+      await tidy(email);
     },
   };
 }

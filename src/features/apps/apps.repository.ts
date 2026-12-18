@@ -106,6 +106,11 @@ export interface ActivationOptions {
   /** Email of the admin (or `system`). */
   by: string;
   at: Date;
+  /**
+   * `apps.schema_fetched_at`, written with the schema (Git Issue #73): the target's save time when it was fetched from
+   * the app's URL (`import-app-url`), else null.
+   */
+  schemaFetchedAt: Date | null;
 }
 
 /**
@@ -156,7 +161,10 @@ export interface FirstSchemaVersion extends InsertSchemaVersionOptions {
 export interface InsertSchemaVersionOptions {
   /** The id of the activation recorded when this is the app's first version. */
   activationId: string;
-  /** Deprecated fetch paths: `apps.schema_fetched_at` when the first version is activated (default null). */
+  /**
+   * `apps.schema_fetched_at` when this is the app's first version, activated with it (default null): the version's
+   * save time when it was fetched from the app's URL, or a legacy app's own for the start-up sync (Git Issue #73).
+   */
   schemaFetchedAt?: Date | null;
 }
 
@@ -171,6 +179,16 @@ export type SchemaVersionWrite =
   | { outcome: 'conflict'; latestRevision: number | null }
   | { outcome: 'version-taken'; revision: number }
   | { outcome: 'version-not-greater'; latestSchemaVersion: string };
+
+/** A schema version write that wrote nothing because the rules on save refused it (Git Issue #71). */
+export type RefusedSchemaVersionWrite = Exclude<SchemaVersionWrite, { outcome: 'inserted' } | { outcome: 'not-found' }>;
+
+/** A schema version to save with an app's change (Git Issue #71): what `insertSchemaVersion` takes. */
+export interface SchemaVersionToSave {
+  row: NewSchemaVersion;
+  baseRevision: number | null;
+  options: InsertSchemaVersionOptions;
+}
 
 export type AppPatch = Partial<
   Pick<AppRecord, 'name' | 'url' | 'schema' | 'schemaVersion' | 'schemaFetchedAt' | 'activeSchemaId' | 'engineSlug' | 'updatedAt'>
@@ -272,6 +290,16 @@ export interface AppsRepository {
   insertApp: (row: AppRecord, first?: FirstSchemaVersion) => Promise<AppRecord | Taken | EngineTaken>;
   /** An empty patch returns the app unchanged. */
   updateApp: (id: string, patch: AppPatch) => Promise<AppRecord | NotFound | Taken | EngineTaken>;
+  /**
+   * The app's change and, with `version`, a schema version saved first by the rules of `insertSchemaVersion`, written
+   * together or not at all (Git Issue #71): a refused version writes nothing and is answered as it is; a refused change
+   * (the app gone, its name or engine taken) stores no version either.
+   */
+  updateAppWithVersion: (
+    id: string,
+    patch: AppPatch,
+    version?: SchemaVersionToSave,
+  ) => Promise<AppRecord | NotFound | Taken | EngineTaken | RefusedSchemaVersionWrite>;
   /** The app linked to an engine (spec 040), if any. */
   findAppByEngine: (engineSlug: string) => Promise<AppRecord | undefined>;
   /** Refused while the app has contents; also deletes its schema versions and activations. */
@@ -285,8 +313,9 @@ export interface AppsRepository {
   findSchemaVersionById: (id: string) => Promise<AppSchemaVersionRecord | undefined>;
   /**
    * Inserts a version with the next revision, atomically checking the app, the base revision and the version string.
-   * The app's first version is also activated: `apps.active_schema_id`, `schema`, `schema_version` and `updated_at`
-   * (its `createdAt`) are set and an activation is recorded by its `createdBy`. Any later version changes nothing else.
+   * The app's first version is also activated: `apps.active_schema_id`, `schema`, `schema_version`,
+   * `schema_fetched_at` (the options' `schemaFetchedAt`) and `updated_at` (its `createdAt`) are set and an activation
+   * is recorded by its `createdBy`. Any later version changes nothing else.
    */
   insertSchemaVersion: (
     row: NewSchemaVersion,
@@ -299,9 +328,9 @@ export interface AppsRepository {
   readiness: (appId: string, schemaId: string) => Promise<BlockingContentRecord[]>;
   /**
    * Activates a schema version atomically (the app row locked, blocking re-checked): the active pointer, `apps.schema`
-   * / `schemaVersion` / `updatedAt` from the target, every content's mirror (`data`, `schemaVersion`) from its live
-   * version for the target with `syncedAt = updatedAt` (`updatedAt` unchanged), and an activation row. No content
-   * version is inserted or changed.
+   * / `schemaVersion` / `updatedAt` from the target, `schemaFetchedAt` from the options, every content's mirror
+   * (`data`, `schemaVersion`) from its live version for the target with `syncedAt = updatedAt` (`updatedAt`
+   * unchanged), and an activation row. No content version is inserted or changed.
    */
   activateSchemaVersion: (appId: string, schemaId: string, options: ActivationOptions) => Promise<ActivationWrite>;
   /** Per app with a version: the active and the latest revision (app lists). */

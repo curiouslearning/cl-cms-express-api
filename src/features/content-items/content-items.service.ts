@@ -16,6 +16,7 @@ import type {
   DeleteVersionResult,
   DemotionResult,
   PackReferences,
+  PinningManifest,
   PromotionResult,
   SupersededReport,
 } from './content-items.types';
@@ -31,8 +32,9 @@ export interface ContentItemsService {
   /** Removes the superseded versions and deletes kept public files nobody uses any more (spec 035); `by` is recorded. */
   removeSuperseded: (by: string) => Promise<SupersededReport>;
   /**
-   * Deletes one version (spec 035, CLT-213 AC10-AC12): refused (409 `VERSION_IS_LIVE`) when the live revision uses it,
-   * unless `force`; its public files stay while a recent revision uses them.
+   * Deletes one version (spec 035, CLT-213 AC10-AC12): refused (409 `VERSION_IS_PINNED`, #121) when a manifest pins
+   * it, even with `force`; then (409 `VERSION_IS_LIVE`) when the live revision uses it, unless `force`; its public files
+   * stay while a recent revision uses them.
    */
   deleteVersion: (id: string, options: { force: boolean; by: string }) => Promise<DeleteVersionResult>;
   /** The language pack's PNG icon. */
@@ -47,6 +49,11 @@ export interface ContentItemsServiceDeps {
   languages: Pick<LanguagesRepository, 'findAll'>;
   /** Spec 035: the pack versions the live and the recent revisions use; supplied by the revisions feature. */
   packReferences: () => Promise<PackReferences>;
+  /**
+   * #121: the manifests that pin each of these versions (only the pinned ones are in the map). A pinned version is
+   * never deleted, forced or not, and never superseded. Wired to the game-manifests feature in src/app.ts.
+   */
+  pinnedBy?: (itemIds: readonly string[]) => Promise<ReadonlyMap<string, readonly PinningManifest[]>>;
   /** Spec 035: deleted versions whose public files are not all deleted yet. */
   pendingDeletions: Pick<PendingPackDeletionsRepository, 'add' | 'findAll' | 'remove'>;
   /** Blob storage; superseded clean-up deletes the removed versions' files. */
@@ -70,6 +77,7 @@ export function createContentItemsService({
   engines,
   languages,
   packReferences,
+  pinnedBy = () => Promise.resolve(new Map()),
   pendingDeletions,
   objects,
   contentObjects,
@@ -134,11 +142,12 @@ export function createContentItemsService({
 
   /**
    * Spec 035 (CLT-213 AC13): a version is superseded when it is development (production stays until CLT-223 retires the
-   * old flow), not among the newest 2 versions of its slot, and unused by the last 10 revisions. Manifest pins play no
-   * part any more.
+   * old flow), not among the newest 2 versions of its slot, unused by the last 10 revisions and, since #121, pinned by
+   * no manifest.
    */
   const superseded = async (): Promise<{ scanned: number; rows: ContentItemRecord[]; all: ContentItemRecord[] }> => {
     const [all, references] = await Promise.all([repository.findAll(), packReferences()]);
+    const pinned = await pinnedBy(all.map((row) => row.id));
     const slots = new Map<string, ContentItemRecord[]>();
     for (const row of all) slots.set(logicalKey(row), [...(slots.get(logicalKey(row)) ?? []), row]);
     const newest = new Set<string>();
@@ -147,9 +156,28 @@ export function createContentItemsService({
       const ordered = [...versions].sort((a, b) => b.version - a.version || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
       for (const row of ordered.slice(0, KEEP_NEWEST)) newest.add(row.id);
     }
-    const rows = all.filter((row) => row.status === 'development' && !newest.has(row.id) && !references.recent.has(row.id));
+    const rows = all.filter((row) => row.status === 'development' && !newest.has(row.id) && !references.recent.has(row.id) && !pinned.has(row.id));
     return { scanned: all.length, rows, all };
   };
+
+  /** #121: each pinned version with the manifests that pin it (one read for the whole list). */
+  const withPins = async (items: ContentItem[]): Promise<ContentItem[]> => {
+    const pinned = await pinnedBy(items.map((item) => item.id));
+    return items.map((item) => {
+      const manifests = pinned.get(item.id);
+      return manifests === undefined || manifests.length === 0 ? item : { ...item, pinnedBy: [...manifests] };
+    });
+  };
+
+  const withPinsOf = async (item: ContentItem): Promise<ContentItem> => (await withPins([item]))[0] ?? item;
+
+  /** #121 (Q6): a pinned version would leave its manifests with a missing pin; force does not skip this. */
+  const pinnedConflict = (row: ContentItemRecord, manifests: readonly PinningManifest[]): CodedConflictError =>
+    new CodedConflictError(
+      'VERSION_IS_PINNED',
+      `Version ${String(row.version)} is pinned by ${manifests.length === 0 ? 'a manifest' : manifests.map((manifest) => `"${manifest.name}"`).join(', ')}. Move those pins to another version first.`,
+      { manifests: manifests.map(({ id: manifestId, name, langCode }) => ({ id: manifestId, name, langCode })) },
+    );
 
   /** Best effort: a file that cannot be deleted is logged, never surfaced to the caller (FR-011). */
   const deleteObjects = async (rows: ContentItemRecord[]): Promise<void> => {
@@ -179,16 +207,16 @@ export function createContentItemsService({
   return {
     list: async (filter) => {
       const [rows, present] = await Promise.all([repository.findAll(filter), presenter()]);
-      return rows.map(present);
+      return withPins(rows.map(present));
     },
 
-    get: async (id) => (await presenter())(await requireItem(id)),
+    get: async (id) => withPinsOf((await presenter())(await requireItem(id))),
 
     update: async (id, input) => {
       await requireItem(id);
       const row = await updated(id, { versionNotes: input.versionNotes });
       await onChange('version notes updated');
-      return (await presenter())(row);
+      return withPinsOf((await presenter())(row));
     },
 
     promote: async (id, by) => {
@@ -244,6 +272,8 @@ export function createContentItemsService({
 
     deleteVersion: async (id, { force, by }) => {
       const row = await requireItem(id);
+      const manifests = (await pinnedBy([id])).get(id);
+      if (manifests !== undefined && manifests.length > 0) throw pinnedConflict(row, manifests);
       const references = await packReferences();
       const usedByLiveRevision = references.live.has(id);
       if (usedByLiveRevision && !force) {
@@ -256,7 +286,12 @@ export function createContentItemsService({
       const item = (await presenter())(row);
       // Recorded before the row goes, so a crash in between never leaves public files nobody knows about (research R4).
       await pendingDeletions.add({ itemId: id, deletedBy: by, deletedAt: now() });
-      await repository.deleteByIds([id]);
+      // The repository checks the pins again with the delete itself (#121 review): a pin stored since the check above
+      // keeps the row, and nothing stays pending for it.
+      if ((await repository.deleteUnpinned([id])).pinned.length > 0) {
+        await pendingDeletions.remove([id]);
+        throw pinnedConflict(row, (await pinnedBy([id])).get(id) ?? []);
+      }
       await deleteObjects([row]);
       // Read again now the row is gone (T010): a publish that started later cannot list the version, but one that is
       // running, or that finished since the first read, may.
@@ -275,12 +310,17 @@ export function createContentItemsService({
     },
 
     removeSuperseded: async (by) => {
-      const { scanned, rows, all } = await superseded();
-      const result = await report(scanned, rows);
+      const { scanned, rows: candidates, all } = await superseded();
       const at = now();
       // Recorded first, like a single delete, so public files that cannot be deleted now are tried again next time.
-      for (const row of rows) await pendingDeletions.add({ itemId: row.id, deletedBy: by, deletedAt: at });
-      await repository.deleteByIds(rows.map((row) => row.id));
+      for (const row of candidates) await pendingDeletions.add({ itemId: row.id, deletedBy: by, deletedAt: at });
+      // The repository checks the pins again with the delete (#121 review): a version pinned since the scan stays, is
+      // not pending and is not reported.
+      const { pinned } = await repository.deleteUnpinned(candidates.map((row) => row.id));
+      if (pinned.length > 0) await pendingDeletions.remove(pinned);
+      const kept = new Set(pinned);
+      const rows = candidates.filter((row) => !kept.has(row.id));
+      const result = await report(scanned, rows);
       await deleteObjects(rows);
       const removed = new Set(rows.map((row) => row.id));
       // Read again now the rows are gone (T010). While a publish runs, every public file stays pending for next time.

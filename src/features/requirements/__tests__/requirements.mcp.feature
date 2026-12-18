@@ -1,6 +1,6 @@
 Feature: Requirements read tools: a game's list in force and its check in one language (CLT-159, PIN P3)
   The two tools call the requirements service, so they answer what the REST reads answer. Saving, activating, dry runs
-  and imports stay REST-only, for admins: an MCP token never acts as an admin. In the mock data Feed The Monster (ftm)
+  and imports are admin tools (requirements.write.mcp.feature, Git Issue #113). In the mock data Feed The Monster (ftm)
   has its built-in draft list and Curious Reader (crwp) has none until an admin saves one.
 
   @tool:requirements_get
@@ -209,3 +209,14 @@ Feature: Requirements read tools: a game's list in force and its check in one la
       | {"engineSlug":"ftm","language":"en","maxItemsPerRule":201}   |
       | {"engineSlug":"ftm","language":"en","maxItemsPerRule":1.5}   |
       | {"engineSlug":"ftm","language":"en","rules":[]}              |
+
+  @tool:requirements_list_missing
+  Scenario: The app entry comes from the language manifest (#121 T018)
+    Given an "upload" token owned by a "contributor"
+    And I call the tool "game_manifests_get" with {"language":"en"}
+    And I remember the result field "id" as "en"
+    And an admin sends PATCH "/api/game-manifests/{{en}}/entries/ftm" with {"enabled":false}
+    When I call the tool "requirements_list_missing" with {"engineSlug":"ftm","language":"en"}
+    Then the result "app.appKey" equals "ftm"
+    And the result "app.state" equals "off"
+    And the result "app.visible" equals false

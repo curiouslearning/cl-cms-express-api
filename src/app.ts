@@ -1,14 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { activityLibraryModule } from '@/features/activity-library';
-import { appsModule, appsTools, createHttpSchemaFetcher, PUBLIC_CONTENTS_PATH, startUpSync, type SchemaFetcher } from '@/features/apps';
+import { homeModule } from '@/features/home';
+import {
+  appsAdminTools,
+  appsModule,
+  appsTools,
+  createHttpSchemaFetcher,
+  isReferenceKind,
+  PUBLIC_CONTENTS_PATH,
+  REFERENCE_KINDS,
+  startUpSync,
+  type SchemaFetcher,
+} from '@/features/apps';
 import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
 import { DEVELOPER_SPEC_PATH, developerSpecModule, developerSpecTools, loadDeveloperSpec } from '@/features/developer-spec';
 import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features/engines';
-import { requirementsModule, requirementsTools } from '@/features/requirements';
+import { requirementsModule, requirementsTools, requirementsWriteTools } from '@/features/requirements';
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
+import { createGameManifestsService, ensureLanguageManifests, gameManifestsModule, gameManifestsTools } from '@/features/game-manifests';
 import {
   createMcpRegistry,
   DEFAULT_MAX_RESULT_BYTES,
@@ -20,10 +32,35 @@ import {
 } from '@/features/mcp';
 import { createBearerStrategy, createTokenPrincipalResolver, createTokenVerifier, mcpTokensModule } from '@/features/mcp-tokens';
 import { mcpOAuthModule, OAUTH_ACCESS_PREFIX, resourceMetadataUrl } from '@/features/mcp-oauth';
-import { createLanguageAppsBuilder, languageAppsModule, languageAppsTools, pickLiveVersion, type LanguageAppOverridesDeps } from '@/features/language-apps';
+import {
+  createLanguageAppsBuilder,
+  languageAppsModule,
+  languageAppsTools,
+  loadLanguageAppsInputs,
+  pickLiveVersion,
+  type LanguageAppOverridesDeps,
+} from '@/features/language-apps';
 import { languageAssetsModule } from '@/features/language-assets';
-import { createApplyGate, libraryModule, libraryTools, type LibraryAssetRecord, type RegistryAsset } from '@/features/library';
-import { phonicsModule, phonicsReferenceProjector, PUBLIC_GRAPHEME_AUDIO_PATH, PUBLIC_WORD_AUDIO_PATH } from '@/features/phonics';
+import {
+  createApplyGate,
+  libraryModule,
+  libraryReferenceProjector,
+  libraryTools,
+  PUBLIC_SENTENCE_AUDIO_PATH,
+  PUBLIC_SYLLABLE_AUDIO_PATH,
+  type LibraryAssetRecord,
+  type LibraryProjected,
+  type LibraryReferenceType,
+  type RegistryAsset,
+} from '@/features/library';
+import {
+  phonicsModule,
+  phonicsReferenceProjector,
+  PUBLIC_GRAPHEME_AUDIO_PATH,
+  PUBLIC_WORD_AUDIO_PATH,
+  type Projected,
+  type ReferenceTarget,
+} from '@/features/phonics';
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
 import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
@@ -250,6 +287,26 @@ export interface Cms {
   usersById: UsersById;
 }
 
+type Projector<T extends { type: string; id: string }, P> = (languageCode: string, refs: readonly T[], base: string) => Promise<Map<string, P>>;
+
+const isLibraryReference = (ref: { type: string; id: string }): ref is { type: LibraryReferenceType; id: string } =>
+  ref.type === 'syllable' || ref.type === 'sentence';
+
+/**
+ * The apps feature's reference port: phonics projects graphemes, words and sounds, the library syllables and sentences
+ * (Git Issue #114). Each owner gets only its own kinds; the answers share one map, keyed `type:id`. A kind outside
+ * `REFERENCE_KINDS` is an error naming it, before either owner is asked.
+ */
+export const referenceProjector =
+  (phonics: Projector<ReferenceTarget, Projected>, library: Projector<{ type: LibraryReferenceType; id: string }, LibraryProjected>) =>
+  async (languageCode: string, refs: readonly { type: string; id: string }[], base: string): Promise<Map<string, Projected | LibraryProjected>> => {
+    const unknown = refs.find((ref) => !isReferenceKind(ref.type));
+    if (unknown) throw new Error(`Unknown reference kind "${unknown.type}" (allowed: ${REFERENCE_KINDS.join(', ')})`);
+    const own = refs.filter(isLibraryReference);
+    const rest = refs.filter((ref): ref is ReferenceTarget => !isLibraryReference(ref));
+    return new Map<string, Projected | LibraryProjected>([...(await phonics(languageCode, rest, base)), ...(await library(languageCode, own, base))]);
+  };
+
 const registryAsset = (row: LibraryAssetRecord | undefined): RegistryAsset | undefined =>
   row ? { id: row.id, key: row.key, type: row.assetType as AssetType, languageCode: row.languageCode } : undefined;
 
@@ -416,7 +473,7 @@ export function buildCms({
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     // Spec 040: only initialized engines can hold a gameplay data schema.
     engineExists: async (slug) => (await repos.engines.findBySlug(slug)) !== undefined,
-    projectReferences: phonics.projectReferences,
+    projectReferences: referenceProjector(phonics.projectReferences, library.projectReferences),
     publicApiBase,
   });
   // CLT-158: the gameplay data tools, on the services the REST routes use (PIN P9), with the read limit (PIN P2).
@@ -428,6 +485,8 @@ export function buildCms({
       maxDocumentBytes: APPS_DOCUMENT_MAX_BYTES,
     }),
   );
+  // Git Issue #113: REST's admin-only /api/apps writes, for an edit token whose owner is an admin.
+  mcp.register(appsAdminTools({ apps: apps.service, versions: apps.versions, maxDocumentBytes: APPS_DOCUMENT_MAX_BYTES }));
   const users = usersModule({
     repository: repos.users,
     manifestExists: manifests.exists,
@@ -438,7 +497,7 @@ export function buildCms({
       await session.deleteSessionsOf(email);
     },
     onCleanupFailed: (email, error) => {
-      logger.warn('a re-added user\'s old tokens and sessions were not deleted (they are refused)', {
+      logger.warn('a removed or re-added user\'s old tokens and sessions were not deleted (they are refused)', {
         email,
         error: error instanceof Error ? error.message : String(error),
       });
@@ -451,8 +510,21 @@ export function buildCms({
     words: phonics.templateWords,
     sentences: library.templateSentences,
   });
+  // #121: manifests, per language lists of games with a pinned version of each part.
+  const gameManifests = createGameManifestsService({
+    repository: repos.gameManifests,
+    language: (code) => repos.languages.findByCode(code),
+    slots: (langCodes) =>
+      loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes),
+    findItem: (id) => repos.contentItems.findById(id),
+    // The language assets' batch check (built below; only called on a request): one library read per manifest read.
+    checkApps: async (apps, code) => (await languageAssets.checkMany(apps, code)).map(({ status, message }) => ({ status, message })),
+  });
   const languagesDeps: LanguagesServiceDeps = {
     repository: repos.languages,
+    onCreated: async (code) => {
+      await gameManifests.createLanguageManifest(code);
+    },
     listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
     countPhonics: phonics.countForLanguage,
     countLibrary: library.countForLanguage,
@@ -485,18 +557,44 @@ export function buildCms({
   });
 
   // The spec 029 builder: the apps each language publishes, for Publish and for the asset sets.
-  const languageApps = createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides });
+  // #121 T018: the lists are the language manifests' games with their pinned versions (then the games not in them, as
+  // removed); Publish, the preview, the asset sets, Home, the activity library and the requirements tools read them.
+  const languageApps = createLanguageAppsBuilder({
+    contentItems: repos.contentItems,
+    engines: repos.engines,
+    overrides: repos.languageAppOverrides,
+    manifests: (codes) => gameManifests.publishedManifests(codes),
+  });
   // CLT-159 and spec 086: the requirements read tools; the gaps tool adds the language's app entry for the game.
   mcp.register(requirementsTools(requirements, { appOf: async (code, appKey) => (await languageApps.build(code)).apps.find((app) => app.appKey === appKey) }));
+  // Git Issue #113: REST's admin-only requirements writes, for an edit token whose owner is an admin.
+  mcp.register(requirementsWriteTools(requirements));
   // Spec 035 (CLT-213): the overrides of each language's apps. The REST routes and the MCP tools (spec 039, CLT-236)
   // share these deps, so both apply the same rules.
+  // #121 T022: each change also goes to the language manifest; the old choices are kept in step with it, so the
+  // previous image (which builds its lists from them alone, the automatic rule) publishes the same games, titles and order.
+  const previousImageApps = createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides });
   const languageAppsDeps: LanguageAppOverridesDeps = {
     repository: repos.languageAppOverrides,
     builder: languageApps,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     now: revisionsDeps?.now ?? (() => new Date()),
+    manifest: {
+      change: (code, by, edit) => gameManifests.changeLanguageEntries(code, by, edit),
+      previousList: (code) => previousImageApps.build(code),
+    },
   };
   mcp.register(languageAppsTools(languageAppsDeps));
+  // #121: the manifest read tools; writes stay on REST until #122.
+  mcp.register(
+    gameManifestsTools({
+      service: gameManifests,
+      personOf: async (email) => {
+        const row = await repos.users.findByEmail(email);
+        return row === undefined ? undefined : { userId: row.id, role: row.role, active: row.deactivatedAt === null };
+      },
+    }),
+  );
   // CLT-130 (F25): each language's asset set and its visible apps' checks, from exactly what Publish ships.
   const languageAssets = languageAssetsModule({
     language: (code) => repos.languages.findByCode(code),
@@ -514,6 +612,8 @@ export function buildCms({
     languages: repos.languages,
     // Spec 035 (CLT-213): deletes keep what the live and the last 10 revisions use.
     packReferences: createRevisionPackReferences(repos.revisions, revisionsDeps?.now ?? (() => new Date())),
+    // #121: a version a manifest pins is never deleted, forced or not, nor superseded.
+    pinnedBy: (ids) => gameManifests.pinnedBy(ids),
     pendingDeletions: repos.pendingPackDeletions,
     objects: repos.objects,
     contentObjects: repos.contentObjects,
@@ -566,10 +666,12 @@ export function buildCms({
     }),
     validator: createV2Validator(),
   };
+  // One service on the routes' deps for the reads outside the routes: the publish status tool and the Home summary.
+  const revisionsService = createRevisionsService(revisionsServiceDeps);
   // Spec 085 (issue #85): the publish status, read-only; Publish and rollback stay session-only REST routes.
   mcp.register(
     revisionsTools({
-      service: createRevisionsService(revisionsServiceDeps),
+      service: revisionsService,
       personOf: async (email) => {
         const row = await repos.users.findByEmail(email);
         return row === undefined ? undefined : { userId: row.id, role: row.role, active: row.deactivatedAt === null };
@@ -607,6 +709,8 @@ export function buildCms({
       access: 'signed-in',
       router: languageAppsModule(languageAppsDeps),
     },
+    // #121: manifests, each language's list of games with a pinned version of each part; editors change.
+    { path: '/api/game-manifests', access: 'signed-in', router: gameManifestsModule(gameManifests) },
     { path: '/api/content-items', access: 'signed-in', router: contentItemsModule(contentItemsDeps) },
     // CLT-132 (F6): the uploads as a three-tier tree, with each engine's and language tier's detail. Reads only, every
     // signed-in role; the page's changes go through the existing editor-only routes.
@@ -628,6 +732,25 @@ export function buildCms({
         },
         appOf: async (code, appKey) => (await languageApps.build(code)).apps.find((app) => app.appKey === appKey),
         checkApp: (app, code) => languageAssets.checkOne(app, code),
+      }),
+    },
+    // Issue #111 (F24): the Home page's summary, one read for every signed-in role, from the services each page reads.
+    {
+      path: '/api/home',
+      access: 'signed-in',
+      router: homeModule({
+        languages: async () => (await repos.languages.findAll()).map(({ code, displayName, status }) => ({ code, displayName, status })),
+        librarySummary: (code) => library.services.read.summary(code),
+        uiTextAudit: () => library.services.uiTexts.audit(),
+        appLists: (codes) => languageApps.buildAll(codes),
+        checks: (list) => languageAssets.forList(list),
+        // The publish status and the preview as GET /live and GET /preview give them. The live files are read with their
+        // stored JSON (`get(number, true)`, the admin-only `include=json` path on REST); only each language's app count
+        // is answered from them, never the JSON.
+        publishStatus: () => revisionsService.status(),
+        preview: () => revisionsService.preview(),
+        logger,
+        revisionFiles: async (number) => (await revisionsService.get(number, true)).files,
       }),
     },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },
@@ -674,6 +797,9 @@ export function buildCms({
       cacheControl: 'no-cache',
     },
     { path: PUBLIC_WORD_AUDIO_PATH, access: 'public', router: phonics.publicWordAudio, anyOrigin: true, cacheControl: 'no-cache' },
+    // Git Issue #114: syllable and sentence recordings picked into gameplay data, served like a word's.
+    { path: PUBLIC_SYLLABLE_AUDIO_PATH, access: 'public', router: library.publicSyllableAudio, anyOrigin: true, cacheControl: 'no-cache' },
+    { path: PUBLIC_SENTENCE_AUDIO_PATH, access: 'public', router: library.publicSentenceAudio, anyOrigin: true, cacheControl: 'no-cache' },
     { path: '/api/publishing', access: 'signed-in', router: publishing.router },
     // v2 publish (spec 032) and rollback (spec 036): session-only and editor-only on the route; the reads (live,
     // preview, history, one revision) are for anyone signed in.
@@ -747,6 +873,14 @@ export async function startCms({
   logger = createLogger(),
 }: Pick<AppDeps, 'repositories' | 'publicApiBase' | 'logger'> & { seedTestAllowlist?: boolean }): Promise<void> {
   if (seedTestAllowlist) await ensureTestAllowlist(repos.users);
+  // #121: every language has its language manifest before anything is served (the change-over at the first start).
+  await ensureLanguageManifests({
+    repository: repos.gameManifests,
+    languages: () => repos.languages.findAll(),
+    slots: (langCodes) =>
+      loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes),
+    logger,
+  });
   await manifestsModule({
     repository: repos.manifests,
     engines: repos.engines,
@@ -755,7 +889,7 @@ export async function startCms({
   }).reconcileAllDevelopment();
   await startUpSync({
     repository: repos.apps,
-    projectReferences: phonicsReferenceProjector(repos.phonics),
+    projectReferences: referenceProjector(phonicsReferenceProjector(repos.phonics), libraryReferenceProjector(repos.library)),
     publicApiBase,
     logger,
   });

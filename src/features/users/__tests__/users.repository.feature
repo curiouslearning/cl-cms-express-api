@@ -64,6 +64,7 @@ Feature: Users (allowlist) repository contract
     Then the deactivation should return "editor@curiouslearning.org" deactivated at "2026-12-02T10:00:00.000Z" by "b1000000-0000-4000-8000-000000000001"
     And "editor@curiouslearning.org" should have the id "b1000000-0000-4000-8000-000000000002"
     And "editor@curiouslearning.org" should be deactivated at "2026-12-02T10:00:00.000Z" by "b1000000-0000-4000-8000-000000000001"
+    And the allowlisted emails should be "admin@curiouslearning.org, contributor@curiouslearning.org, editor@curiouslearning.org"
     When I deactivate "editor@curiouslearning.org" at "2026-12-02T11:00:00.000Z" by "b1000000-0000-4000-8000-000000000001"
     Then the deactivation should return nothing
     And "editor@curiouslearning.org" should be deactivated at "2026-12-02T10:00:00.000Z" by "b1000000-0000-4000-8000-000000000001"

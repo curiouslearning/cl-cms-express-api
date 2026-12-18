@@ -34,6 +34,10 @@ export const MOVED_TABLES: readonly MovedTable[] = [
   { name: 'core_slugs', language: null, files: [] },
   { name: 'engines', language: null, files: [] },
   { name: 'cores', language: null, files: [] },
+  // The requirement lists of engines and books and their activations (Git Issue #105, finding (c)): no language, no
+  // files; the copied `seq` keeps the activation order, so the active version on the target is the source's.
+  { name: 'engine_requirement_versions', language: null, files: [] },
+  { name: 'requirement_activations', language: null, files: [] },
   { name: 'content_items', language: { column: 'lang_code' }, files: ['storage_key', 'icon_storage_key'] },
   { name: 'content_item_versions', language: { column: 'lang_code' }, files: [] },
   { name: 'apps', language: null, files: [] },
@@ -43,6 +47,10 @@ export const MOVED_TABLES: readonly MovedTable[] = [
   { name: 'app_content_versions', language: { parent: 'app_contents', via: 'content_id' }, files: [] },
   { name: 'app_content_references', language: { parent: 'app_contents', via: 'content_id' }, files: [] },
   { name: 'language_app_overrides', language: { column: 'lang_code' }, files: [] },
+  // #121 T027: the manifests (every purpose) and their games, after the content items they pin and the old choices the
+  // previous image still reads. On a copied target they are the source's; its start-up step makes none for them.
+  { name: 'game_manifests', language: { column: 'lang_code' }, files: [] },
+  { name: 'game_manifest_entries', language: { parent: 'game_manifests', via: 'manifest_id' }, files: [] },
 ];
 
 /** Every table the copy leaves behind, with the reason (Git Issue #84 "Does not move"). */
@@ -59,10 +67,7 @@ export const LEFT_BEHIND: Readonly<Record<string, string>> = {
   revisions: 'publish history: prod publishes its own first revision',
   publishing_state: 'old-model delivery status',
   manifests: 'old-model curated manifests',
-  // Not a proof of concept: the language asset set and Publish read the requirement lists. Leaving them behind is an
-  // open review finding (Git Issue #84, docs/content-copy.md (c)), not a design choice.
-  engine_requirement_versions: 'requirement lists: not copied yet (open finding, Git Issue #84); re-import them on the target',
-  requirement_activations: 'requirement lists: not copied yet (open finding, Git Issue #84); re-import them on the target',
+  game_manifest_steps: "the manifests' one-time start-up steps (#121 T042): each environment records its own",
 };
 
 /** The public content store's keys of a content item's pack (a prefix) and icon (spec 028). */

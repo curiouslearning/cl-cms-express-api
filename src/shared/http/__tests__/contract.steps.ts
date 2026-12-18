@@ -148,7 +148,7 @@ const securityMismatches = (doc: Contract, mounted: Map<string, Access>): string
   return mismatches;
 };
 
-const steps: StepDefinitions = ({ given, then }) => {
+const steps: StepDefinitions = ({ given, when, then }) => {
   let contract: Contract;
   /** `METHOD path` → access level of the mount that serves it. */
   let mounted: Map<string, Access>;
@@ -274,28 +274,72 @@ const steps: StepDefinitions = ({ given, then }) => {
     expect(documented().has(`POST ${mountPath}`)).toBe(true);
   });
 
-  // Spec 032 (QA T012): the codes a feature throws must be documented. Scoped to revisions; other features are not
-  // checked here yet.
-  let thrownCodes: string[] = [];
+  // Spec 110 (spec 032's check covered the revisions folder only): the error codes the API sends, read from its
+  // source. A code counts when it is the first string an error's constructor or the error handler's envelope gets,
+  // in any quotes, after an optional status (a number or a variable); in the error handler every code written counts,
+  // because it also picks codes by status.
+  // Test folders are left out (their helpers make up codes). A code passed as a variable is not seen, so a code is
+  // written as a string where its error is built (DEVSPEC 7.2): today only CodedConflictError and
+  // UnprocessableEntityError (whose callers give the string), OAuthError (not the envelope) and the state machine's
+  // MCP tool (which passes on INVALID_TRANSITION) take a code as a variable. Checking both ways keeps either check
+  // from passing on an empty search.
+  const ERROR_HANDLER = 'src/shared/http/error-handler.ts';
+  const CODE_ARGUMENT = /\b(?:super|AppError|CodedConflictError|UnprocessableEntityError|envelope)\(\s*(?:[^,'"`()]+,\s*)?(['"`])([A-Z][A-Z0-9_]+)\1/g;
+  const CODE_LITERAL = /(['"`])([A-Z][A-Z0-9_]+)\1/g;
 
-  then(/^the error codes thrown in "(.*)" should be "(.*)"$/, (folder: string, expected: string) => {
-    const dir = path.resolve(__dirname, '../../../..', folder);
-    const constructor = /(?:super\(\s*(?:\d{3},\s*)?|CodedConflictError\(\s*|UnprocessableEntityError\(\s*)'([A-Z][A-Z0-9_]+)'/g;
+  /** The codes `pattern` finds in `text` (each match's second group: the code without its quotes). */
+  const codesIn = (text: string, pattern: RegExp): string[] => [...text.matchAll(pattern)].flatMap((match) => (match[2] ? [match[2]] : []));
+
+  /** Every `.ts` file under `dir`, in every folder but the `__tests__` ones. */
+  const sourceFiles = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) return entry.name === '__tests__' ? [] : sourceFiles(file);
+      return entry.name.endsWith('.ts') ? [file] : [];
+    });
+
+  let sentCodes: string[] = [];
+
+  given(/^the error codes the API sends, read from "(.*)" with the tests left out$/, (folder: string) => {
+    const root = path.resolve(__dirname, '../../../..');
     const codes = new Set<string>();
-    for (const name of readdirSync(dir).filter((file) => file.endsWith('.ts'))) {
-      for (const match of readFileSync(path.join(dir, name), 'utf8').matchAll(constructor)) if (match[1]) codes.add(match[1]);
+    for (const file of sourceFiles(path.join(root, folder))) {
+      const pattern = path.relative(root, file).split(path.sep).join('/') === ERROR_HANDLER ? CODE_LITERAL : CODE_ARGUMENT;
+      for (const code of codesIn(readFileSync(file, 'utf8'), pattern)) codes.add(code);
     }
-    thrownCodes = [...codes].sort();
-    expect(thrownCodes).toEqual(expected.split(', '));
+    sentCodes = [...codes].sort();
+    // Each scenario stands on its own: an empty search would pass "each of them should be in the enum".
+    expect(sentCodes.length).toBeGreaterThan(0);
   });
 
-  then("each of them should be in the Error schema's code enum", () => {
+  let foundCodes: string[] = [];
+
+  // Gherkin turns `\n` in a table cell into a line break, so the source may span lines.
+  when(/^the error codes are read from the source ([\s\S]*)$/, (source: string) => {
+    foundCodes = codesIn(source, CODE_ARGUMENT);
+  });
+
+  then(/^the codes found should be "(.*)"$/, (found: string) => {
+    expect(foundCodes).toEqual(found === '' ? [] : found.split(', '));
+  });
+
+  /** The `Error` schema's `code` enum. */
+  const errorCodeEnum = (): unknown[] => {
     const doc = contract as unknown as Record<string, unknown>;
     const at = (value: unknown, key: string): unknown => (isRecord(value) ? value[key] : undefined);
-    const errorProperties = at(at(at(at(at(at(doc['components'], 'schemas'), 'Error'), 'properties'), 'error'), 'properties'), 'code');
-    const documented = at(errorProperties, 'enum');
+    const codeSchema = at(at(at(at(at(at(doc['components'], 'schemas'), 'Error'), 'properties'), 'error'), 'properties'), 'code');
+    const documented = at(codeSchema, 'enum');
     if (!Array.isArray(documented)) throw new Error('The Error schema has no code enum');
-    expect(thrownCodes.filter((code) => !documented.includes(code))).toEqual([]);
+    return documented;
+  };
+
+  then("each of them should be in the Error schema's code enum", () => {
+    const documented = errorCodeEnum();
+    expect(sentCodes.filter((code) => !documented.includes(code))).toEqual([]);
+  });
+
+  then("every code in the Error schema's code enum should be one of them", () => {
+    expect(errorCodeEnum().filter((code) => typeof code !== 'string' || !sentCodes.includes(code))).toEqual([]);
   });
 
   then('every operation should declare its roles', () => {

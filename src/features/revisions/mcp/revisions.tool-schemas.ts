@@ -118,6 +118,31 @@ const languageChange = z.object({
   orderTruncated: z.boolean().describe('True when a side of order was cut to maxItems.'),
 });
 
+/** #121 FR-026: the preview's rollback warning, its apps capped like every other list. */
+const rollbackWarning = z
+  .object({
+    code: z.literal('REPUBLISHES_CURRENT_PINS'),
+    liveRevision: z.number(),
+    rollbackOf: z.number(),
+    message: z.string(),
+    apps: z
+      .array(
+        z.object({
+          langCode: z.string(),
+          appId: z.string(),
+          title: z.string().describe(TYPED_TEXT),
+          packs: z.array(z.object({ kind: z.enum(PACK_KINDS), live: packSide, pinned: packSide.unwrap() })),
+        }),
+      )
+      .describe('Each app whose pinned packs differ from the live files, with the live and the pinned pack (at most maxItems).'),
+    appsTotal: total('apps'),
+    appsTruncated: truncated('apps', 'appsTotal'),
+  })
+  .optional()
+  .describe(
+    "Only when the live revision is a rollback and some app's pinned versions differ from the live files: publishing now sends the manifests' current pins again. It informs; it never stops a Publish. With language: that language's apps only, left out when none.",
+  );
+
 const pending = z
   .object({
     comparedTo: z
@@ -136,6 +161,7 @@ const pending = z
       .describe('Apps switched on in an active language that the next Publish would leave out, and why (at most maxItems).'),
     problemsTotal: total('problems'),
     problemsTruncated: truncated('problems', 'problemsTotal'),
+    rollbackWarning,
   })
   .nullable()
   .describe('What the next Publish would change, as GET /api/revisions/preview answers it; null when the preview failed (pendingError).');

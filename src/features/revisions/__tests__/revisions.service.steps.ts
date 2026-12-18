@@ -4,7 +4,7 @@ import { generateV2Files, type V2Snapshot } from '@/features/v2-publish';
 import { AppError } from '@/shared/http/errors';
 import { createMemoryObjectStore, type ObjectStore, type PutOptions } from '@/shared/storage/object-store';
 import { featurePath } from '@test/support/test-app';
-import type { RevisionRecord, RevisionsRepository } from '../revisions.repository';
+import { TIMED_OUT_ERROR, type RevisionRecord, type RevisionsRepository } from '../revisions.repository';
 import { createMockRevisionsRepository } from '../revisions.repository.mock';
 import { createRevisionsService, type RevisionsService } from '../revisions.service';
 import type { Revision, RevisionPreview, RevisionState } from '../revisions.types';
@@ -41,7 +41,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let loaderError: string | undefined;
   let loseAt: 'first-write' | 'index' | 'finish' | undefined;
   let shutdownAt: 'first-write' | 'after-language-files' | undefined;
-  let finishFails: boolean;
+  /** How recording the outcome fails (Git Issue #71): before the write, after it, or after a take-over. */
+  let finishFails: 'before' | 'after-recorded' | 'after-taken-over' | undefined;
+  let failFails: boolean;
   let runningSince: Date | undefined;
 
   let repository: RevisionsRepository;
@@ -68,7 +70,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     loaderError = undefined;
     loseAt = undefined;
     shutdownAt = undefined;
-    finishFails = false;
+    finishFails = undefined;
+    failFails = false;
     runningSince = undefined;
     service = undefined;
   };
@@ -79,7 +82,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       snapshotRows.map((row) => {
         const code = row['code'] ?? '';
         const nativeName = row['nativeName'];
-        return snapshotLanguage(code, appsOf(code, row['apps'] ?? '', row['title']), {
+        const enginePack = row['enginePack'];
+        const apps = appsOf(code, row['apps'] ?? '', row['title']).map((app) =>
+          enginePack === undefined ? app : { ...app, packs: app.packs.map((pack) => (pack.kind === 'engine' ? { ...pack, id: enginePack } : pack)) },
+        );
+        return snapshotLanguage(code, apps, {
           status: (row['status'] ?? 'active') as 'active' | 'draft' | 'retired',
           ...(nativeName === undefined ? {} : { nativeName: nativeName === '(empty)' ? '' : nativeName }),
         });
@@ -100,9 +107,15 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         return base.holds(number);
       },
       finish: async (number, outcome) => {
-        if (finishFails) throw new Error('connection to the database was lost');
+        if (finishFails === 'after-recorded') await base.finish(number, outcome);
+        if (finishFails === 'after-taken-over') await base.fail(number, { finishedAt: outcome.finishedAt, error: TIMED_OUT_ERROR, files: null, summary: null });
+        if (finishFails !== undefined) throw new Error('connection to the database was lost');
         if (loseAt === 'finish') return undefined;
         return base.finish(number, outcome);
+      },
+      fail: async (number, outcome) => {
+        if (failFails) throw new Error('connection to the database was lost again');
+        return base.fail(number, outcome);
       },
     };
     if (runningSince) {
@@ -207,6 +220,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         warnings: [],
         error: state === 'failed' ? { code: 'NOTHING_TO_PUBLISH', message: 'seeded' } : null,
         rollbackOf: null,
+        manifests: null,
       };
     });
   });
@@ -237,9 +251,44 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       warnings: [],
       error: null,
       rollbackOf: null,
+      manifests: null,
     });
     // Its packs and icons are in the bucket, whatever the CMS has now.
     for (const key of published.languages.flatMap((entry) => entry.apps.apps.flatMap(referencedPaths))) preloaded.set(key, '{}');
+  });
+
+  /** #121 T020: a rollback that stored its target's files (restamping changes only `revision`, which no diff reads). */
+  given(/^revision (\d+) is a rollback of revision (\d+)$/, (number: string, target: string) => {
+    const from = seed.find((row) => row.number === Number(target));
+    if (!from) throw new Error(`No revision ${target}`);
+    seed.push({ ...structuredClone(from), number: Number(number), rollbackOf: Number(target) });
+  });
+
+  /** #121 T020: many languages, `l001` to `lNNN`, each with "ftm". */
+  given(/^revision (\d+) published (\d+) languages$/, (number: string, count: string) => {
+    const codes = Array.from({ length: Number(count) }, (_, i) => `l${String(i + 1).padStart(3, '0')}`);
+    const published = snapshotOf(codes.map((code) => snapshotLanguage(code, appsOf(code, 'ftm', undefined))), Number(number), at('09:00').toISOString());
+    const files = [...generateV2Files(published).entries()].map(([path, text]) => ({ path, json: JSON.parse(text) as unknown }));
+    seed.push({
+      number: Number(number),
+      state: 'published',
+      startedBy: 'editor@curiouslearning.org',
+      bucket: 'memory',
+      startedAt: at('09:00'),
+      finishedAt: at('09:00'),
+      files: [...files.filter((file) => file.path !== indexPath()), ...files.filter((file) => file.path === indexPath())],
+      summary: { languageCount: codes.length, appCount: codes.length },
+      warnings: [],
+      error: null,
+      rollbackOf: null,
+      manifests: null,
+    });
+    snapshotRows = codes.map((code) => ({ code, status: 'active', apps: 'ftm' }));
+  });
+
+  given(/^those (\d+) languages now pin the engine pack "(.*)"$/, (count: string, id: string) => {
+    expect(snapshotRows).toHaveLength(Number(count));
+    snapshotRows = snapshotRows.map((row) => ({ ...row, enginePack: id }));
   });
 
   /** Damages a seeded revision's stored files (spec 036 T010). */
@@ -301,7 +350,19 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   given('recording the outcome fails with a database error', () => {
-    finishFails = true;
+    finishFails = 'before';
+  });
+
+  given('recording the outcome fails with a database error after the record was written', () => {
+    finishFails = 'after-recorded';
+  });
+
+  given('recording the outcome fails with a database error after another publish took the revision over', () => {
+    finishFails = 'after-taken-over';
+  });
+
+  given('recording a failure fails with a database error too', () => {
+    failFails = true;
   });
 
   // Act -----------------------------------------------------------------------------------------------------------
@@ -317,7 +378,20 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     }
   });
 
-  then('the preview should match:', (json: string) => {
+  then('the preview should have no rollback warning', () => {
+    expect(refusal).toBeUndefined();
+    expect(preview).toBeDefined();
+    expect(preview).not.toHaveProperty('rollbackWarning');
+  });
+
+  then(/^the rollback warning should list (\d+) apps of (\d+), the first for "(.*)"$/, (listed: string, total: string, first: string) => {
+    expect(refusal).toBeUndefined();
+    expect(preview?.rollbackWarning?.apps).toHaveLength(Number(listed));
+    expect(preview?.rollbackWarning?.appsTotal).toBe(Number(total));
+    expect(preview?.rollbackWarning?.apps[0]?.langCode).toBe(first);
+  });
+
+    then('the preview should match:', (json: string) => {
     expect(refusal).toBeUndefined();
     expect(preview).toMatchObject(JSON.parse(json) as object);
   });
@@ -370,6 +444,34 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     }
   });
 
+  /** The same service and repository as the publish before, with the database working again (Git Issue #71). */
+  when(/^"(.*)" publishes again, the database working again$/, async (email: string) => {
+    if (!service) throw new Error('No publish has run yet');
+    finishFails = undefined;
+    failFails = false;
+    answer = undefined;
+    refusal = undefined;
+    try {
+      answer = await service.publish(email);
+    } catch (error: unknown) {
+      refusal = error;
+    }
+  });
+
+  /** The same service and repository as the rollback before, with the database working again (Git Issue #71). */
+  when(/^"(.*)" rolls back to revision (\d+) again, the database working again$/, async (email: string, number: string) => {
+    if (!service) throw new Error('No rollback has run yet');
+    finishFails = undefined;
+    failFails = false;
+    answer = undefined;
+    refusal = undefined;
+    try {
+      answer = await service.rollback(Number(number), email);
+    } catch (error: unknown) {
+      refusal = error;
+    }
+  });
+
   // Assert --------------------------------------------------------------------------------------------------------
 
   then(/^the publish should answer revision (\d+) "published" with (\d+) languages? and (\d+) apps?$/, (number: string, languages: string, apps: string) => {
@@ -396,6 +498,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and(/^the error message should mention "(.*)"$/, (text: string) => {
     expect(appError().message).toContain(text);
+  });
+
+  and(/^the error message should not mention "(.*)"$/, (text: string) => {
+    expect(appError().message).not.toContain(text);
   });
 
   and('the error details should be:', (json: string) => {
@@ -517,9 +623,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect((await stored(Number(number))).error).toEqual({ code: appError().code, message: appError().message, details: { ...answered, cause } });
   });
 
-  and(/^the logger should have one error line naming revision (\d+)$/, (number: string) => {
-    expect(errorLines).toHaveLength(1);
-    expect(errorLines[0]?.fields?.['revision']).toBe(Number(number));
+  and(/^the logger should have (\d+) error lines? naming revision (\d+)$/, (count: string, number: string) => {
+    expect(errorLines).toHaveLength(Number(count));
+    for (const line of errorLines) expect(line.fields?.['revision']).toBe(Number(number));
   });
 
   /** After a publish, the status of the same service; else of a fresh one over the arranged revisions. */

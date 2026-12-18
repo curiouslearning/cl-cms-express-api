@@ -44,6 +44,15 @@ Feature: Content items repository contract
     When I delete the items ""
     Then 0 items should have been deleted
 
+  Scenario: Deleting unless pinned keeps the versions a manifest pins and names them, in one step (#121 review)
+    Given the item "06" is pinned by a manifest
+    When I delete the items "05, 05, 06, nope" unless pinned
+    Then the items "05" should have been deleted and "06" kept as pinned
+    And the item "05" should not exist
+    And the item "06" should be version 2 of "ftm" in "development"
+    When I delete the items "" unless pinned
+    Then the items "" should have been deleted and "" kept as pinned
+
   Scenario: Versions continue from the highest existing version and are never handed out twice
     Then the next version of "lang" "ftm" "" "fr" should be 3
     And the next version of "lang" "ftm" "" "fr" should be 4

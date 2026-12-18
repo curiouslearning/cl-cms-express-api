@@ -1,13 +1,13 @@
 ---
 id: game-developer-spec
 title: Curious Learning game developer specification
-version: 2.1
-updated: 2026-12-11
+version: 2.3
+updated: 2026-12-18
 ---
 
 # Curious Learning game developer specification
 
-**Version 2.1 · 2026-12-11** · Owner: Curious Learning engineering · Source: `docs/game-developer-spec/` in the CMS API
+**Version 2.3 · 2026-12-18** · Owner: Curious Learning engineering · Source: `docs/game-developer-spec/` in the CMS API
 repository · Public copy: `GET /api/public/developer-spec/game-developer-spec` on the CMS API · MCP tool:
 `developer_spec_get`
 
@@ -40,8 +40,8 @@ game is an ordinary web build (HTML, JS, CSS, assets) that has been made to work
    can ship in it.
 
 **How it reaches children.** You (or your AI agent) upload the ZIPs to the CMS with a personal token. Curious Learning
-staff check them and press **Publish** (a new app is on by default; staff can switch it off or reorder it per language). Phones pick up the new content the next
-time they are online.
+staff check them, add your game to the language's manifest or move its pins to your new upload, and press **Publish**
+(an upload does not ship by itself, 11.8). Phones pick up the new content the next time they are online.
 
 **What you need from Curious Learning.** A CMS account or a personal MCP token, an agreed engine slug (a short
 permanent name such as `wordgarden`), an agreed `sub_app_id` for data reporting, and the language codes your game will
@@ -577,14 +577,15 @@ what it needs from that library (section 9). Exporting library content into your
 today (how to get it: ask Curious Learning; an export format is **to confirm**).
 
 8.4 **Language asset sets.** Each published language file lists `assets[]`: `{ key, type, size }` for every library
-item that a published app's requirements rule matches, and every letter or word a gameplay data document of that
-language references. `key` is `<lang>.<type>.<slug>`; `type` is `grapheme`, `phoneme`, `syllable`, `word` or
+item that a published app's requirements rule matches, and every letter, syllable, word or sentence a gameplay data
+document of that language references. `key` is `<lang>.<type>.<slug>`; `type` is `grapheme`, `phoneme`, `syllable`, `word` or
 `sentence`. It informs only; nothing is downloaded from it in Manifest v2.0.
 
 8.5 **Gameplay data and phonics media come from your language pack.** Games MUST read app contents (levels, texts) and
 phonics media from their own language pack, never live from the CMS API, so they work offline. Note: the CMS still
-serves gameplay data documents (`/api/public/contents/<id>`) and phonics audio (`/api/public/graphemes/…`,
-`/api/public/words/…`) publicly for existing web games, and how gameplay data edited in the CMS gets into a language
+serves gameplay data documents (`/api/public/contents/<id>`) and the recordings they reference
+(`/api/public/graphemes/…`, `/api/public/words/…`, `/api/public/syllables/…`, `/api/public/sentences/…`) publicly for
+existing web games, and how gameplay data edited in the CMS gets into a language
 pack is an open question (CLT-226): **to confirm** before you build anything that depends on it.
 
 ---
@@ -787,10 +788,14 @@ needs a `payload_version` bump and a container release: avoid it.
 4. Layout B: reserve each core slug and upload each core ZIP (11.5).
 5. Upload each language pack with its icon (11.6).
 6. Check the upload and the language's requirements (11.7).
-7. Curious Learning staff press **Publish**; phones get it (11.8).
+7. Curious Learning staff add your game to the language's manifest, or move its pins to your new upload, then press
+   **Publish**; phones get it (11.8).
 
-There is no "promote to production" step: **the newest upload of each engine, core and language pack is what the next
-Publish ships.** Upload only what you want to go live.
+There is no "promote to production" step, and **an upload does not ship by itself.** Each language has a **language
+manifest** in the CMS: the list of its games, in display order, with the version of each part (engine, core, language
+pack) that every game ships, its **pinned** version. Publish ships what the language manifests pin. A new upload ships
+only once Curious Learning staff add the game to the language's manifest (its first language pack there) or move the
+pin to the new version (11.8). Tell staff which versions you want to go live.
 
 ### 11.2 Access
 
@@ -879,12 +884,19 @@ curl --fail-with-body -sS --max-time 900 https://<cms-api>/api/content-items \
 - `langCode` MUST already exist in the CMS; an unknown code is refused (ask Curious Learning to add the language).
 - Layout B: add `--form-string bookSlug=<coreSlug>` (required for a 3-tier engine, refused for a 2-tier one).
 - The engine MUST have been uploaded first, and, for Layout B, the core slug reserved. A language pack uploaded before
-  its core ZIP is accepted, but its app is left out of Publish until the core ZIP is there: upload the core first.
+  its core ZIP is accepted, but its app cannot ship until the core ZIP is there and pinned: a game added before its core
+  has no core pin and stays out of Publish until staff pin the core. Upload the core first.
 
 ### 11.7 Check your upload
 
-- `content_items_list` / `content_items_get` (MCP, any token): every version with `newest` (what the next Publish
-  would ship for its slot) and `inLiveRevision` (what phones have now).
+- `content_items_list` / `content_items_get` (MCP, any token): every version with `newest` (the newest version of its
+  slot; it no longer means that the next Publish ships it), `pinnedBy` (the manifests that pin this version, each
+  `{ id, name, langCode }`; absent when none does) and `inLiveRevision` (what phones have now). A version that a
+  language manifest pins is what the next Publish ships for that language.
+- `game_manifests_get` with `{ "language": "<code>" }` (MCP, any token): the language's manifest. Each game shows, per
+  part, the `pinned` version, the `newest` version and `newerAvailable` (a newer upload is not pinned yet); `available`
+  lists the games with a ready (fully stored) language pack in that language that the manifest does not list yet. `game_manifests_list`
+  lists the manifests.
 - `requirements_check` (9.4) for each language you target.
 - Ask Curious Learning staff to preview the app in the CMS: its in-browser preview merges your packs as the phone
   does.
@@ -905,12 +917,33 @@ Phones never read the CMS API. They read static files from Curious Learning's co
 Each app in a language file has `id` (e.g. `ftm::spanish`), `engine`, `book`, `title`, `url` (your template, filled),
 `orientation`, `userType`, `cacheable`, `icon` and `packs` (engine, then core, then lang, each `{ kind, id, size }`).
 
-- **Publish** is a staff action in the CMS web app. It writes the language files for every active language with at
-  least one visible app, then `index.json`. Your upload changes nothing on phones until the next Publish.
-- Every language pack you upload makes an app in that language, **on by default**: the next Publish ships it if the
-  language is active in the CMS and nothing is missing (the engine and its settings: a filled URL and a user type; the
-  core for a Layout B app; the language pack and its icon). Staff can switch an app off, retitle it or reorder it per
-  language. Do not upload a language pack before it is ready to ship.
+- **Publish** is a staff action in the CMS web app. It builds each language file from that language's manifest and
+  writes the files for every active language with at least one visible app (in the manifest, switched on, nothing
+  missing), then `index.json`. Your upload changes nothing on phones until staff pin it and press Publish.
+- **A game's first language pack in a language** does not add the game to that language. The game is shown to staff
+  as available to add. When staff add it, each part is pinned to its newest ready version (on the Apps tab, the
+  newest if none is ready yet, which then shows as a problem) and the game goes to the end of the list, switched on;
+  the next Publish ships it if the language is active in the CMS and nothing is missing (the engine
+  and its settings: a filled URL and a user type; the core for a Layout B app; the language pack and its icon).
+  Staff can switch a game off, retitle it or reorder it per language.
+- **A later upload** (a new engine, core or language pack version) changes no pin, so it does not ship until staff
+  move the pin to it. Today staff move a pin in one of two ways:
+  - the CMS API route `PUT /api/game-manifests/<manifest id>/entries/<appKey>/pins/<kind>` with
+    `{ "itemId": "<version id>" }` (an editor; `kind` is `engine`, `core` or `lang`; the version must be a stored
+    version of that same part);
+  - on the language's **Apps** tab in the CMS web app, by removing the game and adding it back. That pins the newest
+    ready version of every part (the newest if none is ready yet, which then shows as a problem), and it moves the
+    game to the end of the list: staff then move it back into place.
+
+  A page in the CMS web app for viewing and moving pins (Git Issue #123) is planned and not built yet.
+- **A pinned version cannot be deleted**: the CMS refuses with `VERSION_IS_PINNED` and names the manifests that pin it.
+  Staff move the pin first. If a pinned version is gone all the same, that game shows the problem
+  `pinned-version-missing` in the Publish preview, and Publish leaves the game out and ships the rest of the language;
+  a language left with no visible app is not published.
+- **Rollback** puts the files of an earlier revision back and changes no manifest. The next Publish after a rollback
+  ships the pinned versions again, not the rolled-back ones; the Publish preview warns about it
+  (`REPUBLISHES_CURRENT_PINS`, with the apps whose pinned packs differ from the live files). To keep the rolled-back
+  versions, staff move the pins back first.
 - After a Publish, phones pick up the new language files and download packs they don't have yet when they are online
   (how and when the parent app refreshes: **to confirm**).
 - How the parent app reads these files (order, checksums, change detection, rollback, stable fields), with sample
@@ -931,13 +964,15 @@ claude mcp add --transport http cl-cms https://<cms-api>/api/mcp --header "Autho
 | `engine_slugs_list`, `engine_slugs_create` | any / upload | Check and reserve engine slugs (11.3) |
 | `core_slugs_list`, `core_slugs_create` | any / upload | Check and reserve core slugs (11.5) |
 | `engines_list`, `engines_get`, `engines_list_cores` | any | Engines, their settings and cores |
-| `content_items_list`, `content_items_get` | any | Your uploaded versions (11.7) |
+| `content_items_list`, `content_items_get` | any | Your uploaded versions and the manifests that pin them (11.7) |
+| `game_manifests_list`, `game_manifests_get` | any | The manifests and the versions they pin (11.7) |
 | `requirements_get`, `requirements_check`, `requirements_list_missing` | any | Your requirements in force; a language's check (9.4); what your game still needs in a language |
 | `languages_list`, `languages_get` | any | Language codes and their status |
 | `library_*` reads | any | A language's library (letters, sounds, words, …) |
 | `apps_list`, `app_contents_*` | any / edit | Schema apps and their gameplay data (9.1) |
 
-Uploading, publishing, promoting and deleting are not tools. Rate limits: 120 requests and 30 writes a minute per token
+Uploading, moving pins, publishing, promoting and deleting are not tools for a game team (no `game_manifests_*` tool
+changes a manifest). Rate limits: 120 requests and 30 writes a minute per token
 owner. The complete catalogue is in the CMS repository's `docs/mcp-tools.md`; `tools/list` shows what your token can
 call.
 
@@ -1020,7 +1055,8 @@ Open `build/index.html?cr_lang=<code>&cr_child_id=test-child` from `file://` in 
     /api/content-items` `kind=engine` (first time: `title`, `urlTemplate`, `hasCoreLevel`) → Layout B:
     `core_slugs_create` + `kind=core` per unit → `kind=lang` + `icon` per language → `content_items_list` and
     `requirements_check`.
-13. No promote step: the newest upload ships on the next **Publish**, which Curious Learning staff press. Nothing
+13. No promote step, and an upload does not ship by itself: Curious Learning staff add the game to the language's
+    manifest (first time) or move its pin to the new version (`pinnedBy` shows it), then press **Publish**. Nothing
     reaches phones before that.
 
 ---
@@ -1062,6 +1098,15 @@ Statements Curious Learning has not verified against the current CMS and parent 
 
 ## Changelog
 
+- **2.3 — 2026-12-18** — Uploads ship through the language manifests (Git Issue #121): each language's manifest pins
+  the version of each part of every game, and Publish ships the pins. 11.1 and 13 item 13 drop "the newest upload
+  ships on the next Publish"; 11.6 says a game cannot ship before its core; 11.7 explains `newest` (no longer what
+  ships), `pinnedBy` and `game_manifests_get`; the overview and 11.8 replace "on by default" with adding a game and moving a pin (the
+  API route, or removing and re-adding a game on the Apps tab, which moves it to the end; the Manifests page, Git
+  Issue #123, is not built yet), `VERSION_IS_PINNED`, a missing pinned version, and the rollback warning; 11.9 lists
+  `game_manifests_list` and `game_manifests_get`.
+- **2.2 — 2026-12-17** — Gameplay data documents can reference syllables and sentences of the language library (issue
+  #114): 8.4 lists them in the language asset set, and 8.5 names their public recording URLs.
 - **2.1 — 2026-12-11** — Added the companion document `parent-app-contract` (how the parent app reads the Manifest v2
   files, with sample files); named in the header and in 11.8 (issue #87). 11.9 lists `requirements_list_missing`: what
   a game still needs in a language's library (issue #86).

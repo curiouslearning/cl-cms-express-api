@@ -31,7 +31,7 @@ export function deploymentNameProblem(value: string): string | undefined {
 }
 
 /** The deployment the database is marked with, or null (no marker, or no table yet). */
-export async function deploymentOf(db: Database): Promise<string | null> {
+export async function deploymentOf(db: Pick<Database, 'execute'>): Promise<string | null> {
   // Two queries: a statement naming a table that does not exist fails when parsed, whatever its CASE says.
   const exists = await db.execute<{ found: boolean }>(sql`select to_regclass('cms_deployment.marker') is not null as found`);
   if (exists.rows[0]?.found !== true) return null;

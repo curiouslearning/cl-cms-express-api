@@ -31,6 +31,7 @@ const seedRow = (row: Record<string, string>): RevisionRecord => {
     warnings: [],
     error: state === 'failed' ? { code: 'NOTHING_TO_PUBLISH', message: 'seeded' } : null,
     rollbackOf: row['rollbackOf'] === undefined ? null : Number(row['rollbackOf']),
+    manifests: null,
   };
 };
 
@@ -128,9 +129,14 @@ export const revisionsRepositoryContract =
           files: TWO_FILES,
           summary: { languageCount: Number(languages), appCount: Number(apps) },
           warnings: [{ code: code as 'CDN_PURGE_FAILED', message: 'The CDN cache could not be cleared: boom' }],
+          manifests: [{ langCode: 'sw', manifestId: 'm-sw', version: 7 }],
         });
       },
     );
+
+    then(/^revision (\d+) should record the manifest "(.*)" at version (\d+) for "(.*)"$/, async (number: string, id: string, version: string, lang: string) => {
+      expect((await repo.findByNumber(Number(number)))?.manifests).toEqual([{ langCode: lang, manifestId: id, version: Number(version) }]);
+    });
 
     when(/^revision (\d+) fails at (\S+) with the error "(.*)" and two files$/, async (number: string, time: string, code: string) => {
       answer = await repo.fail(Number(number), {

@@ -3,6 +3,8 @@ import type { ContentItemFilter, ContentItemRecord, ContentItemsRepository } fro
 import type { ContentKind, ContentStatus } from '../content-items.types';
 
 export type ContentItemsRepositoryFactory = () => Promise<ContentItemsRepository>;
+/** Makes a manifest pin the item, where the repository's pin check sees it (#121 review). */
+export type PinItem = (itemId: string) => Promise<void>;
 
 const FIXTURE_PREFIX = 'c0000000-0000-4000-8000-0000000000';
 /** "07" ⇄ the fixture id ending in 07; other ids are used as they are. */
@@ -59,7 +61,7 @@ const key = (kind: string, engineSlug: string, bookSlug: string, langCode: strin
 
 /** The contract every ContentItemsRepository implementation must pass (content-items.repository.feature). */
 export const contentItemsRepositoryContract =
-  (factory: ContentItemsRepositoryFactory): StepDefinitions =>
+  (factory: ContentItemsRepositoryFactory, pin: PinItem): StepDefinitions =>
   ({ given, when, then, and }) => {
     let repo: ContentItemsRepository;
     let result: unknown;
@@ -189,6 +191,19 @@ export const contentItemsRepositoryContract =
 
     then(/^(\d+) items should have been deleted$/, (count: string) => {
       expect(result).toBe(Number(count));
+    });
+
+    given(/^the item "(.*)" is pinned by a manifest$/, async (label: string) => {
+      await pin(toId(label));
+    });
+
+    when(/^I delete the items "(.*)" unless pinned$/, async (list: string) => {
+      result = await repo.deleteUnpinned(list === '' ? [] : list.split(', ').map(toId));
+    });
+
+    then(/^the items "(.*)" should have been deleted and "(.*)" kept as pinned$/, (deleted: string, pinned: string) => {
+      const ids = (text: string): string[] => (text === '' ? [] : text.split(', ').map(toId));
+      expect(result).toEqual({ deleted: ids(deleted), pinned: ids(pinned) });
     });
 
     then(

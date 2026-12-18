@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import type { ZodType } from 'zod';
 import { EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
-import { sendFile, withFile, type MediaLimits } from '@/shared/http/media-types';
+import { sendFile, sendPublicFile, withFile, type MediaLimits } from '@/shared/http/media-types';
 import type { TextAssetMedia } from './library.media';
 import type { TextAssetService } from './library.service';
 import { idParamsSchema, languageQuerySchema } from './library.validation';
@@ -78,5 +78,18 @@ export function createTextAssetRouter<V, C, U, R>({ service, createSchema, updat
     });
   }
 
+  return router;
+}
+
+/**
+ * Mounted at PUBLIC_SYLLABLE_AUDIO_PATH and PUBLIC_SENTENCE_AUDIO_PATH (Git Issue #114): a recording for games, with no
+ * credential, readable from any origin and revalidated on every read (the mount sets both), as a word's. Anyone with
+ * the link can fetch it (the accepted MVP risk of the word route; ids are random UUIDs).
+ */
+export function createPublicTextAssetAudioRouter<V, R>(media: TextAssetMedia<V, R>): Router {
+  const router = Router();
+  router.get('/:id/audio', async (req, res) => {
+    sendPublicFile(res, await media.audio(idParamsSchema.parse(req.params).id));
+  });
   return router;
 }

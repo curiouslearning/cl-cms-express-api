@@ -22,14 +22,14 @@ description: "Task list template for feature implementation"
 ## Commits (constitution Principle VIII)
 
 - One task = exactly one commit: the task's code, its tests, and its `[X]` in this file.
-- typecheck, lint, test:coverage and test:db MUST pass at every task commit (fast mode excepted, see the constitution); `git revert <sha>` undoes exactly one task.
+- typecheck, lint and the tests for the files a task touches MUST pass at its commit (fast mode, the default; CI on the pull request runs test:coverage, build and test:db; see the constitution); `git revert <sha>` undoes exactly one task.
 - Size each task so it can be green on its own; split or merge tasks here, not at commit time.
 - Subject: `<type>(<feature>): <TaskID> <imperative summary>`; body line: `Spec: specs/<feature>/tasks.md#<TaskID>`.
 - Spec artifacts are committed as `docs(<feature>): ...` before the first task commit. No squashing or rewriting task commits before review.
 
 ## Living documents (constitution, "Living Specs (SDAD) and Spec Kit")
 
-- The final phase MUST hold one task per document in `docs/specs/` that the change affects (`PRD.md`, `DEVSPEC.md`, `UISPEC.md`, `TESTSPEC.md`), each its own commit: the body, the `**Status:**` version, the `**Last updated:**` date and one change-log line.
+- The final phase MUST hold one task per document in `docs/specs/` that the change affects (`PRD.md`, `DEVSPEC.md`, `UISPEC.md`, `TESTSPEC.md`), each its own commit: the body and its change-log fragment `docs/specs/changes/<issue>-<document>.md`. No version, date, trace target, TESTSPEC count or change-log line by hand: `npm run specs:stamp` writes them in the branch's last commit, after merging `develop` (constitution, "Numbers at merge").
 - A document the change does not affect gets no task; the pull request description names it as "unchanged".
 
 ## Path Conventions
@@ -144,9 +144,9 @@ Examples of foundational tasks (adjust based on your project):
 **Purpose**: Improvements that affect multiple user stories
 
 - [ ] TXXX [P] Documentation updates in docs/
-- [ ] TXXX Update docs/specs/PRD.md (new or changed requirement ids, traceability table, version, date, change log)
-- [ ] TXXX Update docs/specs/DEVSPEC.md (sections for the changed behaviour, version, date, change log)
-- [ ] TXXX Update docs/specs/TESTSPEC.md (scenario counts and sections for the changed tests, version, date, change log)
+- [ ] TXXX Update docs/specs/PRD.md (new or changed requirement ids, traceability table; fragment `docs/specs/changes/<issue>-prd.md`)
+- [ ] TXXX Update docs/specs/DEVSPEC.md (sections for the changed behaviour; fragment `docs/specs/changes/<issue>-devspec.md`)
+- [ ] TXXX Update docs/specs/TESTSPEC.md (per-section scenario counts and sections for the changed tests; fragment `docs/specs/changes/<issue>-testspec.md`)
 - [ ] TXXX Update docs/specs/UISPEC.md (only if a page the API serves changed)
 - [ ] TXXX Code cleanup and refactoring
 - [ ] TXXX Performance optimization across all stories

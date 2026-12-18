@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { TYPED_TEXT } from '@/features/mcp';
 import { isJsonPointer } from '@/shared/json-pointer';
+import { REFERENCE_KINDS } from '../apps.definition';
 import {
   contentListQuerySchema,
   contentParamsSchema,
@@ -171,7 +172,7 @@ export const appSummaryOutputSchema = z.object({
 });
 
 /** A problem found when a schema was checked. */
-const problemOutputSchema = z.object({
+export const problemOutputSchema = z.object({
   code: z.string(),
   severity: z.string(),
   message: z.string(),
@@ -260,7 +261,7 @@ const contentVersionOutputSchema = z.object({
 
 const outdatedReferenceOutputSchema = z.object({
   path: z.string(),
-  type: z.enum(['grapheme', 'word', 'sound']),
+  type: z.enum(REFERENCE_KINDS),
   id: z.string(),
   reason: z.enum(['changed', 'missing', 'wrong-language', 'snapshot-stale']),
 });

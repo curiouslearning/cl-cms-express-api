@@ -16,3 +16,9 @@ Feature: MCP tokens service
   Scenario: A token without a stored end is listed as ending 90 days after its creation (spec 070)
     Given "editor@example.org" has a token created at "2026-10-01T00:00:00.000Z" without a stored end
     Then the token list of "editor@example.org" should show it ending at "2026-12-30T00:00:00.000Z"
+
+  Scenario: A token ends exactly 90 days after it is created when the clock moves while it is made (issue 142)
+    Given the clock reads "2026-12-11T09:00:00.000Z" and moves forward 1 ms each time it is read
+    When "editor@example.org" creates an "edit" token named "Laptop"
+    Then the returned token should be created at "2026-12-11T09:00:00.000Z" and end at "2027-03-11T09:00:00.000Z"
+    And the stored token should end at "2027-03-11T09:00:00.000Z"

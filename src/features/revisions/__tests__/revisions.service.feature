@@ -376,16 +376,61 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     And revision 1 should be "failed"
     And revision 1 should have the error "PUBLISH_INTERRUPTED"
 
-  Scenario: A database error while recording a written publish is logged with its number
+  Scenario: A written publish whose revision cannot be recorded says its files are live, and is recorded as failed (Git Issue #71)
     Given no revision exists
     And the CMS has the languages:
       | code | status | apps |
       | es   | active | ftm  |
     And recording the outcome fails with a database error
     When "editor@curiouslearning.org" publishes
-    Then the publish should fail with the unexpected error "connection to the database was lost"
-    And the logger should have one error line naming revision 1
+    Then the publish should be refused with 503 "PUBLISH_NOT_RECORDED"
+    And the error message should be "The files were published, but the revision could not be recorded. Publish again to record it."
+    And the error details should be:
+      """
+      { "revision": 1, "written": ["static/v2/languages/es.json"], "indexWritten": true, "liveChanged": true }
+      """
+    And the logger should have 1 error line naming revision 1
+    And revision 1 should be "failed"
+    And revision 1 should have recorded the same error details
+    And revision 1 should hold the files "static/v2/languages/es.json, static/v2/index.json" with 1 language and 1 app
+    When "editor@curiouslearning.org" publishes again, the database working again
+    Then the publish should answer revision 2 "published" with 1 language and 1 app
+
+  Scenario: When the failed record cannot be written either, the answer is the same and the revision stays running (Git Issue #71)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And recording the outcome fails with a database error
+    And recording a failure fails with a database error too
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 503 "PUBLISH_NOT_RECORDED"
+    And the logger should have 2 error lines naming revision 1
     And revision 1 should be "running"
+
+  Scenario: A record that went through despite its error answers the published revision (Git Issue #71)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And recording the outcome fails with a database error after the record was written
+    When "editor@curiouslearning.org" publishes
+    Then the publish should answer revision 1 "published" with 1 language and 1 app
+    And revision 1 should be "published"
+
+  Scenario: A revision taken over while its record failed answers that it was taken over after its files (Git Issue #71)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And recording the outcome fails with a database error after another publish took the revision over
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 409 "PUBLISH_TAKEN_OVER"
+    And the error details should be:
+      """
+      { "revision": 1, "written": ["static/v2/languages/es.json"], "indexWritten": true }
+      """
+    And revision 1 should have the error "PUBLISH_TIMED_OUT"
 
   Scenario: A shutdown seen before index.json stops there and says what is live (FR-017)
     Given no revision exists
@@ -451,6 +496,29 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     And the bucket file "static/v2/languages/es.json" should be revision 1's stored file with revision 3
     And the bucket file "static/v2/index.json" should be revision 1's stored file with revision 3
 
+  Scenario: A rollback whose revision cannot be recorded says to roll back to that revision again, not to publish (Git Issue #71)
+    Given no revision exists
+    And revision 1 published the languages "en, es"
+    And revision 2 published the languages "es"
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And recording the outcome fails with a database error
+    When "editor@curiouslearning.org" rolls back to revision 1
+    Then the publish should be refused with 503 "PUBLISH_NOT_RECORDED"
+    And the error message should be "The files of revision 1 were put back, but the rollback could not be recorded. Roll back to revision 1 again to record it."
+    And the error message should not mention "Publish again"
+    And the error details should be:
+      """
+      { "revision": 3, "written": ["static/v2/languages/en.json", "static/v2/languages/es.json"], "indexWritten": true, "liveChanged": true }
+      """
+    And revision 3 should be "failed"
+    And revision 3 should have recorded the same error details
+    When "editor@curiouslearning.org" rolls back to revision 1 again, the database working again
+    Then the rollback should answer revision 4, a rollback of 1, with the warnings:
+      | langCode | message                                                                                |
+      | en       | The language "en" is no longer in the CMS, but the rollback put it back for app users. |
+
   # Rollback hardening (spec 036 T010): only v2 files of their own path are written back, from a set with one index.
 
   Scenario Outline: A stored file set that is not a v2 publish is refused and recorded, and nothing is written (spec 036 T010)
@@ -474,3 +542,56 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
       | hold "static/v2/languages/es.json" for the language "en" | static/v2/languages/es.json         | /langCode |
       | have no index                                           | static/v2/index.json                | /         |
       | have two indexes                                        | static/v2/index.json                | /         |
+
+  # #121 Story 7 (T020): after a rollback the manifests still pin what they pinned, so the preview warns that publishing
+  # sends those pins again, naming each app whose pinned packs differ from the live (rolled-back) files. A row's
+  # "enginePack" is the engine pack its apps now pin.
+
+  Scenario: A rollback live with the same pins: no warning (#121 T020)
+    Given no revision exists
+    And revision 1 published the languages "es"
+    And revision 2 is a rollback of revision 1
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    When the preview is asked for
+    Then the preview should have no rollback warning
+
+  Scenario: A rollback live with other pins: the warning names the app and its pack, and only the apps that differ (#121 T020)
+    Given no revision exists
+    And revision 1 published the languages "en, es"
+    And revision 2 is a rollback of revision 1
+    And the CMS has the languages:
+      | code | status | apps | enginePack    |
+      | en   | active | ftm  | engine-ftm    |
+      | es   | active | ftm  | engine-ftm-12 |
+    When the preview is asked for
+    Then the preview should match:
+      """
+      { "comparedTo": { "number": 2, "rollbackOf": 1 },
+        "rollbackWarning": {
+          "code": "REPUBLISHES_CURRENT_PINS", "liveRevision": 2, "rollbackOf": 1,
+          "message": "The live files come from a rollback to revision 1. Publishing now sends the manifests' current pins again.",
+          "apps": [{ "langCode": "es", "appId": "ftm::es", "title": "Ftm",
+                     "packs": [{ "kind": "engine", "live": { "id": "engine-ftm", "version": null },
+                                 "pinned": { "id": "engine-ftm-12", "version": null } }] }],
+          "appsTotal": 1 } }
+      """
+
+  Scenario: An ordinary publish live: no warning, whatever the pins (#121 T020)
+    Given no revision exists
+    And revision 1 published the languages "es"
+    And the CMS has the languages:
+      | code | status | apps | enginePack    |
+      | es   | active | ftm  | engine-ftm-12 |
+    When the preview is asked for
+    Then the preview should have no rollback warning
+
+  Scenario: The warning lists at most 200 apps, with the total (#121 T020)
+    Given no revision exists
+    And revision 1 published 201 languages
+    And revision 2 is a rollback of revision 1
+    And those 201 languages now pin the engine pack "engine-ftm-12"
+    When the preview is asked for
+    Then the rollback warning should list 200 apps of 201, the first for "l001"
+

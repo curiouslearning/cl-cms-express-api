@@ -36,5 +36,11 @@ export const updateUserSchema = z
   .partial()
   .strict();
 
+/** Who `GET /api/users` lists (issue #117); `active` keeps the answer clients had before. */
+export const listUsersQuerySchema = z.object({
+  status: z.enum(['active', 'deactivated', 'all']).default('active'),
+});
+
+export type UserListStatus = z.infer<typeof listUsersQuerySchema>['status'];
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;

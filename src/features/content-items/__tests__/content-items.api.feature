@@ -275,3 +275,14 @@ Feature: Content items API
       { "langCode": "en" }
       """
     And every item in the response list should have "langCode" equal to "en"
+
+  Scenario: A version names the manifests that pin it; one nobody pins has no pinnedBy (#121 T026)
+    Given I am signed in as a contributor
+    When I GET "/api/content-items/c0000000-0000-4000-8000-000000000012"
+    Then the response status should be 200
+    And the response field "pinnedBy" should be a list of 1 item
+    And the response field "pinnedBy.0.langCode" should equal "en"
+    And the response field "pinnedBy.0.name" should equal "English"
+    When I GET "/api/content-items/c0000000-0000-4000-8000-000000000003"
+    Then the response field "pinnedBy" should be absent
+
