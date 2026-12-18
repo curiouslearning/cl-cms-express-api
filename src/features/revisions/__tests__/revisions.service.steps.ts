@@ -491,6 +491,16 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(JSON.stringify(audited)).not.toContain(text);
   });
 
+  then(/^the one audit entry should be a "(.*)" that failed with "([A-Z_]+)"$/, (kind: string, code: string) => {
+    expect(audited).toHaveLength(1);
+    expect(audited[0]).toMatchObject({ kind, outcome: 'failed', reason: { code } });
+  });
+
+  then(/^the one audit entry should be a "(.*)" that succeeded with revision (\d+)$/, (kind: string, number: string) => {
+    expect(audited).toHaveLength(1);
+    expect(audited[0]).toMatchObject({ kind, outcome: 'succeeded', revision: Number(number), reason: null });
+  });
+
   then(/^the publish should answer revision (\d+) "published" with (\d+) languages? and (\d+) apps?$/, (number: string, languages: string, apps: string) => {
     expect(refusal).toBeUndefined();
     expect(answer).toEqual({

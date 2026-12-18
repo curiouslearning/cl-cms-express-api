@@ -74,7 +74,7 @@ branch adds a migration). CI is the full run.
   slow store delays it by the tries; an entry can be lost if the process dies between the revision record and the
   append, or when all tries fail, when only the error log line `audit entry not recorded` holds it; an alert on that
   line belongs to the infra repo, not built here); PRD R-54 says best effort with the log fallback.
-- [ ] T013 [L1] `revisions.service` scenarios assert the audit entry of the edge cases the spec names:
+- [X] T013 [L1] `revisions.service` scenarios assert the audit entry of the edge cases the spec names:
   `PUBLISH_NOT_RECORDED` (failed; and the recovered record, `succeeded`), `PUBLISH_TAKEN_OVER`, and a new scenario for
   `ROLLBACK_TARGET_NOT_PUBLISHED`.
 
