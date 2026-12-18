@@ -1761,7 +1761,7 @@ paths:
       description: >-
         One entry per Publish and per rollback (and, with #122, per promote and demote): who (user id and email), when,
         the revision, the revision rolled back to, the languages sent with the manifest and manifest version of each,
-        and the outcome, with the reason when it failed. Entries are never changed or deleted: the log has no other
+        and the outcome (`succeeded`, `failed`, or `refused` for a bearer token stopped on publish or rollback), with the reason when it did not succeed. Entries are never changed or deleted: the log has no other
         route. Ties in time list the later-recorded entry first. Admins only, and session only: a bearer token gets 403
         `FORBIDDEN` ("This action requires a signed-in session"), whoever owns it.
       security:
@@ -6399,7 +6399,7 @@ components:
       properties:
         id: { type: string }
         kind: { type: string, enum: [publish, rollback, promote, demote] }
-        outcome: { type: string, enum: [succeeded, failed] }
+        outcome: { type: string, enum: [succeeded, failed, refused] }
         at: { type: string, format: date-time }
         actor:
           type: object

@@ -6,7 +6,7 @@
 |---|---|---|
 | `id` | text PK | `randomUUID()` from the service |
 | `kind` | text, check in (`publish`, `rollback`, `promote`, `demote`) | |
-| `outcome` | text, check in (`succeeded`, `failed`) | |
+| `outcome` | text, check in (`succeeded`, `failed`, `refused`) | |
 | `at` | timestamp(3) tz | the caller's clock at the outcome |
 | `actor_user_id` | text | `users.id`; no foreign key |
 | `actor_email` | text | the email at the time |

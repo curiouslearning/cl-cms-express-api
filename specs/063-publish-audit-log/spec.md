@@ -82,8 +82,10 @@ An admin reads the audit log, newest first, a page at a time, optionally narrowe
   recorded.
 - A publish taken over by the 10-minute rule: logged `failed` with `PUBLISH_TAKEN_OVER`.
 - An unexpected error: logged `failed` with `INTERNAL_ERROR` and the generic message, never the raw error text.
-- Requests refused before the service (no session, a token, a wrong role, a body that is not `{}`): not actions, not
-  logged (the request log has them).
+- A bearer token refused on publish or rollback (session-only routes): logged as `refused`, reason
+  `TOKEN_NOT_ALLOWED`, the token's owner as the actor, never the token (decided by the project owner on 2026-12-19).
+- Other requests refused before the service (a wrong role, a body that is not `{}`): not actions, not logged (the
+  request log has them).
 - A rollback to a revision recorded before #121 has no manifest list: its line lists the languages and no manifests.
 
 ## Requirements *(mandatory)*
@@ -92,8 +94,8 @@ An admin reads the audit log, newest first, a page at a time, optionally narrowe
 
 - **FR-001**: Every Publish and every rollback that reaches the revisions service MUST add exactly one line to the
   audit log, whatever its outcome.
-- **FR-002**: A line MUST hold: an id, its kind (`publish`, `rollback`, `promote`, `demote`), its outcome (`succeeded`
-  or `failed`), when (the publish clock's time at the outcome), who (the signed-in person's user id and email), the
+- **FR-002**: A line MUST hold: an id, its kind (`publish`, `rollback`, `promote`, `demote`), its outcome (`succeeded`,
+  `failed` or `refused`), when (the publish clock's time at the outcome), who (the signed-in person's user id and email), the
   revision number (or none when no revision was started), the revision rolled back to (rollback only), the language
   codes of the language files sent (in file order), each language's manifest id and manifest version when known, and,
   when failed, the reason's code and message.
@@ -136,6 +138,10 @@ An admin reads the audit log, newest first, a page at a time, optionally narrowe
 - Q: Which roles read the log? → A: Admins only, with a signed-in session only (decided by the project owner on
   2026-12-19: `GET /api/audit-log` is session-only, so an admin's MCP bearer token is refused). Neither the PRD nor
   the DEVSPEC names audit data; admins already see everything sensitive (users, all tokens).
+- Q: Is a bearer token's attempt to publish or roll back logged? → A: Yes (decided by the project owner on
+  2026-12-19), as outcome `refused` with reason `TOKEN_NOT_ALLOWED`, the actor being the token's owner; nothing of the
+  token is stored. The migration `0038` was regenerated for the new check constraint (unpushed, applied nowhere), not
+  followed by a `0039`. Other guard refusals (role, body) stay unlogged: the hook sits only before the session guard.
 - Q: Is a refused attempt (publish running, rollback target live or not published, unknown target) logged? → A: Yes,
   as `failed`: "every Publish" means every press that reached the service. Requests refused by the route's guards
   (session, role, body) are not.

@@ -1240,10 +1240,11 @@ Postgres (an admin reads, pages and filters; malformed queries 400; editors and 
 languages and its language manifest), one refused for a missing file (its revision and reason), one refused while
 another runs (no revision), a write failing part-way (the languages it was sending), a rollback that works (each of
 three actions one entry), a rollback to the live revision and to an unknown one (failed), the audit store refusing
-every write (the publish still answers 201 and the error log holds the entry), and requests refused by the route's
-guards (no entry). Elsewhere: one step in `revisions.service.feature` (§24: an unexpected error's entry is
-`INTERNAL_ERROR` without the error's text) and one scenario in `rollback.db.feature` (§34: a stored entry makes the
-rollback of 0038 need the flag). Tests added by #63: 26 scenarios (25 here, 1 in §34); none removed.
+every write (the publish still answers 201 and the error log holds the entry), a bearer token refused on publish and on rollback
+(`refused`, the token's owner, no token text in the log), and requests refused by a role or a body (no entry). Elsewhere: in `revisions.service.feature` (§24) one step (an unexpected error's entry is
+`INTERNAL_ERROR` without the error's text), the entry's check in the not-recorded, recovered and taken-over scenarios,
+and one scenario (a rollback to a revision that did not publish is logged as failed) and one scenario in `rollback.db.feature` (§34: a stored entry makes the
+rollback of 0038 need the flag). Tests added by #63: the scenarios of the four files here, one in `revisions.service.feature` (§24) and one in `rollback.db.feature` (§34); none removed.
 
 ## 44. Change log
 

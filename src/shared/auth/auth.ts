@@ -101,10 +101,13 @@ export type SessionGuard = RequestHandler & { readonly sessionOnly: true };
  * Must run after `requireAuth`. Refuses bearer credentials with 403 `FORBIDDEN` (token and user management; publish,
  * promotion and demotion, spec 024).
  */
+/** What a session-only route answers a bearer credential (403 `FORBIDDEN`). */
+export const SESSION_ONLY_MESSAGE = 'This action requires a signed-in session';
+
 export function requireSession(): SessionGuard {
   const guard: RequestHandler = (req, _res, next) => {
     if (currentUser(req).credential !== 'session') {
-      throw new ForbiddenError('This action requires a signed-in session');
+      throw new ForbiddenError(SESSION_ONLY_MESSAGE);
     }
     next();
   };

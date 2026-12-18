@@ -33,7 +33,7 @@ export const auditEntriesTable = pgTable(
   },
   (table) => [
     check('audit_entries_kind_check', sql`${table.kind} in ('publish', 'rollback', 'promote', 'demote')`),
-    check('audit_entries_outcome_check', sql`${table.outcome} in ('succeeded', 'failed')`),
+    check('audit_entries_outcome_check', sql`${table.outcome} in ('succeeded', 'failed', 'refused')`),
     index('audit_entries_at').on(table.at),
   ],
 );

@@ -11,7 +11,7 @@ import {
   type V2Validator,
 } from '@/features/v2-format';
 import { generateV2Files, V2GenerateError, type V2Snapshot, type V2SnapshotLanguage } from '@/features/v2-publish';
-import type { CurrentUser } from '@/shared/auth/auth';
+import { SESSION_ONLY_MESSAGE, type CurrentUser } from '@/shared/auth/auth';
 import type { CdnPurger } from '@/shared/cdn/cdn-purger';
 import { AppError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
 import { errorFields, type Logger } from '@/shared/http/logging';
@@ -133,6 +133,11 @@ export interface RevisionsService {
    * revision or throws an `AppError` (404 unknown, 409 not published, live or a publish running).
    */
   rollback: (number: number, by: Publisher) => Promise<Revision>;
+  /**
+   * Git Issue #63 (decided 2026-12-19): a bearer token was refused on publish or rollback, which are session-only. One
+   * audit entry, `refused`, for the token's owner (never the token); the route's guard still answers the 403.
+   */
+  tokenRefused: (kind: 'publish' | 'rollback', by: Publisher, rollbackOf: number | null) => Promise<void>;
   /** What a publish now would change (spec 036); writes and records nothing. */
   preview: () => Promise<RevisionPreview>;
   /** One revision with its file paths, and their stored JSON when `includeJson`; 404 when there is none. */
@@ -607,6 +612,19 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
   };
 
   return {
+    tokenRefused: (kind, by, rollbackOf) =>
+      audit.record({
+        kind,
+        outcome: 'refused',
+        at: now(),
+        actor: { userId: by.id, email: by.email },
+        revision: null,
+        rollbackOf,
+        languages: [],
+        manifests: [],
+        reason: { code: 'TOKEN_NOT_ALLOWED', message: SESSION_ONLY_MESSAGE },
+      }),
+
     publish: (by) => audited('publish', by, null, (trail) => run(by.email, null, fromCms, trail)),
 
     status: async () => {

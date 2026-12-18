@@ -531,7 +531,7 @@ variable.
 | `game_manifests` | `id`, `purpose` (check `language`/`study`/`pilot`/`other`), `lang_code`, `name`, `description` default `''`, `version` default 1, `created_at`, `created_by`, `updated_at`, `updated_by`, `seq` | Partial unique index on `lang_code` where `purpose = 'language'` (one language manifest per language); index on `lang_code`. No foreign keys (Git Issue #121, section 39) |
 | `game_manifest_entries` | `manifest_id`, `app_key`, `engine_slug`, `book_slug` default `''`, `position`, `engine_item_id?`, `core_item_id?`, `lang_item_id`, `title?`, `enabled` default true, `updated_at`, `updated_by` | PK (`manifest_id`, `app_key`); indexes on the three item columns (which manifests pin a version) |
 | `game_manifest_steps` | `name`, `done_at` | PK `name`. One row per one-time start-up step of the manifests that is done (39.4) |
-| `audit_entries` | `id` (PK), `kind` (`publish`/`rollback`/`promote`/`demote`), `outcome` (`succeeded`/`failed`), `at`, `actor_user_id`, `actor_email`, `revision?`, `rollback_of?`, `languages` (json `string[]`), `manifests` (json `[{langCode, manifestId, version}]`), `reason?` (json `{code, message}`), `seq` | Append-only: no update, no delete; index on `at` (section 40, Git Issue #63) |
+| `audit_entries` | `id` (PK), `kind` (`publish`/`rollback`/`promote`/`demote`), `outcome` (`succeeded`/`failed`/`refused`), `at`, `actor_user_id`, `actor_email`, `revision?`, `rollback_of?`, `languages` (json `string[]`), `manifests` (json `[{langCode, manifestId, version}]`), `reason?` (json `{code, message}`), `seq` | Append-only: no update, no delete; index on `at` (section 40, Git Issue #63) |
 
 **Publishing**
 
@@ -1536,7 +1536,12 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
    `rollback`), `succeeded` or `failed` with the answered error's `{code, message}` (`INTERNAL_ERROR` and "The publish
    failed unexpectedly" for an unexpected error), the person's user id and email, the time (`now`), the revision
    number (null when none was started), `rollbackOf`, the language codes of the files produced (file order) and their
-   `manifests`. The port never throws, so it changes no answer. `publish(by)` and `rollback(number, by)` take the
+   `manifests`. The port never throws, so it changes no answer. A bearer token that tries `POST /api/revisions` or
+   `POST /api/revisions/:number/rollback` (session-only) is refused 403 by the session guard, but first the router
+   calls `tokenRefused(kind, user, rollbackOf)`, which records one entry with outcome `refused`, reason
+   `TOKEN_NOT_ALLOWED` ("This action requires a signed-in session"), the token owner's user id and email, no revision
+   and no languages; the token itself is never stored (decided 2026-12-19). A refusal for a missing role or a bad
+   body is not recorded. `publish(by)` and `rollback(number, by)` take the
    signed-in person `{ id, email }`; `startedBy` stays the email.
 
 The live revision is the published revision with the highest number. Each revision records the content target name
@@ -2366,6 +2371,8 @@ method is routed (404). No MCP tool.
   process dies between the revision being recorded and the entry being appended, nothing holds it but the revision
   row; and when all three tries fail, it exists only in the error log line `audit entry not recorded`. An alert on
   that log line belongs to the infra repo and is not built here.
+- `outcome` is `succeeded`, `failed` (the action was tried or reached the service and stopped) or `refused` (a guard
+  stopped it before it began; only a bearer token on publish or rollback, reason `TOKEN_NOT_ALLOWED`).
 - An entry holds no token, request body, generated file, error `details` or storage error text.
 - For Git Issue #122: `promote` (Development to QA) and `demote` (QA to Development) are already allowed kinds; a call
   passes `revision: null`, `rollbackOf: null`, `languages: [<langCode>]` and `manifests: [{ langCode, manifestId,

@@ -1,5 +1,5 @@
 {
-  "id": "e33152a0-52b1-465a-813e-4aefb6928502",
+  "id": "f483faeb-7a1d-42d5-8ad0-96903e19cb1c",
   "prevId": "b496ccce-1a47-467e-8fdf-5cf17b2f9625",
   "version": "7",
   "dialect": "postgresql",
@@ -761,7 +761,7 @@
         },
         "audit_entries_outcome_check": {
           "name": "audit_entries_outcome_check",
-          "value": "\"audit_entries\".\"outcome\" in ('succeeded', 'failed')"
+          "value": "\"audit_entries\".\"outcome\" in ('succeeded', 'failed', 'refused')"
         }
       },
       "isRLSEnabled": false

@@ -87,6 +87,11 @@ read needs `repeatable read`, which only `test:db` can prove, and this branch do
   OpenAPI `security` is `cookieAuth` only, `x-roles: [admin]` stays. Scenario in `audit-log.api.feature`: a bearer
   token of an admin is refused with 403 "requires a signed-in session" (red: the answer was the role message);
   the signed-in admin scenarios stay. The contract test passes. spec.md, PRD, DEVSPEC, TESTSPEC, the fragments.
-- [ ] T015 [US1] Decision 2: a bearer token refused on publish or rollback is logged. A new outcome `refused`, with the
+- [X] T015 [US1] Decision 2: a bearer token refused on publish or rollback is logged. A new outcome `refused`, with the
   reason `TOKEN_NOT_ALLOWED`; the actor is the token's owner; nothing of the token is stored. 0038 is regenerated (the
   outcome check constraint), with its down file, and the shared rollback and scripts database files kept right.
+  The hook: the revisions router asks `service.tokenRefused(kind, user, rollbackOf)` before its session guard when the
+  credential is a bearer token, which records through the `AuditRecorder` port; the guard then refuses as before.
+  Other guard refusals (role, body) are not logged: the hook sits only before the session guard. Scenarios in
+  `audit-log.publish.api.feature` (the token's publish and rollback, no token text in the log; the guard scenario now
+  names role and body), and the revisions service's `tokenRefused`.

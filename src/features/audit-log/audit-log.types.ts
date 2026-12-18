@@ -2,7 +2,8 @@
 export const AUDIT_KINDS = ['publish', 'rollback', 'promote', 'demote'] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
-export const AUDIT_OUTCOMES = ['succeeded', 'failed'] as const;
+/** `refused`: stopped by a guard before the action began (a bearer token on a session-only route), nothing was tried. */
+export const AUDIT_OUTCOMES = ['succeeded', 'failed', 'refused'] as const;
 export type AuditOutcome = (typeof AUDIT_OUTCOMES)[number];
 
 /** The manifest and manifest version a language's file came from. */

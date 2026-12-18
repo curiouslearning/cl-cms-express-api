@@ -119,7 +119,32 @@ Feature: Every Publish and rollback leaves one audit entry (Git Issue #63)
     When I GET "/api/audit-log"
     Then the response field "total" should equal 0
 
-  Scenario: Requests refused before the action are not entries
+  Scenario: A bearer token refused on publish and on rollback is recorded as refused, with its owner and no token (decided 2026-12-19)
+    Given the language "es" can be published with the app "ftm"
+    And I use a bearer "edit" token owned by "admin@curiouslearning.org"
+    When I POST "/api/revisions"
+    Then the response status should be 403
+    When I POST "/api/revisions/7/rollback"
+    Then the response status should be 403
+    Given I am not signed in
+    And I am signed in as an admin
+    When I GET "/api/audit-log"
+    Then the response field "total" should equal 2
+    And the response field "items.0" should match:
+      """
+      { "kind": "rollback", "outcome": "refused", "at": "2026-11-20T09:30:00.000Z",
+        "actor": { "email": "admin@curiouslearning.org" },
+        "revision": null, "rollbackOf": 7, "languages": [], "manifests": [],
+        "reason": { "code": "TOKEN_NOT_ALLOWED", "message": "This action requires a signed-in session" } }
+      """
+    And the response field "items.1" should match:
+      """
+      { "kind": "publish", "outcome": "refused", "revision": null, "rollbackOf": null, "languages": [], "manifests": [],
+        "reason": { "code": "TOKEN_NOT_ALLOWED" } }
+      """
+    And the response body should not contain "crmcp_"
+
+  Scenario: Requests refused by a role or by a body that is not {} are not entries
     Given the language "es" can be published with the app "ftm"
     And I am signed in as a contributor
     When I POST "/api/revisions"
