@@ -20,6 +20,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let qaCalls: string[];
   let qaWriteFails: boolean;
   let qaBreaks: string | undefined;
+  let removeFails: boolean;
   let indexFails: boolean;
   let changes: ManifestStateChange[];
   let warnings: string[];
@@ -34,6 +35,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       await Promise.resolve();
     },
     remove: async (id) => {
+      if (removeFails) throw new ServiceUnavailableError('The QA location could not be cleared: bucket down. Try again later');
       qaCalls.push(`remove ${id}`);
       await Promise.resolve();
     },
@@ -91,6 +93,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     qaCalls = [];
     qaWriteFails = false;
     qaBreaks = undefined;
+    removeFails = false;
     indexFails = false;
     changes = [];
     warnings = [];
@@ -136,6 +139,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   given(/^the QA location breaks unexpectedly with "(.*)"$/, (message: string) => {
     qaBreaks = message;
+  });
+
+  given('the QA location fails to remove files', () => {
+    removeFails = true;
   });
 
   given('the QA index fails to be rewritten', () => {

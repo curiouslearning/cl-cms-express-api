@@ -90,7 +90,10 @@ export interface GameManifestsService {
    * the QA file before storing the state, then rewrites the QA index. The version does not change.
    */
   promote: (id: string, expectedVersion: number | undefined, by: ManifestActor) => Promise<GameManifest>;
-  /** #122: QA back to Development ("move back"): removes the QA file, stores the state; 409 `MANIFEST_NOT_IN_QA`. */
+  /**
+   * #122: QA back to Development ("move back"): stores the state, then removes the QA file (a failure is logged) and
+   * rewrites the index; 409 `MANIFEST_NOT_IN_QA`.
+   */
   demote: (id: string, expectedVersion: number | undefined, by: ManifestActor) => Promise<GameManifest>;
   /**
    * #122: a recorded Publish wrote these manifests' language files, each at the version given: a manifest still in QA
@@ -697,17 +700,24 @@ export function createGameManifestsService({
       const at = now();
       const seen: { stored?: StoredGameManifest } = {};
       const stored = await reported('move-back', 'development', actor, at, seen, async () => {
-        const written = await repository.write(id, async (current) => {
+        const written = await repository.write(id, (current) => {
           seen.stored = current;
           assertInQa(current);
           assertVersion(current, expectedVersion);
-          // The file goes first: a QA build never reads a manifest that is no longer in QA.
-          await qa?.remove(id);
-          return { manifest: { ...current.manifest, state: 'development' }, entries: current.entries };
+          return Promise.resolve({ manifest: { ...current.manifest, state: 'development' as const }, entries: current.entries });
         });
         if (!written) throw notFound(id);
         return written;
       });
+      // The file goes once the state is stored (review L2): a commit that fails leaves the manifest in QA with its file.
+      // A file that cannot be removed is logged; the index rewritten next no longer lists it, and a promote replaces it.
+      if (qa !== undefined) {
+        try {
+          await qa.remove(id);
+        } catch (error: unknown) {
+          logger?.warn('a moved back manifest could not be removed from the QA location', { manifestId: id, error: error instanceof Error ? error.message : String(error) });
+        }
+      }
       await refreshQaIndex();
       await told({ ...fieldsOf(stored, 'qa', 'development', at), action: 'move-back', outcome: 'succeeded', actor, reason: null });
       return view(stored);

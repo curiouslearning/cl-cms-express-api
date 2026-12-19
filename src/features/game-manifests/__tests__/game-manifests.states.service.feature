@@ -80,6 +80,15 @@ Feature: Manifest states: promote, move back (#122)
     And the QA location should have done "remove m-1, index"
     And the state changes should be "m-1 sw study v2: qa to development, move-back, succeeded, by admin@curiouslearning.org (u-admin) at 11:00"
 
+  Scenario: A QA file that cannot be removed after the move back is logged; the move back stands and the index drops it
+    Given the manifest "m-1" is in "qa"
+    And the QA location fails to remove files
+    When "admin@curiouslearning.org" moves "m-1" back
+    Then the answer should be "m-1" in the state "development" at version 2
+    And the QA location should have done "index"
+    And a warning "a moved back manifest could not be removed from the QA location" should have been logged
+    And the state changes should be "m-1 sw study v2: qa to development, move-back, succeeded, by admin@curiouslearning.org (u-admin) at 11:00"
+
   Scenario Outline: Only a manifest in QA is moved back
     Given the manifest "m-1" is in "<state>"
     When "admin@curiouslearning.org" moves "m-1" back

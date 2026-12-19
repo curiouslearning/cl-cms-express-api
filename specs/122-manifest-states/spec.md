@@ -174,6 +174,13 @@ it without changing this feature.
   published); it stays in QA.
 - **Promote while the QA write fails**: nothing changes (the state is stored only after the file is written); 503
   `SERVICE_UNAVAILABLE`.
+- **Promote whose database commit fails after the QA file was written** (review L2): the manifest stays in Development;
+  its QA file stays behind, not listed in the index (rewritten only after a stored change), and is replaced by the next
+  promote. Harmless: a QA build reads the index.
+- **Move back whose database commit fails** (review L2): the file is removed only after the state is stored, so the
+  manifest stays in QA with its file and its index entry. A file that cannot be removed after the state is stored is
+  logged (`a moved back manifest could not be removed from the QA location`); the move back stands, the index rewritten
+  next no longer lists the manifest, and the next promote replaces the file.
 
 ## Requirements *(mandatory)*
 
@@ -192,7 +199,8 @@ it without changing this feature.
   `admin` or `user`; optional `expectedVersion`; 409 `MANIFEST_NOT_IN_QA` otherwise.
 - **FR-006**: No route MUST set `production`; Publish is the only way there.
 - **FR-007**: Promote MUST write the manifest's file to the QA location before its state is stored, and rewrite the
-  QA index after; move back MUST remove the file before its state is stored, and rewrite the index after.
+  QA index after; move back MUST store its state first, then remove the file (a failure logged, the move back
+  stands) and rewrite the index (review L2).
 - **FR-008**: The QA location MUST be one configurable root (default `static/qa`), outside `static/v2/`; building the
   CMS with a root inside `static/v2/` MUST fail.
 - **FR-009**: Publish MUST write a language's file only when the language is active, has a visible game, and its

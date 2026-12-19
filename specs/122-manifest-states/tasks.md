@@ -84,3 +84,6 @@ result, `Gates (fast mode): …`.
   move back of an existing manifest is told too (the caller's code and message; `INTERNAL_ERROR` for an unexpected
   error). No import of the audit log. Scenarios (states service): every change carries the user id and outcome; the
   refusals and failures are told; an unexpected error's text is not.
+- [X] T014 (L2) Move back stores the state first and removes the QA file after the commit (a failure is logged, the
+  move back stands, the index no longer lists it). The promote's orphan file after a failed commit is recorded in the
+  spec's edge cases and the DEVSPEC. Scenario (states service): a file that cannot be removed after the move back.
