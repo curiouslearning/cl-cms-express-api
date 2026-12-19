@@ -72,3 +72,10 @@ result, `Gates (fast mode): …`.
   `122-devspec.md`.
 - [X] T011 TESTSPEC: the new feature files' rows, the scenarios; fragments `122-testspec.md` and
   `122-testspec-42.md` (the local `test:db` run). UISPEC unchanged (the Manifests page is the web repository's, #123).
+
+## Phase 6: Review findings (independent review of the branch at `56ac069`)
+
+- [X] T012 (M1) `markPublished` takes the version Publish wrote (`RevisionManifestRef.version`) and moves a manifest to
+  Production only when it is still in QA at that version; otherwise it logs and keeps the state. Scenarios (states
+  service): a manifest moved back while the Publish ran stays in Development; one moved back, changed and promoted
+  again stays in QA.

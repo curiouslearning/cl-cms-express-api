@@ -154,9 +154,12 @@ it without changing this feature.
 
 ### Edge Cases
 
-- **Publish and a move back at the same time**: the Publish read the manifest in QA and wrote it live; the move back
-  committed before Publish recorded. The live files are the truth: every manifest a Publish wrote is in Production
-  afterwards, whatever its state then (the move back loses the race). The manifest can still be changed (Production).
+- **Publish and a move back at the same time** (review M1): the Publish read the manifest in QA and wrote it live; the
+  move back committed before Publish recorded, and an editor may have changed it and promoted it again since. Publish
+  moves a manifest to Production only when it is still in QA at the version Publish wrote; otherwise its state is kept
+  and a warning logged (`a published manifest changed since Publish read it: its state is kept`). A version that never
+  passed this Publish (or the cross-check, after a move back and an edit) is never made Production, so the next Publish
+  cannot ship it unchecked. The live files hold the version written until the next Publish.
 - **A Publish whose state update fails** (the files are live, the revision recorded): logged as an error; the
   manifest stays in QA, which Publish still treats as publishable, so the next Publish moves it.
 - **Rollback**: puts back files of a revision; changes no state. Every language file of a published revision was
@@ -190,8 +193,9 @@ it without changing this feature.
   CMS with a root inside `static/v2/` MUST fail.
 - **FR-009**: Publish MUST write a language's file only when the language is active, has a visible game, and its
   language manifest is in QA or Production (the builder without manifests keeps the previous rule).
-- **FR-010**: After a Publish is recorded, every manifest it wrote a file from MUST be in Production; its QA file
-  removed, the QA index rewritten, and the event emitted. A failure there MUST be logged and MUST NOT fail the
+- **FR-010**: After a Publish is recorded, every manifest it wrote a file from that is still in QA at the version it
+  wrote MUST be in Production; its QA file removed, the QA index rewritten, and the event emitted. One whose state or
+  version changed meanwhile keeps its state (logged). A failure there MUST be logged and MUST NOT fail the
   Publish. Rollback MUST change no state.
 - **FR-011**: Any change of a manifest in QA (name, description, games, pins, order, the Apps tab and the
   `language_apps_*` tools, delete) MUST be refused with 409 `MANIFEST_IN_QA`.

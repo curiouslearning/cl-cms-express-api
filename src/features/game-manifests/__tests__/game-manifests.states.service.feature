@@ -131,11 +131,20 @@ Feature: Manifest states: promote, move back (#122)
     And the QA location should have done "remove m-1, index"
     And the state changes should be "m-1 sw study v2: qa to production, publish, by admin@curiouslearning.org at 11:00"
 
-  Scenario: A manifest moved back while the Publish ran is Production all the same: the live files hold it (Story 4)
+  Scenario: A manifest moved back while the Publish ran keeps its state: it is logged (Story 4)
     When "admin@curiouslearning.org" publishes "m-1 v2"
-    Then the stored manifest "m-1" should be in the state "production" at version 2
-    And the QA location should have done "index"
-    And the state changes should be "m-1 sw study v2: development to production, publish, by admin@curiouslearning.org at 11:00"
+    Then the stored manifest "m-1" should be in the state "development" at version 2
+    And the QA location should have done ""
+    And the state changes should be ""
+    And a warning "a published manifest changed since Publish read it: its state is kept" should have been logged
+
+  Scenario: A manifest moved back, changed and promoted again while the Publish ran stays in QA: its new version never shipped (Story 4)
+    Given the manifest "m-1" is in "qa" at version 3
+    When "admin@curiouslearning.org" publishes "m-1 v2"
+    Then the stored manifest "m-1" should be in the state "qa" at version 3
+    And the QA location should have done ""
+    And the state changes should be ""
+    And a warning "a published manifest changed since Publish read it: its state is kept" should have been logged
 
   Scenario: A manifest deleted since, and one already in Production, are passed over
     When "admin@curiouslearning.org" publishes "m-9 v1"

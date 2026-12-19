@@ -90,11 +90,12 @@ export interface GameManifestsService {
   /** #122: QA back to Development ("move back"): removes the QA file, stores the state; 409 `MANIFEST_NOT_IN_QA`. */
   demote: (id: string, expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
   /**
-   * #122: a recorded Publish wrote these manifests' language files: each that is not in Production moves there (a move
-   * back that raced the Publish loses: the live files hold the manifest). A QA file is removed (a failure is logged)
-   * and the QA index rewritten; one `publish` change each. Manifests deleted since are passed over.
+   * #122: a recorded Publish wrote these manifests' language files, each at the version given: a manifest still in QA
+   * at that version moves to Production, its QA file removed (a failure is logged), the QA index rewritten, one
+   * `publish` change each. One moved back, or changed and promoted again, while the Publish ran keeps its state (logged):
+   * what it is now never passed through this Publish. Manifests in Production, and deleted ones, are passed over.
    */
-  markPublished: (manifests: readonly { manifestId: string }[], by: string) => Promise<void>;
+  markPublished: (manifests: readonly { manifestId: string; version: number }[], by: string) => Promise<void>;
   /** Puts the games in this order; it must name every game of the manifest exactly once. */
   order: (id: string, appKeys: readonly string[], expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
   /**
@@ -663,18 +664,23 @@ export function createGameManifestsService({
     markPublished: async (manifests, by) => {
       const at = now();
       const moved: { stored: StoredGameManifest; from: GameManifestState }[] = [];
-      for (const { manifestId } of manifests) {
-        // The state it had under the lock (set by `apply`).
-        const seen: { from: GameManifestState } = { from: 'production' };
+      for (const { manifestId, version } of manifests) {
+        // The state and version it had under the lock (set by `apply`).
+        const seen: { from: GameManifestState; version: number } = { from: 'production', version };
         const stored = await repository.write(manifestId, (current) => {
           seen.from = current.manifest.state;
-          if (seen.from === 'production') return Promise.resolve(undefined);
+          seen.version = current.manifest.version;
+          if (seen.from !== 'qa' || seen.version !== version) return Promise.resolve(undefined);
           return Promise.resolve({ manifest: { ...current.manifest, state: 'production' as const }, entries: current.entries });
         });
         const { from } = seen;
         if (stored === undefined || from === 'production') continue;
+        if (from !== 'qa' || seen.version !== version) {
+          logger?.warn('a published manifest changed since Publish read it: its state is kept', { manifestId, published: version, version: seen.version, state: from });
+          continue;
+        }
         moved.push({ stored, from });
-        if (from === 'qa' && qa !== undefined) {
+        if (qa !== undefined) {
           try {
             await qa.remove(manifestId);
           } catch (error: unknown) {

@@ -121,6 +121,12 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   given(/^the manifest "(.*)" is in "(.*)"$/, (id: string, state: string) => setState(id, state as GameManifestState));
 
+  given(/^the manifest "(.*)" is in "(.*)" at version (\d+)$/, async (id: string, state: string, version: string) => {
+    await repository.write(id, (current) =>
+      Promise.resolve({ manifest: { ...current.manifest, state: state as GameManifestState, version: Number(version) }, entries: current.entries }),
+    );
+  });
+
   given('the QA location fails to write', () => {
     qaWriteFails = true;
   });
