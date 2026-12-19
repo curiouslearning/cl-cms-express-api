@@ -31,18 +31,6 @@ Feature: Manifest states through HTTP: a live app never sees Development or QA (
     And the content store file "static/qa/manifests/{{study}}.json" field "langCode" should equal "en"
     And the content store file "static/qa/index.json" field "manifests.0.id" should be the remembered "study"
     And the content store should hold nothing under "static/v2/"
-    When I PATCH "/api/game-manifests/{{study}}" with:
-      """
-      { "name": "Renamed" }
-      """
-    Then the response status should be 409
-    And the error code should be "MANIFEST_IN_QA"
-    When I POST "/api/game-manifests/{{study}}/promotion" with:
-      """
-      { "expectedVersion": 2 }
-      """
-    Then the response status should be 409
-    And the error code should be "MANIFEST_NOT_IN_DEVELOPMENT"
 
   Scenario: Moving back removes the file from the QA location (Story 3)
     Given I POST "/api/game-manifests/{{study}}/promotion" with:
@@ -75,20 +63,6 @@ Feature: Manifest states through HTTP: a live app never sees Development or QA (
     And the response field "error.details.games.0.appKey" should equal "crwp:the-cat"
     And the content store should hold nothing under "static/qa/"
 
-  Scenario: The Apps tab cannot change a language manifest in QA (Story 3)
-    Given the language manifest of "en" is in "qa"
-    When I send PUT "/api/languages/en/apps/ftm/state" with the body { "state": "off" }
-    Then the response status should be 409
-    And the error code should be "MANIFEST_IN_QA"
-
-  Scenario: A stale version is refused
-    When I POST "/api/game-manifests/{{study}}/promotion" with:
-      """
-      { "expectedVersion": 1 }
-      """
-    Then the response status should be 409
-    And the error code should be "MANIFEST_CHANGED"
-
   Scenario Outline: Promote and move back are for editors with a session: never a token (Story 3)
     Given I use a bearer "edit" token owned by "<owner>"
     When I POST "/api/game-manifests/{{study}}/<action>" with:
@@ -120,14 +94,6 @@ Feature: Manifest states through HTTP: a live app never sees Development or QA (
     And the content store index should list the languages "en"
     And the content store should not hold "static/v2/languages/es.json"
 
-  Scenario: A language manifest in QA is published by Publish, and only by Publish (Story 4)
-    Given the language "es" can be published with the app "ftm"
-    And the language manifest of "es" is in "qa"
-    Then the content store should hold nothing under "static/v2/"
-    When I POST "/api/revisions"
-    Then the response status should be 201
-    And the content store index should list the languages "en, es"
-
   Scenario: Publishing a language manifest in QA makes it Production and takes its file out of QA (Story 4)
     Given the language manifest of "en" is in "development"
     And I sign in with a session as an editor
@@ -146,21 +112,6 @@ Feature: Manifest states through HTTP: a live app never sees Development or QA (
     And the content store file "static/qa/index.json" field "manifests" should equal []
     When I GET "/api/game-manifests/{{en}}"
     Then the response field "state" should equal "production"
-
-  Scenario: A study in QA is never published and stays in QA; a rollback changes no state (Story 4)
-    Given I sign in with a session as an editor
-    When I POST "/api/game-manifests/{{study}}/promotion" with:
-      """
-      {}
-      """
-    And I POST "/api/revisions"
-    Then the response status should be 201
-    And the content store should hold "static/qa/manifests/{{study}}.json" typed "application/json" with Cache-Control "no-cache"
-    When I POST "/api/revisions"
-    And I POST "/api/revisions/1/rollback"
-    Then the response status should be 201
-    And I GET "/api/game-manifests/{{study}}"
-    Then the response field "state" should equal "qa"
 
   Scenario Outline: Bad requests
     When I POST "<url>" with:

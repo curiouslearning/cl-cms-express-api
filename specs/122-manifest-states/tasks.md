@@ -90,3 +90,9 @@ result, `Gates (fast mode): …`.
 - [X] T015 (L3) The recovery of a language whose create made no manifest gives one state whichever path runs first:
   after the change-over's step is recorded, the start-up makes it in Development, as a read does. Scenario (adopt
   service): a later start makes the missing language manifest in Development; the change-over's stay in Production.
+- [X] T016 (L5) Each rule tested once, at the lowest layer (`CLAUDE.md` on `develop`): `game-manifests.states.api`
+  drops 4 scenarios that repeat a service rule over HTTP (the Apps tab's `MANIFEST_IN_QA`, the stale version
+  `MANIFEST_CHANGED`, a QA language manifest published, a study in QA kept and the rollback) and the
+  `MANIFEST_IN_QA` and `MANIFEST_NOT_IN_DEVELOPMENT` steps of the promote's happy path. Kept: one happy path per route,
+  the token and role checks, one error per type per route, the cross-check (the library connection), the hard
+  requirement and Publish to Production at the level of the files written.
