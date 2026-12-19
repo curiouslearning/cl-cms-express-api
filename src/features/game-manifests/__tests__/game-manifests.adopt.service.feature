@@ -39,6 +39,13 @@ Feature: Today's app lists become the language manifests at the first start (#12
     Then the language manifest of "sw" should be in the state "production"
     And the language manifest of "en" should be in the state "production"
 
+  Scenario: After the change-over, a language whose create made no manifest gets it in Development, as a read would (#122, Story 5)
+    Given the language manifests are ensured
+    And the language "ha" (Hausa) has no pack
+    When the language manifests are ensured
+    Then the language manifest of "ha" should be in the state "development"
+    And the language manifest of "sw" should be in the state "production"
+
   Scenario: Each part is pinned to the version today's rule would send next (Story 1, scenario 2)
     When the language manifests are ensured
     Then the game "ftm" of "sw" should pin "engine-ftm-v11, lang-ftm-sw-v3"

@@ -87,3 +87,6 @@ result, `Gates (fast mode): …`.
 - [X] T014 (L2) Move back stores the state first and removes the QA file after the commit (a failure is logged, the
   move back stands, the index no longer lists it). The promote's orphan file after a failed commit is recorded in the
   spec's edge cases and the DEVSPEC. Scenario (states service): a file that cannot be removed after the move back.
+- [X] T015 (L3) The recovery of a language whose create made no manifest gives one state whichever path runs first:
+  after the change-over's step is recorded, the start-up makes it in Development, as a read does. Scenario (adopt
+  service): a later start makes the missing language manifest in Development; the change-over's stay in Production.

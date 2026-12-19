@@ -190,7 +190,9 @@ it without changing this feature.
 - **FR-002**: The migration MUST give every existing manifest `production`; the column default MUST be `production` so
   the previous image's inserts keep publishing (expand/contract).
 - **FR-003**: Manifests created by an editor, and a new language's language manifest, MUST start in `development`.
-  The start-up change-over MUST make missing language manifests in `production`.
+  The start-up change-over MUST make missing language manifests in `production`; once its step is recorded, a
+  language manifest made at a later start for a language that has none (its create failed to make it) MUST start in
+  `development`, the same state a read of the language gives it first (review L3).
 - **FR-004**: `POST /api/game-manifests/:id/promotion` MUST move a manifest from Development to QA: session only,
   `admin` or `user`; optional `expectedVersion`; refused while a visible game's check is `blocking` or
   `check-failed` (409 `CROSS_CHECK_FAILED`, `details.games`), when no game is visible (422 `NOTHING_TO_PROMOTE`), when
