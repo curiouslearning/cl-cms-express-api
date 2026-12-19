@@ -1,2 +1,0 @@
-- George Dzavashvili — Audit log for Publish and rollback (Git Issue #63): section 47 added (the audit log's repository, service, read route and publish hook scenarios), R-54's row in the requirement coverage (the read is session only: a token is refused), R-34 and R-42 updated, and the rollback of 0038 in section 34.
-- George Dzavashvili — Section 42: the `test:db` run of the audit log branch (Git Issue #63).

@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.37 (Git Issue #143) · **Last updated:** 2026-12-18
-**Trace targets:** PRD v0.23 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.40
+**Status:** v0.38 (Git Issue #63) · **Last updated:** 2026-12-19
+**Trace targets:** PRD v0.24 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.42
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -2466,3 +2466,4 @@ method is routed (404). No MCP tool.
 - 2026-12-18 — George Dzavashvili — CI is the one full test run (Git Issue #143, `specs/143-ci-one-full-run`): section 34.1 says the four checks are a branch's one full test run, its commits run fast mode, a red check is fixed one commit per failure, and `npm run test:db` runs locally only for a migration branch, the release check and full local mode.
 - 2026-12-18 — George Dzavashvili — Review of CI is the one full test run (Git Issue #143, T009, T010): section 34.1 makes a change under `drizzle/` or to a `*.schema.ts` the trigger for the local `test:db`, and the agent stops and tells the person when a check stays red after two fix pushes or fails for flaky or infrastructure reasons.
 - 2026-12-18 — George Dzavashvili — Merge of `develop` (`f05799b`, Git Issue #137, pull request 146) into the CI-is-the-one-full-run branch (Git Issue #143): both sides kept; this branch started under the old rule, so it adds no fragments, takes v0.37 above develop's stamped v0.36, and keeps every change-log line of both sides.
+- 2026-12-19 — George Dzavashvili — Audit log for Publish and rollback (Git Issue #63): section 40 added (the `audit_entries` table, `GET /api/audit-log` for admins, session only, the `record` port that never throws, waits 200 ms then 1 s between its three tries, and what the log does not promise), the publish flow's audit step (a refused token included), the revisions service's `audit` dependency, migration 0038 and the content copy leaving the table behind.
