@@ -2150,8 +2150,8 @@ them when a branch is brought up to date for merging.
 - Delivering UI text to phones: the export is a file a developer adds to the parent app (R-49).
 - OAuth refresh-token reuse detection, and an absolute cap on a session's lifetime (sessions and tokens expire
   server-side since Git Issue #70: section 9.2 and 11.2).
-- An audit log of every write (R-42, Git Issue #118): who and when are per-table fields; the audit log covers Publish
-  and rollback only (section 40). Exporting the audit log, and how long entries are kept (Git Issue #63, to decide).
+- An audit log of every write (R-42, Git Issue #118): who and when are per-table fields; the audit log covers Publish,
+  rollback, promote and move back only (section 40). Exporting the audit log, and how long entries are kept (Git Issue #63, to decide).
 - Production and dev environments; only test builds and deploys. The content copy (R-50) is built and tested on
   mocks; its first real run (test into prod) is done by a person.
 - Merging content into a target that already has content, or syncing environments: the copy loads into an empty
@@ -2404,23 +2404,25 @@ Git Issue #122, `specs/122-manifest-states`. `state` is `development`, `qa` or `
   contract is `parent-app-contract` section 17, to be confirmed with the parent app team, together with whether the QA
   files may stay publicly readable and the index list every manifest in QA (decision of 2026-12-19). A language deleted while
   its manifest is in QA can stay in the index until the next promote, move back or Publish.
-- **Events** (`onStateChange`, the port the audit log, Git Issue #63, will take; `ManifestStateChange`):
+- **Events** (`onStateChange`, the port the audit log, Git Issue #63 and section 40, takes; `ManifestStateChange`):
   `{ manifestId, langCode, purpose, version, from, to, action, outcome, actor, reason, at }`. A promote or move back
   (`action` `promote` | `move-back`, `actor` `{ userId, email }`) is told once stored (`outcome` `succeeded`, `reason`
   null), and also when it is refused (a 4xx: `refused`) or fails (a 5xx: `failed`; an unexpected error `failed` with
   `INTERNAL_ERROR`, `Internal server error`), with `reason` `{ code, message }` as the caller got them, never more; `to`
   is then the state asked for and the manifest is still in `from`. An unknown manifest is not told. Publish to
   Production (`action` `publish`) is told once stored, `actor` `{ email }` (Publish names its publisher by email).
-  Awaited; its failure reaches the caller (a stored change stays stored). `buildCms` wires none yet. The wiring to the
-  audit log (in `src/app.ts`, once #63 is merged) maps each `promote` or `move-back` change to `record({ kind:
+  Awaited; its failure reaches the caller (a stored change stays stored). `buildCms` wires it to the audit log's
+  recorder (built before the manifests service): each `promote` or `move-back` change becomes `record({ kind:
   'promote' | 'demote', outcome, at, actor, revision: null, rollbackOf: null, languages: [langCode], manifests: [{
   langCode, manifestId, version }], reason })` (`move-back` is `demote`) and skips `publish`, which the Publish's own
-  audit entry already covers.
+  audit entry already covers. The recorder never throws, so a promote or move back waits at most for its tries. A
+  bearer token refused on promote or move back (session-only, 403) is not recorded: the revisions router's hook reads
+  no manifest, and recording it would need a service call that reads the manifest first (left for later).
 
 ## 40. Audit log (R-54)
 
 Folder `src/features/audit-log` (Git Issue #63, `specs/063-publish-audit-log`). Mount `/api/audit-log` (session only).
-One entry per Publish and per rollback (section 25.2, step 8); promote and demote join with Git Issue #122. Entries
+One entry per Publish and per rollback (section 25.2, step 8), and per promote and move back (`demote`) of a manifest, whatever its outcome (section 39.6, Git Issue #122). Entries
 are append-only: no route and no repository method changes or deletes one.
 
 ### 40.1 Route
@@ -2436,7 +2438,7 @@ method is routed (404). No MCP tool.
 ### 40.2 The `record` port
 
 - `auditLogModule({ repository, logger })` returns `{ router, recorder }`; `buildCms` gives `recorder` to the
-  revisions service (`audit`). `recorder.record(input)` takes `{ kind, outcome, at, actor: { userId, email }, revision,
+  revisions service (`audit`) and, through `onStateChange`, to the manifests service (section 39.6). `recorder.record(input)` takes `{ kind, outcome, at, actor: { userId, email }, revision,
   rollbackOf, languages, manifests, reason }` and adds a random UUID as `id`.
 - It is called after the action's own outcome is recorded, and never throws. It tries `append` up to 3 times
   (`RECORD_ATTEMPTS`; an append of an id already stored keeps the first, so a write that succeeded but answered an
@@ -2456,7 +2458,8 @@ method is routed (404). No MCP tool.
   requests a minute), so it could write up to 300 `refused` entries a minute into an append-only table; a stricter
   limit or de-duplication is left for a later issue.
 - `outcome` is `succeeded`, `failed` (the action was tried or reached the service and stopped) or `refused` (a guard
-  stopped it before it began; only a bearer token on publish or rollback, reason `TOKEN_NOT_ALLOWED`).
+  stopped it before it began; only a bearer token on publish or rollback, reason `TOKEN_NOT_ALLOWED`; for promote and
+  move back, the service refused it with a 4xx, such as `CROSS_CHECK_FAILED` or `MANIFEST_NOT_IN_QA`).
 - An entry holds no token, request body, generated file, error `details` or storage error text.
 - For Git Issue #122: `promote` (Development to QA) and `demote` (QA to Development) are already allowed kinds; a call
   passes `revision: null`, `rollbackOf: null`, `languages: [<langCode>]` and `manifests: [{ langCode, manifestId,

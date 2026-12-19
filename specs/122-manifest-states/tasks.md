@@ -136,3 +136,6 @@ result, `Gates (fast mode): …`.
 - [X] T024 PRD: R-55 (promotes and moves back recorded in the audit log, a Publish to Production only as the Publish;
   a refused bearer token not yet), R-54 (promote and demote entries), R-42, R-54's traceability row; fragment
   `122-prd.md`.
+- [X] T025 DEVSPEC: 39.6 (the port wired in `buildCms`; the refused token on promote and move back left for later),
+  40 (promote and demote entries, the recorder given to the manifests service, `refused` for them), the out-of-scope
+  list; fragment `122-devspec.md`.
