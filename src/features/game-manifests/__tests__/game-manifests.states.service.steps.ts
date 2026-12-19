@@ -6,7 +6,7 @@ import type { GameManifestsRepository } from '../game-manifests.repository';
 import { createMockGameManifestsRepository } from '../game-manifests.repository.mock';
 import type { QaLocation } from '../game-manifests.qa';
 import { createGameManifestsService, type GameManifestsService } from '../game-manifests.service';
-import type { GameManifest, GameManifestCheck, GameManifestState, ManifestStateChange } from '../game-manifests.types';
+import type { GameManifest, GameManifestCheck, GameManifestState, ManifestActor, ManifestStateChange } from '../game-manifests.types';
 import { entryOf, inputsOf, list, packRecord } from './game-manifests.test-data';
 
 const NOW = new Date('2026-12-19T11:00:00.000Z');
@@ -19,6 +19,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let checkBroken: boolean;
   let qaCalls: string[];
   let qaWriteFails: boolean;
+  let qaBreaks: string | undefined;
   let indexFails: boolean;
   let changes: ManifestStateChange[];
   let warnings: string[];
@@ -28,6 +29,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   const qa: QaLocation = {
     write: async (stored) => {
       if (qaWriteFails) throw new ServiceUnavailableError('The QA location could not be written: bucket down. Try again later');
+      if (qaBreaks !== undefined) throw new Error(qaBreaks);
       qaCalls.push(`write ${stored.manifest.id} (${stored.manifest.state})`);
       await Promise.resolve();
     },
@@ -88,6 +90,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     checkBroken = false;
     qaCalls = [];
     qaWriteFails = false;
+    qaBreaks = undefined;
     indexFails = false;
     changes = [];
     warnings = [];
@@ -131,15 +134,24 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     qaWriteFails = true;
   });
 
+  given(/^the QA location breaks unexpectedly with "(.*)"$/, (message: string) => {
+    qaBreaks = message;
+  });
+
   given('the QA index fails to be rewritten', () => {
     indexFails = true;
   });
 
-  when(/^"(.*)" promotes "([^"]*)"$/, (by: string, id: string) => attempt(() => service.promote(id, undefined, by)));
+  /** A person: editor@… acts as u-editor. */
+  const person = (email: string): ManifestActor => ({ userId: `u-${email.split('@')[0] ?? ''}`, email });
 
-  when(/^"(.*)" promotes "([^"]*)" based on version (\d+)$/, (by: string, id: string, version: string) => attempt(() => service.promote(id, Number(version), by)));
+  when(/^"(.*)" promotes "([^"]*)"$/, (by: string, id: string) => attempt(() => service.promote(id, undefined, person(by))));
 
-  when(/^"(.*)" moves "(.*)" back$/, (by: string, id: string) => attempt(() => service.demote(id, undefined, by)));
+  when(/^"(.*)" promotes "([^"]*)" based on version (\d+)$/, (by: string, id: string, version: string) =>
+    attempt(() => service.promote(id, Number(version), person(by))),
+  );
+
+  when(/^"(.*)" moves "(.*)" back$/, (by: string, id: string) => attempt(() => service.demote(id, undefined, person(by))));
 
   then(/^the answer should be "(.*)" in the state "(.*)" at version (\d+)$/, (id: string, state: string, version: string) => {
     expect(raised).toBeUndefined();
@@ -158,9 +170,16 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(
       changes.map(
         (change) =>
-          `${change.manifestId} ${change.langCode} ${change.purpose} v${String(change.version)}: ${change.from} to ${change.to}, ${change.action}, by ${change.by} at ${change.at.toISOString().slice(11, 16)}`,
+          `${change.manifestId} ${change.langCode} ${change.purpose} v${String(change.version)}: ${change.from} to ${change.to}, ${change.action}, ` +
+          `${change.outcome}${change.reason === null ? '' : ` ${change.reason.code}`}, ` +
+          `by ${change.actor.email}${'userId' in change.actor ? ` (${change.actor.userId})` : ''} at ${change.at.toISOString().slice(11, 16)}`,
       ),
     ).toEqual(text === '' ? [] : text.split('; '));
+  });
+
+  and(/^the last state change's reason should be "(.*)"$/, (text: string) => {
+    const reason = changes.at(-1)?.reason;
+    expect(reason === null || reason === undefined ? '' : `${reason.code}: ${reason.message}`).toBe(text);
   });
 
   then(/^the conflict "(.*)" should name "(.*)"$/, (code: string, games: string) => {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { assembleManifestApps, type LanguageApp, type LanguageAppsInputs, type ManifestEntryPins, type PublishedManifest } from '@/features/language-apps';
 import type { ContentItemRecord } from '@/features/content-items';
-import { BadRequestError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
+import { AppError, BadRequestError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
 import type { Logger } from '@/shared/http/logging';
 import type {
   GameManifestEntryRecord,
@@ -18,7 +18,9 @@ import type {
   GameManifestPackKind,
   GameManifestState,
   GameManifestSummary,
+  ManifestActor,
   ManifestStateChange,
+  ManifestStateMove,
 } from './game-manifests.types';
 import { manifestNameSchema, type CreateGameManifestInput, type UpdateGameManifestInput } from './game-manifests.validation';
 import { newestOf, newestReadyOf, slotsOf, summarizeGameManifest, viewGameManifest, type Slots } from './game-manifests.view';
@@ -46,8 +48,9 @@ export interface GameManifestsDeps {
   /** #122: where promote writes a manifest's file for QA builds. Default: none (nothing is written). */
   qa?: QaLocation;
   /**
-   * #122: told of each promote, move back and Publish to Production, after the change is stored: the port the audit log
-   * (#63) takes. Awaited; its failure reaches the caller (the change is stored).
+   * #122: told of each promote, move back and Publish to Production after the change is stored, and of each promote or
+   * move back of an existing manifest that is refused or fails: the port the audit log (#63) takes. Awaited; its failure
+   * reaches the caller (a stored change stays stored).
    */
   onStateChange?: (change: ManifestStateChange) => Promise<void> | void;
   /** Where a QA index that could not be rewritten is reported. */
@@ -86,9 +89,9 @@ export interface GameManifestsService {
    * the check cannot run; 422 `NOTHING_TO_PROMOTE` when no game would ship; 409 `MANIFEST_NOT_IN_DEVELOPMENT`. Writes
    * the QA file before storing the state, then rewrites the QA index. The version does not change.
    */
-  promote: (id: string, expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
+  promote: (id: string, expectedVersion: number | undefined, by: ManifestActor) => Promise<GameManifest>;
   /** #122: QA back to Development ("move back"): removes the QA file, stores the state; 409 `MANIFEST_NOT_IN_QA`. */
-  demote: (id: string, expectedVersion: number | undefined, by: string) => Promise<GameManifest>;
+  demote: (id: string, expectedVersion: number | undefined, by: ManifestActor) => Promise<GameManifest>;
   /**
    * #122: a recorded Publish wrote these manifests' language files, each at the version given: a manifest still in QA
    * at that version moves to Production, its QA file removed (a failure is logged), the QA index rewritten, one
@@ -250,9 +253,47 @@ export function createGameManifestsService({
     }
   };
 
-  const told = async (stored: StoredGameManifest, from: GameManifestState, action: ManifestStateChange['action'], by: string, at: Date): Promise<void> => {
-    const { id, langCode, purpose, version, state } = stored.manifest;
-    await onStateChange?.({ manifestId: id, langCode, purpose, version, from, to: state, action, by, at });
+  const fieldsOf = ({ manifest }: StoredGameManifest, from: GameManifestState, to: GameManifestState, at: Date) => ({
+    manifestId: manifest.id,
+    langCode: manifest.langCode,
+    purpose: manifest.purpose,
+    version: manifest.version,
+    from,
+    to,
+    at,
+  });
+
+  const told = async (change: ManifestStateChange): Promise<void> => {
+    await onStateChange?.(change);
+  };
+
+  /**
+   * Runs a promote or move back and tells the port of a refusal or failure of a manifest that exists (`seen` holds the
+   * manifest as last read), with the code and message the caller gets; an unexpected error's own text is never told.
+   */
+  const reported = async (
+    action: ManifestStateMove['action'],
+    to: GameManifestState,
+    actor: ManifestActor,
+    at: Date,
+    seen: { stored?: StoredGameManifest },
+    go: () => Promise<StoredGameManifest>,
+  ): Promise<StoredGameManifest> => {
+    try {
+      return await go();
+    } catch (error: unknown) {
+      if (seen.stored !== undefined) {
+        const known = error instanceof AppError;
+        await told({
+          ...fieldsOf(seen.stored, seen.stored.manifest.state, to, at),
+          action,
+          outcome: known && error.status < 500 ? 'refused' : 'failed',
+          actor,
+          reason: known ? { code: error.code, message: error.message } : { code: 'INTERNAL_ERROR', message: 'Internal server error' },
+        });
+      }
+      throw error;
+    }
   };
 
   const view = async (stored: StoredGameManifest, options: ReadOptions = {}): Promise<GameManifest> => {
@@ -615,49 +656,60 @@ export function createGameManifestsService({
       }));
     },
 
-    promote: async (id, expectedVersion, by) => {
-      const before = await load(id);
-      assertInDevelopment(before);
-      assertVersion(before, expectedVersion);
-      // The cross-check (R-28 revised): every game that would ship must pass its asset check.
-      const checked = await view(before, { checks: true });
-      const failing = checked.entries.filter((entry) => entry.visible && entry.check !== undefined && FAILING_CHECKS.has(entry.check.status));
-      if (failing.length > 0) {
-        throw new CodedConflictError(
-          'CROSS_CHECK_FAILED',
-          `${String(failing.length)} game(s) that would ship do not pass their asset check; fix the library or switch them off, then promote again`,
-          { games: failing.map((entry) => ({ appKey: entry.appKey, status: entry.check?.status, message: entry.check?.message ?? null })) },
-        );
-      }
-      if (checked.visibleCount === 0) {
-        throw new UnprocessableEntityError('NOTHING_TO_PROMOTE', 'No game of this manifest would ship (each is off or has a problem): a QA build would have nothing to load');
-      }
+    promote: async (id, expectedVersion, actor) => {
       const at = now();
-      const stored = await repository.write(id, async (current) => {
-        assertInDevelopment(current);
-        // Changed since it was checked: the check no longer speaks for it.
-        assertVersion(current, before.manifest.version);
-        await qa?.write(current);
-        return { manifest: { ...current.manifest, state: 'qa' }, entries: current.entries };
+      const seen: { stored?: StoredGameManifest } = {};
+      const stored = await reported('promote', 'qa', actor, at, seen, async () => {
+        const before = await load(id);
+        seen.stored = before;
+        assertInDevelopment(before);
+        assertVersion(before, expectedVersion);
+        // The cross-check (R-28 revised): every game that would ship must pass its asset check.
+        const checked = await view(before, { checks: true });
+        const failing = checked.entries.filter((entry) => entry.visible && entry.check !== undefined && FAILING_CHECKS.has(entry.check.status));
+        if (failing.length > 0) {
+          throw new CodedConflictError(
+            'CROSS_CHECK_FAILED',
+            `${String(failing.length)} game(s) that would ship do not pass their asset check; fix the library or switch them off, then promote again`,
+            { games: failing.map((entry) => ({ appKey: entry.appKey, status: entry.check?.status, message: entry.check?.message ?? null })) },
+          );
+        }
+        if (checked.visibleCount === 0) {
+          throw new UnprocessableEntityError('NOTHING_TO_PROMOTE', 'No game of this manifest would ship (each is off or has a problem): a QA build would have nothing to load');
+        }
+        const written = await repository.write(id, async (current) => {
+          seen.stored = current;
+          assertInDevelopment(current);
+          // Changed since it was checked: the check no longer speaks for it.
+          assertVersion(current, before.manifest.version);
+          await qa?.write(current);
+          return { manifest: { ...current.manifest, state: 'qa' }, entries: current.entries };
+        });
+        if (!written) throw notFound(id);
+        return written;
       });
-      if (!stored) throw notFound(id);
       await refreshQaIndex();
-      await told(stored, 'development', 'promote', by, at);
+      await told({ ...fieldsOf(stored, 'development', 'qa', at), action: 'promote', outcome: 'succeeded', actor, reason: null });
       return view(stored);
     },
 
-    demote: async (id, expectedVersion, by) => {
+    demote: async (id, expectedVersion, actor) => {
       const at = now();
-      const stored = await repository.write(id, async (current) => {
-        assertInQa(current);
-        assertVersion(current, expectedVersion);
-        // The file goes first: a QA build never reads a manifest that is no longer in QA.
-        await qa?.remove(id);
-        return { manifest: { ...current.manifest, state: 'development' }, entries: current.entries };
+      const seen: { stored?: StoredGameManifest } = {};
+      const stored = await reported('move-back', 'development', actor, at, seen, async () => {
+        const written = await repository.write(id, async (current) => {
+          seen.stored = current;
+          assertInQa(current);
+          assertVersion(current, expectedVersion);
+          // The file goes first: a QA build never reads a manifest that is no longer in QA.
+          await qa?.remove(id);
+          return { manifest: { ...current.manifest, state: 'development' }, entries: current.entries };
+        });
+        if (!written) throw notFound(id);
+        return written;
       });
-      if (!stored) throw notFound(id);
       await refreshQaIndex();
-      await told(stored, 'qa', 'move-back', by, at);
+      await told({ ...fieldsOf(stored, 'qa', 'development', at), action: 'move-back', outcome: 'succeeded', actor, reason: null });
       return view(stored);
     },
 
@@ -693,7 +745,9 @@ export function createGameManifestsService({
       }
       if (moved.length === 0) return;
       await refreshQaIndex();
-      for (const { stored, from } of moved) await told(stored, from, 'publish', by, at);
+      for (const { stored, from } of moved) {
+        await told({ ...fieldsOf(stored, from, 'production', at), action: 'publish', outcome: 'succeeded', actor: { email: by }, reason: null });
+      }
     },
 
     remove: async (id, expectedVersion) => {

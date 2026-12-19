@@ -130,7 +130,11 @@ it without changing this feature.
 
 1. **Given** the port wired, **When** an editor promotes, moves back, or a Publish moves a manifest to Production,
    **Then** it is called once with the manifest id, language, purpose, version, from, to, the action (`promote`,
-   `move-back`, `publish`), who and when.
+   `move-back`, `publish`), the outcome `succeeded`, who and when.
+2. **Given** the port wired, **When** a promote or move back of an existing manifest is refused (4xx) or fails (5xx or
+   unexpected), **Then** it is called once with the outcome `refused` or `failed` and the reason: the code and message
+   the caller got (`INTERNAL_ERROR`, `Internal server error` for an unexpected error, never its own text). An unknown
+   manifest is not reported (review M2).
 
 ---
 
@@ -201,7 +205,11 @@ it without changing this feature.
   `language_apps_*` tools, delete) MUST be refused with 409 `MANIFEST_IN_QA`.
 - **FR-012**: A change of a manifest in Production or Development MUST keep its state.
 - **FR-013**: Promote, move back and Publish-to-Production MUST call the optional state-change port once each with
-  `{ manifestId, langCode, purpose, version, from, to, action, by, at }`.
+  `{ manifestId, langCode, purpose, version, from, to, action, outcome, actor, reason, at }`; `actor` is the signed-in
+  person's `{ userId, email }` (Publish's `{ email }`); a refused or failed promote or move back of an existing manifest
+  calls it too, with `outcome` `refused` or `failed` and `reason` `{ code, message }` as the caller got them (review
+  M2). The audit log's wiring (#63, in `src/app.ts`) maps `move-back` to `demote` and does not record `publish` (the
+  Publish has its own entry).
 - **FR-014**: Summaries (REST and MCP) MUST carry `state`; the REST list and `game_manifests_list` MUST filter by it.
 - **FR-015**: The preview MUST give the drop reason `manifest-in-development` for a live language whose language
   manifest is in Development (active language).

@@ -9,7 +9,15 @@ export function gameManifestsModule(service: GameManifestsService): Router {
 }
 
 export { GAME_MANIFEST_PURPOSES, GAME_MANIFEST_STATES } from './game-manifests.types';
-export type { GameManifestPurpose, GameManifestState, ManifestStateChange } from './game-manifests.types';
+export type {
+  GameManifestPurpose,
+  GameManifestState,
+  ManifestActor,
+  ManifestPublished,
+  ManifestStateChange,
+  ManifestStateMove,
+  ManifestStateReason,
+} from './game-manifests.types';
 export { gameManifestEntriesTable, gameManifestStepsTable, gameManifestsTable } from './game-manifests.schema';
 export type {
   GameManifestEntryRecord,

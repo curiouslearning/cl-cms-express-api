@@ -1,7 +1,8 @@
 Feature: Manifest states: promote, move back (#122)
   The manifests service over the mock repository, a recording QA location and a recording state-change port. Swahili
   is active, with ready packs of Feed The Monster and The Cat. The clock reads 2026-12-19 11:00 UTC. Each game's asset
-  check is "complete" unless a scenario says otherwise.
+  check is "complete" unless a scenario says otherwise. A person acts with their user id, written in brackets after
+  their email (editor@… is u-editor, admin@… is u-admin); Publish names the publisher by email only.
 
   Background:
     Given the language "sw" with the ready packs of Feed The Monster and The Cat
@@ -12,7 +13,7 @@ Feature: Manifest states: promote, move back (#122)
     Then the answer should be "m-1" in the state "qa" at version 2
     And the stored manifest "m-1" should be in the state "qa"
     And the QA location should have done "write m-1 (development), index"
-    And the state changes should be "m-1 sw study v2: development to qa, promote, by editor@curiouslearning.org at 11:00"
+    And the state changes should be "m-1 sw study v2: development to qa, promote, succeeded, by editor@curiouslearning.org (u-editor) at 11:00"
 
   Scenario: Promoting is refused while a game that would ship fails its check; a game that is off is not checked (Story 3)
     Given the asset check of "ftm" is "blocking" and of "crwp:the-cat" "check-failed"
@@ -20,7 +21,7 @@ Feature: Manifest states: promote, move back (#122)
     Then the conflict "CROSS_CHECK_FAILED" should name "ftm blocking, crwp:the-cat check-failed"
     And the stored manifest "m-1" should be in the state "development"
     And the QA location should have done ""
-    And the state changes should be ""
+    And the state changes should be "m-1 sw study v2: development to qa, promote, refused CROSS_CHECK_FAILED, by editor@curiouslearning.org (u-editor) at 11:00"
     Given the game "crwp:the-cat" of "m-1" is off
     And the asset check of "ftm" is "warnings" and of "crwp:the-cat" "blocking"
     When "editor@curiouslearning.org" promotes "m-1"
@@ -42,6 +43,7 @@ Feature: Manifest states: promote, move back (#122)
     Given the manifest "m-1" is in "<state>"
     When "editor@curiouslearning.org" promotes "m-1"
     Then the conflict "MANIFEST_NOT_IN_DEVELOPMENT" should be raised
+    And the state changes should be "m-1 sw study v2: <state> to qa, promote, refused MANIFEST_NOT_IN_DEVELOPMENT, by editor@curiouslearning.org (u-editor) at 11:00"
 
     Examples:
       | state      |
@@ -57,7 +59,13 @@ Feature: Manifest states: promote, move back (#122)
     When "editor@curiouslearning.org" promotes "m-1"
     Then the error "SERVICE_UNAVAILABLE" should be raised
     And the stored manifest "m-1" should be in the state "development"
-    And the state changes should be ""
+    And the state changes should be "m-1 sw study v2: development to qa, promote, failed SERVICE_UNAVAILABLE, by editor@curiouslearning.org (u-editor) at 11:00"
+
+  Scenario: An unexpected failure is told with the message the caller gets, never its own text
+    Given the QA location breaks unexpectedly with "bucket key secret-123 refused"
+    When "editor@curiouslearning.org" promotes "m-1"
+    Then the state changes should be "m-1 sw study v2: development to qa, promote, failed INTERNAL_ERROR, by editor@curiouslearning.org (u-editor) at 11:00"
+    And the last state change's reason should be "INTERNAL_ERROR: Internal server error"
 
   Scenario: An index that cannot be rewritten after the promote is logged; the promote stands
     Given the QA index fails to be rewritten
@@ -70,12 +78,13 @@ Feature: Manifest states: promote, move back (#122)
     When "admin@curiouslearning.org" moves "m-1" back
     Then the answer should be "m-1" in the state "development" at version 2
     And the QA location should have done "remove m-1, index"
-    And the state changes should be "m-1 sw study v2: qa to development, move-back, by admin@curiouslearning.org at 11:00"
+    And the state changes should be "m-1 sw study v2: qa to development, move-back, succeeded, by admin@curiouslearning.org (u-admin) at 11:00"
 
   Scenario Outline: Only a manifest in QA is moved back
     Given the manifest "m-1" is in "<state>"
     When "admin@curiouslearning.org" moves "m-1" back
     Then the conflict "MANIFEST_NOT_IN_QA" should be raised
+    And the state changes should be "m-1 sw study v2: <state> to development, move-back, refused MANIFEST_NOT_IN_QA, by admin@curiouslearning.org (u-admin) at 11:00"
 
     Examples:
       | state       |
@@ -87,6 +96,7 @@ Feature: Manifest states: promote, move back (#122)
     Then the error "NOT_FOUND" should be raised
     When "editor@curiouslearning.org" moves "m-9" back
     Then the error "NOT_FOUND" should be raised
+    And the state changes should be ""
 
   Scenario Outline: A manifest in QA cannot be changed: move it back first (Story 3)
     Given the manifest "m-1" is in "qa"
@@ -129,7 +139,7 @@ Feature: Manifest states: promote, move back (#122)
     Then the stored manifest "m-1" should be in the state "production" at version 2
     And the stored manifest "m-sw" should be in the state "production" at version 1
     And the QA location should have done "remove m-1, index"
-    And the state changes should be "m-1 sw study v2: qa to production, publish, by admin@curiouslearning.org at 11:00"
+    And the state changes should be "m-1 sw study v2: qa to production, publish, succeeded, by admin@curiouslearning.org at 11:00"
 
   Scenario: A manifest moved back while the Publish ran keeps its state: it is logged (Story 4)
     When "admin@curiouslearning.org" publishes "m-1 v2"

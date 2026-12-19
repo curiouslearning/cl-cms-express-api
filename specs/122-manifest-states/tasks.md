@@ -79,3 +79,8 @@ result, `Gates (fast mode): …`.
   Production only when it is still in QA at that version; otherwise it logs and keeps the state. Scenarios (states
   service): a manifest moved back while the Publish ran stays in Development; one moved back, changed and promoted
   again stays in QA.
+- [X] T013 (M2) The `onStateChange` port fits the audit log of #63 without changing it: `actor` `{ userId, email }`
+  (the routes pass the current user; Publish's `{ email }`), `outcome` and `reason`, and a refused or failed promote or
+  move back of an existing manifest is told too (the caller's code and message; `INTERNAL_ERROR` for an unexpected
+  error). No import of the audit log. Scenarios (states service): every change carries the user id and outcome; the
+  refusals and failures are told; an unexpected error's text is not.

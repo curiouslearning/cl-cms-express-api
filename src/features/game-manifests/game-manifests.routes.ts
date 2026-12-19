@@ -107,13 +107,15 @@ export function createGameManifestsRouter(service: GameManifestsService): Router
   router.post('/:id/promotion', sessionOnly, editorOnly, async (req, res) => {
     const { id } = gameManifestParamsSchema.parse(req.params);
     const { expectedVersion } = stateChangeSchema.parse(req.body ?? {});
-    res.json(await service.promote(id, expectedVersion, currentUser(req).email));
+    const user = currentUser(req);
+    res.json(await service.promote(id, expectedVersion, { userId: user.id, email: user.email }));
   });
 
   router.post('/:id/demotion', sessionOnly, editorOnly, async (req, res) => {
     const { id } = gameManifestParamsSchema.parse(req.params);
     const { expectedVersion } = stateChangeSchema.parse(req.body ?? {});
-    res.json(await service.demote(id, expectedVersion, currentUser(req).email));
+    const user = currentUser(req);
+    res.json(await service.demote(id, expectedVersion, { userId: user.id, email: user.email }));
   });
 
   return router;
