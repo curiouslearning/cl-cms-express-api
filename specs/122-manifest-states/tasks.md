@@ -96,3 +96,7 @@ result, `Gates (fast mode): …`.
   `MANIFEST_IN_QA` and `MANIFEST_NOT_IN_DEVELOPMENT` steps of the promote's happy path. Kept: one happy path per route,
   the token and role checks, one error per type per route, the cross-check (the library connection), the hard
   requirement and Publish to Production at the level of the files written.
+- [X] T017 The project owner's four decisions of 2026-12-19 in `spec.md` (Production stays editable; new manifests
+  start in Development and this part is released only with the web part; Publish ships every QA language manifest;
+  the QA files are public and the index lists every QA manifest, to be settled with the parent app team), and
+  `parent-app-contract` section 15 and 17: the public visibility of the QA location is part of what is to be confirmed.

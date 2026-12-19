@@ -597,8 +597,8 @@ How the parts of the current parent app (`lib/manifest.ts`, `lib/manifestSlots.t
 1. The bucket base URL of each environment is the app's configuration; this page does not list them.
 2. The CDN is not cleared after a publish yet, so the JSON files can be up to 60 seconds old (section 9.1).
 3. When and how often the app checks for a new publish is the app team's choice (section 9.3 is a recommendation).
-4. The QA location (section 17) is to be confirmed with the parent app team: its paths, its index and how a QA build
-   is pointed at it may change.
+4. The QA location (section 17) is to be confirmed with the parent app team: its paths, its index, how a QA build
+   is pointed at it, and whether its files and index may stay publicly readable may change.
 
 ## 16. Maintaining this page
 
@@ -627,6 +627,10 @@ app **MUST NOT** read the QA location: it reads only `static/v2/` (sections 3 an
 - Both are served with `Cache-Control: no-cache`, so a QA build sees a promote at once.
 - The packs a QA file points to are ordinary packs (sections 6 to 8), with the same checks.
 - A manifest of a language that was deleted while in QA can stay listed until the next promote, move back or Publish.
+- The QA location is in the same public bucket as the live files: anyone who knows the paths can read the QA files,
+  and the index lists every manifest in QA (any purpose, with its name). Whether that public visibility is acceptable,
+  or the QA location moves somewhere not public, is part of what is to be confirmed with the parent app team before
+  the release.
 
 ---
 
@@ -634,7 +638,7 @@ app **MUST NOT** read the QA location: it reads only `static/v2/` (sections 3 an
 
 - **1.3 — 2026-12-19** — Manifest states (Git Issue #122): section 1 defines Development, QA and Production, and says
   a manifest in Development or QA is never in the published files before a Publish; section 17 describes the QA
-  location a QA build may read, to be confirmed with the parent app team (section 15); section 14 points to it. The
+  location a QA build may read, publicly readable today, to be confirmed with the parent app team (section 15); section 14 points to it. The
   published files, their fields and the samples are unchanged; `schemaVersion` stays 2.
 
 - **1.2 — 2026-12-18** — The CMS now builds each language file from that language's manifest, which pins the version

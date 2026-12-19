@@ -282,6 +282,21 @@ it without changing this feature.
 - Q: Should the promote check that every pack and icon exists in the bucket, as Publish does? → A: No: a QA build
   shows a missing file, and Publish still checks before anything goes live.
 
+### Decisions of the project owner (2026-12-19)
+
+Four questions the agent left open were decided by the project owner on 19 December 2026:
+
+1. **A manifest in Production stays editable and stays in Production**; the edit ships at the next Publish (today's
+   behaviour, FR-012). Sending every edit of a live manifest back through QA is left for a later issue.
+2. **New languages and editor-made manifests start in Development** (FR-003). There is no screen to promote them yet,
+   so this API part is **not released to `main` on its own**: it may merge into `develop`, and it is released together
+   with its web part (#123: the state chips, Promote and Move back).
+3. **Publish ships every language manifest in QA at once**, including ones another editor promoted (FR-009, FR-010).
+   Accepted for now; choosing the languages of one Publish is a later issue.
+4. **The QA files are in the public bucket and the QA index lists every manifest in QA.** This is settled with the
+   parent app team together with the QA location (`parent-app-contract` section 17, still "to be confirmed") before
+   the release; it does not block building. The public visibility of the QA index is part of that question.
+
 ### Analyze (2026-12-19)
 
 - Coverage: every FR maps to a task with scenarios (tasks.md); FR-009 and FR-010 are covered at the service level
