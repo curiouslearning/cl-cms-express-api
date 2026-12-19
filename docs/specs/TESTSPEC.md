@@ -1208,16 +1208,18 @@ Manifest states (Git Issue #122, `specs/122-manifest-states`) adds four files. `
 (a manifest as a v2 language file at its version, the index of the manifests in QA, no-cache, a refused root, a
 bucket error is 503). `state.db` (Postgres only): a row inserted without a state, as the previous image does, is
 Production, and an unknown state is refused by the check. `states.service`: promote (file, then state, then index;
-the event), the cross-check gate (`blocking` and `check-failed` refuse, a game that is off is not checked, a check
+the event with the actor's user id and the outcome), the cross-check gate (`blocking` and `check-failed` refuse, a game that is off is not checked, a check
 that cannot run refuses), nothing to promote, wrong state, a stale version, a QA write failure that changes nothing,
-an index failure that is logged, move back, every write of a manifest in QA refused (nine writes and the Apps tab),
-writes in Development and Production keep the state, and `markPublished` (QA to Production with its file removed, a
-raced move back, deleted manifests passed over). `states.api`: the hard requirement (promoting writes only under
-`static/qa/`, never `static/v2/`; a language manifest in Development is never in the live files after Publish; one in
-QA is published only by Publish and becomes Production, its QA file gone), move back, the gate over HTTP, a stale
-version, bearer tokens and contributors refused, bad requests, a study in QA staying in QA, and a rollback changing
-no state. Elsewhere one scenario each in §46's repository (the state column), service (a new manifest in
-Development), adopt (the change-over makes Production), api (the state filter and field) and mcp (the state on the
+an index failure that is logged, refusals and failures told to the port (an unexpected error's text never), move back
+(the file removed after the commit, a removal failure logged), every write of a manifest in QA refused (nine writes and the Apps tab),
+writes in Development and Production keep the state, and `markPublished` (QA to Production with its file removed; a
+manifest moved back, or changed and promoted again, while the Publish ran keeps its state; deleted manifests passed
+over). `states.api` keeps only the wiring (each rule once, at the lowest layer): the hard requirement (promoting writes
+only under `static/qa/`, never `static/v2/`; a language manifest in Development is never in the live files after
+Publish; one in QA published becomes Production, its QA file gone), move back, the gate over HTTP (the library
+connection), bearer tokens and contributors refused, and bad requests. Elsewhere one scenario each in §46's
+repository (the state column), service (a new manifest in Development), adopt (two: the change-over makes
+Production; after it, a missing language manifest starts in Development), api (the state filter and field) and mcp (the state on the
 read tools); §23's generator (the rule by state, outline of three, and a language left out); §24's preview (the drop
 reason) and service (`onPublished`: reported after a recorded publish, a failure logged, nothing on a rollback or
 without manifests: three); §34's `rollback.db` (an untouched 0038 rolls back without the flag, a manifest out of

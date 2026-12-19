@@ -107,3 +107,7 @@ result, `Gates (fast mode): …`.
   promote's orphan file; the port's actor, outcome and reason and its mapping to the audit log; every QA language
   manifest ships; Production stays editable; the QA location's public visibility), 39.2, 39.4 and 25 (step 7);
   fragment `122-devspec.md`.
+- [X] T020 TESTSPEC: section 46's paragraph (the port's actor, outcome and refusals; move back after the commit;
+  the raced Publish keeps the state; `states.api` keeps only the wiring; the adopt feature's second scenario);
+  fragment `122-testspec.md`. Still 48 scenarios added in all (4 added and 4 removed by the review). Counts left to
+  the stamp.
