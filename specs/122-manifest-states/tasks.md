@@ -133,3 +133,6 @@ result, `Gates (fast mode): …`.
   promote, a move back and a refused promote are in `GET /api/audit-log` for an admin; a Publish of a promoted language
   manifest leaves one publish and one promote entry. Left for later: a bearer token refused on promote or move back is
   not logged (the revisions routes' hook reads no manifest; promote and demote would need a service call that reads it).
+- [X] T024 PRD: R-55 (promotes and moves back recorded in the audit log, a Publish to Production only as the Publish;
+  a refused bearer token not yet), R-54 (promote and demote entries), R-42, R-54's traceability row; fragment
+  `122-prd.md`.
