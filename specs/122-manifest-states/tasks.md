@@ -139,3 +139,5 @@ result, `Gates (fast mode): …`.
 - [X] T025 DEVSPEC: 39.6 (the port wired in `buildCms`; the refused token on promote and move back left for later),
   40 (promote and demote entries, the recorder given to the manifests service, `refused` for them), the out-of-scope
   list; fragment `122-devspec.md`.
+- [X] T026 TESTSPEC: section 47's row and checks for `audit-log.states.api` (4 scenarios), R-54's coverage row,
+  section 46's paragraph (52 added, 42 rewritten, none removed); fragment `122-testspec.md`. Counts left to the stamp.

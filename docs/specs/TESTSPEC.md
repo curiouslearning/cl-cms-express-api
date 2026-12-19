@@ -863,7 +863,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-51 | §45 `home.api` (through HTTP, on mocks and on Postgres: access, the seeded summary, after a publish, UI text, a running publish, a retired language), `home.service` (every count, row and table rule with fakes, the preview's error). The Home page itself: web repo |
 | R-52 | §46 `game-manifests.repository` (mock and Postgres), `.service`, `.adopt.service`, `.api`, `.mcp`; §11 `languages.api` and `languages.service` (a new language's manifest, a deleted language's manifests); §34 `startup.db`, `rollback.db` (the down of 0036) |
 | R-53 | §46 `game-manifests.view.service`, `.service`, `.api`; §21 `language-apps.assemble.service` (`assembleManifestApps`) |
-| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `rollback.db` (0038) |
+| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `audit-log.states.api` (promote and demote, #122); `rollback.db` (0038) |
 
 ## 40. Checks done by hand [manual]
 
@@ -1248,7 +1248,8 @@ Production; after it, a missing language manifest starts in Development), api (t
 read tools); §23's generator (the rule by state, outline of three, and a language left out); §24's preview (the drop
 reason) and service (`onPublished`: reported after a recorded publish, a failure logged, nothing on a rollback or
 without manifests: three); §34's `rollback.db` (an untouched 0039 rolls back without the flag, a manifest out of
-Production needs it). 48 scenarios added; 42 rewritten (§29's two developer-spec scenarios read the contract's version
+Production needs it); §47's `audit-log.states.api` (four: a promote, a move back and a refused promote recorded,
+and a Publish of a promoted language manifest recorded once, as the Publish). 52 scenarios added; 42 rewritten (§29's two developer-spec scenarios read the contract's version
 1.3; §34's `rollback.db` (36) and `scripts.db` (4) read the new head, 0039); none removed.
 
 Checks: the repository contract on the mock and on Postgres (one language manifest per language, list order, locked
@@ -1281,6 +1282,7 @@ change log stays last.
 | `src/features/audit-log/__tests__/audit-log.service.feature` | 4 | test | R-54 |
 | `src/features/audit-log/__tests__/audit-log.api.feature` | 9 (4 outlines) | test, db | R-02, R-41, R-54 |
 | `src/features/audit-log/__tests__/audit-log.publish.api.feature` | 11 | test, db | R-05, R-34, R-54 |
+| `src/features/audit-log/__tests__/audit-log.states.api.feature` | 4 | test, db | R-54, R-55 |
 
 Checks: the repository contract on the mock and on Postgres (an entry reads back whole; newest first, ties the
 later-stored first; paging; kind and time-range filters with `from` inclusive and `to` exclusive; a repeated id keeps
@@ -1295,7 +1297,10 @@ every write (the publish still answers 201 and the error log holds the entry), a
 (`refused`, the token's owner, no token text in the log), and requests refused by a role or a body (no entry). Elsewhere: in `revisions.service.feature` (§24) one step (an unexpected error's entry is
 `INTERNAL_ERROR` without the error's text), the entry's check in the not-recorded, recovered and taken-over scenarios,
 and one scenario (a rollback to a revision that did not publish is logged as failed) and one scenario in `rollback.db.feature` (§34: a stored entry makes the
-rollback of 0038 need the flag). Tests added by #63: the scenarios of the four files here, one in `revisions.service.feature` (§24) and one in `rollback.db.feature` (§34); none removed.
+rollback of 0038 need the flag). The promote and move back wiring (Git Issue #122, `audit-log.states.api`): a
+promote (who, the language, the manifest and its version), a move back (`demote`) and a promote refused by the
+cross-check (`refused`, `CROSS_CHECK_FAILED`) each leave one entry, and a Publish of a promoted language manifest
+leaves one publish and one promote entry, nothing for its move to Production. Tests added by #63: the scenarios of the four files here, one in `revisions.service.feature` (§24) and one in `rollback.db.feature` (§34); none removed.
 
 ## 44. Change log
 
