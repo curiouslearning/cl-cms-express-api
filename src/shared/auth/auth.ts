@@ -97,13 +97,13 @@ export function requireAuth(provider: AuthProvider): RequestHandler {
 /** A session guard, tagged so the contract test can document its route as `cookieAuth` only (spec 024). */
 export type SessionGuard = RequestHandler & { readonly sessionOnly: true };
 
+/** What a session-only route answers a bearer credential (403 `FORBIDDEN`). */
+export const SESSION_ONLY_MESSAGE = 'This action requires a signed-in session';
+
 /**
  * Must run after `requireAuth`. Refuses bearer credentials with 403 `FORBIDDEN` (token and user management; publish,
  * promotion and demotion, spec 024).
  */
-/** What a session-only route answers a bearer credential (403 `FORBIDDEN`). */
-export const SESSION_ONLY_MESSAGE = 'This action requires a signed-in session';
-
 export function requireSession(): SessionGuard {
   const guard: RequestHandler = (req, _res, next) => {
     if (currentUser(req).credential !== 'session') {
