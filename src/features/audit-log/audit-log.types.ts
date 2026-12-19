@@ -1,4 +1,4 @@
-/** What an audit entry records (Git Issue #63): publish and rollback now; promote and demote come with #122. */
+/** What an audit entry records (Git Issue #63): publish and rollback; promote and demote (#122). */
 export const AUDIT_KINDS = ['publish', 'rollback', 'promote', 'demote'] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 

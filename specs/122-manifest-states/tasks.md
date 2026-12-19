@@ -125,3 +125,11 @@ result, `Gates (fast mode): …`.
   ids are never renumbered. PRD (R-05, R-28, R-52, R-32, the requirement and its traceability row), DEVSPEC (39.6 and
   the id range), TESTSPEC (section 46's heading and rows, `rollback.db`'s row), the fragments, `spec.md` and the
   checklist name R-55; R-54 in T009 and T018 above means this requirement.
+- [X] T023 Wire the audit log (#63): `buildCms` connects the manifests' `onStateChange` port to `auditLog.recorder`:
+  `promote` as kind `promote`, `move-back` as `demote`, with the outcome (`succeeded`, `refused`, `failed`, all allowed
+  by `audit_entries_outcome_check`, no schema change), the actor `{ userId, email }`, `languages: [langCode]`,
+  `manifests: [{ langCode, manifestId, version }]`, the reason, `revision` and `rollbackOf` null. A `publish` change is
+  not recorded again (the Publish records itself). Scenarios (`audit-log.states.api`, the wiring has no lower layer): a
+  promote, a move back and a refused promote are in `GET /api/audit-log` for an admin; a Publish of a promoted language
+  manifest leaves one publish and one promote entry. Left for later: a bearer token refused on promote or move back is
+  not logged (the revisions routes' hook reads no manifest; promote and demote would need a service call that reads it).
