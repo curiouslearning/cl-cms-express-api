@@ -16,14 +16,16 @@ export function createRevisionsRouter(service: RevisionsService): Router {
   const sessionOnly = requireSession();
   const editorOnly = requireRole(EDITOR_ROLES);
   // A bearer token that is about to be refused leaves one audit entry first (Git Issue #63, decided 2026-12-19); the
-  // session guard then answers as before. A role or body refusal is not logged.
+  // session guard then answers as before, without waiting for the write (the recorder retries with waits, and a
+  // hung store would hold the 403). A role or body refusal is not logged.
   const logTokenRefusal =
     (kind: 'publish' | 'rollback'): RequestHandler =>
-    async (req, _res, next) => {
+    (req, _res, next) => {
       const user = currentUser(req);
       if (user.credential !== 'session') {
         const target = revisionNumberParamsSchema.safeParse(req.params);
-        await service.tokenRefused(kind, user, kind === 'rollback' && target.success ? target.data.number : null);
+        // The recorder never throws; the catch keeps a rejection from ever becoming an unhandled one.
+        void service.tokenRefused(kind, user, kind === 'rollback' && target.success ? target.data.number : null).catch(() => undefined);
       }
       next();
     };

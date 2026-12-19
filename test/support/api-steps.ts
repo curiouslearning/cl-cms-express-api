@@ -456,6 +456,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     ctx.repositories.auditLog.append = () => Promise.reject(new Error('the audit store failed on purpose'));
   });
 
+  given('the audit store never answers', () => {
+    ctx.repositories.auditLog.append = () => new Promise(() => undefined);
+  });
+
   then(
     /^an error log line "(.*)" should hold a "(.*)" entry that "(.*)" for revision (\d+)$/,
     (msg: string, kind: string, outcome: string, revision: string) => {

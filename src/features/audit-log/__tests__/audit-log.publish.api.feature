@@ -144,6 +144,14 @@ Feature: Every Publish and rollback leaves one audit entry (Git Issue #63)
       """
     And the response body should not contain "crmcp_"
 
+  Scenario: A bearer token is refused without waiting for the audit store (a hung store does not hold the 403)
+    Given the audit store never answers
+    And I use a bearer "edit" token owned by "admin@curiouslearning.org"
+    When I POST "/api/revisions"
+    Then the response status should be 403
+    When I POST "/api/revisions/7/rollback"
+    Then the response status should be 403
+
   Scenario: Requests refused by a role or by a body that is not {} are not entries
     Given the language "es" can be published with the app "ftm"
     And I am signed in as a contributor

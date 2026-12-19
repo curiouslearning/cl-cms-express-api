@@ -95,3 +95,16 @@ read needs `repeatable read`, which only `test:db` can prove, and this branch do
   Other guard refusals (role, body) are not logged: the hook sits only before the session guard. Scenarios in
   `audit-log.publish.api.feature` (the token's publish and rollback, no token text in the log; the guard scenario now
   names role and body), and the revisions service's `tokenRefused`.
+
+## Phase 8: Second review
+
+- [X] T016 [US1] A bearer token refused on publish or rollback is answered 403 without waiting for the audit write: the
+  revisions router starts `service.tokenRefused` and does not await it (a `.catch` keeps a rejection from becoming an
+  unhandled one; the recorder never throws). Scenario in `audit-log.publish.api.feature`: both refusals answer 403
+  while the audit store never answers (red: the run never finished); the existing scenario still shows the entry
+  written when the store works.
+- [X] T017 [L5] `src/shared/auth/auth.ts`: `SESSION_ONLY_MESSAGE` moves above the doc comment of `requireSession`. No
+  behaviour change.
+- [X] T018 [L6] Documents: DEVSPEC section 40 and the PR text name the known limit: a valid token looping on publish is
+  limited only by the general `/api` limiter (300 requests a minute), so it could write up to 300 `refused` entries a
+  minute into an append-only table; a stricter limit or de-duplication is left for a later issue.
