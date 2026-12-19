@@ -103,3 +103,7 @@ result, `Gates (fast mode): …`.
 - [X] T018 PRD: R-54 (Production only at the version published; every QA language manifest ships; Production stays
   editable; refusals reported with who; the QA location's public visibility to be confirmed) and R-32; fragment
   `122-prd.md`.
+- [X] T019 DEVSPEC: 39.6 (Production only at the version written; move back's file after the commit and the
+  promote's orphan file; the port's actor, outcome and reason and its mapping to the audit log; every QA language
+  manifest ships; Production stays editable; the QA location's public visibility), 39.2, 39.4 and 25 (step 7);
+  fragment `122-devspec.md`.

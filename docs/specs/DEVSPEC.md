@@ -1523,8 +1523,8 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
    `manifests` (`[{ langCode, manifestId, version }]`, the manifest each written language file came from, in file
    order; null when the lists were not built from manifests; a rollback copies its target's),
    conditioned on still `running` (else 409 `PUBLISH_TAKEN_OVER`). Once recorded, a publish (never a rollback) with
-   manifests calls `onPublished({ manifests, by, at })` (Git Issue #122: `markPublished`, 39.6, moves them to
-   Production); its failure is logged as `the published manifests could not be moved to production` and the publish
+   manifests calls `onPublished({ manifests, by, at })` (Git Issue #122: `markPublished`, 39.6, moves those
+   still in QA at the version written to Production); its failure is logged as `the published manifests could not be moved to production` and the publish
    still answers 201. Any error during the attempt records `failed` with
    `{code, message, details}`; unexpected errors are stored as `INTERNAL_ERROR` and answer 500. If this record itself
    fails (every file is written and live), the revision is recorded `failed` once with `PUBLISH_NOT_RECORDED`, its
@@ -2283,7 +2283,7 @@ session-only is an open question for the product owner (review of pull request #
   `findItem(id)` (`contentItems.findById`), `checkApps(apps, code)` (`languageAssets.checkMany`), `qa`, `onStateChange`,
   `logger` (39.6), `now`, `newId`.
 - Served to other features (wired in `buildCms`): `publishedManifests(langCodes)` (the language manifests with their
-  games and state, for the builder), `markPublished(manifests, by)` (for revisions' `onPublished`, 39.6), `pinnedBy(itemIds)` (which manifests pin these versions, for content items),
+  games and state, for the builder), `markPublished(manifests, by)` (`manifests` with the version Publish wrote; for revisions' `onPublished`, 39.6), `pinnedBy(itemIds)` (which manifests pin these versions, for content items),
   `changeLanguageEntries(code, by, edit)` and `languageManifest(target)` (for the Apps tab; makes a missing language
   manifest). `getLanguage` also makes a missing language manifest, by `system`, so a language whose create failed to
   make it recovers without a restart.
@@ -2332,7 +2332,8 @@ session-only is an open question for the product owner (review of pull request #
   `121-refresh-untouched-language-manifests` row of `game_manifest_steps` rebuilds only the manifests nobody edited
   (version 1, by `system`); an edited manifest keeps its own list (`docs/migrations.md`, the 0036 and 0037 rows).
 - Creating a language makes its empty language manifest (languages port `onCreated`); if that fails, the create
-  answers the error and the next start makes the manifest. Deleting a language deletes its manifests and their games.
+  answers the error and the next start makes the manifest (Git Issue #122: in `development` once the refresh step is
+  recorded, the same state a read of the language gives it first; the change-over's own manifests are `production`). Deleting a language deletes its manifests and their games.
 
 ### 39.5 MCP
 
@@ -2347,10 +2348,11 @@ manifest (21.2), and answer `MANIFEST_IN_QA` while it is in QA.
 Git Issue #122, `specs/122-manifest-states`. `state` is `development`, `qa` or `production` (`GAME_MANIFEST_STATES`).
 
 - **Start**: a created study, pilot or other manifest and a new language's language manifest (also one made later by
-  `getLanguage` or `languageManifest`) start in `development`; the start-up change-over (39.4) makes `production`;
+  `getLanguage` or `languageManifest`, or by a start-up after the change-over's step is recorded, 39.4) start in
+  `development`; the start-up change-over (39.4) makes `production`;
   migration 0038 makes every existing manifest `production`, and the previous image's inserts take the default.
 - **Development**: every write of 39.1 works as before; the manifest is never published.
-- **Promote** (`service.promote(id, expectedVersion, by)`): 409 `MANIFEST_NOT_IN_DEVELOPMENT` from another state;
+- **Promote** (`service.promote(id, expectedVersion, actor)`, `actor` = `{ userId, email }` of the signed-in person): 409 `MANIFEST_NOT_IN_DEVELOPMENT` from another state;
   `MANIFEST_CHANGED` on a stale version. The view with checks (one library read) must have no visible game whose check
   is `blocking` or `check-failed` (else 409 `CROSS_CHECK_FAILED`; `warnings` and `no-requirements` pass; games that
   are off or have a problem are not checked), and at least one visible game (else 422 `NOTHING_TO_PROMOTE`). Then, under
@@ -2359,12 +2361,21 @@ Git Issue #122, `specs/122-manifest-states`. `state` is `development`, `qa` or `
   stands and the next one rewrites it). Neither the version nor `updatedAt`/`updatedBy` change.
 - **QA**: frozen. Every write (rename, describe, delete, entries, pins, order, `changeLanguageEntries`) is 409
   `MANIFEST_IN_QA`, checked under the lock before the version.
-- **Move back** (`service.demote`): 409 `MANIFEST_NOT_IN_QA` from another state; under the lock the QA file is
-  removed, then `state = 'development'`; the index is rewritten after.
-- **Production**: reached only through Publish. `markPublished(manifests, by)` sets each written manifest that is not
-  in `production` to it, unconditionally (a move back that raced the Publish loses: the live files hold it), removes a
-  QA file (a failure is logged) and rewrites the index; deleted manifests are passed over. A manifest in Production is
-  edited as before and stays in Production; the change ships at the next Publish. A rollback changes no state. Study,
+- **Move back** (`service.demote(id, expectedVersion, actor)`): 409 `MANIFEST_NOT_IN_QA` from another state; under the
+  lock `state = 'development'` is stored; after the commit the QA file is removed (a failure is logged as `a moved back
+  manifest could not be removed from the QA location`; the move back stands, the index no longer lists it and the next
+  promote replaces the file) and the index is rewritten. A move back whose commit fails leaves the manifest in QA with
+  its file.
+- **Promote whose commit fails** after the QA file was written: the manifest stays in Development and its file stays
+  behind, unlisted (the index is rewritten only after a stored change); the next promote replaces it.
+- **Production**: reached only through Publish. `markPublished(manifests, by)` gets each manifest Publish wrote with
+  the version it wrote, and under the lock sets to `production` only one still in `qa` at that version; one moved back,
+  or moved back, changed and promoted again, while the Publish ran keeps its state, logged as `a published manifest
+  changed since Publish read it: its state is kept` (its current version never passed this Publish, nor, after an
+  edit, the cross-check). It removes a moved manifest's QA file (a failure is logged) and rewrites the index; manifests
+  in Production and deleted ones are passed over. A Publish ships every language manifest in QA at once, whoever
+  promoted it (decision of 2026-12-19; choosing languages per Publish is a later issue). A manifest in Production is
+  edited as before and stays in Production; the change ships at the next Publish (decision of 2026-12-19). A rollback changes no state. Study,
   pilot and other manifests are never published (#65), so a promoted one stays in QA.
 - **QA location** (`game-manifests.qa.ts`, `createQaLocation`): in the content bucket under a root, default
   `static/qa`, set by `buildCms({ revisions: { qaRoot } })`; `assertQaRoot` refuses at build time a root that is not a
@@ -2374,11 +2385,21 @@ Git Issue #122, `specs/122-manifest-states`. `state` is `development`, `qa` or `
   `NOTHING_TO_PROMOTE`. `<root>/index.json` is `{ updatedAt, manifests: [{ id, purpose, langCode, name, version, path
   }] }` from `findAll({ state: 'qa' })`. Both `application/json`, `Cache-Control: no-cache` (no CDN purge). A bucket
   error is 503 `SERVICE_UNAVAILABLE`. Packs are not existence-checked on promote (Publish still checks). The reading
-  contract is `parent-app-contract` section 17, to be confirmed with the parent app team. A language deleted while
+  contract is `parent-app-contract` section 17, to be confirmed with the parent app team, together with whether the QA
+  files may stay publicly readable and the index list every manifest in QA (decision of 2026-12-19). A language deleted while
   its manifest is in QA can stay in the index until the next promote, move back or Publish.
-- **Events** (`onStateChange`, the port the audit log, Git Issue #63, will take): `{ manifestId, langCode, purpose,
-  version, from, to, action: 'promote' | 'move-back' | 'publish', by, at }`, after the change is stored; awaited, and
-  its failure reaches the caller. `buildCms` wires none yet.
+- **Events** (`onStateChange`, the port the audit log, Git Issue #63, will take; `ManifestStateChange`):
+  `{ manifestId, langCode, purpose, version, from, to, action, outcome, actor, reason, at }`. A promote or move back
+  (`action` `promote` | `move-back`, `actor` `{ userId, email }`) is told once stored (`outcome` `succeeded`, `reason`
+  null), and also when it is refused (a 4xx: `refused`) or fails (a 5xx: `failed`; an unexpected error `failed` with
+  `INTERNAL_ERROR`, `Internal server error`), with `reason` `{ code, message }` as the caller got them, never more; `to`
+  is then the state asked for and the manifest is still in `from`. An unknown manifest is not told. Publish to
+  Production (`action` `publish`) is told once stored, `actor` `{ email }` (Publish names its publisher by email).
+  Awaited; its failure reaches the caller (a stored change stays stored). `buildCms` wires none yet. The wiring to the
+  audit log (in `src/app.ts`, once #63 is merged) maps each `promote` or `move-back` change to `record({ kind:
+  'promote' | 'demote', outcome, at, actor, revision: null, rollbackOf: null, languages: [langCode], manifests: [{
+  langCode, manifestId, version }], reason })` (`move-back` is `demote`) and skips `publish`, which the Publish's own
+  audit entry already covers.
 
 ## 37. Change log
 
