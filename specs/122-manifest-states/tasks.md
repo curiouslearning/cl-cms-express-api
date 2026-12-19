@@ -141,3 +141,5 @@ result, `Gates (fast mode): …`.
   list; fragment `122-devspec.md`.
 - [X] T026 TESTSPEC: section 47's row and checks for `audit-log.states.api` (4 scenarios), R-54's coverage row,
   section 46's paragraph (52 added, 42 rewritten, none removed); fragment `122-testspec.md`. Counts left to the stamp.
+- [X] T027 TESTSPEC section 42 fragment `122-testspec-42.md`: the local `npm run test:db` after the merge, the
+  renumbered migration and the audit log wiring.
