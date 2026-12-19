@@ -1,11 +1,11 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.37 (Git Issue #143) · **Last updated:** 2026-12-18
-**Trace targets:** PRD v0.23 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.40
+**Status:** v0.38 (Git Issue #63) · **Last updated:** 2026-12-19
+**Trace targets:** PRD v0.24 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.42
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
-built and deployed. Why the product exists and the requirement ids (R-01 to R-53) are in the PRD; what staff see is in
+built and deployed. Why the product exists and the requirement ids (R-01 to R-54) are in the PRD; what staff see is in
 the UISPEC; how each rule is checked is in the TESTSPEC.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the app, except where a section says so.
@@ -275,6 +275,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/public/syllables`, `/api/public/sentences` | public | `library` | Any origin, `Cache-Control: no-cache` (Git Issue #114) |
 | `/api/publishing` | signed-in | `publishing` | Old model |
 | `/api/revisions` | signed-in | `revisions` | Publish and rollback are session-only on the route |
+| `/api/audit-log` | session | `audit-log` | Read only, admins; a bearer token is refused (section 40) |
 | `/api/previews` | public | `previews` | Token in the path is the capability; exempt from the general limit |
 | `/api/public/developer-spec` | public | `developer-spec` | Any origin, `Cache-Control: no-cache` |
 
@@ -530,6 +531,7 @@ variable.
 | `game_manifests` | `id`, `purpose` (check `language`/`study`/`pilot`/`other`), `lang_code`, `name`, `description` default `''`, `version` default 1, `created_at`, `created_by`, `updated_at`, `updated_by`, `seq` | Partial unique index on `lang_code` where `purpose = 'language'` (one language manifest per language); index on `lang_code`. No foreign keys (Git Issue #121, section 39) |
 | `game_manifest_entries` | `manifest_id`, `app_key`, `engine_slug`, `book_slug` default `''`, `position`, `engine_item_id?`, `core_item_id?`, `lang_item_id`, `title?`, `enabled` default true, `updated_at`, `updated_by` | PK (`manifest_id`, `app_key`); indexes on the three item columns (which manifests pin a version) |
 | `game_manifest_steps` | `name`, `done_at` | PK `name`. One row per one-time start-up step of the manifests that is done (39.4) |
+| `audit_entries` | `id` (PK), `kind` (`publish`/`rollback`/`promote`/`demote`), `outcome` (`succeeded`/`failed`/`refused`), `at`, `actor_user_id`, `actor_email`, `revision?`, `rollback_of?`, `languages` (json `string[]`), `manifests` (json `[{langCode, manifestId, version}]`), `reason?` (json `{code, message}`), `seq` | Append-only: no update, no delete; index on `at` (section 40, Git Issue #63) |
 
 **Publishing**
 
@@ -1529,6 +1531,18 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
    back over the rolled-back files). If that record fails too, the answer is the same and the row times out by step
    1's rule; if the row turns out `published` after all, the answer is 201 with it; if a take-over failed it meanwhile,
    409 `PUBLISH_TAKEN_OVER` with `indexWritten: true` (Git Issue #71).
+8. **Audit** (Git Issue #63, section 40): once the outcome is known (after step 7, or when the attempt is refused or
+   fails at any step, the lock's 409 `PUBLISH_RUNNING` included), one entry through the `audit` port: `publish` (or
+   `rollback`), `succeeded` or `failed` with the answered error's `{code, message}` (`INTERNAL_ERROR` and "The publish
+   failed unexpectedly" for an unexpected error), the person's user id and email, the time (`now`), the revision
+   number (null when none was started), `rollbackOf`, the language codes of the files produced (file order) and their
+   `manifests`. The port never throws, so it changes no answer. A bearer token that tries `POST /api/revisions` or
+   `POST /api/revisions/:number/rollback` (session-only) is refused 403 by the session guard, but first the router
+   calls `tokenRefused(kind, user, rollbackOf)`, which records one entry with outcome `refused`, reason
+   `TOKEN_NOT_ALLOWED` ("This action requires a signed-in session"), the token owner's user id and email, no revision
+   and no languages; the token itself is never stored (decided 2026-12-19). A refusal for a missing role or a bad
+   body is not recorded. `publish(by)` and `rollback(number, by)` take the
+   signed-in person `{ id, email }`; `startedBy` stays the email.
 
 The live revision is the published revision with the highest number. Each revision records the content target name
 (`bucket`: the GCS content bucket, `local` or `memory`).
@@ -1562,7 +1576,8 @@ problems }`.
 ### 25.5 Ports and exports
 
 `repository`, `contentObjects` (`exists`, `putBytes`), `bucket`, `purger`, `loadSnapshot`, `now`, `shutdownSignal`,
-`logger`, `validator`, `languages.findAll`, `packVersion(id)`. Exports `createRevisionPackReferences` (live set and
+`logger`, `validator`, `languages.findAll`, `packVersion(id)`, `audit` (the audit log's `record` port, required;
+section 40). Exports `createRevisionPackReferences` (live set and
 the 10 highest revisions plus live, used by content-item deletes) and `createV2SnapshotLoader`. `buildCms` builds one
 deps object (with one shared `createV2Validator()`) for the routes and the MCP tool.
 
@@ -1883,8 +1898,8 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44, R-50)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 38 migrations exist, `0000_engines` to
-  `0037_game-manifest-steps`.
+  <change>`; never edited once applied; never `drizzle-kit push`). 39 migrations exist, `0000_engines` to
+  `0038_audit-log`.
 - Every migration has a hand-written down `drizzle/down/<tag>.sql`. Downs reverse the up in reverse order, separated by
   `--> statement-breakpoint`. Directives: `-- guard: table <t>`, `-- guard: column <t>.<c> [default '<literal>']`
   (refuse when the object holds data), `-- irreversible: <reason>` plus manual steps. `CASCADE` and `DROP SCHEMA` are
@@ -1925,9 +1940,9 @@ pass a trial into throwaway databases and buckets and that review accepts them.
 
 - **Plan** (`copy-plan.ts`): 29 moved tables in load order, each with how a row belongs to a language (its column, or
   its parent row: `grapheme_sounds`, `word_segments`, `library_snapshot_items`, `app_content_versions`,
-  `app_content_references`, `game_manifest_entries`) and its uploads-store key columns; 13 tables left behind with
+  `app_content_references`, `game_manifest_entries`) and its uploads-store key columns; 14 tables left behind with
   their reasons (users, sessions, MCP tokens and OAuth, upload claims, pending pack deletions, previews, revisions,
-  publishing state, manifests (old model), `game_manifest_steps`). `game_manifests` (every purpose, by `lang_code`)
+  publishing state, manifests (old model), `game_manifest_steps`, `audit_entries`). `game_manifests` (every purpose, by `lang_code`)
   and `game_manifest_entries` (through their manifest) move last, after the content items they pin and the overrides
   (Git Issue #121); on the target the start-up step finds each copied language's manifest and makes none. The requirement lists (`engine_requirement_versions`, `requirement_activations`) move after the engines
   and books with no language and no files; their copied `seq` keeps the active version (Git Issue #105). A test fails
@@ -2127,7 +2142,8 @@ them when a branch is brought up to date for merging.
 - Delivering UI text to phones: the export is a file a developer adds to the parent app (R-49).
 - OAuth refresh-token reuse detection, and an absolute cap on a session's lifetime (sessions and tokens expire
   server-side since Git Issue #70: section 9.2 and 11.2).
-- A separate audit log (R-42): who and when are per-table fields.
+- An audit log of every write (R-42, Git Issue #118): who and when are per-table fields; the audit log covers Publish
+  and rollback only (section 40). Exporting the audit log, and how long entries are kept (Git Issue #63, to decide).
 - Production and dev environments; only test builds and deploys. The content copy (R-50) is built and tested on
   mocks; its first real run (test into prod) is done by a person.
 - Merging content into a target that already has content, or syncing environments: the copy loads into an empty
@@ -2322,6 +2338,51 @@ session-only is an open question for the product owner (review of pull request #
 (`maxItems`). No `game_manifests_*` tool changes a manifest (until Git Issue #122); the `language_apps_*` write tools
 change the language manifest (21.2).
 
+## 40. Audit log (R-54)
+
+Folder `src/features/audit-log` (Git Issue #63, `specs/063-publish-audit-log`). Mount `/api/audit-log` (session only).
+One entry per Publish and per rollback (section 25.2, step 8); promote and demote join with Git Issue #122. Entries
+are append-only: no route and no repository method changes or deletes one.
+
+### 40.1 Route
+
+| Method | Path | Roles | Does |
+|---|---|---|---|
+| GET | `/?limit=1-200&offset=&kind=&from=&to=` | admin | 200 `{ items: AuditEntry[], total, limit, offset }`, newest first (ties: the later-stored first); 400 bad query (unknown `kind`, a `from` or `to` that is not an ISO 8601 date-time with an offset or `Z`, `from` after `to`); 403 other roles, and a bearer token of any owner or scope ("This action requires a signed-in session") |
+
+`from` is inclusive, `to` exclusive. `AuditEntry` is `{ id, kind, outcome, at, actor: { userId, email }, revision,
+rollbackOf, languages, manifests, reason }`. No spec named who reads audit data, so it is admins only; the project owner decided on 2026-12-19 that it is read by a signed-in person only, so the mount is session-only and an admin's MCP token is refused like on the other session-only routes. No other
+method is routed (404). No MCP tool.
+
+### 40.2 The `record` port
+
+- `auditLogModule({ repository, logger })` returns `{ router, recorder }`; `buildCms` gives `recorder` to the
+  revisions service (`audit`). `recorder.record(input)` takes `{ kind, outcome, at, actor: { userId, email }, revision,
+  rollbackOf, languages, manifests, reason }` and adds a random UUID as `id`.
+- It is called after the action's own outcome is recorded, and never throws. It tries `append` up to 3 times
+  (`RECORD_ATTEMPTS`; an append of an id already stored keeps the first, so a write that succeeded but answered an
+  error is not doubled), waiting 200 ms after the first failure and 1 s after the second (the wait is an injected
+  `delay`, so tests do not wait). After the third failure it logs `audit entry not recorded` at error level with `entry` (every
+  field, `at` as ISO) and `err` (`errorFields`, no stack; a database error's message is left out), and resolves. The
+  revision row still holds who, when and the outcome.
+- What the log does not promise (found by the independent review of Git Issue #63, and decided: best effort with the
+  error-log fallback). The entry is written before the publish answers, so a slow audit store delays the answer by
+  the tries and their waits (about 1.2 s of waiting at most, plus the store's own time). An entry can be lost: when the
+  process dies between the revision being recorded and the entry being appended, nothing holds it but the revision
+  row; and when all three tries fail, it exists only in the error log line `audit entry not recorded`. An alert on
+  that log line belongs to the infra repo and is not built here.
+- A bearer token refused on publish or rollback is answered 403 without waiting for its entry: the router starts the
+  record and does not await it (the recorder never throws), so a slow or hung audit store cannot hold the refusal.
+- Known limits (Git Issue #63): a valid token looping on publish is limited only by the general `/api` limiter (300
+  requests a minute), so it could write up to 300 `refused` entries a minute into an append-only table; a stricter
+  limit or de-duplication is left for a later issue.
+- `outcome` is `succeeded`, `failed` (the action was tried or reached the service and stopped) or `refused` (a guard
+  stopped it before it began; only a bearer token on publish or rollback, reason `TOKEN_NOT_ALLOWED`).
+- An entry holds no token, request body, generated file, error `details` or storage error text.
+- For Git Issue #122: `promote` (Development to QA) and `demote` (QA to Development) are already allowed kinds; a call
+  passes `revision: null`, `rollbackOf: null`, `languages: [<langCode>]` and `manifests: [{ langCode, manifestId,
+  version }]`.
+
 ## 37. Change log
 
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
@@ -2405,3 +2466,4 @@ change the language manifest (21.2).
 - 2026-12-18 — George Dzavashvili — CI is the one full test run (Git Issue #143, `specs/143-ci-one-full-run`): section 34.1 says the four checks are a branch's one full test run, its commits run fast mode, a red check is fixed one commit per failure, and `npm run test:db` runs locally only for a migration branch, the release check and full local mode.
 - 2026-12-18 — George Dzavashvili — Review of CI is the one full test run (Git Issue #143, T009, T010): section 34.1 makes a change under `drizzle/` or to a `*.schema.ts` the trigger for the local `test:db`, and the agent stops and tells the person when a check stays red after two fix pushes or fails for flaky or infrastructure reasons.
 - 2026-12-18 — George Dzavashvili — Merge of `develop` (`f05799b`, Git Issue #137, pull request 146) into the CI-is-the-one-full-run branch (Git Issue #143): both sides kept; this branch started under the old rule, so it adds no fragments, takes v0.37 above develop's stamped v0.36, and keeps every change-log line of both sides.
+- 2026-12-19 — George Dzavashvili — Audit log for Publish and rollback (Git Issue #63): section 40 added (the `audit_entries` table, `GET /api/audit-log` for admins, session only, the `record` port that never throws, waits 200 ms then 1 s between its three tries, and what the log does not promise), the publish flow's audit step (a refused token included), the revisions service's `audit` dependency, migration 0038 and the content copy leaving the table behind.

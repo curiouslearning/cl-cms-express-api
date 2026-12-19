@@ -19,7 +19,7 @@ export type { V2SnapshotLoader, V2SnapshotLoaderDeps } from './revisions.snapsho
 export { createRevisionPackReferences, RECENT_REVISIONS } from './revisions.references';
 export type { RevisionPackReferences } from './revisions.references';
 export { createRevisionsService, STALE_AFTER_MS } from './revisions.service';
-export type { GeneratedFile, RevisionsService, RevisionsServiceDeps } from './revisions.service';
+export type { GeneratedFile, Publisher, RevisionsService, RevisionsServiceDeps } from './revisions.service';
 export type { LiveRevision, MissingFile, Revision, RunningRevision } from './revisions.types';
 // Spec 085 (issue #85): the publish status read tool.
 export { revisionsTools } from './mcp/revisions.tools';

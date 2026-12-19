@@ -1,3 +1,4 @@
+import type { AuditKind, AuditRecorder } from '@/features/audit-log';
 import type { LanguageRecord } from '@/features/languages';
 import {
   createV2Validator,
@@ -10,6 +11,7 @@ import {
   type V2Validator,
 } from '@/features/v2-format';
 import { generateV2Files, V2GenerateError, type V2Snapshot, type V2SnapshotLanguage } from '@/features/v2-publish';
+import { SESSION_ONLY_MESSAGE, type CurrentUser } from '@/shared/auth/auth';
 import type { CdnPurger } from '@/shared/cdn/cdn-purger';
 import { AppError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
 import { errorFields, type Logger } from '@/shared/http/logging';
@@ -107,7 +109,12 @@ export interface RevisionsServiceDeps {
   languages: { findAll: () => Promise<readonly Pick<LanguageRecord, 'code' | 'status'>[]> };
   /** The version of a pack (content item) id, or null when the CMS no longer has it (spec 036 I7). */
   packVersion: (id: string) => Promise<number | null>;
+  /** Git Issue #63: the audit log's port; every Publish and rollback records one entry through it. */
+  audit: AuditRecorder;
 }
+
+/** Who publishes or rolls back: the signed-in person (publish is session-only). */
+export type Publisher = Pick<CurrentUser, 'id' | 'email'>;
 
 /** A generated file: its parsed JSON for the revision, its bytes (encoded once) for the write. */
 export interface GeneratedFile extends RevisionFile {
@@ -116,7 +123,7 @@ export interface GeneratedFile extends RevisionFile {
 
 export interface RevisionsService {
   /** Publishes the current CMS data (spec 032); answers the published revision or throws an `AppError`. */
-  publish: (startedBy: string) => Promise<Revision>;
+  publish: (by: Publisher) => Promise<Revision>;
   /** The live revision and the running publish, if any. */
   status: () => Promise<LiveRevision>;
   /** One page of the history, highest number first (spec 036). */
@@ -125,7 +132,12 @@ export interface RevisionsService {
    * Puts revision `number`'s files back as a new revision through the same steps as publish (spec 036); answers the new
    * revision or throws an `AppError` (404 unknown, 409 not published, live or a publish running).
    */
-  rollback: (number: number, startedBy: string) => Promise<Revision>;
+  rollback: (number: number, by: Publisher) => Promise<Revision>;
+  /**
+   * Git Issue #63 (decided 2026-12-19): a bearer token was refused on publish or rollback, which are session-only. One
+   * audit entry, `refused`, for the token's owner (never the token); the route's guard still answers the 403.
+   */
+  tokenRefused: (kind: 'publish' | 'rollback', by: Publisher, rollbackOf: number | null) => Promise<void>;
   /** What a publish now would change (spec 036); writes and records nothing. */
   preview: () => Promise<RevisionPreview>;
   /** One revision with its file paths, and their stored JSON when `includeJson`; 404 when there is none. */
@@ -136,6 +148,14 @@ export interface RevisionsService {
 interface Recorded {
   files: RevisionFile[] | null;
   summary: RevisionSummary | null;
+  /** #63: the manifests behind the files, once produced (for the audit entry; the failed revision does not keep them). */
+  manifests: RevisionManifestRef[] | null;
+}
+
+/** #63: what an attempt got to before its outcome, for its audit entry: the revision it started, and what it recorded. */
+interface Trail {
+  revision: number | null;
+  record: Recorded;
 }
 
 /** The files one revision writes, in write order (language files, then the index), with its summary and warnings. */
@@ -190,7 +210,7 @@ const byLanguageAppPath = (a: MissingFile, b: MissingFile): number =>
   a.langCode.localeCompare(b.langCode) || a.appId.localeCompare(b.appId) || a.path.localeCompare(b.path);
 
 export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsService {
-  const { repository, contentObjects, bucket, purger, loadSnapshot, now, shutdownSignal, logger, packVersion, languages } = deps;
+  const { repository, contentObjects, bucket, purger, loadSnapshot, now, shutdownSignal, logger, packVersion, languages, audit } = deps;
   const validator = deps.validator ?? createV2Validator();
   const encoder = new TextEncoder();
 
@@ -399,6 +419,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     const { files } = produced;
     record.files = files.map(({ path, json }) => ({ path, json }));
     record.summary = produced.summary;
+    record.manifests = produced.manifests;
     let missing: MissingFile[];
     try {
       missing = await checkReferences(files.slice(0, -1));
@@ -504,7 +525,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
   };
 
   /** Takes the one running slot, runs the attempt and records its outcome (publish and rollback, spec 036 R1). */
-  const run = async (startedBy: string, rollbackOf: number | null, produce: Producer): Promise<Revision> => {
+  const run = async (startedBy: string, rollbackOf: number | null, produce: Producer, trail: Trail): Promise<Revision> => {
     const startedAt = now();
     const started = await repository.start({
       startedBy,
@@ -522,7 +543,8 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       );
     }
     const { number } = started.revision;
-    const record: Recorded = { files: null, summary: null };
+    trail.revision = number;
+    const { record } = trail;
     let outcome: Produced;
     try {
       outcome = await attempt(number, startedAt, record, produce);
@@ -557,8 +579,53 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     return toRevision(head);
   };
 
+  /**
+   * #63: runs a Publish or rollback and records its one audit entry once the outcome is known (the revision is already
+   * recorded then). The port never throws, so the entry can neither change the answer nor leave the action half done.
+   */
+  const audited = async (kind: AuditKind, by: Publisher, rollbackOf: number | null, go: (trail: Trail) => Promise<Revision>): Promise<Revision> => {
+    const trail: Trail = { revision: null, record: { files: null, summary: null, manifests: null } };
+    const entry = (reason: { code: string; message: string } | null) => ({
+      kind,
+      outcome: reason === null ? ('succeeded' as const) : ('failed' as const),
+      at: now(),
+      actor: { userId: by.id, email: by.email },
+      revision: trail.revision,
+      rollbackOf,
+      languages: (trail.record.files ?? []).flatMap((file) => {
+        const code = LANGUAGE_FILE.exec(file.path)?.[1];
+        return code === undefined ? [] : [code];
+      }),
+      manifests: trail.record.manifests ?? [],
+      reason,
+    });
+    let revision: Revision;
+    try {
+      revision = await go(trail);
+    } catch (error: unknown) {
+      // The code and message the caller gets; an unexpected error's own text is never recorded.
+      await audit.record(entry(error instanceof AppError ? { code: error.code, message: error.message } : { code: 'INTERNAL_ERROR', message: 'The publish failed unexpectedly' }));
+      throw error;
+    }
+    await audit.record(entry(null));
+    return revision;
+  };
+
   return {
-    publish: (startedBy) => run(startedBy, null, fromCms),
+    tokenRefused: (kind, by, rollbackOf) =>
+      audit.record({
+        kind,
+        outcome: 'refused',
+        at: now(),
+        actor: { userId: by.id, email: by.email },
+        revision: null,
+        rollbackOf,
+        languages: [],
+        manifests: [],
+        reason: { code: 'TOKEN_NOT_ALLOWED', message: SESSION_ONLY_MESSAGE },
+      }),
+
+    publish: (by) => audited('publish', by, null, (trail) => run(by.email, null, fromCms, trail)),
 
     status: async () => {
       const [live, running] = await Promise.all([
@@ -573,14 +640,15 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       };
     },
 
-    rollback: async (number, startedBy) => {
-      const target = await repository.findByNumber(number);
-      if (target === undefined) throw new NotFoundError(`There is no revision ${String(number)}`);
-      if (target.state !== 'published' || target.files === null) throw new RollbackTargetNotPublishedError(number, target.state);
-      // A target that is not live now cannot become live before the rollback starts: only higher numbers go live.
-      if ((await repository.findLive())?.number === number) throw new RollbackTargetLiveError(number);
-      return run(startedBy, number, fromRevision(target.files, target.manifests));
-    },
+    rollback: (number, by) =>
+      audited('rollback', by, number, async (trail) => {
+        const target = await repository.findByNumber(number);
+        if (target === undefined) throw new NotFoundError(`There is no revision ${String(number)}`);
+        if (target.state !== 'published' || target.files === null) throw new RollbackTargetNotPublishedError(number, target.state);
+        // A target that is not live now cannot become live before the rollback starts: only higher numbers go live.
+        if ((await repository.findLive())?.number === number) throw new RollbackTargetLiveError(number);
+        return run(by.email, number, fromRevision(target.files, target.manifests), trail);
+      }),
 
     preview: async () => {
       const live = await repository.findLive();

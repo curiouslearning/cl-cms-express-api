@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { activityLibraryModule } from '@/features/activity-library';
+import { auditLogModule } from '@/features/audit-log';
 import { homeModule } from '@/features/home';
 import {
   appsAdminTools,
@@ -647,6 +648,8 @@ export function buildCms({
   mcp.register(contentItemsTools({ ...contentItemsDeps, pickLiveVersion }));
   // CLT-131: the game developer spec, for every token.
   mcp.register(developerSpecTools(developerSpec));
+  // Git Issue #63: the audit log; its `record` port is given to the features whose actions it records.
+  const auditLog = auditLogModule({ repository: repos.auditLog, logger });
   // The v2 publish routes and the publish status tool (spec 085) share these deps; one validator compiles the schemas once.
   const revisionsServiceDeps: RevisionsServiceDeps = {
     repository: repos.revisions,
@@ -665,6 +668,7 @@ export function buildCms({
       assets: { forList: languageAssets.forList, logger },
     }),
     validator: createV2Validator(),
+    audit: auditLog.recorder,
   };
   // One service on the routes' deps for the reads outside the routes: the publish status tool and the Home summary.
   const revisionsService = createRevisionsService(revisionsServiceDeps);
@@ -808,6 +812,9 @@ export function buildCms({
       access: 'signed-in',
       router: revisionsModule(revisionsServiceDeps),
     },
+    // Git Issue #63: the audit log, read only, for admins (the role check is on the route); a signed-in person only,
+    // so a bearer token is refused (decided 2026-12-19).
+    { path: '/api/audit-log', access: 'session', router: auditLog.router },
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
     { path: '/api/previews', access: 'public', router: previews.router },
     // Public (CLT-131): the game developer spec, for anyone, revalidated on every read so a deploy shows at once.

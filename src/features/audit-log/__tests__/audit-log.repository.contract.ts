@@ -1,0 +1,70 @@
+import type { StepDefinitions } from 'jest-cucumber';
+import type { AuditEntryRecord, AuditLogRepository } from '../audit-log.repository';
+import type { AuditKind, AuditOutcome } from '../audit-log.types';
+
+export type AuditLogRepositoryFactory = () => Promise<AuditLogRepository>;
+
+/** The contract every AuditLogRepository implementation must pass (audit-log.repository.feature). */
+export const auditLogRepositoryContract =
+  (factory: AuditLogRepositoryFactory): StepDefinitions =>
+  ({ given, when, then, and }) => {
+    let repo: AuditLogRepository;
+    let appended: Map<string, AuditEntryRecord>;
+
+    given('an empty audit log repository', async () => {
+      repo = await factory();
+      appended = new Map();
+    });
+
+    const entry = (id: string, kind: AuditKind, outcome: AuditOutcome, at: string): AuditEntryRecord => ({
+      id,
+      kind,
+      outcome,
+      at: new Date(at),
+      actorUserId: 'b1000000-0000-4000-8000-000000000002',
+      actorEmail: 'editor@curiouslearning.org',
+      revision: kind === 'rollback' ? 3 : 1,
+      rollbackOf: kind === 'rollback' ? 1 : null,
+      languages: ['en', 'es'],
+      manifests: [{ langCode: 'es', manifestId: 'm-es', version: 4 }],
+      reason: outcome === 'failed' ? { code: 'MISSING_FILES', message: '1 file(s) are missing' } : null,
+    });
+
+    when(/^the entry "(.*)" is appended: a "(.*)" that "(.*)" at "(.*)"$/, async (id: string, kind: string, outcome: string, at: string) => {
+      const row = entry(id, kind as AuditKind, outcome as AuditOutcome, at);
+      if (!appended.has(id)) appended.set(id, row);
+      await repo.append(row);
+    });
+
+    const page = async (expected: string, total: string, query: Parameters<AuditLogRepository['findPage']>[0]): Promise<void> => {
+      const found = await repo.findPage(query);
+      expect(found.rows.map((row) => row.id).join(', ')).toBe(expected);
+      expect(found.total).toBe(Number(total));
+    };
+
+    then(/^the page of (\d+) from (\d+) should be "(.*)" of (\d+)$/, (limit: string, offset: string, expected: string, total: string) =>
+      page(expected, total, { limit: Number(limit), offset: Number(offset) }),
+    );
+
+    then(/^the "(.*)" page of (\d+) from (\d+) should be "(.*)" of (\d+)$/, (kind: string, limit: string, offset: string, expected: string, total: string) =>
+      page(expected, total, { kind: kind as AuditKind, limit: Number(limit), offset: Number(offset) }),
+    );
+
+    and(/^the page from "(.*)" to "(.*)" should be "(.*)" of (\d+)$/, (from: string, to: string, expected: string, total: string) =>
+      page(expected, total, { from: new Date(from), to: new Date(to), limit: 50, offset: 0 }),
+    );
+
+    and(/^the "(.*)" page from "(.*)" to "(.*)" should be "(.*)" of (\d+)$/, (kind: string, from: string, to: string, expected: string, total: string) =>
+      page(expected, total, { kind: kind as AuditKind, from: new Date(from), to: new Date(to), limit: 50, offset: 0 }),
+    );
+
+    and(/^the entry "(.*)" should read back whole$/, async (id: string) => {
+      const found = (await repo.findPage({ limit: 50, offset: 0 })).rows.find((row) => row.id === id);
+      expect(found).toEqual(appended.get(id));
+    });
+
+    and(/^the entry "(.*)" should be a "(.*)" that "(.*)"$/, async (id: string, kind: string, outcome: string) => {
+      const found = (await repo.findPage({ limit: 50, offset: 0 })).rows.find((row) => row.id === id);
+      expect(found).toMatchObject({ kind, outcome });
+    });
+  };

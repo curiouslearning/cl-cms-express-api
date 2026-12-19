@@ -1,10 +1,10 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.41 (Git Issue #133) · **Last updated:** 2026-12-18
-**Trace targets:** PRD v0.23 · DEVSPEC v0.37 · UISPEC v0.1
+**Status:** v0.42 (Git Issue #63) · **Last updated:** 2026-12-19
+**Trace targets:** PRD v0.24 · DEVSPEC v0.38 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
-how to run them, which requirement (R-01 to R-53, defined in the PRD) each test group checks, which checks are done by
+how to run them, which requirement (R-01 to R-54, defined in the PRD) each test group checks, which checks are done by
 hand, and what counts as passing. It introduces no behaviour: behaviour is in the DEVSPEC, requirements in the PRD.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the tests or the app, except where a
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 284 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3271, of which 449 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 311 `*.steps.ts`: 268 run in `npm test`, 150 run in `npm run test:db` (some run in both) |
+| Feature files | 288 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3301, of which 453 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 316 `*.steps.ts`: 272 run in `npm test`, 153 run in `npm run test:db` (some run in both) |
 | MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -492,7 +492,7 @@ All pure module checks.
 | `v2-publish.errors.service.feature` | 9 (3 outlines) | test | R-31 |
 | `v2-publish.generate.service.feature` | 29 (4 outlines) | test | R-28, R-31, R-32 |
 
-## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 161 scenarios [auto]
+## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 162 scenarios [auto]
 
 The v2 (current) publish model.
 
@@ -507,7 +507,7 @@ The v2 (current) publish model.
 | `revisions.references.service.feature` | 5 | test | R-19 |
 | `revisions.repository.feature` | 18 | test, db | R-32, R-34, R-42 |
 | `revisions.rollback.api.feature` | 12 (1 outline) | test, db | R-34 |
-| `revisions.service.feature` | 39 (2 outlines) | test | R-28, R-32, R-34 |
+| `revisions.service.feature` | 40 (2 outlines) | test | R-28, R-32, R-34 |
 | `revisions.snapshot.service.feature` | 4 | test | R-32 |
 | `revisions.start.service.feature` | 5 | test | R-32 |
 | `revisions.tools.service.feature` | 7 | test | R-32, R-33, R-38 |
@@ -647,7 +647,7 @@ active there may be unread, and the documented local setup must use containers o
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 301 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 302 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -671,7 +671,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
-| `rollback.db.feature` | 45 (1 outline) | db | R-44, R-47, R-52 |
+| `rollback.db.feature` | 46 (1 outline) | db | R-44, R-47, R-52 |
 | `rollback.service.feature` | 11 (3 outlines) | test, db | R-44 |
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
@@ -842,7 +842,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-31 | §22 `v2-format.*`; §23 `v2-publish.*`; `content-store.service` |
 | R-32 | §24 `revisions.api`, `.service`, `.snapshot`, `.start`, `.access.api`; `v2-publish.*`. The real CDN purge: not automated (it does nothing yet, CLT-216) |
 | R-33 | `revisions.preview.api`, `revisions.diff` |
-| R-34 | `revisions.history.api`, `revisions.rollback.api`, `revisions.access.api`, `revisions.repository`, `revisions.service` (a rollback that cannot be recorded, and its advice to roll back again, Git Issue #71) |
+| R-34 | `revisions.history.api`, `revisions.rollback.api`, `revisions.access.api`, `revisions.repository`, `revisions.service` (a rollback that cannot be recorded, and its advice to roll back again, Git Issue #71); §47 `audit-log.publish.api` (each rollback is logged) |
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
 | R-36 | §25 `manifests.*` |
 | R-37 | §26 `publishing.*` |
@@ -850,7 +850,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature |
-| R-42 | Partly: per-feature scenarios that check who and when fields (uploads, snapshots, overrides, activations, revisions, requirements versions, user removal). No dedicated audit test, as there is no audit log |
+| R-42 | Partly: per-feature scenarios that check who and when fields (uploads, snapshots, overrides, activations, revisions, requirements versions, user removal); the audit log of Publish and rollback in §47 (R-54). No test that every write is logged (Git Issue #118) |
 | R-43 | Not automated |
 | R-44 | §34 migrations, rollback, scripts, client, start-up (with the manifests change-over, `startup.db`); §46 `game-manifests.adopt.service`; `repositories.*`, `data-source.service`; `apps.mirror.api`, `apps.startup.api`, `languages.defaults.db` |
 | R-45 | §30 health; §31 CORS, the `Origin` check (`origin.api`), security headers, logging, rate limits; §32 config; §35 container, shutdown, CI scripts, workflows; CI jobs (section 5). The deploy itself: cl-cms-infra-tofu, not this repo |
@@ -862,6 +862,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-51 | §45 `home.api` (through HTTP, on mocks and on Postgres: access, the seeded summary, after a publish, UI text, a running publish, a retired language), `home.service` (every count, row and table rule with fakes, the preview's error). The Home page itself: web repo |
 | R-52 | §46 `game-manifests.repository` (mock and Postgres), `.service`, `.adopt.service`, `.api`, `.mcp`; §11 `languages.api` and `languages.service` (a new language's manifest, a deleted language's manifests); §34 `startup.db`, `rollback.db` (the down of 0036) |
 | R-53 | §46 `game-manifests.view.service`, `.service`, `.api`; §21 `language-apps.assemble.service` (`assembleManifestApps`) |
+| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `rollback.db` (0038) |
 
 ## 40. Checks done by hand [manual]
 
@@ -899,6 +900,8 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 | Content copy on Postgres (R-50) | `copy.db.feature` (with the end-to-end scenario of Git Issue #105) was written without a local Postgres; it runs in CI's `test-db` job only. The stores there are memory stores described as GCS buckets, so the wiring to real GCS buckets is covered only by the trial copy (§40) |
 
 ## 42. Current pass count [auto]
+
+**Audit log for Publish and rollback (Git Issue #63, branch `63-publish-audit-log`), 2026-12-19.** On `e654c04`, in the gate container (`node:22-bookworm-slim` with `git` installed, `node_modules` in a volume) with a throwaway `postgres:16`: fast mode at each commit (typecheck, lint, the touched folders' tests; the `*.db.steps.ts` of the touched database code), then, as a branch with a migration, `test:db` once (in band): 153 of 153 suites, 2806 of 2806 tests (96.9%, 87.87%, 97.04%, 98.41%), 30 more than before the branch (the new feature's API and repository scenarios on Postgres and 0038's rollback). All pass. `test:coverage` and `build` run in CI; the commit after the run changes only the spec documents.
 
 **Spec documents' numbers set at merge, after the review (Git Issue #137, branch `137-spec-numbers-at-merge`), 2026-12-17.** On
 `8de98cf`, before merging `develop`, in the gate container (`node:22-bookworm-slim` with `git` installed, `node_modules`
@@ -1240,6 +1243,33 @@ open for several apps, none for no apps, other errors thrown), `startup.db` and 
 #121: 84 scenarios (73 here, 11 in other sections), 10 of them by the review of pull request #130; none removed. Checked by hand later: SC-007 (speed on a copy of real data,
 before `develop` goes into `main`).
 
+## 47. Audit log (R-54) · 28 scenarios [auto]
+
+Git Issue #63, `specs/063-publish-audit-log`. Placed after section 46 because sections are never renumbered; the
+change log stays last.
+
+| File | Scenarios | Runs in | R-ids |
+|---|---|---|---|
+| `src/features/audit-log/__tests__/audit-log.repository.feature` | 4 | test, db | R-54 |
+| `src/features/audit-log/__tests__/audit-log.service.feature` | 4 | test | R-54 |
+| `src/features/audit-log/__tests__/audit-log.api.feature` | 9 (4 outlines) | test, db | R-02, R-41, R-54 |
+| `src/features/audit-log/__tests__/audit-log.publish.api.feature` | 11 | test, db | R-05, R-34, R-54 |
+
+Checks: the repository contract on the mock and on Postgres (an entry reads back whole; newest first, ties the
+later-stored first; paging; kind and time-range filters with `from` inclusive and `to` exclusive; a repeated id keeps
+the first entry); the service (a new id; a store failing once is retried and keeps one entry; a store failing three
+times leaves the whole entry in the error log and recording still resolves; the public shape); over HTTP on mocks and
+Postgres (an admin reads, pages and filters; malformed queries 400; editors and contributors 403, a bearer token of an admin 403 (session only), signed out 401;
+`POST`, `PUT`, `PATCH` and `DELETE` 404 and the log unchanged); and the publish hook: a publish that works (its
+languages and its language manifest), one refused for a missing file (its revision and reason), one refused while
+another runs (no revision), a write failing part-way (the languages it was sending), a rollback that works (each of
+three actions one entry), a rollback to the live revision and to an unknown one (failed), the audit store refusing
+every write (the publish still answers 201 and the error log holds the entry), a bearer token refused on publish and on rollback
+(`refused`, the token's owner, no token text in the log), and requests refused by a role or a body (no entry). Elsewhere: in `revisions.service.feature` (§24) one step (an unexpected error's entry is
+`INTERNAL_ERROR` without the error's text), the entry's check in the not-recorded, recovered and taken-over scenarios,
+and one scenario (a rollback to a revision that did not publish is logged as failed) and one scenario in `rollback.db.feature` (§34: a stored entry makes the
+rollback of 0038 need the flag). Tests added by #63: the scenarios of the four files here, one in `revisions.service.feature` (§24) and one in `rollback.db.feature` (§34); none removed.
+
 ## 44. Change log
 
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
@@ -1356,3 +1386,5 @@ before `develop` goes into `main`).
 - 2026-12-18 — George Dzavashvili — Review of CI is the one full test run (Git Issue #143, T007 to T018): section 43 defines the tests for the files a commit touches (the tests of each touched file's own folder, never `--findRelatedTests`, and `test:db` on the touched Postgres files with the threshold off), adds `npm run build` to the full gates, makes a change under `drizzle/` or to a `*.schema.ts` the trigger for the local `test:db`, stops for the person when CI stays red after two fix pushes, has the release session write the three results, runs the contract test for an `openapi.yaml` change and says a change with no feature folder follows the same rules; section 40's review starts once the living-document updates are in.
 - 2026-12-18 — George Dzavashvili — Merge of `develop` (`f05799b`, Git Issue #137, pull request 146) into the CI-is-the-one-full-run branch (Git Issue #143): both sides kept; this branch started under the old rule, so it adds no fragments, takes v0.40 above develop's stamped v0.39, and keeps every change-log line of both sides.
 - 2026-12-18 — George Dzavashvili — Section 2.1 says where a new test belongs: each rule is tested once, at the lowest layer that can prove it (Git Issue #133).
+- 2026-12-19 — George Dzavashvili — Audit log for Publish and rollback (Git Issue #63): section 47 added (the audit log's repository, service, read route and publish hook scenarios), R-54's row in the requirement coverage (the read is session only: a token is refused), R-34 and R-42 updated, and the rollback of 0038 in section 34.
+- 2026-12-19 — George Dzavashvili — Section 42: the `test:db` run of the audit log branch (Git Issue #63).

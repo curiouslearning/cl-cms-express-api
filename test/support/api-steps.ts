@@ -11,6 +11,7 @@ import request, { type Response, type Test } from 'supertest';
 // The explicit `.js` lets Node's ES module loader find the file (ajv has no `exports` map).
 import Ajv2020 from 'ajv/dist/2020.js';
 import { ftmDefinitionFixture, ftmEnglishStarterFixture, ftmSchemaFixture, ftmSchemaVersionFixture, type Definition } from '@/features/apps';
+import type { AuditKind } from '@/features/audit-log';
 import { mockDeleteGraphemeBehindGuard } from '@/features/phonics';
 import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
@@ -431,6 +432,45 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     const latest = snapshots.latest.bind(snapshots);
     snapshots.latest = (code) => (code === lang ? Promise.reject(new Error('the snapshots failed on purpose')) : latest(code));
   });
+
+  /** Git Issue #63: audit entries by the editor, stored through the repository (each lists the language "es"). */
+  given('the audit log holds:', async (rows: Record<string, string>[]) => {
+    for (const row of rows) {
+      await ctx.repositories.auditLog.append({
+        id: row['id'] ?? '',
+        kind: row['kind'] as AuditKind,
+        outcome: row['outcome'] as 'succeeded' | 'failed',
+        at: new Date(row['at'] ?? ''),
+        actorUserId: MOCK_USER_IDS.editor,
+        actorEmail: MOCK_USERS.editor,
+        revision: row['revision'] ? Number(row['revision']) : null,
+        rollbackOf: row['rollbackOf'] ? Number(row['rollbackOf']) : null,
+        languages: ['es'],
+        manifests: [],
+        reason: row['outcome'] === 'failed' ? { code: 'MISSING_FILES', message: 'A file is missing' } : null,
+      });
+    }
+  });
+
+  given('the audit store refuses every write', () => {
+    ctx.repositories.auditLog.append = () => Promise.reject(new Error('the audit store failed on purpose'));
+  });
+
+  given('the audit store never answers', () => {
+    ctx.repositories.auditLog.append = () => new Promise(() => undefined);
+  });
+
+  then(
+    /^an error log line "(.*)" should hold a "(.*)" entry that "(.*)" for revision (\d+)$/,
+    (msg: string, kind: string, outcome: string, revision: string) => {
+      const lines = ctx.logs
+        .map((line) => JSON.parse(line) as { level?: string; msg?: string; entry?: Record<string, unknown>; err?: unknown })
+        .filter((line) => line.level === 'error' && line.msg === msg);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]?.entry).toMatchObject({ kind, outcome, revision: Number(revision), actorUserId: MOCK_USER_IDS.editor });
+      expect(lines[0]?.err).toMatchObject({ message: 'the audit store failed on purpose' });
+    },
+  );
 
   given(/^a publish started by "(.*)" (?:(\d+) minutes ago )?is running$/, async (email: string, minutes: string | undefined) => {
     const startedAt = new Date(REVISIONS_TEST_NOW.getTime() - Number(minutes ?? '0') * 60_000);
@@ -1529,6 +1569,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   then('the response should match:', (json: string) => {
     expect(last().body).toMatchObject(JSON.parse(json) as object);
+  });
+
+  then(/^the response field "(.*)" should match:$/, (path: string, json: string) => {
+    expect(field(path)).toMatchObject(JSON.parse(json) as object);
   });
 
   then(/^the response should be a list of (\d+) items?$/, (count: string) => {
