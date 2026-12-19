@@ -2371,6 +2371,11 @@ method is routed (404). No MCP tool.
   process dies between the revision being recorded and the entry being appended, nothing holds it but the revision
   row; and when all three tries fail, it exists only in the error log line `audit entry not recorded`. An alert on
   that log line belongs to the infra repo and is not built here.
+- A bearer token refused on publish or rollback is answered 403 without waiting for its entry: the router starts the
+  record and does not await it (the recorder never throws), so a slow or hung audit store cannot hold the refusal.
+- Known limits (Git Issue #63): a valid token looping on publish is limited only by the general `/api` limiter (300
+  requests a minute), so it could write up to 300 `refused` entries a minute into an append-only table; a stricter
+  limit or de-duplication is left for a later issue.
 - `outcome` is `succeeded`, `failed` (the action was tried or reached the service and stopped) or `refused` (a guard
   stopped it before it began; only a bearer token on publish or rollback, reason `TOKEN_NOT_ALLOWED`).
 - An entry holds no token, request body, generated file, error `details` or storage error text.
