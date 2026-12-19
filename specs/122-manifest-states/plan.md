@@ -92,7 +92,7 @@ src/features/v2-publish/v2-publish.generate.ts      # publish rule
 src/features/language-apps/                          # state on PublishedManifest and the list's manifest
 src/features/revisions/                              # drop reason, onPublished
 src/app.ts                                           # wiring, qaRoot
-drizzle/0038_game-manifest-state.sql (+ down)
+drizzle/0039_game-manifest-state.sql (+ down; 0038 until #63 took that number)
 docs/openapi.yaml, docs/game-developer-spec/parent-app-contract.md, docs/mcp-tools.md, docs/specs/*
 ```
 

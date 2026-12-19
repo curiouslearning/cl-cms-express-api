@@ -1247,9 +1247,9 @@ repository (the state column), service (a new manifest in Development), adopt (t
 Production; after it, a missing language manifest starts in Development), api (the state filter and field) and mcp (the state on the
 read tools); §23's generator (the rule by state, outline of three, and a language left out); §24's preview (the drop
 reason) and service (`onPublished`: reported after a recorded publish, a failure logged, nothing on a rollback or
-without manifests: three); §34's `rollback.db` (an untouched 0038 rolls back without the flag, a manifest out of
-Production needs it). 48 scenarios added; 41 rewritten (§29's two developer-spec scenarios read the contract's version
-1.3; §34's `rollback.db` (35) and `scripts.db` (4) read the new head, 0038); none removed.
+without manifests: three); §34's `rollback.db` (an untouched 0039 rolls back without the flag, a manifest out of
+Production needs it). 48 scenarios added; 42 rewritten (§29's two developer-spec scenarios read the contract's version
+1.3; §34's `rollback.db` (36) and `scripts.db` (4) read the new head, 0039); none removed.
 
 Checks: the repository contract on the mock and on Postgres (one language manifest per language, list order, locked
 writes, deletes by language, a game listed twice refused on insert and write); the view (pinned and newest versions, newer available, a pinned version gone, the

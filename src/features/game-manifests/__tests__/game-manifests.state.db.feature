@@ -1,5 +1,5 @@
 Feature: The previous image's manifests are in Production (#122, expand/contract)
-  Migration 0038 adds the state with the default `production`: every manifest stored before it, and every manifest the
+  Migration 0039 adds the state with the default `production`: every manifest stored before it, and every manifest the
   previous image stores (it does not know the column), is in Production, so what it publishes keeps shipping.
 
   Scenario: A manifest stored without a state is in Production

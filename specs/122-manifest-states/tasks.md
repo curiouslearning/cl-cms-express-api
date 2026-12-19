@@ -111,3 +111,13 @@ result, `Gates (fast mode): …`.
   the raced Publish keeps the state; `states.api` keeps only the wiring; the adopt feature's second scenario);
   fragment `122-testspec.md`. Still 48 scenarios added in all (4 added and 4 removed by the review). Counts left to
   the stamp.
+
+## Phase 7: After merging `develop` (#63's audit log, merge `9958725`)
+
+- [X] T021 Renumber the migration after `0038_audit-log`: this branch's `0038_game-manifest-state` (SQL, snapshot,
+  journal entry) dropped, `develop`'s journal and snapshot kept, `npm run db:generate -- --name game-manifest-state`
+  gives `0039_game-manifest-state` (the same SQL: the `state` column, its check and default `production`; its snapshot
+  follows 0038's). The down is renamed with its guard. `rollback.db` and `scripts.db` read the head 0039, 40
+  migrations and the tracking table's counts; both rollback scenarios kept (0038 for the audit log, 0039 for the state,
+  now rolled back to `0038_audit-log`). `docs/migrations.md`, the DEVSPEC's migration count and TESTSPEC section 46
+  (42 rewritten) follow, with the fragments.

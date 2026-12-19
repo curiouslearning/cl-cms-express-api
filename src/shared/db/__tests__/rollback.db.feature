@@ -27,14 +27,14 @@ Feature: Rolling migrations back on Postgres (spec 016)
   Scenario: Rolling back to a tag, twice: the second run changes nothing
     Given the database is migrated
     When I roll back to "0011_apps"
-    Then the report should be "rolled back 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable, 0023_content_item_pack_stats, 0022_mcp_oauth, 0021_language-status, 0020_library_snapshots, 0019_sentences, 0018_syllables, 0017_library_registry, 0016_phonics_fingerprints, 0015_words_gloss_tags, 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at; head is now 0011_apps"
+    Then the report should be "rolled back 0039_game-manifest-state, 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable, 0023_content_item_pack_stats, 0022_mcp_oauth, 0021_language-status, 0020_library_snapshots, 0019_sentences, 0018_syllables, 0017_library_registry, 0016_phonics_fingerprints, 0015_words_gloss_tags, 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at; head is now 0011_apps"
     And the status head should be "0011_apps"
     And I remember the schema
     When I roll back to "0011_apps"
     Then the report should be "nothing to roll back: head is already 0011_apps"
     And the schema should equal the remembered schema
     When I migrate
-    Then the status head should be "0038_audit-log"
+    Then the status head should be "0039_game-manifest-state"
     And every migration should be recorded once
 
   Scenario: Guarded objects that hold no data need no flag (a seeded database without its spec 017 rows, rolled back to 0011)
@@ -55,7 +55,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And the refusal should mention "table app_schema_activations (0014_schema_builder)"
     And the refusal should mention "table app_content_versions (0014_schema_builder)"
     And the refusal should mention "column app_contents.synced_at (0014_schema_builder)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0013_session-profile" allowing data loss
     Then the report should mention "data was dropped from table library_assets (0017_library_registry), column apps.active_schema_id (0014_schema_builder)"
     And the status head should be "0013_session-profile"
@@ -65,7 +65,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And the token ends are removed
     And the users are removed
     When I roll back to "0020_library_snapshots"
-    Then the report should be "rolled back 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable, 0023_content_item_pack_stats, 0022_mcp_oauth, 0021_language-status; head is now 0020_library_snapshots"
+    Then the report should be "rolled back 0039_game-manifest-state, 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable, 0023_content_item_pack_stats, 0022_mcp_oauth, 0021_language-status; head is now 0020_library_snapshots"
     And the status head should be "0020_library_snapshots"
 
   Scenario: Once Claude has registered, rolling 0022 back needs the flag (spec 025)
@@ -75,7 +75,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And an OAuth client "c-1" is registered
     When I roll back to "0021_language-status"
     Then it should be refused with exit code 3 and "table mcp_oauth_clients (0022_mcp_oauth)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0021_language-status" allowing data loss
     Then the report should mention "data was dropped from table mcp_oauth_clients (0022_mcp_oauth)"
     And the status head should be "0021_language-status"
@@ -87,7 +87,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And a content item records an extracted pack of 1200 bytes
     When I roll back to "0022_mcp_oauth"
     Then it should be refused with exit code 3 and "column content_items.pack_bytes (0023_content_item_pack_stats)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0022_mcp_oauth" allowing data loss
     Then the report should mention "data was dropped from column content_items.pack_bytes (0023_content_item_pack_stats)"
     And the status head should be "0022_mcp_oauth"
@@ -97,7 +97,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And the token ends are removed
     And the users are removed
     When I roll back to "0023_content_item_pack_stats"
-    Then the report should be "rolled back 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable; head is now 0023_content_item_pack_stats"
+    Then the report should be "rolled back 0039_game-manifest-state, 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable; head is now 0023_content_item_pack_stats"
 
   Scenario: An engine with caching turned off makes the rollback of 0024 need the flag (spec 029)
     Given the database is migrated and seeded
@@ -106,7 +106,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And the engine "ftm" is not cacheable
     When I roll back to "0023_content_item_pack_stats"
     Then it should be refused with exit code 3 and "column engines.cacheable (0024_engine_cacheable)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0023_content_item_pack_stats" allowing data loss
     Then the report should mention "data was dropped from column engines.cacheable (0024_engine_cacheable)"
     And the status head should be "0023_content_item_pack_stats"
@@ -115,12 +115,12 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Given the database is migrated and seeded
     And the token ends are removed
     When I roll back to "0031_user_ids"
-    Then the report should be "rolled back 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link; head is now 0031_user_ids"
+    Then the report should be "rolled back 0039_game-manifest-state, 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link; head is now 0031_user_ids"
     When I migrate
     And the app "Feed The Monster" is linked to the engine "ftm"
     When I roll back to "0031_user_ids"
     Then it should be refused with exit code 3 and "column apps.engine_slug (0032_app_engine_link)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0031_user_ids" allowing data loss
     Then the report should mention "data was dropped from column apps.engine_slug (0032_app_engine_link)"
     And the status head should be "0031_user_ids"
@@ -132,7 +132,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And an app override for "en" "ftm" is stored
     When I roll back to "0024_engine_cacheable"
     Then it should be refused with exit code 3 and "table language_app_overrides (0025_language_app_overrides)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0024_engine_cacheable" allowing data loss
     Then the report should mention "data was dropped from table language_app_overrides (0025_language_app_overrides)"
     And the status head should be "0024_engine_cacheable"
@@ -144,7 +144,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And requirements lists are saved for the engine "crwp" and its book "my-family"
     When I roll back to "0025_language_app_overrides"
     Then it should be refused with exit code 3 and "table engine_requirement_versions (0026_requirements)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0025_language_app_overrides" allowing data loss
     Then the report should mention "data was dropped from table engine_requirement_versions (0026_requirements)"
     And the status head should be "0025_language_app_overrides"
@@ -156,7 +156,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And the image of the letter "a" in "en" is stored with 300 bytes
     When I roll back to "0027_revisions"
     Then it should be refused with exit code 3 and "column graphemes.image_bytes (0028_library_file_sizes)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0027_revisions" allowing data loss
     Then the report should mention "data was dropped from column graphemes.image_bytes (0028_library_file_sizes)"
     And the status head should be "0027_revisions"
@@ -168,7 +168,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And a deletion of the pack version "v-gone" is pending
     When I roll back to "0028_library_file_sizes"
     Then it should be refused with exit code 3 and "table pending_pack_deletions (0029_pending_pack_deletions)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0028_library_file_sizes" allowing data loss
     Then the report should mention "data was dropped from table pending_pack_deletions (0029_pending_pack_deletions)"
     And the status head should be "0028_library_file_sizes"
@@ -180,7 +180,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And revision 2 is stored as a rollback of revision 1
     When I roll back to "0029_pending_pack_deletions"
     Then it should be refused with exit code 3 and "column revisions.rollback_of (0030_revision_rollback_of)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0029_pending_pack_deletions" allowing data loss
     Then the report should mention "data was dropped from column revisions.rollback_of (0030_revision_rollback_of)"
     And the status head should be "0029_pending_pack_deletions"
@@ -190,7 +190,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And the token ends are removed
     When I roll back to "0030_revision_rollback_of"
     Then it should be refused with exit code 3 and "column users.id (0031_user_ids)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0030_revision_rollback_of" allowing data loss
     Then the report should mention "data was dropped from column users.id (0031_user_ids)"
     And the status head should be "0030_revision_rollback_of"
@@ -200,18 +200,18 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And the token ends are removed
     And the users are removed
     When I roll back to "0030_revision_rollback_of"
-    Then the report should be "rolled back 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids; head is now 0030_revision_rollback_of"
+    Then the report should be "rolled back 0039_game-manifest-state, 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids; head is now 0030_revision_rollback_of"
 
   Scenario: UI text makes the rollback of 0033 need the flag (Git Issue #43)
     Given the database is migrated and seeded
     And the token ends are removed
     When I roll back to "0032_app_engine_link"
-    Then the report should be "rolled back 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts; head is now 0032_app_engine_link"
+    Then the report should be "rolled back 0039_game-manifest-state, 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts; head is now 0032_app_engine_link"
     When I migrate
     And the UI text "common.cancel" "Cancel" is stored in "en"
     When I roll back to "0032_app_engine_link"
     Then it should be refused with exit code 3 and "table ui_texts (0033_ui_texts)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0032_app_engine_link" allowing data loss
     Then the report should mention "data was dropped from table ui_texts (0033_ui_texts)"
     And the status head should be "0032_app_engine_link"
@@ -221,7 +221,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And a session with an end is stored
     When I roll back to "0033_ui_texts"
     Then it should be refused with exit code 3 and "column sessions.expires_at (0034_session-token-expiry), column mcp_tokens.expires_at (0034_session-token-expiry)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0033_ui_texts" allowing data loss
     Then the report should mention "data was dropped from column sessions.expires_at (0034_session-token-expiry), column mcp_tokens.expires_at (0034_session-token-expiry)"
     And the status head should be "0033_ui_texts"
@@ -230,13 +230,13 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Given the database is migrated and seeded
     And the token ends are removed
     When I roll back to "0033_ui_texts"
-    Then the report should be "rolled back 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry; head is now 0033_ui_texts"
+    Then the report should be "rolled back 0039_game-manifest-state, 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry; head is now 0033_ui_texts"
 
     Scenario: Rolling 0035 back needs no flag, even with draft languages; only the status default changes (Git Issue #73)
     Given the database is migrated and seeded
     And the language "es" has status "draft"
     When I roll back to "0034_session-token-expiry"
-    Then the report should be "rolled back 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft; head is now 0034_session-token-expiry"
+    Then the report should be "rolled back 0039_game-manifest-state, 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft; head is now 0034_session-token-expiry"
     And the default of the column "languages.status" should be "'active'::character varying"
     And the language "es" should still have status "draft"
     When I migrate
@@ -251,7 +251,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     When I roll back to "0020_library_snapshots"
     Then it should be refused with exit code 3 and "column languages.<column> (0021_language-status)"
     And the refusal should mention "--allow-data-loss"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0020_library_snapshots" allowing data loss
     Then the report should mention "data was dropped from column languages.<column> (0021_language-status)"
 
@@ -269,7 +269,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Then it should be refused with exit code 3 and "column sessions.name (0013_session-profile)"
     And the refusal should mention "--allow-data-loss"
     And the schema should equal the remembered schema
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
 
   Scenario: The same rollback with data loss allowed runs and says what held data
     Given the database is migrated
@@ -287,15 +287,15 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Given the database is migrated
     And I remember the schema
     When I roll back to "0011_apps" as a dry run
-    Then the report should be "dry run: would roll back 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable, 0023_content_item_pack_stats, 0022_mcp_oauth, 0021_language-status, 0020_library_snapshots, 0019_sentences, 0018_syllables, 0017_library_registry, 0016_phonics_fingerprints, 0015_words_gloss_tags, 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at; head would be 0011_apps"
+    Then the report should be "dry run: would roll back 0039_game-manifest-state, 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable, 0023_content_item_pack_stats, 0022_mcp_oauth, 0021_language-status, 0020_library_snapshots, 0019_sentences, 0018_syllables, 0017_library_registry, 0016_phonics_fingerprints, 0015_words_gloss_tags, 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at; head would be 0011_apps"
     And the schema should equal the remembered schema
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
 
   Scenario: An irreversible migration is never rolled back, and its manual steps are printed
     Given a migrations folder with an extra migration "0090_probe" whose down is irreversible
     And the database is migrated with that folder
     And I remember the schema
-    When I roll back to "0038_audit-log" with that folder
+    When I roll back to "0039_game-manifest-state" with that folder
     Then it should be refused with exit code 4 and "0090_probe is irreversible (the up cannot be undone)"
     And the refusal should mention "by hand: 1. drop the probe table by hand; 2. delete its tracking row"
     And the refusal should be one line
@@ -306,27 +306,27 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Given a migrations folder with extra migrations "0090_probe" whose down fails and "0091_probe" whose down works
     And the database is migrated with that folder
     And I remember the schema
-    When I roll back to "0038_audit-log" with that folder
+    When I roll back to "0039_game-manifest-state" with that folder
     Then it should be refused with exit code 1 and "rolling back 0090_probe failed, so nothing was changed"
     And the schema should equal the remembered schema
-    And the tracking table should hold 41 rows
+    And the tracking table should hold 42 rows
 
   Scenario: A database migrated by a newer image is refused, and its status head is unknown
     Given a migrations folder with an extra migration "0090_probe" whose down works
     And the database is migrated with that folder
-    When I roll back to "0038_audit-log"
+    When I roll back to "0039_game-manifest-state"
     Then it should be refused with exit code 6 and "migrated by a newer image"
     And the status head should be "unknown"
 
   Scenario: The status of an empty and of a migrated database
-    Then the status should be head "none", 0 applied of 39, pending "0000_engines … 0038_audit-log"
+    Then the status should be head "none", 0 applied of 40, pending "0000_engines … 0039_game-manifest-state"
     When I migrate
-    Then the status should be head "0038_audit-log", 39 applied of 39, pending ""
+    Then the status should be head "0039_game-manifest-state", 40 applied of 40, pending ""
 
   Scenario: Two rollbacks at once: one rolls back, the other finds nothing to do
     Given the database is migrated
     When two rollbacks to "0011_apps" run at the same time
-    Then one should report "rolled back 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable, 0023_content_item_pack_stats, 0022_mcp_oauth, 0021_language-status, 0020_library_snapshots, 0019_sentences, 0018_syllables, 0017_library_registry, 0016_phonics_fingerprints, 0015_words_gloss_tags, 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at" and the other "nothing to roll back"
+    Then one should report "rolled back 0039_game-manifest-state, 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests, 0035_language-status-draft, 0034_session-token-expiry, 0033_ui_texts, 0032_app_engine_link, 0031_user_ids, 0030_revision_rollback_of, 0029_pending_pack_deletions, 0028_library_file_sizes, 0027_revisions, 0026_requirements, 0025_language_app_overrides, 0024_engine_cacheable, 0023_content_item_pack_stats, 0022_mcp_oauth, 0021_language-status, 0020_library_snapshots, 0019_sentences, 0018_syllables, 0017_library_registry, 0016_phonics_fingerprints, 0015_words_gloss_tags, 0014_schema_builder, 0013_session-profile, 0012_apps_schema_fetched_at" and the other "nothing to roll back"
     And the status head should be "0011_apps"
 
   Scenario: A write in flight on a guarded table is waited for, then seen by the guard (spec 016 T008)
@@ -345,13 +345,13 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Then no table should exist yet
     When the other session releases the migrations lock
     And migrating finishes
-    Then the status head should be "0038_audit-log"
+    Then the status head should be "0039_game-manifest-state"
 
   Scenario: Two migrates at once run one after the other, without a nested transaction (spec 016 T016)
     When two migrates run at the same time
     Then both migrates should succeed
     And every migration should be recorded once
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     And Postgres should not have warned about a transaction
     And the migrations lock should be free
 
@@ -362,12 +362,12 @@ Feature: Rolling migrations back on Postgres (spec 016)
     When I migrate with that folder
     Then migrating should have failed with "division by zero"
     And the schema should equal the remembered schema
-    And the tracking table should hold 39 rows
+    And the tracking table should hold 40 rows
     And the migrations lock should be free
 
   Scenario: Migrate over a single client connection, as the test:db global setup does (spec 016 T016)
     When I migrate over a single client connection
-    Then the status head should be "0038_audit-log"
+    Then the status head should be "0039_game-manifest-state"
     And the migrations lock should be free
 
   Scenario: A migrate that cannot get the migrations lock fails, migrates nothing and closes its connection (spec 016 T016)
@@ -382,14 +382,14 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And a session with the name "Ada" is stored
     When I roll back to "0012_apps_schema_fetched_at" as a dry run
     Then it should be refused with exit code 3 and "column sessions.name (0013_session-profile)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
 
   Scenario: A migration whose down file is missing at rollback time is refused (spec 016 T011)
     Given a migrations folder with an extra migration "0090_probe" whose down works
     And the down file of "0090_probe" is removed from that folder
     And the database is migrated with that folder
     And I remember the schema
-    When I roll back to "0038_audit-log" with that folder
+    When I roll back to "0039_game-manifest-state" with that folder
     Then it should be refused with exit code 4 and "0090_probe has no down file (drizzle/down/0090_probe.sql)"
     And the schema should equal the remembered schema
 
@@ -397,7 +397,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Given a migrations folder with an extra migration "0090_probe" whose down is "DROP TABLE \"probe_0015\";"
     And the database is migrated with that folder
     And I remember the schema
-    When I roll back to "0038_audit-log" with that folder
+    When I roll back to "0039_game-manifest-state" with that folder
     Then it should be refused with exit code 1 and "drizzle/down/0090_probe.sql is malformed"
     And the refusal should mention "nothing was changed"
     And the schema should equal the remembered schema
@@ -413,12 +413,12 @@ Feature: Rolling migrations back on Postgres (spec 016)
   Scenario: An untouched 0036 rolls back without the flag; a manifest makes it need the flag (#121)
     Given the database is migrated and seeded
     When I roll back to "0035_language-status-draft"
-    Then the report should be "rolled back 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests; head is now 0035_language-status-draft"
+    Then the report should be "rolled back 0039_game-manifest-state, 0038_audit-log, 0037_game-manifest-steps, 0036_game-manifests; head is now 0035_language-status-draft"
     When I migrate
     And a game manifest for "en" with one game is stored
     And I roll back to "0035_language-status-draft"
     Then it should be refused with exit code 3 and "table game_manifest_entries (0036_game-manifests)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0035_language-status-draft" allowing data loss
     Then the report should mention "data was dropped from table game_manifest_entries (0036_game-manifests), table game_manifests (0036_game-manifests)"
     And the status head should be "0035_language-status-draft"
@@ -426,12 +426,12 @@ Feature: Rolling migrations back on Postgres (spec 016)
   Scenario: An untouched 0037 rolls back without the flag; a recorded start-up step makes it need the flag (#121 T042)
     Given the database is migrated and seeded
     When I roll back to "0036_game-manifests"
-    Then the report should be "rolled back 0038_audit-log, 0037_game-manifest-steps; head is now 0036_game-manifests"
+    Then the report should be "rolled back 0039_game-manifest-state, 0038_audit-log, 0037_game-manifest-steps; head is now 0036_game-manifests"
     When I migrate
     And the manifests' start-up step "121-refresh-untouched-language-manifests" is recorded
     And I roll back to "0036_game-manifests"
     Then it should be refused with exit code 3 and "table game_manifest_steps (0037_game-manifest-steps)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0036_game-manifests" allowing data loss
     Then the report should mention "data was dropped from table game_manifest_steps (0037_game-manifest-steps)"
     And the status head should be "0036_game-manifests"
@@ -439,26 +439,26 @@ Feature: Rolling migrations back on Postgres (spec 016)
   Scenario: An empty audit log rolls 0038 back without the flag; a stored entry makes it need the flag (Git Issue #63)
     Given the database is migrated and seeded
     When I roll back to "0037_game-manifest-steps"
-    Then the report should be "rolled back 0038_audit-log; head is now 0037_game-manifest-steps"
+    Then the report should be "rolled back 0039_game-manifest-state, 0038_audit-log; head is now 0037_game-manifest-steps"
     When I migrate
     And an audit entry is stored
     And I roll back to "0037_game-manifest-steps"
     Then it should be refused with exit code 3 and "table audit_entries (0038_audit-log)"
-    And the status head should be "0038_audit-log"
+    And the status head should be "0039_game-manifest-state"
     When I roll back to "0037_game-manifest-steps" allowing data loss
     Then the report should mention "data was dropped from table audit_entries (0038_audit-log)"
     And the status head should be "0037_game-manifest-steps"
 
-  Scenario: An untouched 0038 rolls back without the flag; a manifest out of Production makes it need the flag (#122)
+  Scenario: An untouched 0039 rolls back without the flag; a manifest out of Production makes it need the flag (#122)
     Given the database is migrated and seeded
     And a game manifest for "en" with one game is stored
-    When I roll back to "0037_game-manifest-steps"
-    Then the report should be "rolled back 0038_game-manifest-state; head is now 0037_game-manifest-steps"
+    When I roll back to "0038_audit-log"
+    Then the report should be "rolled back 0039_game-manifest-state; head is now 0038_audit-log"
     When I migrate
     And the game manifest "m-1" is put in the state "qa"
-    And I roll back to "0037_game-manifest-steps"
-    Then it should be refused with exit code 3 and "column game_manifests.state (0038_game-manifest-state)"
-    And the status head should be "0038_game-manifest-state"
-    When I roll back to "0037_game-manifest-steps" allowing data loss
-    Then the report should mention "data was dropped from column game_manifests.state (0038_game-manifest-state)"
-    And the status head should be "0037_game-manifest-steps"
+    And I roll back to "0038_audit-log"
+    Then it should be refused with exit code 3 and "column game_manifests.state (0039_game-manifest-state)"
+    And the status head should be "0039_game-manifest-state"
+    When I roll back to "0038_audit-log" allowing data loss
+    Then the report should mention "data was dropped from column game_manifests.state (0039_game-manifest-state)"
+    And the status head should be "0038_audit-log"

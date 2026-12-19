@@ -6,7 +6,7 @@
 |---|---|---|
 | `state` | text, not null, default `'production'` | check `state in ('development', 'qa', 'production')` |
 
-Migration `0038_game-manifest-state` (expand): adds the column with its default (every existing row becomes
+Migration `0039_game-manifest-state` (0038 before `develop` took #63's `0038_audit-log`) (expand): adds the column with its default (every existing row becomes
 `production`) and the check. Down: drops the check, then the column, guarded
 `-- guard: column game_manifests.state default 'production'` (a database where a manifest is in Development or QA
 needs `--allow-data-loss`: the state would be lost).

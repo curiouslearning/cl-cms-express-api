@@ -377,7 +377,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
-  // #122: a manifest out of the column's default (the down of 0038 guards it).
+  // #122: a manifest out of the column's default (the down of 0039 guards it).
   and(/^the game manifest "(.*)" is put in the state "(.*)"$/, async (id: string, state: string) => {
     await db().execute(sql`update game_manifests set state = ${state} where id = ${id}`);
   });

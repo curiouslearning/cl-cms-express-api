@@ -14,7 +14,7 @@ export const gameManifestsTable = pgTable(
     id: text('id').primaryKey(),
     purpose: text('purpose').$type<GameManifestPurpose>().notNull(),
     /**
-     * #122: development, qa or production. The default is for the rows stored before 0038 and the previous image's
+     * #122: development, qa or production. The default is for the rows stored before 0039 and the previous image's
      * inserts (it does not know the column): what they publish keeps shipping. This image always sets it.
      */
     state: text('state').$type<GameManifestState>().notNull().default('production'),
