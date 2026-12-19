@@ -760,6 +760,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '#122: `MANIFEST_IN_QA`: the language manifest is in QA and cannot be changed; move it back first.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/languages/{code}/apps/{appKey}/state:
     parameters:
       - name: code
@@ -799,6 +804,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '#122: `MANIFEST_IN_QA`: the language manifest is in QA and cannot be changed; move it back first.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/languages/{code}/apps/{appKey}/title:
     parameters:
       - name: code
@@ -836,6 +846,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '#122: `MANIFEST_IN_QA`: the language manifest is in QA and cannot be changed; move it back first.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/languages/{code}/apps/{appKey}/override:
     parameters:
       - name: code
@@ -857,6 +872,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '#122: `MANIFEST_IN_QA`: the language manifest is in QA and cannot be changed; move it back first.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/languages/{code}:
     parameters:
       - name: code
@@ -929,13 +949,14 @@ paths:
       operationId: listGameManifests
       summary: "#121: every manifest (each language's language manifest, then its study, pilot and other manifests), as summaries"
       description: >-
-        In list order: by language, the language manifest first, then by name. `language` and `purpose` filter. Every
+        In list order: by language, the language manifest first, then by name. `language`, `purpose` and `state` (#122) filter. Every
         language has its language manifest from the first start on (the start-up step makes it from the language's
         app list).
       x-roles: [admin, user, contributor]
       parameters:
         - { name: language, in: query, required: false, schema: { $ref: '#/components/schemas/LanguageCode' } }
         - { name: purpose, in: query, required: false, schema: { $ref: '#/components/schemas/GameManifestPurpose' } }
+        - { name: state, in: query, required: false, schema: { $ref: '#/components/schemas/GameManifestState' } }
       responses:
         '200':
           description: OK.
@@ -955,7 +976,7 @@ paths:
       description: >-
         The name is trimmed (1 to 200 characters); the description is at most 2000. An unknown language is 404; a
         retired language is 409 `LANGUAGE_RETIRED`; the purpose `language` is 422 `LANGUAGE_PURPOSE` (a language has
-        exactly one, made with it). Answers 201 with `Location` and the manifest.
+        exactly one, made with it). Answers 201 with `Location` and the manifest, in the state `development` (#122).
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -1259,6 +1280,96 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/ManifestConflict' }
+  /api/game-manifests/{id}/promotion:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [game-manifests]
+      operationId: promoteGameManifest
+      summary: "#122: move a manifest from Development to QA"
+      description: >-
+        Session only (a bearer token gets 403 `FORBIDDEN`, checked before the role): moving a manifest on is a person's
+        act. Refused while a game that would ship (on, no problem) fails its asset check (`blocking`) or the check cannot
+        run (`check-failed`): 409 `CROSS_CHECK_FAILED`. 422 `NOTHING_TO_PROMOTE` when no game would ship; 409
+        `MANIFEST_NOT_IN_DEVELOPMENT` from QA or Production. Writes the manifest's file to the QA location
+        (`static/qa/manifests/{id}.json`, a v2 language file made from the manifest, `revision` = its version), then
+        stores the state, then rewrites `static/qa/index.json`. Nothing under `static/v2/` (the live files) is written:
+        only Publish (`POST /api/revisions`) reaches Production. The version does not change. Send no body, `{}` or
+        `{ "expectedVersion": n }`.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: The manifest, in `qa`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+        '422': { $ref: '#/components/responses/ManifestRefused' }
+        '503':
+          description: '`SERVICE_UNAVAILABLE`: the QA location could not be written; nothing changed.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/game-manifests/{id}/demotion:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [game-manifests]
+      operationId: demoteGameManifest
+      summary: "#122: move a manifest back from QA to Development"
+      description: >-
+        Session only, as promotion. 409 `MANIFEST_NOT_IN_QA` unless the manifest is in QA. Removes its file from the QA
+        location, then stores the state, then rewrites `static/qa/index.json`. Send no body, `{}` or
+        `{ "expectedVersion": n }`.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: The manifest, in `development`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+        '503':
+          description: '`SERVICE_UNAVAILABLE`: the QA location could not be cleared; nothing changed.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/content-items:
     get:
       tags: [content]
@@ -5393,14 +5504,18 @@ components:
       description: >-
         #121: `MANIFEST_CHANGED` (`details.version`, the current version: load the manifest again and redo the change),
         `LANGUAGE_RETIRED`, `LANGUAGE_MANIFEST` (a language manifest cannot be deleted), `ENTRY_EXISTS` or
-        `MANIFEST_FULL` (500 games).
+        `MANIFEST_FULL` (500 games). #122: `MANIFEST_IN_QA` (any change of a manifest in QA: move it back first),
+        `MANIFEST_NOT_IN_DEVELOPMENT` and `MANIFEST_NOT_IN_QA` (`details.state`, the
+        manifest's state), `CROSS_CHECK_FAILED` (`details.games`: `{ appKey, status, message }` of each game that would
+        ship and is `blocking` or `check-failed`).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     ManifestRefused:
       description: >-
         #121: `LANGUAGE_PURPOSE`; adding a game: `NO_LANGUAGE_PACK`, `NO_ENGINE_PACK`, `NO_BOOK_PACK`, `PACK_NOT_READY`;
-        moving a pin: `UNKNOWN_VERSION`, `PIN_WRONG_SLOT`, `PACK_NOT_READY`.
+        moving a pin: `UNKNOWN_VERSION`, `PIN_WRONG_SLOT`, `PACK_NOT_READY`. #122, promoting: `NOTHING_TO_PROMOTE` (no
+        game would ship), `V2_INVALID_FILE` (the QA file could not be made; `details.file`, `details.issues`).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -6325,7 +6440,8 @@ components:
                      SCHEMA_FETCH_FAILED, SCHEMA_DEFINITION_INVALID, SCHEMA_REVISION_UNKNOWN, SCHEMA_REVISION_CONFLICT,
                      SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT,
                      LANGUAGE_RETIRED, LANGUAGE_PURPOSE, LANGUAGE_MANIFEST, MANIFEST_CHANGED, ENTRY_EXISTS, MANIFEST_FULL,
-                     NO_LANGUAGE_PACK, NO_ENGINE_PACK, NO_BOOK_PACK, PACK_NOT_READY, UNKNOWN_VERSION, PIN_WRONG_SLOT]
+                     NO_LANGUAGE_PACK, NO_ENGINE_PACK, NO_BOOK_PACK, PACK_NOT_READY, UNKNOWN_VERSION, PIN_WRONG_SLOT,
+                     MANIFEST_NOT_IN_DEVELOPMENT, MANIFEST_NOT_IN_QA, CROSS_CHECK_FAILED, NOTHING_TO_PROMOTE, MANIFEST_IN_QA]
             message: { type: string }
             details:
               description: >-
@@ -6506,7 +6622,7 @@ components:
         reason:
           description: Why a dropped language leaves the index; null otherwise.
           oneOf:
-            - { type: string, enum: [not-active, no-visible-apps, deleted] }
+            - { type: string, enum: [not-active, no-visible-apps, deleted, manifest-in-development] }
             - type: 'null'
         fields:
           type: array
@@ -6691,7 +6807,7 @@ components:
                           change: { type: string, enum: [added, dropped, changed] }
                           reason:
                             oneOf:
-                              - { type: string, enum: [not-active, no-visible-apps, deleted] }
+                              - { type: string, enum: [not-active, no-visible-apps, deleted, manifest-in-development] }
                               - type: 'null'
                           apps: { type: integer, minimum: 0, description: The number of app changes. }
                 - type: 'null'
@@ -6826,11 +6942,14 @@ components:
         langCode: { $ref: '#/components/schemas/LanguageCode' }
         manifest:
           type: [object, 'null']
-          description: '#121: the language manifest the list was built from, and its version; null when the language has none.'
-          required: [id, version]
+          description: >-
+            #121: the language manifest the list was built from, and its version; null when the language has none.
+            #122: its state; a language whose manifest is in `development` is not published.
+          required: [id, version, state]
           properties:
             id: { type: string }
             version: { type: integer, minimum: 1 }
+            state: { $ref: '#/components/schemas/GameManifestState' }
         visibleCount: { type: integer, minimum: 0, description: Apps Publish will ship (state on and no problem). }
         apps:
           type: array
@@ -6890,13 +7009,21 @@ components:
       type: string
       enum: [language, study, pilot, other]
       description: '#121: `language` is the one manifest each language has (what Publish will ship); the others are for studies and pilots.'
+    GameManifestState:
+      type: string
+      enum: [development, qa, production]
+      description: >-
+        #122: `development` (new manifests; can be changed), `qa` (promoted: cannot be changed, its files are in the QA
+        location), `production` (published by Publish, or there before #122; can be changed, the change ships at the
+        next Publish). Only Publish moves a manifest to `production`.
     GameManifestSummary:
       type: object
       description: '#121: a manifest without its games. People are emails, as in other REST reads.'
-      required: [id, purpose, langCode, name, description, version, entryCount, visibleCount, problemCount, createdAt, createdBy, updatedAt, updatedBy]
+      required: [id, purpose, state, langCode, name, description, version, entryCount, visibleCount, problemCount, createdAt, createdBy, updatedAt, updatedBy]
       properties:
         id: { type: string, format: uuid }
         purpose: { $ref: '#/components/schemas/GameManifestPurpose' }
+        state: { $ref: '#/components/schemas/GameManifestState' }
         langCode: { $ref: '#/components/schemas/LanguageCode' }
         name: { type: string, maxLength: 200 }
         description: { type: string, maxLength: 2000 }

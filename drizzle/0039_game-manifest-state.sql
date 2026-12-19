@@ -1,0 +1,2 @@
+ALTER TABLE "game_manifests" ADD COLUMN "state" text DEFAULT 'production' NOT NULL;--> statement-breakpoint
+ALTER TABLE "game_manifests" ADD CONSTRAINT "game_manifests_state_check" CHECK ("game_manifests"."state" in ('development', 'qa', 'production'));

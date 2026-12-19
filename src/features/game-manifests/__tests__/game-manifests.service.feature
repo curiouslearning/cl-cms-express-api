@@ -203,3 +203,10 @@ Feature: Changing manifests (#121)
     Then the asset check should have been asked once, for "ftm" in "sw"
     And the game "ftm" of the answer should have the check "complete" with no message
     And the game "crwp:the-cat" of the answer should have no check
+
+  Scenario: A new manifest starts in Development; a new language's language manifest too (#122, Story 5)
+    When "editor@curiouslearning.org" creates a "study" manifest "Reading study" for "sw" described ""
+    Then the stored manifest "m-1" should be in the state "development"
+    When the language manifest of "en" is made
+    Then the stored manifest "m-2" should be in the state "development"
+    And the stored manifest "m-sw" should be in the state "production"

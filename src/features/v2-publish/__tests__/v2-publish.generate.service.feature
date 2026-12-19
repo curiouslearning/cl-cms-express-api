@@ -275,6 +275,31 @@ Feature: Generating the v2 files from a snapshot (spec 031, CLT-207)
       | draft   | 1       | no          |
       | retired | 1       | no          |
 
+  Scenario Outline: A language manifest in Development is never published; one in QA or Production is (#122)
+    Given a language entry with the status "active" and 1 visible apps
+    And its language manifest is in "<state>"
+    Then it should be publishable: <publishable>
+
+    Examples:
+      | state       | publishable |
+      | development | no          |
+      | qa          | yes         |
+      | production  | yes         |
+
+  Scenario: A language whose manifest is in Development leaves no file; the others are written (#122)
+    Given the languages:
+      | code | status |
+      | en   | active |
+      | sw   | active |
+    And the apps:
+      | lang | engine |
+      | en   | ftm    |
+      | sw   | ftm    |
+    And the language manifest of "sw" is in "development"
+    When the v2 files are generated
+    Then the files should be "static/v2/languages/en.json, static/v2/index.json"
+    And the index should list "en:1"
+
   Scenario Outline: An empty language name is refused, naming the index and the field (US2.1, AC6, edge cases)
     Given the languages:
       | code | status | name   | nativeName   | englishName   |

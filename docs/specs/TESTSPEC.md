@@ -588,8 +588,9 @@ bytes in a `<!-- bytes: … -->` block, with its size, MD5 and SHA-256). A drift
 refused when `CI` is set), so an update run never passes as a check.
 
 The document versions are pinned by scenarios: `game-developer-spec` 2.3 in `developer-spec.service.feature`,
-`developer-spec.api.feature` and `developer-spec.mcp.feature`; `parent-app-contract` 1.2 in the service and MCP files
-(Git Issue #121 pull request 3, which moved them from 2.2 and 1.1 with no sample change).
+`developer-spec.api.feature` and `developer-spec.mcp.feature`; `parent-app-contract` 1.3 in the service and MCP files
+(Git Issue #121 pull request 3 moved them from 2.2 and 1.1, Git Issue #122 the contract to 1.3, with no sample
+change).
 
 ## 30. Health checks (R-45) [auto]
 
@@ -671,7 +672,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
-| `rollback.db.feature` | 46 (1 outline) | db | R-44, R-47, R-52 |
+| `rollback.db.feature` | 46 (1 outline) | db | R-44, R-47, R-52, R-55 |
 | `rollback.service.feature` | 11 (3 outlines) | test, db | R-44 |
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
@@ -862,7 +863,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-51 | §45 `home.api` (through HTTP, on mocks and on Postgres: access, the seeded summary, after a publish, UI text, a running publish, a retired language), `home.service` (every count, row and table rule with fakes, the preview's error). The Home page itself: web repo |
 | R-52 | §46 `game-manifests.repository` (mock and Postgres), `.service`, `.adopt.service`, `.api`, `.mcp`; §11 `languages.api` and `languages.service` (a new language's manifest, a deleted language's manifests); §34 `startup.db`, `rollback.db` (the down of 0036) |
 | R-53 | §46 `game-manifests.view.service`, `.service`, `.api`; §21 `language-apps.assemble.service` (`assembleManifestApps`) |
-| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `rollback.db` (0038) |
+| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `audit-log.states.api` (promote and demote, #122); `rollback.db` (0038) |
 
 ## 40. Checks done by hand [manual]
 
@@ -1185,7 +1186,7 @@ language's summary or checks failing, and no languages. An API scenario with no 
 the harness seeds the fixtures, whose languages hold content and cannot be deleted. Tests added by #111: 24 scenarios
 (24 Jest tests), 7 of them after the review of pull request #126; none removed.
 
-## 46. Manifests (R-52, R-53) · 86 scenarios [auto]
+## 46. Manifests (R-52, R-53, R-55) · 86 scenarios [auto]
 
 Git Issue #121, `specs/121-manifests-api` (pull request 1: manifests exist and change; Publish does not read them
 yet). Placed after section 45 because sections are never renumbered; the change log stays last.
@@ -1200,6 +1201,10 @@ yet). Placed after section 45 because sections are never renumbered; the change 
 | `src/features/game-manifests/__tests__/game-manifests.mcp.feature` | 4 | test, db | R-38, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.expand.db.feature` | 1 | db | R-30, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.pin-lock.db.feature` | 4 | db | R-19, R-52 |
+| `src/features/game-manifests/__tests__/game-manifests.qa.service.feature` | 6 (1 outline) | test | R-55 |
+| `src/features/game-manifests/__tests__/game-manifests.state.db.feature` | 1 | db | R-44, R-55 |
+| `src/features/game-manifests/__tests__/game-manifests.states.service.feature` | 17 (4 outlines) | test | R-28, R-52, R-55 |
+| `src/features/game-manifests/__tests__/game-manifests.states.api.feature` | 12 (2 outlines) | test, db | R-05, R-32, R-55 |
 
 The review of pull request 2 (T050, T052) adds `pin-lock.db` (Postgres only, through the repositories as the app wires
 them): a pin written while a delete holds its version waits and is refused `UNKNOWN_VERSION`; a delete while a pin is
@@ -1223,6 +1228,29 @@ revisions (a newer unpinned upload does not ship, moving the pin does, off games
 version, a study manifest not published, revisions record their manifests, the rollback warning in the service, over
 HTTP and in `revisions_get_status`), §34 (the copy moves the manifests; 0037's rollback with a recorded step). In all
 39 scenarios added, 13 rewritten (they now move a pin first or expect the pinned version), none removed.
+
+Manifest states (Git Issue #122, `specs/122-manifest-states`) adds four files. `qa.service`: the QA location's files
+(a manifest as a v2 language file at its version, the index of the manifests in QA, no-cache, a refused root, a
+bucket error is 503). `state.db` (Postgres only): a row inserted without a state, as the previous image does, is
+Production, and an unknown state is refused by the check. `states.service`: promote (file, then state, then index;
+the event with the actor's user id and the outcome), the cross-check gate (`blocking` and `check-failed` refuse, a game that is off is not checked, a check
+that cannot run refuses), nothing to promote, wrong state, a stale version, a QA write failure that changes nothing,
+an index failure that is logged, refusals and failures told to the port (an unexpected error's text never), move back
+(the file removed after the commit, a removal failure logged), every write of a manifest in QA refused (nine writes and the Apps tab),
+writes in Development and Production keep the state, and `markPublished` (QA to Production with its file removed; a
+manifest moved back, or changed and promoted again, while the Publish ran keeps its state; deleted manifests passed
+over). `states.api` keeps only the wiring (each rule once, at the lowest layer): the hard requirement (promoting writes
+only under `static/qa/`, never `static/v2/`; a language manifest in Development is never in the live files after
+Publish; one in QA published becomes Production, its QA file gone), move back, the gate over HTTP (the library
+connection), bearer tokens and contributors refused, and bad requests. Elsewhere one scenario each in §46's
+repository (the state column), service (a new manifest in Development), adopt (two: the change-over makes
+Production; after it, a missing language manifest starts in Development), api (the state filter and field) and mcp (the state on the
+read tools); §23's generator (the rule by state, outline of three, and a language left out); §24's preview (the drop
+reason) and service (`onPublished`: reported after a recorded publish, a failure logged, nothing on a rollback or
+without manifests: three); §34's `rollback.db` (an untouched 0039 rolls back without the flag, a manifest out of
+Production needs it); §47's `audit-log.states.api` (four: a promote, a move back and a refused promote recorded,
+and a Publish of a promoted language manifest recorded once, as the Publish). 52 scenarios added; 42 rewritten (§29's two developer-spec scenarios read the contract's version
+1.3; §34's `rollback.db` (36) and `scripts.db` (4) read the new head, 0039); none removed.
 
 Checks: the repository contract on the mock and on Postgres (one language manifest per language, list order, locked
 writes, deletes by language, a game listed twice refused on insert and write); the view (pinned and newest versions, newer available, a pinned version gone, the
@@ -1254,6 +1282,7 @@ change log stays last.
 | `src/features/audit-log/__tests__/audit-log.service.feature` | 4 | test | R-54 |
 | `src/features/audit-log/__tests__/audit-log.api.feature` | 9 (4 outlines) | test, db | R-02, R-41, R-54 |
 | `src/features/audit-log/__tests__/audit-log.publish.api.feature` | 11 | test, db | R-05, R-34, R-54 |
+| `src/features/audit-log/__tests__/audit-log.states.api.feature` | 4 | test, db | R-54, R-55 |
 
 Checks: the repository contract on the mock and on Postgres (an entry reads back whole; newest first, ties the
 later-stored first; paging; kind and time-range filters with `from` inclusive and `to` exclusive; a repeated id keeps
@@ -1268,7 +1297,10 @@ every write (the publish still answers 201 and the error log holds the entry), a
 (`refused`, the token's owner, no token text in the log), and requests refused by a role or a body (no entry). Elsewhere: in `revisions.service.feature` (§24) one step (an unexpected error's entry is
 `INTERNAL_ERROR` without the error's text), the entry's check in the not-recorded, recovered and taken-over scenarios,
 and one scenario (a rollback to a revision that did not publish is logged as failed) and one scenario in `rollback.db.feature` (§34: a stored entry makes the
-rollback of 0038 need the flag). Tests added by #63: the scenarios of the four files here, one in `revisions.service.feature` (§24) and one in `rollback.db.feature` (§34); none removed.
+rollback of 0038 need the flag). The promote and move back wiring (Git Issue #122, `audit-log.states.api`): a
+promote (who, the language, the manifest and its version), a move back (`demote`) and a promote refused by the
+cross-check (`refused`, `CROSS_CHECK_FAILED`) each leave one entry, and a Publish of a promoted language manifest
+leaves one publish and one promote entry, nothing for its move to Production. Tests added by #63: the scenarios of the four files here, one in `revisions.service.feature` (§24) and one in `rollback.db.feature` (§34); none removed.
 
 ## 44. Change log
 

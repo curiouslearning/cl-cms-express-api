@@ -8,7 +8,7 @@ Feature: The game developer spec documents load once, or start-up stops (CLT-131
     Then the documents should be "game-developer-spec, asset-requirements, parent-app-contract"
     And the document "game-developer-spec" should have version "2.3" and the title "Curious Learning game developer specification"
     And the document "asset-requirements" should have version "1.0"
-    And the document "parent-app-contract" should have version "1.2"
+    And the document "parent-app-contract" should have version "1.3"
     And the main document should be "game-developer-spec"
     And each document's size should be its UTF-8 length
 

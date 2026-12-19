@@ -241,6 +241,20 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     entry = { language: language({ code: 'en', status }), apps: appList('en', apps) };
   });
 
+  // #122: the list's manifest state, as the builder sets it from the language manifest.
+  and(/^its language manifest is in "(development|qa|production)"$/, (state: 'development' | 'qa' | 'production') => {
+    entry = { ...entry, apps: { ...entry.apps, manifest: { id: 'm-en', version: 1, state } } };
+  });
+
+  and(/^the language manifest of "(.*)" is in "(development|qa|production)"$/, (code: string, state: 'development' | 'qa' | 'production') => {
+    edits.push((value) => ({
+      ...value,
+      languages: value.languages.map((item) =>
+        item.language.code === code ? { ...item, apps: { ...item.apps, manifest: { id: `m-${code}`, version: 1, state } } } : item,
+      ),
+    }));
+  });
+
   then(/^it should be publishable: (yes|no)$/, (answer: string) => {
     expect(isPublishableLanguage(entry)).toBe(answer === 'yes');
   });

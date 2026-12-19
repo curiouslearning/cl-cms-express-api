@@ -5,7 +5,7 @@
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
-built and deployed. Why the product exists and the requirement ids (R-01 to R-54) are in the PRD; what staff see is in
+built and deployed. Why the product exists and the requirement ids (R-01 to R-55) are in the PRD; what staff see is in
 the UISPEC; how each rule is checked is in the TESTSPEC.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the app, except where a section says so.
@@ -298,7 +298,7 @@ The contract test (`src/shared/http/__tests__/contract.feature`) fails when this
   active, and the session or token must have been created at or after the user's current allowlist entry. The role
   is always read live.
 - Some routes add `requireSession()` themselves under a `signed-in` mount, before the role check: publish, rollback,
-  promote, demote, old-model publish and rebuild requests, deleting a version, removing superseded versions, creating
+  promote, demote, promoting a manifest to QA and moving it back (39.6), old-model publish and rebuild requests, deleting a version, removing superseded versions, creating
   a preview, and approving UI text (R-05).
 - `X-Mock-User` (`src/features/users/users.auth.mock.ts`) is honoured only when `testIdentity` is passed to
   `createApp`; `appOptionsFromEnv` never passes it, so a server process never honours it.
@@ -528,7 +528,7 @@ variable.
 | `engine_requirement_versions` | `id`, `engine_slug`, `core_slug` default `''` (engine list), `revision`, `note`, `rules` (json), `source` (`admin`/`import`/`package`), `created_at`, `created_by` | Unique (`engine_slug`, `core_slug`, `revision`). Never updated |
 | `requirement_activations` | `id`, `engine_slug`, `core_slug`, `version_id`, `revision`, `previous_revision?`, `activated_at`, `activated_by`, `seq` | Insert-only; the latest row is the active version |
 | `language_app_overrides` | `lang_code`, `app_key`, `state` default `on` (check `on`/`off`/`removed`), `title?`, `sort_order?`, `updated_by?`, `updated_at` | PK (`lang_code`, `app_key`). Rows equal to the default are deleted |
-| `game_manifests` | `id`, `purpose` (check `language`/`study`/`pilot`/`other`), `lang_code`, `name`, `description` default `''`, `version` default 1, `created_at`, `created_by`, `updated_at`, `updated_by`, `seq` | Partial unique index on `lang_code` where `purpose = 'language'` (one language manifest per language); index on `lang_code`. No foreign keys (Git Issue #121, section 39) |
+| `game_manifests` | `id`, `purpose` (check `language`/`study`/`pilot`/`other`), `lang_code`, `name`, `description` default `''`, `version` default 1, `state` (check `development`/`qa`/`production`, default `production`, Git Issue #122), `created_at`, `created_by`, `updated_at`, `updated_by`, `seq` | Partial unique index on `lang_code` where `purpose = 'language'` (one language manifest per language); index on `lang_code`. No foreign keys (Git Issue #121, section 39) |
 | `game_manifest_entries` | `manifest_id`, `app_key`, `engine_slug`, `book_slug` default `''`, `position`, `engine_item_id?`, `core_item_id?`, `lang_item_id`, `title?`, `enabled` default true, `updated_at`, `updated_by` | PK (`manifest_id`, `app_key`); indexes on the three item columns (which manifests pin a version) |
 | `game_manifest_steps` | `name`, `done_at` | PK `name`. One row per one-time start-up step of the manifests that is done (39.4) |
 | `audit_entries` | `id` (PK), `kind` (`publish`/`rollback`/`promote`/`demote`), `outcome` (`succeeded`/`failed`/`refused`), `at`, `actor_user_id`, `actor_email`, `revision?`, `rollback_of?`, `languages` (json `string[]`), `manifests` (json `[{langCode, manifestId, version}]`), `reason?` (json `{code, message}`), `seq` | Append-only: no update, no delete; index on `at` (section 40, Git Issue #63) |
@@ -1471,7 +1471,9 @@ Folder `src/features/v2-format`. JSON Schemas in `src/features/v2-format/schema/
 Folder `src/features/v2-publish` (no routes). `generateV2Files(snapshot: V2Snapshot, validator: V2Validator = createV2Validator())` (`v2-publish.generate.ts`). The revision number and `publishedAt` come from the snapshot:
 
 - Checks the snapshot (codes are slugs, unique, each app list matches its language).
-- Includes a language when `isPublishableLanguage`: status `active` and at least one visible app. Includes only
+- Includes a language when `isPublishableLanguage`: status `active`, at least one visible app and, when the list
+  carries its language manifest, that manifest not in `development` (Git Issue #122: `qa` and `production` are
+  published; a list without `manifest`, from the builder without its manifests port, keeps the old rule). Includes only
   visible apps, in builder order. Since Git Issue #121 the snapshot's lists are the language manifests' (21.2), so each
   language file ships the versions its language manifest pins; other manifests are not published. The output for a
   manifest made from an app list equals the output of that app list (scenarios over the fixtures and 300 seeded random
@@ -1522,7 +1524,10 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
 7. **Record**: set `published`, `finishedAt`, `files` (`[{path, json}]` in write order), `summary`, `warnings`,
    `manifests` (`[{ langCode, manifestId, version }]`, the manifest each written language file came from, in file
    order; null when the lists were not built from manifests; a rollback copies its target's),
-   conditioned on still `running` (else 409 `PUBLISH_TAKEN_OVER`). Any error during the attempt records `failed` with
+   conditioned on still `running` (else 409 `PUBLISH_TAKEN_OVER`). Once recorded, a publish (never a rollback) with
+   manifests calls `onPublished({ manifests, by, at })` (Git Issue #122: `markPublished`, 39.6, moves those
+   still in QA at the version written to Production); its failure is logged as `the published manifests could not be moved to production` and the publish
+   still answers 201. Any error during the attempt records `failed` with
    `{code, message, details}`; unexpected errors are stored as `INTERNAL_ERROR` and answer 500. If this record itself
    fails (every file is written and live), the revision is recorded `failed` once with `PUBLISH_NOT_RECORDED`, its
    files and summary, and the answer is 503 `PUBLISH_NOT_RECORDED` `{revision, written, indexWritten: true,
@@ -1553,7 +1558,8 @@ Loads the snapshot, generates with revision live + 1 and compares with the live 
 (`revisions.diff.ts`). Response: `{ comparedTo: {number, rollbackOf} | null, summary, anythingToPublish, changes,
 problems }`.
 
-- `changes`: per language (by code) `added`, `dropped` (with `reason`: `deleted`, `not-active`, `no-visible-apps`) or
+- `changes`: per language (by code) `added`, `dropped` (with `reason`: `deleted`, `not-active`, `no-visible-apps`,
+  `manifest-in-development` for an active language whose language manifest is in Development, Git Issue #122) or
   `changed` (fields `name`, `nativeName`, `englishName`, `script`, `direction`, `assets`), each with app changes
   `{appId, title, change, titleChange, packs[{kind, from:{id,version}|null, to}], fields}` and an `order` change when
   the shared apps' order differs. `revision` and `publishedAt` never count.
@@ -1577,7 +1583,7 @@ problems }`.
 
 `repository`, `contentObjects` (`exists`, `putBytes`), `bucket`, `purger`, `loadSnapshot`, `now`, `shutdownSignal`,
 `logger`, `validator`, `languages.findAll`, `packVersion(id)`, `audit` (the audit log's `record` port, required;
-section 40). Exports `createRevisionPackReferences` (live set and
+section 40), `onPublished` (optional, Git Issue #122). Exports `createRevisionPackReferences` (live set and
 the 10 highest revisions plus live, used by content-item deletes) and `createV2SnapshotLoader`. `buildCms` builds one
 deps object (with one shared `createV2Validator()`) for the routes and the MCP tool.
 
@@ -1898,8 +1904,10 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44, R-50)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 39 migrations exist, `0000_engines` to
-  `0038_audit-log`.
+  <change>`; never edited once applied; never `drizzle-kit push`). 40 migrations exist, `0000_engines` to
+  `0039_game-manifest-state` (Git Issue #122: `game_manifests.state` with its check, default `production`, so the
+  previous image's inserts and every manifest that existed are Production; its down is guarded by `-- guard: column
+  game_manifests.state default 'production'`).
 - Every migration has a hand-written down `drizzle/down/<tag>.sql`. Downs reverse the up in reverse order, separated by
   `--> statement-breakpoint`. Directives: `-- guard: table <t>`, `-- guard: column <t>.<c> [default '<literal>']`
   (refuse when the object holds data), `-- irreversible: <reason>` plus manual steps. `CASCADE` and `DROP SCHEMA` are
@@ -2142,8 +2150,8 @@ them when a branch is brought up to date for merging.
 - Delivering UI text to phones: the export is a file a developer adds to the parent app (R-49).
 - OAuth refresh-token reuse detection, and an absolute cap on a session's lifetime (sessions and tokens expire
   server-side since Git Issue #70: section 9.2 and 11.2).
-- An audit log of every write (R-42, Git Issue #118): who and when are per-table fields; the audit log covers Publish
-  and rollback only (section 40). Exporting the audit log, and how long entries are kept (Git Issue #63, to decide).
+- An audit log of every write (R-42, Git Issue #118): who and when are per-table fields; the audit log covers Publish,
+  rollback, promote and move back only (section 40). Exporting the audit log, and how long entries are kept (Git Issue #63, to decide).
 - Production and dev environments; only test builds and deploys. The content copy (R-50) is built and tested on
   mocks; its first real run (test into prod) is done by a person.
 - Merging content into a target that already has content, or syncing environments: the copy loads into an empty
@@ -2225,13 +2233,14 @@ cannot be deleted (16.3). The previous image still publishes from the overrides.
 proves the two lists agree); the manifest REST writes of 39.1 (`POST /:id/entries`, `PATCH` and `DELETE
 /:id/entries/:appKey`, `PUT /:id/entries/:appKey/pins/:kind`, `PUT /:id/order`) change only the manifest, so the
 previous image does not publish what they change. Game teams and the parent app team read this model in the developer
-documents (section 30: `game-developer-spec` 2.3, `parent-app-contract` 1.2) and `docs/mcp-tools.md` ("Manifests").
+documents (section 30: `game-developer-spec` 2.3, `parent-app-contract` 1.3) and `docs/mcp-tools.md` ("Manifests").
+Since Git Issue #122 each manifest has a state (39.6): only language manifests in QA or Production are published.
 
 ### 39.1 Routes
 
 | Method | Path | Roles | Does |
 |---|---|---|---|
-| GET | `/` | any | `{ items: GameManifestSummary[] }`; `language` and `purpose` filter |
+| GET | `/` | any | `{ items: GameManifestSummary[] }`; `language`, `purpose` and `state` filter |
 | GET | `/:id`, `/language/:code` | any | One manifest (by UUID, or a language's language manifest): summary, `entries`, `available`; `include=checks` adds each game's asset check |
 | POST | `/` | editor | Creates a `study`, `pilot` or `other` manifest, empty, at version 1; 201 with `Location` |
 | PATCH | `/:id` | editor | Renames or describes |
@@ -2241,8 +2250,11 @@ documents (section 30: `game-developer-spec` 2.3, `parent-app-contract` 1.2) and
 | PUT | `/:id/entries/:appKey/pins/:kind` | editor | Moves the pin of one part (`engine`, `core`, `lang`) |
 | DELETE | `/:id/entries/:appKey` | editor | Removes a game; 200 with the manifest (the editor needs the new version) |
 | PUT | `/:id/order` | editor | Puts the games in this order |
+| POST | `/:id/promotion` | editor, session only | Development to QA (39.6); 200 with the manifest |
+| POST | `/:id/demotion` | editor, session only | QA back to Development (39.6); 200 with the manifest |
 
-Every write takes an optional `expectedVersion` (body, or the query on deletes). Edit tokens may call the writes, as
+Every write takes an optional `expectedVersion` (body, or the query on deletes; promotion and demotion take no body,
+`{}` or `{ expectedVersion }`, strict). Edit tokens may call the writes, as
 on the other editor routes (nothing reaches phones before a signed-in Publish); whether these REST writes should be
 session-only is an open question for the product owner (review of pull request #130).
 
@@ -2284,9 +2296,10 @@ session-only is an open question for the product owner (review of pull request #
   Apps tab, the start-up step and its refresh. The content copy loads into an empty database with its content items
   in one transaction, so it locks nothing. The mock checks nothing (its writes never interleave with a delete).
 - Ports: `repository`, `language(code)`, `slots(langCodes)` (the language apps inputs, `loadLanguageAppsInputs`),
-  `findItem(id)` (`contentItems.findById`), `checkApps(apps, code)` (`languageAssets.checkMany`), `now`, `newId`.
+  `findItem(id)` (`contentItems.findById`), `checkApps(apps, code)` (`languageAssets.checkMany`), `qa`, `onStateChange`,
+  `logger` (39.6), `now`, `newId`.
 - Served to other features (wired in `buildCms`): `publishedManifests(langCodes)` (the language manifests with their
-  games, for the builder), `pinnedBy(itemIds)` (which manifests pin these versions, for content items),
+  games and state, for the builder), `markPublished(manifests, by)` (`manifests` with the version Publish wrote; for revisions' `onPublished`, 39.6), `pinnedBy(itemIds)` (which manifests pin these versions, for content items),
   `changeLanguageEntries(code, by, edit)` and `languageManifest(target)` (for the Apps tab; makes a missing language
   manifest). `getLanguage` also makes a missing language manifest, by `system`, so a language whose create failed to
   make it recovers without a restart.
@@ -2305,6 +2318,12 @@ session-only is an open question for the product owner (review of pull request #
 | 422 | `PACK_NOT_READY` | Adding a game a part of which has no stored version yet, or pinning a version not stored yet |
 | 422 | `UNKNOWN_VERSION`, `PIN_WRONG_SLOT` | Pinning an unknown version, or a version of another part |
 | 400 | `BAD_REQUEST` | An order that does not name every game once; a book pin on a game without a book |
+| 409 | `MANIFEST_IN_QA` | Any change of a manifest in QA, Apps tab and `language_apps_*` writes included (`details.state`) |
+| 409 | `MANIFEST_NOT_IN_DEVELOPMENT` | Promoting a manifest in QA or Production (`details.state`) |
+| 409 | `MANIFEST_NOT_IN_QA` | Moving back a manifest in Development or Production (`details.state`) |
+| 409 | `CROSS_CHECK_FAILED` | Promoting while a game that would ship is `blocking` or `check-failed` (`details.games [{ appKey, status, message }]`) |
+| 422 | `NOTHING_TO_PROMOTE` | Promoting a manifest with no game that would ship |
+| 503 | `SERVICE_UNAVAILABLE` | Promoting or moving back when the QA location cannot be written; nothing changes |
 
 ### 39.4 Start-up change-over and languages
 
@@ -2329,19 +2348,81 @@ session-only is an open question for the product owner (review of pull request #
   `121-refresh-untouched-language-manifests` row of `game_manifest_steps` rebuilds only the manifests nobody edited
   (version 1, by `system`); an edited manifest keeps its own list (`docs/migrations.md`, the 0036 and 0037 rows).
 - Creating a language makes its empty language manifest (languages port `onCreated`); if that fails, the create
-  answers the error and the next start makes the manifest. Deleting a language deletes its manifests and their games.
+  answers the error and the next start makes the manifest (Git Issue #122: in `development` once the refresh step is
+  recorded, the same state a read of the language gives it first; the change-over's own manifests are `production`). Deleting a language deletes its manifests and their games.
 
 ### 39.5 MCP
 
 `game_manifests_list` and `game_manifests_get` (section 28.5), any token. People are `{ userId, role, active }` or null
 (`system`), never an email. `game_manifests_get` with `includeChecks` checks only the entries its answer keeps
-(`maxItems`). No `game_manifests_*` tool changes a manifest (until Git Issue #122); the `language_apps_*` write tools
-change the language manifest (21.2).
+(`maxItems`). Both show `state`; `game_manifests_list` filters by it. No `game_manifests_*` tool changes a manifest or
+its state (promotion and demotion are session-only, 39.6); the `language_apps_*` write tools change the language
+manifest (21.2), and answer `MANIFEST_IN_QA` while it is in QA.
+
+### 39.6 States, promote and move back (R-55)
+
+Git Issue #122, `specs/122-manifest-states`. `state` is `development`, `qa` or `production` (`GAME_MANIFEST_STATES`).
+
+- **Start**: a created study, pilot or other manifest and a new language's language manifest (also one made later by
+  `getLanguage` or `languageManifest`, or by a start-up after the change-over's step is recorded, 39.4) start in
+  `development`; the start-up change-over (39.4) makes `production`;
+  migration 0039 makes every existing manifest `production`, and the previous image's inserts take the default.
+- **Development**: every write of 39.1 works as before; the manifest is never published.
+- **Promote** (`service.promote(id, expectedVersion, actor)`, `actor` = `{ userId, email }` of the signed-in person): 409 `MANIFEST_NOT_IN_DEVELOPMENT` from another state;
+  `MANIFEST_CHANGED` on a stale version. The view with checks (one library read) must have no visible game whose check
+  is `blocking` or `check-failed` (else 409 `CROSS_CHECK_FAILED`; `warnings` and `no-requirements` pass; games that
+  are off or have a problem are not checked), and at least one visible game (else 422 `NOTHING_TO_PROMOTE`). Then, under
+  the manifest's lock, the version must still be the one checked; the QA file is written first, then `state = 'qa'` is
+  stored; the QA index is rewritten after (a failure is logged as `the QA index could not be rewritten`; the promote
+  stands and the next one rewrites it). Neither the version nor `updatedAt`/`updatedBy` change.
+- **QA**: frozen. Every write (rename, describe, delete, entries, pins, order, `changeLanguageEntries`) is 409
+  `MANIFEST_IN_QA`, checked under the lock before the version.
+- **Move back** (`service.demote(id, expectedVersion, actor)`): 409 `MANIFEST_NOT_IN_QA` from another state; under the
+  lock `state = 'development'` is stored; after the commit the QA file is removed (a failure is logged as `a moved back
+  manifest could not be removed from the QA location`; the move back stands, the index no longer lists it and the next
+  promote replaces the file) and the index is rewritten. A move back whose commit fails leaves the manifest in QA with
+  its file.
+- **Promote whose commit fails** after the QA file was written: the manifest stays in Development and its file stays
+  behind, unlisted (the index is rewritten only after a stored change); the next promote replaces it.
+- **Production**: reached only through Publish. `markPublished(manifests, by)` gets each manifest Publish wrote with
+  the version it wrote, and under the lock sets to `production` only one still in `qa` at that version; one moved back,
+  or moved back, changed and promoted again, while the Publish ran keeps its state, logged as `a published manifest
+  changed since Publish read it: its state is kept` (its current version never passed this Publish, nor, after an
+  edit, the cross-check). It removes a moved manifest's QA file (a failure is logged) and rewrites the index; manifests
+  in Production and deleted ones are passed over. A Publish ships every language manifest in QA at once, whoever
+  promoted it (decision of 2026-12-19; choosing languages per Publish is a later issue). A manifest in Production is
+  edited as before and stays in Production; the change ships at the next Publish (decision of 2026-12-19). A rollback changes no state. Study,
+  pilot and other manifests are never published (#65), so a promoted one stays in QA.
+- **QA location** (`game-manifests.qa.ts`, `createQaLocation`): in the content bucket under a root, default
+  `static/qa`, set by `buildCms({ revisions: { qaRoot } })`; `assertQaRoot` refuses at build time a root that is not a
+  content key, ends with a slash, holds `.` or `..`, or is `static/v2` or inside it. `<root>/manifests/<id>.json` is the
+  manifest as a v2 language file (`generateV2Files` with the language forced active, `revision` = the manifest's
+  version, no `assets`); a file that cannot be made is 422 `V2_INVALID_FILE`, no game that would ship 422
+  `NOTHING_TO_PROMOTE`. `<root>/index.json` is `{ updatedAt, manifests: [{ id, purpose, langCode, name, version, path
+  }] }` from `findAll({ state: 'qa' })`. Both `application/json`, `Cache-Control: no-cache` (no CDN purge). A bucket
+  error is 503 `SERVICE_UNAVAILABLE`. Packs are not existence-checked on promote (Publish still checks). The reading
+  contract is `parent-app-contract` section 17, to be confirmed with the parent app team, together with whether the QA
+  files may stay publicly readable and the index list every manifest in QA (decision of 2026-12-19). A language deleted while
+  its manifest is in QA can stay in the index until the next promote, move back or Publish.
+- **Events** (`onStateChange`, the port the audit log, Git Issue #63 and section 40, takes; `ManifestStateChange`):
+  `{ manifestId, langCode, purpose, version, from, to, action, outcome, actor, reason, at }`. A promote or move back
+  (`action` `promote` | `move-back`, `actor` `{ userId, email }`) is told once stored (`outcome` `succeeded`, `reason`
+  null), and also when it is refused (a 4xx: `refused`) or fails (a 5xx: `failed`; an unexpected error `failed` with
+  `INTERNAL_ERROR`, `Internal server error`), with `reason` `{ code, message }` as the caller got them, never more; `to`
+  is then the state asked for and the manifest is still in `from`. An unknown manifest is not told. Publish to
+  Production (`action` `publish`) is told once stored, `actor` `{ email }` (Publish names its publisher by email).
+  Awaited; its failure reaches the caller (a stored change stays stored). `buildCms` wires it to the audit log's
+  recorder (built before the manifests service): each `promote` or `move-back` change becomes `record({ kind:
+  'promote' | 'demote', outcome, at, actor, revision: null, rollbackOf: null, languages: [langCode], manifests: [{
+  langCode, manifestId, version }], reason })` (`move-back` is `demote`) and skips `publish`, which the Publish's own
+  audit entry already covers. The recorder never throws, so a promote or move back waits at most for its tries. A
+  bearer token refused on promote or move back (session-only, 403) is not recorded: the revisions router's hook reads
+  no manifest, and recording it would need a service call that reads the manifest first (left for later).
 
 ## 40. Audit log (R-54)
 
 Folder `src/features/audit-log` (Git Issue #63, `specs/063-publish-audit-log`). Mount `/api/audit-log` (session only).
-One entry per Publish and per rollback (section 25.2, step 8); promote and demote join with Git Issue #122. Entries
+One entry per Publish and per rollback (section 25.2, step 8), and per promote and move back (`demote`) of a manifest, whatever its outcome (section 39.6, Git Issue #122). Entries
 are append-only: no route and no repository method changes or deletes one.
 
 ### 40.1 Route
@@ -2357,7 +2438,7 @@ method is routed (404). No MCP tool.
 ### 40.2 The `record` port
 
 - `auditLogModule({ repository, logger })` returns `{ router, recorder }`; `buildCms` gives `recorder` to the
-  revisions service (`audit`). `recorder.record(input)` takes `{ kind, outcome, at, actor: { userId, email }, revision,
+  revisions service (`audit`) and, through `onStateChange`, to the manifests service (section 39.6). `recorder.record(input)` takes `{ kind, outcome, at, actor: { userId, email }, revision,
   rollbackOf, languages, manifests, reason }` and adds a random UUID as `id`.
 - It is called after the action's own outcome is recorded, and never throws. It tries `append` up to 3 times
   (`RECORD_ATTEMPTS`; an append of an id already stored keeps the first, so a write that succeeded but answered an
@@ -2377,7 +2458,8 @@ method is routed (404). No MCP tool.
   requests a minute), so it could write up to 300 `refused` entries a minute into an append-only table; a stricter
   limit or de-duplication is left for a later issue.
 - `outcome` is `succeeded`, `failed` (the action was tried or reached the service and stopped) or `refused` (a guard
-  stopped it before it began; only a bearer token on publish or rollback, reason `TOKEN_NOT_ALLOWED`).
+  stopped it before it began; only a bearer token on publish or rollback, reason `TOKEN_NOT_ALLOWED`; for promote and
+  move back, the service refused it with a 4xx, such as `CROSS_CHECK_FAILED` or `MANIFEST_NOT_IN_QA`).
 - An entry holds no token, request body, generated file, error `details` or storage error text.
 - For Git Issue #122: `promote` (Development to QA) and `demote` (QA to Development) are already allowed kinds; a call
   passes `revision: null`, `rollbackOf: null`, `languages: [<langCode>]` and `manifests: [{ langCode, manifestId,

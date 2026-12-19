@@ -21,7 +21,7 @@ import { requirementsModule, requirementsTools, requirementsWriteTools } from '@
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
-import { createGameManifestsService, ensureLanguageManifests, gameManifestsModule, gameManifestsTools } from '@/features/game-manifests';
+import { createGameManifestsService, createQaLocation, ensureLanguageManifests, gameManifestsModule, gameManifestsTools } from '@/features/game-manifests';
 import {
   createMcpRegistry,
   DEFAULT_MAX_RESULT_BYTES,
@@ -147,7 +147,8 @@ export interface AppDeps {
    * one) and the name recorded as each revision's bucket (`contentTarget`: the GCS content bucket, `local`, or the
    * default `memory`). Never decides where files go: that is `repositories.contentObjects`.
    */
-  revisions?: { purger?: CdnPurger; now?: () => Date; contentTarget?: string } | undefined;
+  /** `qaRoot` (#122): where promote writes QA files in the content bucket; default `static/qa`, never inside `static/v2`. */
+  revisions?: { purger?: CdnPurger; now?: () => Date; contentTarget?: string; qaRoot?: string } | undefined;
 }
 
 export interface RateLimits {
@@ -511,15 +512,44 @@ export function buildCms({
     words: phonics.templateWords,
     sentences: library.templateSentences,
   });
+  // Git Issue #63: the audit log; its `record` port is given to the features whose actions it records.
+  const auditLog = auditLogModule({ repository: repos.auditLog, logger });
   // #121: manifests, per language lists of games with a pinned version of each part.
+  const manifestSlots = (langCodes: readonly string[]) =>
+    loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes);
   const gameManifests = createGameManifestsService({
     repository: repos.gameManifests,
     language: (code) => repos.languages.findByCode(code),
-    slots: (langCodes) =>
-      loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes),
+    slots: manifestSlots,
+    // #122: promote writes the manifest's file here, for QA builds of the parent app; the root is checked at build time.
+    qa: createQaLocation({
+      objects: repos.contentObjects,
+      ...(revisionsDeps?.qaRoot === undefined ? {} : { root: revisionsDeps.qaRoot }),
+      language: (code) => repos.languages.findByCode(code),
+      slots: manifestSlots,
+      inQa: () => repos.gameManifests.findAll({ state: 'qa' }),
+    }),
+    logger,
     findItem: (id) => repos.contentItems.findById(id),
     // The language assets' batch check (built below; only called on a request): one library read per manifest read.
     checkApps: async (apps, code) => (await languageAssets.checkMany(apps, code)).map(({ status, message }) => ({ status, message })),
+    // #122 with #63: each promote and move back, refused and failed ones included, is an audit entry. A Publish to
+    // Production is not: the Publish records its own entry. The recorder never throws.
+    onStateChange: async (change) => {
+      if (change.action === 'publish') return;
+      const { langCode, manifestId, version, actor } = change;
+      await auditLog.recorder.record({
+        kind: change.action === 'promote' ? 'promote' : 'demote',
+        outcome: change.outcome,
+        at: change.at,
+        actor: { userId: actor.userId, email: actor.email },
+        revision: null,
+        rollbackOf: null,
+        languages: [langCode],
+        manifests: [{ langCode, manifestId, version }],
+        reason: change.reason,
+      });
+    },
   });
   const languagesDeps: LanguagesServiceDeps = {
     repository: repos.languages,
@@ -648,8 +678,6 @@ export function buildCms({
   mcp.register(contentItemsTools({ ...contentItemsDeps, pickLiveVersion }));
   // CLT-131: the game developer spec, for every token.
   mcp.register(developerSpecTools(developerSpec));
-  // Git Issue #63: the audit log; its `record` port is given to the features whose actions it records.
-  const auditLog = auditLogModule({ repository: repos.auditLog, logger });
   // The v2 publish routes and the publish status tool (spec 085) share these deps; one validator compiles the schemas once.
   const revisionsServiceDeps: RevisionsServiceDeps = {
     repository: repos.revisions,
@@ -661,6 +689,8 @@ export function buildCms({
     now: revisionsDeps?.now ?? (() => new Date()),
     shutdownSignal,
     logger,
+    // #122: the manifests a recorded publish wrote move to Production.
+    onPublished: ({ manifests, by }) => gameManifests.markPublished(manifests, by),
     loadSnapshot: createV2SnapshotLoader({
       languages: repos.languages,
       apps: languageApps,

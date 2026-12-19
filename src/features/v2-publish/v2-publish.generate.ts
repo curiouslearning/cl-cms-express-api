@@ -19,11 +19,13 @@ import type { V2Files, V2Snapshot, V2SnapshotLanguage } from './v2-publish.types
 
 /**
  * The publish rule (spec 031 FR-002, decision D5): an `active` language with at least one visible app. The app rules
- * (state, problems) are the spec 029 builder's: `visible` says whether an app is published.
+ * (state, problems) are the spec 029 builder's: `visible` says whether an app is published. #122: never a language
+ * whose language manifest is in Development (a live app must never load it); QA and Production are published.
  */
 export function isPublishableLanguage(entry: V2SnapshotLanguage): boolean {
   // Destructured on purpose: the live-version guard flags any `.status` text; this is the language's status, not a pack's.
   const { status } = entry.language;
+  if (entry.apps.manifest?.state === 'development') return false;
   return status === 'active' && entry.apps.apps.some((app) => app.visible);
 }
 

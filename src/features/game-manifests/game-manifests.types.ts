@@ -4,6 +4,65 @@ import type { AppEngineSettings, AppIcon, AppProblem } from '@/features/language
 export const GAME_MANIFEST_PURPOSES = ['language', 'study', 'pilot', 'other'] as const;
 export type GameManifestPurpose = (typeof GAME_MANIFEST_PURPOSES)[number];
 
+/**
+ * Where a manifest is (#122): `development` (new, being worked on), `qa` (promoted: frozen, in the QA location),
+ * `production` (published, or there before #122). Production is reached only through Publish.
+ */
+export const GAME_MANIFEST_STATES = ['development', 'qa', 'production'] as const;
+export type GameManifestState = (typeof GAME_MANIFEST_STATES)[number];
+
+/** Who promoted or moved back a manifest: the signed-in person's user id and email (#122, the audit log's actor). */
+export interface ManifestActor {
+  userId: string;
+  email: string;
+}
+
+/** Why a promote or move back was refused or failed: the code and message the caller got, never more (#122). */
+export interface ManifestStateReason {
+  code: string;
+  message: string;
+}
+
+interface ManifestStateChangeFields {
+  manifestId: string;
+  langCode: string;
+  purpose: GameManifestPurpose;
+  /** The manifest's version (a state change does not raise it). */
+  version: number;
+  /** The state it was in. */
+  from: GameManifestState;
+  /** The state asked for; on a refusal or failure the manifest is still in `from`. */
+  to: GameManifestState;
+  at: Date;
+}
+
+/**
+ * A person's promote (Development to QA) or move back (QA to Development): told once it is stored (`succeeded`), and
+ * when it is refused (a 4xx: `refused`) or fails (a 5xx or an unexpected error, `failed`, reason `INTERNAL_ERROR`)
+ * for a manifest that exists. The audit log (#63) records it as `promote` or `demote`.
+ */
+export interface ManifestStateMove extends ManifestStateChangeFields {
+  action: 'promote' | 'move-back';
+  outcome: 'succeeded' | 'refused' | 'failed';
+  actor: ManifestActor;
+  /** Null when it succeeded. */
+  reason: ManifestStateReason | null;
+}
+
+/**
+ * A recorded Publish wrote it: QA to Production, told once stored. Publish names its publisher by email only, and the
+ * audit log records the Publish itself, so the wiring does not log this one again.
+ */
+export interface ManifestPublished extends ManifestStateChangeFields {
+  action: 'publish';
+  outcome: 'succeeded';
+  actor: { email: string };
+  reason: null;
+}
+
+/** A manifest moved, or was refused a move, from one state to another (#122): what the `onStateChange` port gets. */
+export type ManifestStateChange = ManifestStateMove | ManifestPublished;
+
 /** The parts of a game a manifest pins: the game (engine), the book (core) and the language pack. */
 export type GameManifestPackKind = 'engine' | 'core' | 'lang';
 
@@ -57,6 +116,8 @@ export interface AvailableGame {
 export interface GameManifestSummary {
   id: string;
   purpose: GameManifestPurpose;
+  /** #122: development, qa or production. */
+  state: GameManifestState;
   langCode: string;
   name: string;
   description: string;

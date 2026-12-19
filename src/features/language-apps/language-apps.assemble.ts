@@ -276,6 +276,6 @@ export function assemblePublishedApps(
     langCode,
     apps,
     visibleCount: apps.filter((app) => app.visible).length,
-    manifest: manifest === undefined ? null : { id: manifest.id, version: manifest.version },
+    manifest: manifest === undefined ? null : { id: manifest.id, version: manifest.version, state: manifest.state },
   };
 }

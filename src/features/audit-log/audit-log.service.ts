@@ -25,7 +25,7 @@ export interface AuditEntryInput {
 }
 
 /**
- * The port other features call (revisions now; promote and demote with #122). It never throws: an entry the store
+ * The port other features call (revisions; promote and demote through `buildCms`, #122). It never throws: an entry the store
  * refuses three times goes to the error log whole, so the action that called it is never undone or half done by it.
  */
 export interface AuditRecorder {

@@ -56,7 +56,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     pinning = undefined;
     deleting = undefined;
     const stored = await repos.gameManifests.insert({
-      manifest: { id: MANIFEST, purpose: 'language', langCode: 'fr', name: 'French', description: '', version: 1, createdAt: at, createdBy: 'system', updatedAt: at, updatedBy: 'system' },
+      manifest: { id: MANIFEST, purpose: 'language', state: 'production', langCode: 'fr', name: 'French', description: '', version: 1, createdAt: at, createdBy: 'system', updatedAt: at, updatedBy: 'system' },
       entries: [
         { manifestId: MANIFEST, appKey: 'ftm', engineSlug: 'ftm', bookSlug: '', position: 1, engineItemId: null, coreItemId: null, langItemId: itemId, title: null, enabled: true, updatedAt: at, updatedBy: 'system' },
       ],

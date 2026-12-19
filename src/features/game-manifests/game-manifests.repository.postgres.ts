@@ -108,6 +108,7 @@ export function createPostgresGameManifestsRepository(db: Database, { lockPins }
       const conditions = [
         ...(filter.langCode === undefined ? [] : [eq(gameManifestsTable.langCode, filter.langCode)]),
         ...(filter.purpose === undefined ? [] : [eq(gameManifestsTable.purpose, filter.purpose)]),
+        ...(filter.state === undefined ? [] : [eq(gameManifestsTable.state, filter.state)]),
       ];
       const rows = await db.select().from(gameManifestsTable).where(and(...conditions));
       return rows.sort(byListOrder).map(withoutSeq);

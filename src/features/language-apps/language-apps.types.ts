@@ -80,8 +80,11 @@ export interface LanguageAppList {
   langCode: string;
   apps: LanguageApp[];
   visibleCount: number;
-  /** #121: the language manifest the list was built from; null when the language has none (nothing is published). */
-  manifest?: { id: string; version: number } | null;
+  /**
+   * #121: the language manifest the list was built from; null when the language has none (nothing is published).
+   * #122: its state; a language whose manifest is in `development` is never published.
+   */
+  manifest?: { id: string; version: number; state: ManifestState } | null;
 }
 
 /**
@@ -101,10 +104,15 @@ export interface ManifestEntryPins {
   enabled: boolean;
 }
 
+/** A manifest's state (#122), as the game-manifests feature stores it. */
+export type ManifestState = 'development' | 'qa' | 'production';
+
 /** A language's published manifest as the builder reads it (#121): which manifest, at which version, and its games. */
 export interface PublishedManifest {
   langCode: string;
   id: string;
   version: number;
+  /** #122: Development is never published; QA and Production are. */
+  state: ManifestState;
   entries: readonly ManifestEntryPins[];
 }
