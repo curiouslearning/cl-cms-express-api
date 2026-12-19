@@ -100,3 +100,6 @@ result, `Gates (fast mode): …`.
   start in Development and this part is released only with the web part; Publish ships every QA language manifest;
   the QA files are public and the index lists every QA manifest, to be settled with the parent app team), and
   `parent-app-contract` section 15 and 17: the public visibility of the QA location is part of what is to be confirmed.
+- [X] T018 PRD: R-54 (Production only at the version published; every QA language manifest ships; Production stays
+  editable; refusals reported with who; the QA location's public visibility to be confirmed) and R-32; fragment
+  `122-prd.md`.
