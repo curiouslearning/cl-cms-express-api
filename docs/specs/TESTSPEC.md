@@ -672,7 +672,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
-| `rollback.db.feature` | 46 (1 outline) | db | R-44, R-47, R-52, R-54 |
+| `rollback.db.feature` | 46 (1 outline) | db | R-44, R-47, R-52, R-55 |
 | `rollback.service.feature` | 11 (3 outlines) | test, db | R-44 |
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
@@ -1186,7 +1186,7 @@ language's summary or checks failing, and no languages. An API scenario with no 
 the harness seeds the fixtures, whose languages hold content and cannot be deleted. Tests added by #111: 24 scenarios
 (24 Jest tests), 7 of them after the review of pull request #126; none removed.
 
-## 46. Manifests (R-52, R-53, R-54) · 86 scenarios [auto]
+## 46. Manifests (R-52, R-53, R-55) · 86 scenarios [auto]
 
 Git Issue #121, `specs/121-manifests-api` (pull request 1: manifests exist and change; Publish does not read them
 yet). Placed after section 45 because sections are never renumbered; the change log stays last.
@@ -1201,10 +1201,10 @@ yet). Placed after section 45 because sections are never renumbered; the change 
 | `src/features/game-manifests/__tests__/game-manifests.mcp.feature` | 4 | test, db | R-38, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.expand.db.feature` | 1 | db | R-30, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.pin-lock.db.feature` | 4 | db | R-19, R-52 |
-| `src/features/game-manifests/__tests__/game-manifests.qa.service.feature` | 6 (1 outline) | test | R-54 |
-| `src/features/game-manifests/__tests__/game-manifests.state.db.feature` | 1 | db | R-44, R-54 |
-| `src/features/game-manifests/__tests__/game-manifests.states.service.feature` | 17 (4 outlines) | test | R-28, R-52, R-54 |
-| `src/features/game-manifests/__tests__/game-manifests.states.api.feature` | 12 (2 outlines) | test, db | R-05, R-32, R-54 |
+| `src/features/game-manifests/__tests__/game-manifests.qa.service.feature` | 6 (1 outline) | test | R-55 |
+| `src/features/game-manifests/__tests__/game-manifests.state.db.feature` | 1 | db | R-44, R-55 |
+| `src/features/game-manifests/__tests__/game-manifests.states.service.feature` | 17 (4 outlines) | test | R-28, R-52, R-55 |
+| `src/features/game-manifests/__tests__/game-manifests.states.api.feature` | 12 (2 outlines) | test, db | R-05, R-32, R-55 |
 
 The review of pull request 2 (T050, T052) adds `pin-lock.db` (Postgres only, through the repositories as the app wires
 them): a pin written while a delete holds its version waits and is refused `UNKNOWN_VERSION`; a delete while a pin is

@@ -21,7 +21,7 @@ team). Each promote and move back is an event #63 will log. Roadmap: CMS Product
 **Issue**: #122 in curiouslearning/cl-cms-express-api; the folder number matches it. This folder is the API part; the
 Manifests page (the three steps and the promote action) is the web part, #123.
 
-**Requirements touched**: new **R-54** (manifest states, promote and move back, the QA location); revised **R-28**
+**Requirements touched**: new **R-55** (manifest states, promote and move back, the QA location); revised **R-28**
 (a failing cross-check blocks "Promote to QA"; Publish is still not blocked); changed **R-32** (Publish writes only
 languages whose language manifest is in QA or Production, and moves those in QA to Production), **R-33** (a new drop
 reason in the preview), **R-52** (new manifests start in Development; a manifest in QA cannot be changed), **R-05**

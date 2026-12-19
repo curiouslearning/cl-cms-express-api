@@ -121,3 +121,7 @@ result, `Gates (fast mode): …`.
   migrations and the tracking table's counts; both rollback scenarios kept (0038 for the audit log, 0039 for the state,
   now rolled back to `0038_audit-log`). `docs/migrations.md`, the DEVSPEC's migration count and TESTSPEC section 46
   (42 rewritten) follow, with the fragments.
+- [X] T022 The manifest states requirement is R-55: `develop` gave R-54 to #63's audit log, which merged first, and
+  ids are never renumbered. PRD (R-05, R-28, R-52, R-32, the requirement and its traceability row), DEVSPEC (39.6 and
+  the id range), TESTSPEC (section 46's heading and rows, `rollback.db`'s row), the fragments, `spec.md` and the
+  checklist name R-55; R-54 in T009 and T018 above means this requirement.
