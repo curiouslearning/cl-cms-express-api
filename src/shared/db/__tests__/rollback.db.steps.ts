@@ -387,6 +387,13 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`insert into game_manifest_steps (name, done_at) values (${name}, now())`);
   });
 
+  // Git Issue #63: one line of the audit log.
+  and('an audit entry is stored', async () => {
+    await db().execute(
+      sql`insert into audit_entries (id, kind, outcome, at, actor_user_id, actor_email, languages, manifests) values ('a1', 'publish', 'succeeded', now(), 'u1', 'editor@curiouslearning.org', '[]', '[]')`,
+    );
+  });
+
   and(/^an OAuth client "(.*)" is registered$/, async (id: string) => {
     await db().execute(sql`insert into mcp_oauth_clients (id, client_name, redirect_uris, created_at) values (${id}, 'Claude', '[]', now())`);
   });

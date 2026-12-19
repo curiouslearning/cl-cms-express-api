@@ -7,6 +7,7 @@ import {
   createPostgresAppsRepository,
   type AppsRepository,
 } from '@/features/apps';
+import { createMockAuditLogRepository, createPostgresAuditLogRepository, type AuditLogRepository } from '@/features/audit-log';
 import {
   contentItemBlobs,
   createMockContentItemsRepository,
@@ -139,6 +140,8 @@ export interface Repositories {
   requirements: RequirementsRepository;
   /** v2 publish attempts (spec 032): the publish lock and the live revision. */
   revisions: RevisionsRepository;
+  /** The audit log of Publish, rollback, promote and demote (Git Issue #63); append-only. */
+  auditLog: AuditLogRepository;
   /** The registry writer of the library's own table, for the one workflow that writes registry entries in a unit (spec 021 R18). */
   registryWriter: AssetRegistryWriter<UnitHandle>;
   /** All-or-nothing units over several repositories (spec 021): the transaction a bulk write owns. */
@@ -221,6 +224,7 @@ export const createMockRepositories = (): Repositories => {
     library: registry.repository,
     requirements: createMockRequirementsRepository(),
     revisions: createMockRevisionsRepository(),
+    auditLog: createMockAuditLogRepository(),
     unitOfWork: createMockUnitOfWork(lockLanguage),
     registryWriter: registry.writer as unknown as AssetRegistryWriter<UnitHandle>,
     objects: createMemoryObjectStore(contentItemBlobs()),
@@ -277,6 +281,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   }),
   requirements: createPostgresRequirementsRepository(db),
   revisions: createPostgresRevisionsRepository(db),
+  auditLog: createPostgresAuditLogRepository(db),
   unitOfWork: createPostgresUnitOfWork(db),
   registryWriter: createPostgresRegistryWriter() as unknown as AssetRegistryWriter<UnitHandle>,
   objects: createMemoryObjectStore(contentItemBlobs()),

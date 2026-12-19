@@ -34,3 +34,5 @@ export { engineRequirementVersionsTable, requirementActivationsTable } from '@/f
 export { revisionsTable } from '@/features/revisions';
 // Manifests with pinned versions (#121).
 export { gameManifestEntriesTable, gameManifestStepsTable, gameManifestsTable } from '@/features/game-manifests';
+// The audit log (Git Issue #63).
+export { auditEntriesTable } from '@/features/audit-log';

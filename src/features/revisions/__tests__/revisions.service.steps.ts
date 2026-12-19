@@ -1,6 +1,7 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { assertContentKey, indexPath } from '@/features/v2-format';
 import { generateV2Files, type V2Snapshot } from '@/features/v2-publish';
+import type { AuditEntryInput } from '@/features/audit-log';
 import { AppError } from '@/shared/http/errors';
 import { createMemoryObjectStore, type ObjectStore, type PutOptions } from '@/shared/storage/object-store';
 import { featurePath } from '@test/support/test-app';
@@ -12,6 +13,8 @@ import { referencedPaths, snapshotLanguage, snapshotOf, visibleApp } from './rev
 
 const at = (time: string): Date => new Date(`2026-11-20T${time}:00.000Z`);
 const NOW = at('09:30');
+/** The signed-in person of a publish or rollback (Git Issue #63: the audit entry names the user id). */
+const by = (email: string) => ({ id: `id-of-${email}`, email });
 
 interface Put {
   key: string;
@@ -61,6 +64,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let answer: Revision | undefined;
   let preview: RevisionPreview | undefined;
   let refusal: unknown;
+  let audited: AuditEntryInput[];
 
   const reset = (): void => {
     seed = [];
@@ -157,6 +161,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     };
     purges = [];
     loads = [];
+    audited = [];
     errorLines = [];
     warnLines = [];
     service = createRevisionsService({
@@ -188,6 +193,12 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         reported.push({ manifests: manifests.map((ref) => `${ref.langCode} ${ref.manifestId} v${String(ref.version)}`).join(', '), by, at: when });
       },
       shutdownSignal: controller.signal,
+      audit: {
+        record: (entry) => {
+          audited.push(entry);
+          return Promise.resolve();
+        },
+      },
       logger: {
         error: (msg, fields) => errorLines.push({ msg, fields }),
         warn: (msg, fields) => warnLines.push({ msg, fields }),
@@ -438,7 +449,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     answer = undefined;
     refusal = undefined;
     try {
-      answer = await built.rollback(Number(number), email);
+      answer = await built.rollback(Number(number), by(email));
     } catch (error: unknown) {
       refusal = error;
     }
@@ -468,7 +479,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     answer = undefined;
     refusal = undefined;
     try {
-      answer = await built.publish(email);
+      answer = await built.publish(by(email));
     } catch (error: unknown) {
       refusal = error;
     }
@@ -482,7 +493,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     answer = undefined;
     refusal = undefined;
     try {
-      answer = await service.publish(email);
+      answer = await service.publish(by(email));
     } catch (error: unknown) {
       refusal = error;
     }
@@ -496,13 +507,29 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     answer = undefined;
     refusal = undefined;
     try {
-      answer = await service.rollback(Number(number), email);
+      answer = await service.rollback(Number(number), by(email));
     } catch (error: unknown) {
       refusal = error;
     }
   });
 
   // Assert --------------------------------------------------------------------------------------------------------
+
+  then(/^the one audit entry should be a "(.*)" that failed with "(.*)", without "(.*)"$/, (kind: string, code: string, text: string) => {
+    expect(audited).toHaveLength(1);
+    expect(audited[0]).toMatchObject({ kind, outcome: 'failed', reason: { code } });
+    expect(JSON.stringify(audited)).not.toContain(text);
+  });
+
+  then(/^the one audit entry should be a "(.*)" that failed with "([A-Z_]+)"$/, (kind: string, code: string) => {
+    expect(audited).toHaveLength(1);
+    expect(audited[0]).toMatchObject({ kind, outcome: 'failed', reason: { code } });
+  });
+
+  then(/^the one audit entry should be a "(.*)" that succeeded with revision (\d+)$/, (kind: string, number: string) => {
+    expect(audited).toHaveLength(1);
+    expect(audited[0]).toMatchObject({ kind, outcome: 'succeeded', revision: Number(number), reason: null });
+  });
 
   then(/^the publish should answer revision (\d+) "published" with (\d+) languages? and (\d+) apps?$/, (number: string, languages: string, apps: string) => {
     expect(refusal).toBeUndefined();

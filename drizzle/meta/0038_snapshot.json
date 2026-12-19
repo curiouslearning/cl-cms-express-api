@@ -1,5 +1,5 @@
 {
-  "id": "266d978b-ce65-4138-9398-e43898e3f880",
+  "id": "f483faeb-7a1d-42d5-8ad0-96903e19cb1c",
   "prevId": "b496ccce-1a47-467e-8fdf-5cf17b2f9625",
   "version": "7",
   "dialect": "postgresql",
@@ -654,6 +654,116 @@
       },
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.audit_entries": {
+      "name": "audit_entries",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "at": {
+          "name": "at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_user_id": {
+          "name": "actor_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_email": {
+          "name": "actor_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rollback_of": {
+          "name": "rollback_of",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "languages": {
+          "name": "languages",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "manifests": {
+          "name": "manifests",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "seq": {
+          "name": "seq",
+          "type": "bigserial",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "audit_entries_at": {
+          "name": "audit_entries_at",
+          "columns": [
+            {
+              "expression": "at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "audit_entries_kind_check": {
+          "name": "audit_entries_kind_check",
+          "value": "\"audit_entries\".\"kind\" in ('publish', 'rollback', 'promote', 'demote')"
+        },
+        "audit_entries_outcome_check": {
+          "name": "audit_entries_outcome_check",
+          "value": "\"audit_entries\".\"outcome\" in ('succeeded', 'failed', 'refused')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.content_item_versions": {
@@ -1355,13 +1465,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'production'"
-        },
         "lang_code": {
           "name": "lang_code",
           "type": "text",
@@ -1460,10 +1563,6 @@
         "game_manifests_purpose_check": {
           "name": "game_manifests_purpose_check",
           "value": "\"game_manifests\".\"purpose\" in ('language', 'study', 'pilot', 'other')"
-        },
-        "game_manifests_state_check": {
-          "name": "game_manifests_state_check",
-          "value": "\"game_manifests\".\"state\" in ('development', 'qa', 'production')"
         }
       },
       "isRLSEnabled": false
