@@ -870,7 +870,7 @@ paths:
         is 404.
       x-roles: [admin, user]
       responses:
-        '204': { description: The app is automatic. }
+        '204': { description: The app is back on with its default title and keeps its place. }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -6941,7 +6941,7 @@ components:
       type: object
       description: >-
         Spec 029, since #121 built from the language manifest: its games in position order, then the games with a
-        language pack that are not in it (`removed`, in the automatic list's order).
+        language pack that are not in it (`removed`, by title then key, with their default title).
       required: [langCode, apps, visibleCount]
       properties:
         langCode: { $ref: '#/components/schemas/LanguageCode' }

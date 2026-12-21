@@ -63,3 +63,6 @@ the pull request is the full run.
   The repository and the table stay. Scenario in `language-apps.load.service.feature`: building reads no override
   rows. No test became unreachable, so none is removed. DEVSPEC 8.2 note names `find`, `put`, `remove`, `putMany` as
   kept only until the issue that drops the table; fragment `124-devspec.md`.
+- [X] T010 Review finding (LOW): `docs/openapi.yaml` says what the code does now: the reset's `204` is "back on with
+  its default title and keeps its place", and `LanguageAppList` lists the games not in the manifest "by title then
+  key, with their default title". The web's contract snapshot is refreshed if it keeps descriptions.
