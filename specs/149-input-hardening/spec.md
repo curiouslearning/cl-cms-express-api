@@ -90,8 +90,11 @@ message instead of "Internal server error"; showing a refusal on its field is is
   the start-up sync's two warnings, which logged `error.message` as text and could carry a failed query's documents
   and `updatedBy` emails.
 - Q: Which log lines stay as they are? → A: The `request completed` line keeps the signed-in user's email (DEVSPEC
-  6.8; it is not a request value). Lines that log an object-store, pool, shutdown or readiness (`select 1`) error's
-  message carry no request value and are unchanged.
+  6.8; it is not a request value). The audit log's `audit entry not recorded` line writes the whole entry, the actor's
+  email included, by #63's decision (DEVSPEC 40.2: the log keeps the entry that could not be stored); its error goes
+  through `errorFields`. Lines that log an object-store, pool, shutdown, deployment-mark or readiness (`select 1`)
+  error's message carry no request value and are unchanged. So error lines hold no request value, but two lines do
+  hold an email on purpose (the independent review, T014).
 - Q: How are pictures checked? → A: **Like audio: the first bytes against the declared type**, in
   `src/shared/http/media-types.ts`: PNG `89 50 4E 47 0D 0A 1A 0A`, JPEG `FF D8 FF`, WebP `RIFF`, four bytes, `WEBP`. A
   mismatch is `415 UNSUPPORTED_MEDIA_TYPE` "The file's content is not image/png: its first bytes do not match that

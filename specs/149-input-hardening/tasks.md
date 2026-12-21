@@ -97,7 +97,7 @@ reach Postgres with U+0000, one order the tests did not pin, one log line, and t
 - [X] T013 [F5] `docs/mcp-tools.md`: the `VALIDATION` row says U+0000 is refused before the schema check;
   `library_set_image` says the first bytes must match the type. `docs/openapi.yaml`'s conventions name MCP next to
   OAuth as refusing NUL in its own format.
-- [ ] T014 [F6] spec.md names the audit log's `audit entry not recorded` line, which keeps the actor's email by #63's
+- [X] T014 [F6] spec.md names the audit log's `audit entry not recorded` line, which keeps the actor's email by #63's
   decision, among the lines that stay as they are.
 - [ ] T015 [F7] The URL path check refuses only an escaped NUL: an outline in `nul.service.feature` calls `refuseNul`
   with `%00` (refused) and `%2500` (passes). It tests behaviour that already exists, so there is no red run.
