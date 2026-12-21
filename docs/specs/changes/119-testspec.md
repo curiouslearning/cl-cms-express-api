@@ -1,0 +1,1 @@
+- George Dzavashvili — Schema from an uploaded game (Git Issue #119): section 18 adds `apps.package.service.feature`, `apps.proposals.api.feature`, `apps.proposals.repository.feature` and `apps.proposals.service.feature`, section 15 counts the new scenarios of `content-items.package.service.feature` and `content-items.uploads.api.feature`, and section 39 names them for R-23.

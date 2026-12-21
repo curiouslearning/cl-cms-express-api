@@ -409,7 +409,11 @@ Promote and demote are the old publish model (R-35).
 | `apps.mcp.feature` | 22 (11 outlines) | test, db | R-22, R-24, R-38 |
 | `apps.mirror.api.feature` | 2 | test, db | R-23, R-44 |
 | `apps.outdated.api.feature` | 11 | test, db | R-24 |
+| `apps.package.service.feature` | 9 (3 outlines) | test | R-23 (an engine ZIP's `content-schema.json` read strictly: where, size, entry kind, UTF-8, JSON object, U+0000; Git Issue #119) |
 | `apps.pattern.service.feature` | 4 (3 outlines) | test | R-23 |
+| `apps.proposals.api.feature` | 4 | test, db | R-23 (an app's schema proposal read by anyone signed in, dismissed by an admin, deleted with the app; Git Issue #119) |
+| `apps.proposals.repository.feature` | 4 | test, db | R-23 (one proposal per app, replaced; Git Issue #119) |
+| `apps.proposals.service.feature` | 11 (1 outline) | test | R-23, R-18 (an upload's schema file becomes a proposal, never a version: proposed, unchanged, unlinked, none, invalid, error; Git Issue #119) |
 | `apps.reference-kinds.api.feature` | 5 | test, db | R-11, R-12, R-24, R-25 (syllable and sentence references: resolved, played, outdated, used, delete-protected; Git Issue #114) |
 | `apps.reference-port.service.feature` | 2 | test | R-24 (the composed reference port in `src/app.ts`: each kind to its owner, an unknown kind refused by name; review of pull request #134) |
 | `apps.references.service.feature` | 6 | test | R-24 |
@@ -860,7 +864,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-20 | §16 `previews.*`. The sandbox's effect in a real browser: not automated |
 | R-21 | §17 `activity-library.*` (API only; there is no web screen) |
 | R-22 | `apps.engine-link.api`, `engines.api` (schema), `apps.api`, `apps.schema-fetcher.service`, `apps.mcp`, `apps.update.service`, `apps.repository` (the change with a version, Git Issue #71); `apps.admin.mcp` (create, change and delete through MCP, Git Issue #113) |
-| R-23 | §18 `apps.definition`, `.versioning`, `.import`, `.compile`, `.guardrails`, `.pattern`, `.activation.api`, `.ftm-public-schema`, `.startup.*`; `apps.admin.mcp` (check, import, save and activate through MCP, Git Issue #113). The builder UI: web repo |
+| R-23 | §18 `apps.definition`, `.versioning`, `.import`, `.compile`, `.guardrails`, `.pattern`, `.activation.api`, `.ftm-public-schema`, `.startup.*`; `apps.admin.mcp` (check, import, save and activate through MCP, Git Issue #113); the schema file of an engine upload as a proposal (Git Issue #119): `apps.package`, `apps.proposals.*`, `content-items.package`, `content-items.uploads.api`. The builder UI: web repo |
 | R-24 | §18 `apps.api`, `.content-versions.*`, `.references`, `.outdated.api`, `.json-schema`, `.write.mcp`, `.large.mcp`, `.slice`, `.startup.api` (a refused document PATCH adopts nothing, Git Issue #71); `phonics.usages.api`; `apps.reference-kinds.api`, `library.projection.service` and `apps.reference-port.service` (syllable and sentence references, Git Issue #114) |
 | R-25 | `apps.content-versions.api` (public read, CORS header, `CONTENT_NOT_RESOLVED`), `apps.content-versions.service`, `apps.compile.service` |
 | R-26 | §19 `requirements.api` (every route through HTTP), `requirements.lists`, `requirements.package`, `requirements.repository` (the store, on the mock and on Postgres); `content-items.package.service`; `requirements.write.mcp` (save, activate, dry-run and import through MCP, Git Issue #113) |

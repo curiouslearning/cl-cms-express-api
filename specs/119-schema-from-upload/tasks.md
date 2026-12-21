@@ -79,7 +79,7 @@ service feature, the HTTP shape and wiring in API scenarios.
 - [X] T007 `docs/specs/PRD.md`: R-23 and R-18 (body), fragment `docs/specs/changes/119-prd.md`.
 - [X] T008 `docs/specs/DEVSPEC.md`: sections 8.2 (table), 16.2 (schema file), 19.1 and 19.3 (routes, rules), 33.1 (left
   behind), fragment `119-devspec.md`.
-- [ ] T009 `docs/specs/TESTSPEC.md`: the new feature files' rows and the changed ones, fragment `119-testspec.md`.
+- [X] T009 `docs/specs/TESTSPEC.md`: the new feature files' rows and the changed ones, fragment `119-testspec.md`.
 
 ## Dependencies and parallel work
 
