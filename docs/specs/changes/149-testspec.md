@@ -1,5 +1,0 @@
-- Bernhard Cena — Input hardening (Git Issue #149): `nul.service.feature`, `nul.api.feature` and `logging.db.feature` get rows in section 31, which with sections 27 and 28 describes the new scenarios of `logging.service`, `phonics.api`, `mcp.wiring.mcp` and `mcp-oauth.api` and the picture rows of `media-types.service` and `library.image.mcp`; section 39's R-11, R-41 and R-45 rows name them.
-- Bernhard Cena — Review of the input hardening (Git Issue #149): `multipart.service.feature` refuses a text field and a file name holding U+0000, and `nul.api.feature` an upload's text field (section 31).
-- Bernhard Cena — Review of the input hardening (Git Issue #149): `nul.api.feature` refuses U+0000 in a body under `/api/apps`, which pins the check after a mount's own parser (section 31).
-- Bernhard Cena — Review of the input hardening (Git Issue #149): `nul.service.feature` shows the URL path refused only for an escaped NUL, `%2500` let through (section 31).
-- Bernhard Cena — Section 42: the full test of the input hardening branch, after its review (Git Issue #149).
