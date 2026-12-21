@@ -38,5 +38,5 @@ writes its scenarios first and sees them fail, then implements. One commit per t
 ## Phase 4: Living documents
 
 - [X] T005 DEVSPEC: sections 6.3, 6.3.1, 8.2, 19, 28.5, 33; fragment `docs/specs/changes/120-devspec.md`.
-- [ ] T006 PRD: new R-56, R-05, R-24, R-25, R-38 and the traceability rows; fragment `120-prd.md`.
+- [X] T006 PRD: new R-56, R-05, R-24, R-25, R-38 and the traceability rows; fragment `120-prd.md`.
 - [ ] T007 TESTSPEC: the new feature file's row, the changed suites; fragment `120-testspec.md`.
