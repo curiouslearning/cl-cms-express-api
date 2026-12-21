@@ -37,7 +37,7 @@ rule for this issue); CI runs them again on the pull request.
 
 ## Phase 2: Log lines (User Story 2)
 
-- [ ] T004 [US2] `src/shared/http/logging.ts`: `isDatabaseError` recognises drizzle's `DrizzleQueryError` and an
+- [X] T004 [US2] `src/shared/http/logging.ts`: `isDatabaseError` recognises drizzle's `DrizzleQueryError` and an
   error whose cause is a driver error; the fields are the name, `code`, `routine`, `table`, `column`, `constraint`;
   `redact` sends an `Error` value through `errorFields`. Scenarios first: `logging.service.feature`, the query
   builder's error around a pg driver error (both real classes) holding an email in its parameters and a detail
