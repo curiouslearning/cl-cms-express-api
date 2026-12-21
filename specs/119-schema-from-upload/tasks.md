@@ -63,7 +63,7 @@ service feature, the HTTP shape and wiring in API scenarios.
 
 ## Phase 4: The upload (US1, US2)
 
-- [ ] T005 [US1][US2] The upload reads the schema. Scenarios first: in `content-items.package.service.feature` the schema
+- [X] T005 [US1][US2] The upload reads the schema. Scenarios first: in `content-items.package.service.feature` the schema
   file is read while the upload is still in its temporary file and the answer carries the notice, with the item's id;
   a language pack's answer has `schema: null`; in `content-items.uploads.api.feature` an engine ZIP with a schema for a
   linked engine answers `proposed` and the proposal is readable, the same schema again with the saved version answers

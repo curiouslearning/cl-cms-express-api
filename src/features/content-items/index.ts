@@ -63,6 +63,8 @@ export interface ContentItemsModuleDeps extends Omit<ContentItemsServiceDeps, 'e
   createPreview?: CreatePreview;
   /** POC (CLT-129): supplied by the requirements feature (app.ts). */
   readPackage?: UploadServiceDeps['readPackage'];
+  /** Git Issue #119: supplied by the apps feature (app.ts). */
+  readSchema?: UploadServiceDeps['readSchema'];
 }
 
 /** At most this many pack extractions run at once (FR-018); more uploads wait their turn. */
@@ -81,6 +83,7 @@ export function contentItemsModule({
   claims,
   createPreview,
   readPackage,
+  readSchema,
   contentObjects,
   packLimits,
   shutdownSignal,
@@ -100,6 +103,7 @@ export function contentItemsModule({
     packLimits: { ...DEFAULT_PACK_LIMITS, ...packLimits },
     shutdownSignal,
     ...(readPackage ? { readPackage } : {}),
+    ...(readSchema ? { readSchema } : {}),
     present: service.present,
     ...(deps.now ? { now: deps.now } : {}),
   });

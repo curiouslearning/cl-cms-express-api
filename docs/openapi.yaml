@@ -7942,6 +7942,20 @@ components:
         requirements:
           type: [object, 'null']
           description: 'POC (CLT-129): what became of an engine or book ZIP asset-requirements.json. `outcome` is none, saved or unchanged (with `revision`), or invalid or error (with `message`); null for language packs and replays.'
+        schema:
+          description: 'Git Issue #119: what became of an engine ZIP content-schema.json (root or one folder down, at most 5 MB). Never saved as a schema version; null for book and language packs and replays.'
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [outcome]
+              properties:
+                outcome:
+                  type: string
+                  enum: [none, proposed, unchanged, unlinked, invalid, error]
+                  description: none (no file), proposed (kept as the linked app's proposal), unchanged (equals the app's latest version; nothing kept), unlinked (no app is linked to the engine), invalid or error (refused, or keeping it failed; nothing kept).
+                appId: { type: string, format: uuid, description: With proposed and unchanged. }
+                revision: { type: integer, description: With unchanged, the app's latest schema revision. }
+                message: { type: string, description: With invalid and error. }
     Preview:
       type: object
       required: [token, title, engineTitle, bookSlug, langCode, channel, orientation, entryQuery, entryUrl, expiresAt, zips]

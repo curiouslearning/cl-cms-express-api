@@ -672,6 +672,18 @@ export function buildCms({
         return outcome;
       };
     },
+    // Git Issue #119: an engine ZIP's content-schema.json, read at the same moment and kept once the upload is recorded,
+    // as the linked app's proposal; an admin saves it as a version. The upload's answer says what became of it.
+    readSchema: async (pkg) => {
+      const keep = await apps.openPackage({ engineSlug: pkg.engineSlug, itemId: pkg.itemId, zipPath: pkg.zipPath, uploadedBy: pkg.uploadedBy });
+      return async () => {
+        const outcome = await keep();
+        if (outcome.outcome === 'invalid' || outcome.outcome === 'error') {
+          logger.warn('content-schema.json in an upload was not used', { outcome: outcome.outcome, message: outcome.message });
+        }
+        return outcome;
+      };
+    },
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     uploadLimits,
     // Content moving between channels changes what the all-development manifest lists. Uploads no longer call it

@@ -54,6 +54,18 @@ export type RequirementsNotice =
   | { outcome: 'saved' | 'unchanged'; revision: number }
   | { outcome: 'invalid' | 'error'; message: string };
 
+/**
+ * Git Issue #119: what became of an engine ZIP's content-schema.json, as the apps feature reports it: none in the ZIP;
+ * kept as the linked app's proposal (an admin saves it); unchanged (it equals the app's latest version, named); no app is
+ * linked to the engine; invalid, or an error while keeping it (why). Nothing is ever saved as a schema version.
+ */
+export type SchemaNotice =
+  | { outcome: 'none' }
+  | { outcome: 'proposed'; appId: string }
+  | { outcome: 'unchanged'; appId: string; revision: number }
+  | { outcome: 'unlinked' }
+  | { outcome: 'invalid' | 'error'; message: string };
+
 /** Answer to an upload. `deduped` = an earlier upload with the same Idempotency-Key was replayed. */
 export interface UploadResult {
   item: ContentItem;
@@ -62,6 +74,8 @@ export interface UploadResult {
   deduped: boolean;
   /** POC (CLT-129): an engine or book ZIP's requirements file; null for a language pack or a replay. */
   requirements: RequirementsNotice | null;
+  /** Git Issue #119: an engine ZIP's schema file; null for a book or language pack or a replay. */
+  schema: SchemaNotice | null;
 }
 
 export interface SupersededReport {
