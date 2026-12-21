@@ -29,6 +29,9 @@ writes its scenarios first and sees them fail, then implements. One commit per t
   `draft`; a path update starts from the pending draft. `apps.write.mcp.feature` (and the other MCP features whose
   writes now land as drafts) updated; `docs/mcp-tools.md`.
 
+- [X] T008 Migration 0040 in the database scenarios (found while writing T007): the rollback and script scenarios
+  name the new head, and a new rollback scenario shows a written draft makes 0040's rollback need the flag
+  (`rollback.db.feature`, `scripts.db.feature`).
 - [X] T009 Fix T004: `app_contents_get` passes `draft` as a boolean (`exactOptionalPropertyTypes` refused the
   optional value; T004's gate output hid the type error).
 
