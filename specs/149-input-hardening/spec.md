@@ -86,7 +86,9 @@ message instead of "Internal server error"; showing a refusal on its field is is
   `code`, `routine`, `table`, `column` and `constraint` when given, never a message, `detail`, `hint`, `where` or the
   parameters. An `Error` placed in any log field (`redact`) follows the same rule. Every line built with
   `errorFields` is covered: the error handler's `unexpected error` and `request failed`, MCP's `mcp tool failed`, the
-  audit log's `audit entry not recorded`, revisions' and the Home summary's lines.
+  audit log's `audit entry not recorded`, revisions' and the Home summary's lines, and (the independent review, T012)
+  the start-up sync's two warnings, which logged `error.message` as text and could carry a failed query's documents
+  and `updatedBy` emails.
 - Q: Which log lines stay as they are? → A: The `request completed` line keeps the signed-in user's email (DEVSPEC
   6.8; it is not a request value). Lines that log an object-store, pool, shutdown or readiness (`select 1`) error's
   message carry no request value and are unchanged.

@@ -90,7 +90,7 @@ reach Postgres with U+0000, one order the tests did not pin, one log line, and t
 - [X] T011 [F3] No test pins the check after a mount's own body parser (only `/api/apps` has one besides MCP).
   Scenario in `nul.api.feature`: `POST /api/apps` with a NUL in its body is 400 naming the field; shown red by moving
   the check before the parser (not committed). TESTSPEC 31, fragment.
-- [ ] T012 [F4] The start-up sync's two warnings log `error.message` (`src/features/apps/apps.startup.ts`), so a
+- [X] T012 [F4] The start-up sync's two warnings log `error.message` (`src/features/apps/apps.startup.ts`), so a
   failed query's parameters (documents, `updatedBy` emails) reach the log. They use `errorFields`. Scenario first in
   `apps.startup.service.feature`: an app failing with the query builder's error is logged by name and code, not its
   parameter. Documents: DEVSPEC 6.8 says which lines still log a message (no request value in any), spec.md, fragment.

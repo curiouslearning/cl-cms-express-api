@@ -416,7 +416,10 @@ response: method, path without query, status, duration, user email, credential k
 query strings are never logged. Secrets are redacted: JWTs, `crmcp_` tokens, preview tokens in paths, any 32+
 character base64url run except UUIDs, and the sign-in `idToken` field.
 
-An error is logged as `{ name, message }` (`errorFields`), and an `Error` placed in any field of a line the same way. A
+An error is logged as `{ name, message }` (`errorFields`), and an `Error` placed in any field of a line the same way:
+the error handler's lines, MCP's `mcp tool failed`, the audit log's, revisions', the Home summary's and the start-up
+sync's warnings are built so. A few lines log the message of an error that cannot quote a request value: the readiness
+check (`select 1`), the deployment mark, the object store's deletes and writes, the pool and shutdown. A
 database error (the pg driver's own, drizzle's `DrizzleQueryError` around it, or any error whose `cause` is a driver
 error) is logged only by its name, SQLSTATE `code`, `routine`, `table`, `column` and `constraint`, those it has: never
 its message, `detail` or hint, nor the query's parameters, which can quote request values and emails (Git Issue #149).
