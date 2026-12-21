@@ -101,11 +101,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(await apps.findAppByEngine(engineSlug)).toBeUndefined();
   });
 
-  given(/^"(.*)" has the proposal of upload "(.*)" at version "(.*)"$/, async (name: string, itemId: string, version: string) => {
+  given(/^"(.*)" has the proposal of upload "(.*?)"(?: of the engine "(.*)")? at version "(.*)"$/, async (name: string, itemId: string, engineSlug: string | undefined, version: string) => {
     await proposals.put({
       appId: await idOf(name),
       contentItemId: itemId,
-      engineSlug: 'garden',
+      engineSlug: engineSlug ?? 'garden',
       definition: definitionAt(version),
       warnings: [],
       uploadedBy: 'dev@curiouslearning.org',

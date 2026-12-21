@@ -47,7 +47,10 @@ export interface SchemaProposalsService {
    * that stores it once the upload is recorded. Neither step throws: every outcome is a notice.
    */
   openPackage: (pkg: SchemaPackage) => Promise<() => Promise<SchemaPackageOutcome>>;
-  /** The app's proposal, checked against its latest version now; 404 for an unknown app or no proposal. */
+  /**
+   * The app's proposal, checked against its latest version now; 404 for an unknown app or no proposal, or one from an
+   * engine the app is no longer linked to.
+   */
   get: (appId: string) => Promise<SchemaProposal>;
   /**
    * Removes the app's proposal of the upload `contentItemId` (the one the admin opened); 404 when it has none, 409
@@ -106,9 +109,11 @@ export function createSchemaProposalsService({
     },
 
     get: async (appId) => {
-      if (!(await apps.findApp(appId))) throw new NotFoundError(`App ${appId} not found`);
+      const app = await apps.findApp(appId);
+      if (!app) throw new NotFoundError(`App ${appId} not found`);
       const row = await proposals.find(appId);
-      if (!row) throw noProposal(appId);
+      // A proposal from an engine the app is no longer linked to (re-linked or unlinked) is stale: ignored.
+      if (!row || row.engineSlug !== app.engineSlug) throw noProposal(appId);
       const check = await versions.check(appId, row.definition);
       return {
         ...check,

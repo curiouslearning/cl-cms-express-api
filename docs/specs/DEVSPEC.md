@@ -1202,7 +1202,7 @@ origin).
 | GET | `/:id/schema/activations` | any | 200 log, newest first | 404 |
 | POST | `/:id/schema/check` `{definition}` | admin | 200 check result (never 422) | 404 |
 | POST | `/:id/schema/import` `{from:'upload', schema} \| {from:'app-url'}` | admin | 200 import result (saves nothing) | 404; 422 `SCHEMA_FETCH_FAILED`, `IMPORT_FAILED` |
-| GET | `/:id/schema/proposal` | any | 200 `SchemaProposal` (Git Issue #119) | 404 unknown app or no proposal |
+| GET | `/:id/schema/proposal` | any | 200 `SchemaProposal` (Git Issue #119) | 404 unknown app, no proposal, or a stale one (19.3) |
 | DELETE | `/:id/schema/proposal?contentItemId=` | admin | 204 | 400 `contentItemId` missing or not a UUID; 404 unknown app or no proposal; 409 `SCHEMA_PROPOSAL_REPLACED` |
 | GET | `/:id/contents?lang=` | any | 200 summaries by name, language, id | 404 |
 | POST | `/:id/contents` `{name, langCode, data, schemaRevision?}` | editor | 201, `Location` | 404; 400 unknown language; 422 `SCHEMA_REVISION_UNKNOWN`, `CONTENT_INVALID`; 409 name taken |
@@ -1260,7 +1260,9 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   `error` with the fixed message "the proposal could not be stored"; the failure itself is logged with the engine and
   the upload's id, as `errorFields` gives it (no values, Git Issue #149), never answered. Reading it answers an import
   result (`source` `import-upload`, `sourceUrl` null; the check run at the read, its warnings after the import's) plus
-  `appId`, `contentItemId`, `engineSlug`, `uploadedBy`, `createdAt`. An admin saves its `definition` with the versions
+  `appId`, `contentItemId`, `engineSlug`, `uploadedBy`, `createdAt`. A proposal whose `engineSlug` is no longer
+  the app's engine (the app was re-linked to another engine, or unlinked) is stale: it is ignored, not served (404
+  as no proposal), and the next upload of the app's engine replaces it. An admin saves its `definition` with the versions
   route (`importedFrom` `import-upload`) and dismisses it, naming the `contentItemId` read: when a newer upload has
   replaced it since, nothing is deleted and the answer is 409 `SCHEMA_PROPOSAL_REPLACED` (`details.contentItemId`, the
   stored one's; the repository removes only the named upload's proposal, in one statement); deleting an app (REST or MCP) deletes its proposal. No tool

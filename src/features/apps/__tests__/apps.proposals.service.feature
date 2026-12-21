@@ -72,6 +72,11 @@ Feature: An engine upload's schema file becomes its app's proposal, never a vers
     When the proposal of upload "item-1" of "Garden" is dismissed
     Then it should fail as not found
 
+  Scenario: A proposal from an engine the app is no longer linked to is ignored, not served
+    Given "Garden" has the proposal of upload "item-1" of the engine "orchard" at version "1.1.0"
+    When the proposal of "Garden" is read
+    Then it should fail as not found
+
   Scenario: Reading the proposal of an unknown app is not found
     When the proposal of an unknown app is read
     Then it should fail as not found

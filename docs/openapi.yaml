@@ -4476,7 +4476,7 @@ paths:
         converted, as the proposal of the app linked to the engine; a newer upload's replaces it. No upload saves a
         schema version: an admin saves the proposal's `definition` with `POST …/schema/versions` (`importedFrom`
         `import-upload`), then dismisses it, naming its `contentItemId`. The check runs when it is read. 404 for an
-        unknown app or no proposal.
+        unknown app or no proposal; a proposal from an engine the app is no longer linked to is ignored (404).
       x-roles: [admin, user, contributor]
       responses:
         '200':

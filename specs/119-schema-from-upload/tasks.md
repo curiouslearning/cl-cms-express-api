@@ -97,10 +97,14 @@ service feature, the HTTP shape and wiring in API scenarios.
   repository's `remove(appId, contentItemId?)` removes only the named upload's proposal, in one step (contract on the
   mock and Postgres). Scenarios in the repository, service and API features; `docs/openapi.yaml` (parameter, 400, 409,
   the code); DEVSPEC 19.1 and 19.3, TESTSPEC fragment.
+- [X] T014 Fix T003 (review, low): `get` ignores a stale proposal, one whose engine is no longer the app's (re-linked
+  or unlinked), answering 404 as no proposal rather than serving it. A service scenario; DEVSPEC 19.1 and
+  19.3, `docs/openapi.yaml` (the read's description), fragments. The API scenario that reads a proposal links the app to its
+  engine first.
 
 ## Dependencies and parallel work
 
-No task runs in parallel (one agent, shared files). T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013.
+No task runs in parallel (one agent, shared files). T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013 → T014.
 
 ## Implementation strategy
 
