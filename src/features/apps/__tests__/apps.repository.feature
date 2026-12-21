@@ -424,6 +424,15 @@ Feature: Apps repository contract
     And the proposals of "Zebra" should be "Story (fr) p1"
     And the contents of "Zebra" should be "Story (fr)"
 
+  Scenario: A proposed document never blocks deleting its app: the app's delete deletes it and its drafts
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And I propose the document "Story" in "fr" for "Zebra" with the draft "p1" for revision 1
+    And I propose the draft "p2" of the proposed document "Story" for revision 2
+    When I delete the app "Zebra"
+    Then the write should return the app "Zebra"
+    And the drafts of the proposed document "Story" should be ""
+    And no schema version or activation of the deleted app should remain
+
   Scenario: Discarding or deleting a proposed document leaves nothing listed; a content is not a proposed document
     Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
     And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""

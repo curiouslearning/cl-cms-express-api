@@ -78,3 +78,6 @@ One medium and five low findings; one task and commit each, scenarios first.
 - [X] T020 [L4] Stale text: `spec.md` FR-007 no longer says a draft is shown by default (FR-011: a proposed document
   is read only with `draft=true`); the service's `deleteContent` comment says "a proposed document"; the leftover
   `keepLive` doc comment in `apps.repository.ts` removed.
+- [X] T021 [L5] A proposed document never blocks a person: deleting an app with only proposed documents deletes their
+  drafts in the same transaction (mock and Postgres), as it deletes its schema versions and activations. Repository
+  contract scenario (`apps.repository.feature`).

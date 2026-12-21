@@ -319,7 +319,7 @@ export interface AppsRepository {
   ) => Promise<AppRecord | NotFound | Taken | EngineTaken | RefusedSchemaVersionWrite>;
   /** The app linked to an engine (spec 040), if any. */
   findAppByEngine: (engineSlug: string) => Promise<AppRecord | undefined>;
-  /** Refused while the app has contents; also deletes its schema versions and activations. */
+  /** Refused while the app has contents; also deletes its schema versions, activations and proposed documents' drafts. */
   deleteApp: (id: string) => Promise<AppRecord | NotFound | InUse>;
 
   // Schema versions (spec 017) ------------------------------------------------------------------------------------

@@ -199,6 +199,8 @@ export function createMockAppsRepository(
       apps.delete(id);
       versions = versions.filter((v) => v.appId !== id);
       activations = activations.filter((a) => a.appId !== id);
+      // Its proposed documents (Git Issue #120): a proposal never blocks a person.
+      drafts = drafts.filter((d) => d.appId !== id);
       return Promise.resolve(copy(row));
     },
 

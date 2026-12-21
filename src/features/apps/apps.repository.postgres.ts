@@ -475,6 +475,8 @@ export function createPostgresAppsRepository(
           .where(eq(appContentsTable.appId, id))
           .limit(1);
         if (used.length > 0) return IN_USE;
+        // Its proposed documents (Git Issue #120): a proposal never blocks a person.
+        await tx.delete(appContentDraftsTable).where(eq(appContentDraftsTable.appId, id));
         await tx.delete(appSchemaActivationsTable).where(eq(appSchemaActivationsTable.appId, id));
         await tx.delete(appSchemaVersionsTable).where(eq(appSchemaVersionsTable.appId, id));
         await tx.delete(appsTable).where(eq(appsTable.id, id));
