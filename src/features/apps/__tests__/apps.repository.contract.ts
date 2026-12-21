@@ -6,9 +6,10 @@ import type {
   AppContentRecord,
   BlockingContentRecord,
   AppContentSummaryRecord,
+  AppContentDraftRecord,
   AppContentVersionRecord,
   AppPatch,
-  NewContentVersion,
+  NewContentDraft,
   AppRecord,
   AppsRepository,
   NewReference,
@@ -548,7 +549,7 @@ export const appsRepositoryContract =
         return { type, id: idOf(targetIds, target) };
       });
 
-    const versionRow = async (content: { id: string; appId: string }, name: string, revision: number, at: Date): Promise<NewContentVersion> => {
+    const versionRow = async (content: { id: string; appId: string }, name: string, revision: number, at: Date): Promise<AppContentVersionRecord> => {
       const schema = await repo.findSchemaVersion(content.appId, revision);
       if (!schema) throw new Error(`No revision ${String(revision)}`);
       return {
@@ -658,7 +659,7 @@ export const appsRepositoryContract =
 
     then(/^the versions of "([^"]*)" should be "(.*)"$/, async (name: string, expected: string) => {
       const versions = await repo.listContentVersions((await contentNamed(name)).id);
-      expect(versions.map((v) => `${nameOfVersion(v.id)} ${v.draftStatus !== null ? 'draft' : v.live ? 'live' : 'superseded'}`)).toEqual(list(expected));
+      expect(versions.map((v) => `${nameOfVersion(v.id)} ${v.live ? 'live' : 'superseded'}`)).toEqual(list(expected));
     });
 
     then(/^the references of the live versions of "([^"]*)" should be "(.*)"$/, async (name: string, expected: string) => {
@@ -698,26 +699,26 @@ export const appsRepositoryContract =
 
     const REVIEW = { by: 'reviewer@curiouslearning.org', at: new Date('2026-12-21T10:00:00.000Z') };
 
+    /** A draft (Git Issue #120) with the document `{ title: <name> }`, for a revision of the content's app. */
+    const draftRow = async (content: { id: string; appId: string }, name: string, revision: number, at: Date): Promise<NewContentDraft> => {
+      const { resolved: _resolved, ...version } = await versionRow(content, name, revision, at);
+      return { ...version, name: null, langCode: null };
+    };
+
     when(/^I draft the version "([^"]*)" of "([^"]*)" for revision (\d+)$/, async (version: string, name: string, revision: string) => {
-      const target = await contentNamed(name);
-      result = await repo.insertDraftContentVersion(target.id, await versionRow(target, version, Number(revision), tick()));
+      result = await repo.insertDraft(await draftRow(await contentNamed(name), version, Number(revision), tick()));
     });
 
     when(/^I draft the version "([^"]*)" of an unknown content for revision (\d+)$/, async (version: string, revision: string) => {
-      const row = await versionRow({ id: randomUUID(), appId: (await appNamed('Zebra')).id }, version, Number(revision), AT);
-      result = await repo.insertDraftContentVersion(row.contentId, row);
+      result = await repo.insertDraft(await draftRow({ id: randomUUID(), appId: (await appNamed('Zebra')).id }, version, Number(revision), AT));
     });
 
     when(
-      /^I insert the content "([^"]*)" in "([^"]*)" for "([^"]*)" with the draft "([^"]*)" for revision (\d+) referencing "(.*)"$/,
-      async (name: string, lang: string, appName: string, version: string, revision: string, refs: string) => {
+      /^I insert the content "([^"]*)" in "([^"]*)" for "([^"]*)" with the draft "([^"]*)" for revision (\d+)$/,
+      async (name: string, lang: string, appName: string, version: string, revision: string) => {
         const row = content((await appNamed(appName)).id, name, lang);
-        const first = await versionRow(row, version, Number(revision), row.updatedAt);
-        result = await repo.insertContent(
-          { ...row, data: first.data, schemaVersion: first.schemaVersion },
-          { version: first, references: referencesOf(refs) },
-          { draft: true },
-        );
+        const draft = await draftRow(row, version, Number(revision), row.updatedAt);
+        result = await repo.insertContent({ ...row, data: draft.data, schemaVersion: draft.schemaVersion }, undefined, draft);
       },
     );
 
@@ -739,23 +740,27 @@ export const appsRepositoryContract =
       result = await repo.deleteContent((await contentNamed(name)).id, { keepLive: true });
     });
 
-    const reviewOf = (v: { draftStatus: string | null; reviewedBy: string | null; reviewedAt: Date | null }): string =>
-      v.reviewedBy === null ? String(v.draftStatus) : `${String(v.draftStatus)} by ${v.reviewedBy === REVIEW.by && v.reviewedAt?.getTime() === REVIEW.at.getTime() ? 'the reviewer' : v.reviewedBy}`;
+    const reviewOf = (d: { status: string; reviewedBy: string | null; reviewedAt: Date | null }): string =>
+      d.reviewedBy === null ? d.status : `${d.status} by ${d.reviewedBy === REVIEW.by && d.reviewedAt?.getTime() === REVIEW.at.getTime() ? 'the reviewer' : d.reviewedBy}`;
 
     then(/^the write should return the draft "([^"]*)", (.+)$/, (version: string, status: string) => {
-      const draft = result as AppContentVersionRecord;
+      const draft = result as AppContentDraftRecord;
       expect([nameOfVersion(draft.id), reviewOf(draft)]).toEqual([version, status]);
     });
 
     then(/^the drafts of "([^"]*)" should be "(.*)"$/, async (name: string, expected: string) => {
       const target = await contentNamed(name);
-      const drafts = (await repo.draftContentVersions([target.id])).get(target.id) ?? [];
-      expect(drafts.map((v) => `${nameOfVersion(v.id)} ${reviewOf(v)}`)).toEqual(list(expected));
+      const drafts = (await repo.listDrafts([target.id])).get(target.id) ?? [];
+      expect(drafts.map((d) => `${nameOfVersion(d.id)} ${reviewOf(d)}`)).toEqual(list(expected));
     });
 
-    then(/^the version "([^"]*)" of "([^"]*)" should be found, not live, as a "([^"]*)" draft$/, async (version: string, name: string, status: string) => {
-      const found = await repo.findContentVersion((await contentNamed(name)).id, idOf(versionIds, version));
-      expect([found?.data, found?.live, found?.draftStatus]).toEqual([{ title: version }, false, status]);
+    then('no draft of the deleted content should remain', async () => {
+      expect((await repo.listDrafts([remembered])).get(remembered)).toBeUndefined();
+    });
+
+    then(/^the draft "([^"]*)" of "([^"]*)" should be found, "([^"]*)", with its document$/, async (version: string, name: string, status: string) => {
+      const found = await repo.findDraft((await contentNamed(name)).id, idOf(versionIds, version));
+      expect([found?.data, found?.status]).toEqual([{ title: version }, status]);
     });
 
     then(/^(\d+) contents? should reference "(.*)"$/, async (n: string, targets: string) => {

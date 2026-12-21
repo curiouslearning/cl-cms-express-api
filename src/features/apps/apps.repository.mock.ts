@@ -9,6 +9,7 @@ import {
   contentVersionSummaryOf,
   summaryOf,
   versionSummaryOf,
+  type AppContentDraftRecord,
   type AppContentRecord,
   type AppContentReferenceRecord,
   type AppContentVersionRecord,
@@ -18,7 +19,7 @@ import {
   type AppsRepository,
   type AppsSeed,
   type DraftReview,
-  type NewContentVersion,
+  type NewContentDraft,
   type NewReference,
   type ReferenceTargetRecord,
   type ReferencesGone,
@@ -31,8 +32,6 @@ import { compareVersions } from './apps.versioning';
 
 const copy = <T>(value: T): T => structuredClone(value);
 
-/** A person's version: no draft columns (Git Issue #120). */
-const personal = (version: NewContentVersion): AppContentVersionRecord => ({ ...copy(version), draftStatus: null, reviewedBy: null, reviewedAt: null });
 
 /**
  * Writes the previous release makes without this release's bookkeeping (spec 017, expand/contract), for tests: it
@@ -78,6 +77,8 @@ export function createMockAppsRepository(
   /** In insertion order: the newest of a (content, schema version) is the last. */
   let contentVersions: AppContentVersionRecord[] = data.contentVersions;
   let references: AppContentReferenceRecord[] = data.references;
+  /** Drafts (Git Issue #120), in insertion order: their own list, which no read of the versions looks at. */
+  let drafts: AppContentDraftRecord[] = [];
 
   const appNameTaken = (name: string, except?: string): boolean =>
     [...apps.values()].some((app) => app.name === name && app.id !== except);
@@ -90,19 +91,19 @@ export function createMockAppsRepository(
     );
   const contentsOf = (appId: string): AppContentRecord[] => [...contents.values()].filter((c) => c.appId === appId);
   const versionsOf = (appId: string): AppSchemaVersionRecord[] => versions.filter((v) => v.appId === appId);
-  /** Contents (still existing) with a content version (not a draft) for this schema version. */
+  /** Contents (still existing) with a content version for this schema version. */
   const contentsWithVersion = (schemaId: string): number =>
-    new Set(contentVersions.filter((v) => v.schemaId === schemaId && v.draftStatus === null && contents.has(v.contentId)).map((v) => v.contentId)).size;
-  /** A content's live versions: the newest non-draft one per schema version, newest first (Git Issue #120). */
+    new Set(contentVersions.filter((v) => v.schemaId === schemaId && contents.has(v.contentId)).map((v) => v.contentId)).size;
+  /** A content's live versions: the newest per schema version, newest first. */
   const liveOf = (contentId: string): AppContentVersionRecord[] => {
     const live = new Map<string, AppContentVersionRecord>();
-    for (const v of contentVersions) if (v.contentId === contentId && v.draftStatus === null) live.set(v.schemaId, v);
+    for (const v of contentVersions) if (v.contentId === contentId) live.set(v.schemaId, v);
     return [...live.values()].sort((a, b) => contentVersions.indexOf(b) - contentVersions.indexOf(a));
   };
   const isLive = (v: AppContentVersionRecord): boolean => liveOf(v.contentId).some((l) => l.id === v.id);
   /** Stores a version, replaces its (content, schema version)'s references, and moves the mirror when it should. */
-  const storeVersion = (row: AppContentRecord, version: NewContentVersion, refs: NewReference[]): void => {
-    contentVersions.push(personal(version));
+  const storeVersion = (row: AppContentRecord, version: AppContentVersionRecord, refs: NewReference[]): void => {
+    contentVersions.push(copy(version));
     references = references.filter((r) => !(r.contentId === row.id && r.schemaId === version.schemaId));
     references.push(...refs.map((r) => ({ ...copy(r), contentVersionId: version.id, contentId: row.id, schemaId: version.schemaId })));
     const active = apps.get(row.appId)?.activeSchemaId ?? null;
@@ -121,22 +122,22 @@ export function createMockAppsRepository(
     return gone.length === 0 ? undefined : { referencesGone: gone.map((r) => ({ path: r.path, refType: r.refType, targetId: r.targetId })) };
   };
   /** Stores a pending draft; an earlier pending draft of the same content and schema version is superseded. */
-  const storeDraft = (version: NewContentVersion): AppContentVersionRecord => {
-    for (const v of contentVersions) {
-      if (v.contentId === version.contentId && v.schemaId === version.schemaId && v.draftStatus === 'pending') v.draftStatus = 'superseded';
+  const storeDraft = (draft: NewContentDraft): AppContentDraftRecord => {
+    for (const d of drafts) {
+      if (d.contentId === draft.contentId && d.schemaId === draft.schemaId && d.status === 'pending') d.status = 'superseded';
     }
-    const draft: AppContentVersionRecord = { ...personal(version), draftStatus: 'pending' };
-    contentVersions.push(draft);
-    return copy(draft);
+    const stored: AppContentDraftRecord = { ...copy(draft), status: 'pending', reviewedBy: null, reviewedAt: null };
+    drafts.push(stored);
+    return copy(stored);
   };
   /** The content's draft by id, if it is pending; otherwise the outcome that says why not. */
-  const pendingDraft = (contentId: string, draftId: string): AppContentVersionRecord | 'not-found' | 'not-pending' => {
-    const draft = contentVersions.find((v) => v.contentId === contentId && v.id === draftId);
+  const pendingDraft = (contentId: string, draftId: string): AppContentDraftRecord | 'not-found' | 'not-pending' => {
+    const draft = drafts.find((d) => d.contentId === contentId && d.id === draftId);
     if (!draft || !contents.has(contentId)) return 'not-found';
-    return draft.draftStatus === 'pending' ? draft : 'not-pending';
+    return draft.status === 'pending' ? draft : 'not-pending';
   };
-  const review = (draft: AppContentVersionRecord, status: 'accepted' | 'discarded', { by, at }: DraftReview): void => {
-    Object.assign(draft, { draftStatus: status, reviewedBy: by, reviewedAt: new Date(at) });
+  const review = (draft: AppContentDraftRecord, status: 'accepted' | 'discarded', { by, at }: DraftReview): void => {
+    Object.assign(draft, { status, reviewedBy: by, reviewedAt: new Date(at) });
   };
   const matches = (targets: readonly ReferenceTargetRecord[]) => (r: AppContentReferenceRecord): boolean =>
     targets.some((t) => t.type === r.refType && t.id === r.targetId);
@@ -322,19 +323,19 @@ export function createMockAppsRepository(
           .sort(byContentName),
       ),
     findContent: (id) => Promise.resolve(copy(contents.get(id))),
-    insertContent: (row, first, options = {}) =>
+    insertContent: (row, first, draft) =>
       lockLanguage(row.langCode, async () => {
         const hasLanguage = await languageExists(row.langCode);
         // Same order as Postgres: the app first, then the language.
         if (!apps.has(row.appId)) return 'no-app';
         if (!hasLanguage) return 'no-language';
-        const gone = first && !options.draft ? await goneReferences(first.references) : undefined;
+        const gone = first && (await goneReferences(first.references));
         if (gone) return gone;
         if (contents.has(row.id) || contentKeyTaken(row)) return 'taken';
         const stored = { ...copy(row), syncedAt: row.updatedAt };
         contents.set(row.id, stored);
-        if (first && options.draft) storeDraft(first.version);
-        else if (first) storeVersion(stored, first.version, first.references);
+        if (first) storeVersion(stored, first.version, first.references);
+        else if (draft) storeDraft(draft);
         return copy(stored);
       }),
     updateContent: (id, patch) => {
@@ -361,6 +362,7 @@ export function createMockAppsRepository(
       contents.delete(id);
       contentVersions = contentVersions.filter((v) => v.contentId !== id);
       references = references.filter((r) => r.contentId !== id);
+      drafts = drafts.filter((d) => d.contentId !== id);
       return Promise.resolve(copy(row));
     },
 
@@ -382,8 +384,16 @@ export function createMockAppsRepository(
       const language = patch.langCode ?? current?.langCode;
       return language === undefined ? write() : lockLanguage(language, write);
     },
-    insertDraftContentVersion: (contentId, version) =>
-      Promise.resolve(contents.has(contentId) ? storeDraft({ ...version, contentId }) : 'not-found'),
+    insertDraft: (draft) => Promise.resolve(contents.has(draft.contentId) ? storeDraft(draft) : 'not-found'),
+    findDraft: (contentId, draftId) => Promise.resolve(copy(drafts.find((d) => d.contentId === contentId && d.id === draftId))),
+    listDrafts: (contentIds) => {
+      const out = new Map<string, Omit<AppContentDraftRecord, 'data'>[]>();
+      for (const id of contentIds) {
+        const own = drafts.filter((d) => d.contentId === id).reverse();
+        if (own.length > 0) out.set(id, own.map(({ data: _data, ...summary }) => copy(summary)));
+      }
+      return Promise.resolve(out);
+    },
     acceptDraft: (contentId, draftId, version, refs, patch, by) => {
       const current = contents.get(contentId);
       const write = async (): Promise<AppContentRecord | 'not-found' | 'not-pending' | 'no-language' | 'taken' | ReferencesGone> => {
@@ -398,7 +408,7 @@ export function createMockAppsRepository(
         if (gone) return gone;
         if (contentKeyTaken({ ...row, ...patch }, contentId)) return 'taken';
         // Checked again after the awaits: the draft may have been reviewed meanwhile.
-        if (draft.draftStatus !== 'pending') return 'not-pending';
+        if (draft.status !== 'pending') return 'not-pending';
         Object.assign(row, copy(patch), { syncedAt: patch.updatedAt });
         storeVersion(row, version, refs);
         review(draft, 'accepted', by);
@@ -412,14 +422,6 @@ export function createMockAppsRepository(
       if (typeof draft === 'string') return Promise.resolve(draft);
       review(draft, 'discarded', by);
       return Promise.resolve(copy(draft));
-    },
-    draftContentVersions: (contentIds) => {
-      const out = new Map<string, ReturnType<typeof contentVersionSummaryOf>[]>();
-      for (const id of contentIds) {
-        const drafts = contentVersions.filter((v) => v.contentId === id && v.draftStatus !== null).reverse();
-        if (drafts.length > 0) out.set(id, drafts.map((v) => copy(contentVersionSummaryOf(v))));
-      }
-      return Promise.resolve(out);
     },
     listContentVersions: (contentId) => {
       const live = new Set(liveOf(contentId).map((v) => v.id));

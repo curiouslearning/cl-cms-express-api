@@ -1,4 +1,4 @@
-import { and, count, countDistinct, desc, eq, getTableColumns, inArray, isNotNull, isNull, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { and, count, countDistinct, desc, eq, getTableColumns, inArray, isNull, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '@/shared/db/client';
 import { insertMissing, isUniqueViolation, uniqueViolationConstraint } from '@/shared/db/rows';
 import { appsFixtures } from './apps.fixtures';
@@ -13,9 +13,11 @@ import {
   type ActivationWrite,
   type AppContentVersionRecord,
   type BlockingContentRecord,
+  type AppContentDraftRecord,
+  type AppContentDraftSummaryRecord,
   type ContentVersionPatch,
   type HasLive,
-  type NewContentVersion,
+  type NewContentDraft,
   type NotPending,
   type AppContentVersionSummaryRecord,
   type NewReference,
@@ -39,6 +41,7 @@ import {
   type Taken,
 } from './apps.repository';
 import {
+  appContentDraftsTable,
   appContentReferencesTable,
   appContentsTable,
   appContentVersionsTable,
@@ -59,11 +62,6 @@ const NO_APP: NoApp = 'no-app';
 const NO_LANGUAGE: NoLanguage = 'no-language';
 const NOT_PENDING: NotPending = 'not-pending';
 const HAS_LIVE: HasLive = 'live';
-
-/** A version a person wrote, not a draft (Git Issue #120): only these can be live. */
-const notDraft = isNull(appContentVersionsTable.draftStatus);
-/** The draft columns of a person's version. */
-const PERSONAL = { draftStatus: null, reviewedBy: null, reviewedAt: null } as const;
 
 type Queries = Pick<Database, 'select'>;
 
@@ -108,6 +106,8 @@ const versionSummaryColumns = {
   ...versionColumns,
   hasSnapshot: sql<boolean>`${appContentVersionsTable.resolved} is not null`.mapWith(Boolean),
 };
+/** A draft's columns without its document (with `seq`, for ordering; Git Issue #120). */
+const { data: _draftData, ...draftSummaryColumns } = getTableColumns(appContentDraftsTable);
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 
@@ -137,10 +137,10 @@ const targetFilter = (targets: readonly ReferenceTargetRecord[]): SQL | undefine
 async function storeVersion(
   tx: Tx,
   content: { id: string; appId: string },
-  version: NewContentVersion,
+  version: AppContentVersionRecord,
   references: readonly NewReference[],
 ): Promise<Pick<AppContentRecord, 'data' | 'schemaVersion'> | undefined> {
-  await tx.insert(appContentVersionsTable).values({ ...version, ...PERSONAL });
+  await tx.insert(appContentVersionsTable).values(version);
   await tx
     .delete(appContentReferencesTable)
     .where(and(eq(appContentReferencesTable.contentId, content.id), eq(appContentReferencesTable.schemaId, version.schemaId)));
@@ -157,7 +157,7 @@ async function storeVersion(
       await tx
         .select({ id: appContentVersionsTable.id })
         .from(appContentVersionsTable)
-        .where(and(eq(appContentVersionsTable.contentId, content.id), eq(appContentVersionsTable.schemaId, active), notDraft))
+        .where(and(eq(appContentVersionsTable.contentId, content.id), eq(appContentVersionsTable.schemaId, active)))
         .limit(1)
     ).length > 0;
   return version.schemaId === active || !served ? { data: version.data, schemaVersion: version.schemaVersion } : undefined;
@@ -168,43 +168,40 @@ async function liveSeqsFor(tx: Queries, appId: string, schemaId: string): Promis
   const rows = await tx
     .select({ contentId: appContentVersionsTable.contentId, seq: sql<number>`max(${appContentVersionsTable.seq})`.mapWith(Number) })
     .from(appContentVersionsTable)
-    .where(and(eq(appContentVersionsTable.appId, appId), eq(appContentVersionsTable.schemaId, schemaId), notDraft))
+    .where(and(eq(appContentVersionsTable.appId, appId), eq(appContentVersionsTable.schemaId, schemaId)))
     .groupBy(appContentVersionsTable.contentId);
   return new Map(rows.map((r) => [r.contentId, r.seq]));
 }
 
 /**
  * Stores a pending draft inside the caller's transaction (Git Issue #120): an earlier pending draft of the same
- * content and schema version becomes `superseded`; nothing else changes.
+ * content and schema version becomes `superseded` first (the unique index allows one pending draft per pair).
  */
-async function storeDraft(tx: Tx, version: NewContentVersion): Promise<AppContentVersionRecord> {
+async function storeDraft(tx: Tx, draft: NewContentDraft): Promise<AppContentDraftRecord> {
   await tx
-    .update(appContentVersionsTable)
-    .set({ draftStatus: 'superseded' })
+    .update(appContentDraftsTable)
+    .set({ status: 'superseded' })
     .where(
       and(
-        eq(appContentVersionsTable.contentId, version.contentId),
-        eq(appContentVersionsTable.schemaId, version.schemaId),
-        eq(appContentVersionsTable.draftStatus, 'pending'),
+        eq(appContentDraftsTable.contentId, draft.contentId),
+        eq(appContentDraftsTable.schemaId, draft.schemaId),
+        eq(appContentDraftsTable.status, 'pending'),
       ),
     );
-  const [stored] = await tx
-    .insert(appContentVersionsTable)
-    .values({ ...version, ...PERSONAL, draftStatus: 'pending' })
-    .returning();
-  if (!stored) throw new Error(`The draft ${version.id} was not stored`);
+  const [stored] = await tx.insert(appContentDraftsTable).values({ ...draft, status: 'pending' }).returning();
+  if (!stored) throw new Error(`The draft ${draft.id} was not stored`);
   return withoutSeq(stored);
 }
 
-/** Refuses a draft review unless the version is a pending draft of the content (its row locked FOR UPDATE). */
+/** Refuses a draft review unless the draft is a pending draft of the content (its row locked FOR UPDATE). */
 async function pendingDraftIn(tx: Tx, contentId: string, draftId: string): Promise<NotFound | NotPending | undefined> {
   const [draft] = await tx
-    .select({ draftStatus: appContentVersionsTable.draftStatus })
-    .from(appContentVersionsTable)
-    .where(and(eq(appContentVersionsTable.contentId, contentId), eq(appContentVersionsTable.id, draftId)))
+    .select({ status: appContentDraftsTable.status })
+    .from(appContentDraftsTable)
+    .where(and(eq(appContentDraftsTable.contentId, contentId), eq(appContentDraftsTable.id, draftId)))
     .for('update');
   if (!draft) return NOT_FOUND;
-  return draft.draftStatus === 'pending' ? undefined : NOT_PENDING;
+  return draft.status === 'pending' ? undefined : NOT_PENDING;
 }
 
 /** The blocking contents of an app for a schema version (contract §8.1a), inside the caller's transaction. */
@@ -342,7 +339,7 @@ export function createPostgresAppsRepository(
   const writeVersion = async <R>(
     tx: Tx,
     contentId: string,
-    version: NewContentVersion,
+    version: AppContentVersionRecord,
     references: readonly NewReference[],
     patch: ContentVersionPatch,
     before: () => Promise<R | undefined> = () => Promise.resolve(undefined),
@@ -451,7 +448,6 @@ export function createPostgresAppsRepository(
             .where(
               and(
                 eq(appContentVersionsTable.appId, appId),
-                notDraft,
                 inArray(
                   appContentVersionsTable.schemaId,
                   versions.map((v) => v.id),
@@ -573,19 +569,18 @@ export function createPostgresAppsRepository(
           )
       ).sort(byContentName),
     findContent,
-    insertContent: (row, first, options = {}) =>
+    insertContent: (row, first, draft) =>
       db.transaction(async (tx): Promise<AppContentRecord | NoApp | NoLanguage | Taken | ReferencesGone> => {
         const app = await tx.select({ id: appsTable.id }).from(appsTable).where(eq(appsTable.id, row.appId)).for('share');
         if (app.length === 0) return NO_APP;
         if (!(await lockLanguage(tx, row.langCode))) return NO_LANGUAGE;
-        const gone = first && !options.draft ? await goneReferences(tx, lockReferenceTargets, first.references) : undefined;
+        const gone = first && (await goneReferences(tx, lockReferenceTargets, first.references));
         if (gone) return gone;
         const [inserted] = await tx.insert(appContentsTable).values({ ...row, syncedAt: row.updatedAt }).onConflictDoNothing().returning();
         if (!inserted) return TAKEN;
-        if (!first) return inserted;
-        // A draft first version (Git Issue #120): no references, and the row already holds its document as the mirror.
-        if (options.draft) {
-          await storeDraft(tx, first.version);
+        if (!first) {
+          // A first draft instead (Git Issue #120): no version, no references; the row holds its document.
+          if (draft) await storeDraft(tx, draft);
           return inserted;
         }
         const mirror = await storeVersion(tx, inserted, first.version, first.references);
@@ -618,7 +613,7 @@ export function createPostgresAppsRepository(
           const live = await tx
             .select({ id: appContentVersionsTable.id })
             .from(appContentVersionsTable)
-            .where(and(eq(appContentVersionsTable.contentId, id), notDraft))
+            .where(eq(appContentVersionsTable.contentId, id))
             .limit(1);
           if (live.length > 0) return HAS_LIVE;
         }
@@ -626,62 +621,71 @@ export function createPostgresAppsRepository(
         if (!deleted) return NOT_FOUND;
         await tx.delete(appContentReferencesTable).where(eq(appContentReferencesTable.contentId, id));
         await tx.delete(appContentVersionsTable).where(eq(appContentVersionsTable.contentId, id));
+        await tx.delete(appContentDraftsTable).where(eq(appContentDraftsTable.contentId, id));
         return deleted;
       }),
 
     insertContentVersion: (contentId, version, references, patch) =>
       orTaken(() => db.transaction((tx) => writeVersion(tx, contentId, version, references, patch))),
-    insertDraftContentVersion: (contentId, version) =>
-      db.transaction(async (tx): Promise<AppContentVersionRecord | NotFound> => {
-        const [current] = await tx.select({ id: appContentsTable.id }).from(appContentsTable).where(eq(appContentsTable.id, contentId)).for('update');
+    insertDraft: (draft) =>
+      db.transaction(async (tx): Promise<AppContentDraftRecord | NotFound> => {
+        // The content row's lock serialises the drafts of one document (and a delete of it).
+        const [current] = await tx.select({ id: appContentsTable.id }).from(appContentsTable).where(eq(appContentsTable.id, draft.contentId)).for('update');
         if (!current) return NOT_FOUND;
-        return storeDraft(tx, { ...version, contentId });
+        return storeDraft(tx, draft);
       }),
+    findDraft: async (contentId, draftId) => {
+      const [row] = await db
+        .select()
+        .from(appContentDraftsTable)
+        .where(and(eq(appContentDraftsTable.contentId, contentId), eq(appContentDraftsTable.id, draftId)));
+      return row ? withoutSeq(row) : undefined;
+    },
+    listDrafts: async (contentIds) => {
+      const out = new Map<string, AppContentDraftSummaryRecord[]>();
+      if (contentIds.length === 0) return out;
+      const rows = await db
+        .select(draftSummaryColumns)
+        .from(appContentDraftsTable)
+        .where(inArray(appContentDraftsTable.contentId, [...contentIds]))
+        .orderBy(desc(appContentDraftsTable.seq));
+      for (const row of rows) out.set(row.contentId, [...(out.get(row.contentId) ?? []), withoutSeq(row)]);
+      return out;
+    },
     acceptDraft: (contentId, draftId, version, references, patch, review) =>
       orTaken(() =>
         db.transaction(async (tx) => {
           const written = await writeVersion(tx, contentId, version, references, patch, () => pendingDraftIn(tx, contentId, draftId));
           if (typeof written === 'object' && !('referencesGone' in written)) {
             await tx
-              .update(appContentVersionsTable)
-              .set({ draftStatus: 'accepted', reviewedBy: review.by, reviewedAt: review.at })
-              .where(eq(appContentVersionsTable.id, draftId));
+              .update(appContentDraftsTable)
+              .set({ status: 'accepted', reviewedBy: review.by, reviewedAt: review.at })
+              .where(eq(appContentDraftsTable.id, draftId));
           }
           return written;
         }),
       ),
     discardDraft: (contentId, draftId, review) =>
-      db.transaction(async (tx): Promise<AppContentVersionRecord | NotFound | NotPending> => {
+      db.transaction(async (tx): Promise<AppContentDraftRecord | NotFound | NotPending> => {
         const [current] = await tx.select({ id: appContentsTable.id }).from(appContentsTable).where(eq(appContentsTable.id, contentId)).for('update');
         if (!current) return NOT_FOUND;
         const refused = await pendingDraftIn(tx, contentId, draftId);
         if (refused !== undefined) return refused;
         const [discarded] = await tx
-          .update(appContentVersionsTable)
-          .set({ draftStatus: 'discarded', reviewedBy: review.by, reviewedAt: review.at })
-          .where(eq(appContentVersionsTable.id, draftId))
+          .update(appContentDraftsTable)
+          .set({ status: 'discarded', reviewedBy: review.by, reviewedAt: review.at })
+          .where(eq(appContentDraftsTable.id, draftId))
           .returning();
         return discarded ? withoutSeq(discarded) : NOT_FOUND;
       }),
-    draftContentVersions: async (contentIds) => {
-      const out = new Map<string, AppContentVersionSummaryRecord[]>();
-      if (contentIds.length === 0) return out;
-      const rows = await db
-        .select(versionSummaryColumns)
-        .from(appContentVersionsTable)
-        .where(and(inArray(appContentVersionsTable.contentId, [...contentIds]), isNotNull(appContentVersionsTable.draftStatus)))
-        .orderBy(desc(appContentVersionsTable.seq));
-      for (const row of rows) out.set(row.contentId, [...(out.get(row.contentId) ?? []), withoutSeq(row)]);
-      return out;
-    },
     listContentVersions: async (contentId) => {
       const rows = await db
         .select(versionSummaryColumns)
         .from(appContentVersionsTable)
         .where(eq(appContentVersionsTable.contentId, contentId))
         .orderBy(desc(appContentVersionsTable.seq));
-      const live = liveSeqs(rows.filter((row) => row.draftStatus === null));
-      return rows.map((row) => ({ ...withoutSeq(row), live: row.draftStatus === null && isLiveIn(live, row) }));
+      const live = liveSeqs(rows);
+      return rows.map((row) => ({ ...withoutSeq(row), live: isLiveIn(live, row) }));
     },
     findContentVersion: async (contentId, versionId) => {
       const [row] = await db
@@ -692,7 +696,7 @@ export function createPostgresAppsRepository(
       const [newest] = await db
         .select({ seq: appContentVersionsTable.seq })
         .from(appContentVersionsTable)
-        .where(and(eq(appContentVersionsTable.contentId, contentId), eq(appContentVersionsTable.schemaId, row.schemaId), notDraft))
+        .where(and(eq(appContentVersionsTable.contentId, contentId), eq(appContentVersionsTable.schemaId, row.schemaId)))
         .orderBy(desc(appContentVersionsTable.seq))
         .limit(1);
       return { ...withoutSeq(row), live: newest?.seq === row.seq };
@@ -703,7 +707,7 @@ export function createPostgresAppsRepository(
       const rows = await db
         .select(versionSummaryColumns)
         .from(appContentVersionsTable)
-        .where(and(inArray(appContentVersionsTable.contentId, [...contentIds]), notDraft))
+        .where(inArray(appContentVersionsTable.contentId, [...contentIds]))
         .orderBy(desc(appContentVersionsTable.seq));
       const live = liveSeqs(rows);
       for (const row of rows) {
@@ -716,7 +720,7 @@ export function createPostgresAppsRepository(
       const [row] = await db
         .select()
         .from(appContentVersionsTable)
-        .where(and(eq(appContentVersionsTable.contentId, contentId), eq(appContentVersionsTable.schemaId, schemaId), notDraft))
+        .where(and(eq(appContentVersionsTable.contentId, contentId), eq(appContentVersionsTable.schemaId, schemaId)))
         .orderBy(desc(appContentVersionsTable.seq))
         .limit(1);
       return row ? withoutSeq(row) : undefined;

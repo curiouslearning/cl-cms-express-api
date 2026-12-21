@@ -120,9 +120,6 @@ export const appsFixtures = (): AppsSeed => {
     basedOnVersionId: null,
     createdAt: new Date(SEEDED_AT),
     createdBy: SEEDED_BY,
-    draftStatus: null,
-    reviewedBy: null,
-    reviewedAt: null,
   };
   return {
     apps: [app],

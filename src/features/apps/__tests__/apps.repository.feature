@@ -350,8 +350,9 @@ Feature: Apps repository contract
     And the live version of "Pack" for revision 1 should be "v2"
     And the live version of "Pack" for revision 2 should be none
 
-  # Git Issue #120: a version written with a bearer token is a draft until a signed-in editor accepts or discards it.
-  Scenario: A draft is stored but is never live, holds no references and leaves the content row alone
+  # Git Issue #120: a document written with a bearer token is a draft until a signed-in editor accepts or discards it.
+  # Drafts are in their own table: no read of the content versions sees one.
+  Scenario: A draft is stored apart from the versions: never a version, never live, no references, the content row alone
     Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
     And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing "grapheme g1 at /a"
     When I draft the version "d1" of "Pack" for revision 1
@@ -362,8 +363,9 @@ Feature: Apps repository contract
     And the references of the live versions of "Pack" should be "v1 /a grapheme g1"
     And the content "Pack" should mirror "v1" stamped "1.0.0"
     And the content "Pack" should be synced
-    And the version "d1" of "Pack" should be found, not live, as a "pending" draft
-    And the versions of "Pack" should be "d2 draft, d1 draft, v1 live"
+    And the versions of "Pack" should be "v1 live"
+    And no content version "d1" should exist
+    And the draft "d1" of "Pack" should be found, "pending", with its document
     And the versions of "Zebra" should be:
       | revision | schemaVersion | active | latest | contentCount | missingContentCount |
       | 2        | 2.0.0         | false  | true   | 0            | 1                   |
@@ -379,17 +381,16 @@ Feature: Apps repository contract
     And I draft the version "d3" of "Pack" for revision 1
     Then the drafts of "Pack" should be "d3 pending, d2 pending, d1 superseded"
 
-  Scenario: A content inserted with a draft first version has no live version, no references, and its own document as the mirror
+  Scenario: A content inserted with a first draft has no version, no references, and the draft's document as the mirror
     Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
-    When I insert the content "Pack" in "fr" for "Zebra" with the draft "f1" for revision 1 referencing "grapheme g1 at /a"
+    When I insert the content "Pack" in "fr" for "Zebra" with the draft "f1" for revision 1
     Then the write should return the content "Pack"
     And the live versions of "Pack" should be ""
-    And 0 contents should reference "grapheme g1"
     And the content "Pack" should mirror "f1" stamped "1.0.0"
     And the content "Pack" should be synced
     And the drafts of "Pack" should be "f1 pending"
-    When I delete the content "Pack", keeping live ones
-    Then no content version "f1" should exist
+    When I delete the content "Pack"
+    Then no draft of the deleted content should remain
 
   Scenario: Accepting a pending draft stores the live version and marks the draft, in one write; a draft that is not pending is refused
     Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
@@ -398,14 +399,13 @@ Feature: Apps repository contract
     When I accept the draft "d1" of "Pack" as the version "a1" for revision 1 referencing "sound s1 at /b"
     Then the write should return the content "Pack"
     And the live versions of "Pack" should be "a1 for 1"
+    And the versions of "Pack" should be "a1 live, v1 superseded"
     And the references of the live versions of "Pack" should be "a1 /b sound s1"
     And the content "Pack" should mirror "a1" stamped "1.0.0"
     And the drafts of "Pack" should be "d1 accepted by the reviewer"
     When I accept the draft "d1" of "Pack" as the version "a2" for revision 1 referencing ""
     Then the write should report "not-pending"
     And no content version "a2" should exist
-    When I accept the draft "a1" of "Pack" as the version "a3" for revision 1 referencing ""
-    Then the write should report "not-pending"
     When I accept the draft "zz" of "Pack" as the version "a4" for revision 1 referencing ""
     Then the write should report "not-found"
     When I discard the draft "d1" of "Pack"

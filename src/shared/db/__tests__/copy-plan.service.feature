@@ -17,6 +17,7 @@ Feature: The content copy plan and its table port (spec 084, Git Issue #84)
       | previews                    |
       | revisions                   |
       | game_manifest_steps         |
+      | app_content_drafts          |
 
   Scenario: The requirement lists move, after the engines and books (Git Issue #105, finding (c))
     Then the tables "engine_requirement_versions, requirement_activations" should be moved after "engines, cores", with no language and no files

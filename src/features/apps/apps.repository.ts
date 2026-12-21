@@ -1,5 +1,6 @@
 import { compareText } from '@/shared/data/collation';
 import type {
+  appContentDraftsTable,
   appContentReferencesTable,
   appContentsTable,
   appContentVersionsTable,
@@ -11,21 +12,20 @@ import type {
 /** Stored rows (constitution II); internal insertion-order columns (`seq`) are left out. */
 export type AppRecord = typeof appsTable.$inferSelect;
 export type AppContentRecord = typeof appContentsTable.$inferSelect;
-/** `insertContent` options (Git Issue #120): `draft` stores the first version as a pending draft, without references. */
-export interface InsertContentOptions {
-  draft?: boolean;
-}
-
 /** A content without its document, for lists. */
 export type AppContentSummaryRecord = Omit<AppContentRecord, 'data'>;
 export type AppSchemaVersionRecord = typeof appSchemaVersionsTable.$inferSelect;
 export type AppSchemaActivationRecord = Omit<typeof appSchemaActivationsTable.$inferSelect, 'seq'>;
 export type AppContentVersionRecord = Omit<typeof appContentVersionsTable.$inferSelect, 'seq'>;
-/** A content version to insert: the repository sets its draft columns (a draft, or a person's version). */
-export type NewContentVersion = Omit<AppContentVersionRecord, 'draftStatus' | 'reviewedBy' | 'reviewedAt'>;
 /** A content version without its documents, for lists; `hasSnapshot` = it has a resolved document. */
 export type AppContentVersionSummaryRecord = Omit<AppContentVersionRecord, 'data' | 'resolved'> & { hasSnapshot: boolean };
 export type AppContentReferenceRecord = typeof appContentReferencesTable.$inferSelect;
+/** A draft of a gameplay document (Git Issue #120), in its own table. */
+export type AppContentDraftRecord = Omit<typeof appContentDraftsTable.$inferSelect, 'seq'>;
+/** A draft without its document, for lists. */
+export type AppContentDraftSummaryRecord = Omit<AppContentDraftRecord, 'data'>;
+/** A draft to store: the repository sets its status (`pending`) and review. */
+export type NewContentDraft = Omit<AppContentDraftRecord, 'status' | 'reviewedBy' | 'reviewedAt'>;
 
 /** The whole seed (or any seed) of the apps tables. */
 export interface AppsSeed {
@@ -50,7 +50,7 @@ export interface ReferencesGone {
 
 /** The first content version of a new content, with its references. */
 export interface FirstContentVersion {
-  version: NewContentVersion;
+  version: AppContentVersionRecord;
   references: NewReference[];
 }
 
@@ -60,7 +60,7 @@ export type ContentVersionPatch = Required<Pick<AppContentRecord, 'updatedAt' | 
 
 /** A content version in a list, without its documents. */
 export interface ContentVersionListItem extends AppContentVersionSummaryRecord {
-  /** The newest non-draft version of its content for its schema version (a draft is never live). */
+  /** The newest of its content for its schema version. */
   live: boolean;
 }
 
@@ -364,7 +364,8 @@ export interface AppsRepository {
   insertContent: (
     row: AppContentRecord,
     first?: FirstContentVersion,
-    options?: InsertContentOptions,
+    /** Instead of `first` (Git Issue #120): the content's first draft, stored pending; the row holds its document. */
+    draft?: NewContentDraft,
   ) => Promise<AppContentRecord | NoApp | NoLanguage | Taken | ReferencesGone>;
   /**
    * A changed `langCode` must name an existing language. An empty patch returns the content unchanged; any other
@@ -372,7 +373,7 @@ export interface AppsRepository {
    */
   updateContent: (id: string, patch: AppContentPatch) => Promise<AppContentRecord | NotFound | NoLanguage | Taken>;
   /**
-   * Also deletes its content versions and references. With `keepLive`, a content with a live version is kept and the
+   * Also deletes its content versions, references and drafts. With `keepLive`, a content with a live version is kept and the
    * outcome is `live` (Git Issue #120: a token deletes only a content whose versions are all drafts).
    */
   deleteContent: (id: string, options?: { keepLive?: boolean }) => Promise<AppContentRecord | NotFound | HasLive>;
@@ -388,32 +389,40 @@ export interface AppsRepository {
    */
   insertContentVersion: (
     contentId: string,
-    version: NewContentVersion,
+    version: AppContentVersionRecord,
     references: NewReference[],
     patch: ContentVersionPatch,
   ) => Promise<AppContentRecord | NotFound | NoLanguage | Taken | ReferencesGone>;
+
+  // Drafts (Git Issue #120): their own table; no read of the versions above ever sees one ---------------------------
+
   /**
-   * Stores a pending draft (Git Issue #120), atomically: the content exists; an earlier pending draft of the same
-   * (content, schema version) becomes `superseded`. Neither the content row, its mirror nor any reference row changes.
+   * Stores a pending draft, atomically: the content exists; an earlier pending draft of the same (content, schema
+   * version) becomes `superseded`. Neither the content row, its mirror, its versions nor any reference row changes.
    */
-  insertDraftContentVersion: (contentId: string, version: NewContentVersion) => Promise<AppContentVersionRecord | NotFound>;
+  insertDraft: (draft: NewContentDraft) => Promise<AppContentDraftRecord | NotFound>;
+  /** A draft of the content, any status, with its document. */
+  findDraft: (contentId: string, draftId: string) => Promise<AppContentDraftRecord | undefined>;
+  /** Per content, its drafts of every status, newest first, without documents; contents without drafts are absent. */
+  listDrafts: (contentIds: readonly string[]) => Promise<Map<string, AppContentDraftSummaryRecord[]>>;
   /**
-   * Accepts a pending draft (Git Issue #120): in one write, the draft must be pending (`not-pending` otherwise; the
-   * version must be one of the content's, `not-found` otherwise), `version` is stored as `insertContentVersion` stores
-   * one, and the draft becomes `accepted` with the review. A refused write changes nothing.
+   * Accepts a pending draft: in one write, the draft must be pending (`not-pending` otherwise; one of the content's,
+   * `not-found` otherwise), `version` is stored as `insertContentVersion` stores one, and the draft becomes `accepted`
+   * with the review. A refused write changes nothing.
    */
   acceptDraft: (
     contentId: string,
     draftId: string,
-    version: NewContentVersion,
+    version: AppContentVersionRecord,
     references: NewReference[],
     patch: ContentVersionPatch,
     review: DraftReview,
   ) => Promise<AppContentRecord | NotFound | NotPending | NoLanguage | Taken | ReferencesGone>;
-  /** A pending draft becomes `discarded` with the review (Git Issue #120). */
-  discardDraft: (contentId: string, draftId: string, review: DraftReview) => Promise<AppContentVersionRecord | NotFound | NotPending>;
-  /** Per content, its drafts of every status, newest first, without documents; contents without drafts are absent. */
-  draftContentVersions: (contentIds: readonly string[]) => Promise<Map<string, AppContentVersionSummaryRecord[]>>;
+  /** A pending draft becomes `discarded` with the review. */
+  discardDraft: (contentId: string, draftId: string, review: DraftReview) => Promise<AppContentDraftRecord | NotFound | NotPending>;
+
+  // Content versions, read (spec 017) -------------------------------------------------------------------------------
+
   /** Every version of a content, newest first. */
   listContentVersions: (contentId: string) => Promise<ContentVersionListItem[]>;
   findContentVersion: (contentId: string, versionId: string) => Promise<ContentVersionItem | undefined>;
