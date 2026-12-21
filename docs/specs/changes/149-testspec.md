@@ -2,3 +2,4 @@
 - Bernhard Cena — Review of the input hardening (Git Issue #149): `multipart.service.feature` refuses a text field and a file name holding U+0000, and `nul.api.feature` an upload's text field (section 31).
 - Bernhard Cena — Review of the input hardening (Git Issue #149): `nul.api.feature` refuses U+0000 in a body under `/api/apps`, which pins the check after a mount's own parser (section 31).
 - Bernhard Cena — Review of the input hardening (Git Issue #149): `nul.service.feature` shows the URL path refused only for an escaped NUL, `%2500` let through (section 31).
+- Bernhard Cena — Section 42: the full test of the input hardening branch, after its review (Git Issue #149).

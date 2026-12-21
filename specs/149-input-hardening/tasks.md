@@ -102,3 +102,10 @@ reach Postgres with U+0000, one order the tests did not pin, one log line, and t
 - [X] T015 [F7] The URL path check refuses only an escaped NUL: an outline in `nul.service.feature` calls `refuseNul`
   with `%00` (refused) and `%2500` (passes). It tests behaviour that already exists, so there is no red run.
   TESTSPEC 31, fragment.
+
+## Phase 6: The full test
+
+- [X] T016 TESTSPEC section 42: the branch's full test with its counts, written before the run (fragment
+  `docs/specs/changes/149-testspec-42.md` and a line in `149-testspec.md`). The counts come from loading every suite
+  and skipping every test on this head; the full test on this commit's head must show the same, or the entry is
+  corrected and the test runs again.
