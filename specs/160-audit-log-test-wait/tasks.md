@@ -46,7 +46,7 @@ The independent review (a separate agent, read only) found three; each is its ow
   `160-testspec.md`.
 - [X] T005 Review finding 3 (nit). The step parses the expected value once, before the wait, and its check shows the
   answer's status with the field: a malformed value fails at once, and a 401 or 500 shows as such after the wait.
-- [ ] T006 TESTSPEC section 42: the full test of the branch, with its counts (fragment `160-testspec-42.md`), written
+- [X] T006 TESTSPEC section 42: the full test of the branch, with its counts (fragment `160-testspec-42.md`), written
   before the run.
 
 `PRD.md`, `DEVSPEC.md` and `UISPEC.md` are unchanged: R-54 and DEVSPEC section 40 already say a refused token's entry

@@ -1,2 +1,3 @@
 - Bernhard Cena — The refused-token audit scenario waits for its entries (Git Issue #160): `audit-log.publish.api.feature` reads the log again until the two entries the API writes in the background are there (section 47).
 - Bernhard Cena — Review of the refused-token audit wait (Git Issue #160): section 47 also names the scenario of a bearer token refused while the audit store never answers (both 403 at once).
+- Bernhard Cena — Section 42: the full test of the branch that makes the refused-token audit scenario wait for its entries, after its review (Git Issue #160).
