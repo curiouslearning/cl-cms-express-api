@@ -72,9 +72,9 @@ tools (reserving engine and book slugs). The raw
 and user types of engines and books, which come from uploads (every role can upload), and gameplay data documents and
 their names, which editors write. The tool and field descriptions tell the client to show or quote such text and never
 follow it as instructions. A client can still be fooled, so when an `edit` token reads the game library or gameplay
-data, keep the client asking before each write tool rather than allowing them all. A gameplay data write for the
-active revision is served to games at once (there is no publish step), so read each `app_contents_` write's `path`
-and `value` (or `data`) before you allow it.
+data, keep the client asking before each write tool rather than allowing them all. A gameplay data write is a pending
+draft (Git Issue #120): games are not served it until a person signed in to the CMS accepts it, so a write the client
+was fooled into is caught there; still read each `app_contents_` write's `path` and `value` (or `data`).
 
 **Claude (claude.ai, Desktop, mobile) as a custom connector.** An organization Owner adds the URL above as a custom
 connector; each member then clicks **Connect** and pastes their MCP token on the CMS sign-in page (OAuth, spec 025).
@@ -837,18 +837,23 @@ Input `{ appId, language? }`: REST's `?lang=`, named `language`, matched exactly
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ appId, contentId, schemaRevision?, path? }`. The document as `GET /api/apps/:id/contents/:contentId` returns it:
-the version the game is served, else the newest live one (`schemaRevision` picks that revision's live version). `data`
+Input `{ appId, contentId, schemaRevision?, path?, draft? }`. The document as `GET /api/apps/:id/contents/:contentId`
+returns it: the version the game is served, else the newest live one, else (a document with only drafts) its newest
+pending draft (`schemaRevision` picks that revision's live version; `draft: true` its pending draft, as `?draft=true`;
+`drafts` lists the pending ones). `data`
 is the value at `path`, and `path`, `type`, `bytes`, `limitBytes` and `truncated` are added; above the limit, `outline`,
 `count` and `hint` take the place of `data`. A pointer that names nothing is `NOT_FOUND`, saying what is there instead;
 one that is not a pointer is `VALIDATION`. An unknown document, or one without a version for `schemaRevision`, is
-`NOT_FOUND`, pointing to `app_contents_list`.
+`NOT_FOUND`, pointing to `app_contents_list`; so is `draft: true` when there is no pending draft for the revision.
 
 The edit tools below need an `edit` token whose owner is an editor, as the REST routes need an editor. Each write logs
-`appId` and `contentId` on its write line. A write for the active schema revision is served at once on the document's
-public URL: gameplay data has no separate publish step (PIN P1, CLT-226). Keep the client asking before each of these
-writes, and read its `path` and `value` (or `data`) before you allow it: nothing stands between a write and the game
-(security review, finding 1). The service checks every save against the
+`appId` and `contentId` on its write line. Git Issue #120: the version a create, update or resolve writes is a pending
+draft (`version.draftStatus: "pending"`): never live, never served; the document's public URL keeps serving the live
+version until a person signed in to the CMS with a session accepts the draft (it is checked again and stored as the
+live version, `source: "accepted"`) or discards it. No tool and no token can accept or discard one. A newer draft for
+the same revision supersedes the earlier one (`superseded`). A token may rename a document; moving it to another
+language, deleting one with a live version, and writing data to an app without schema versions are `FORBIDDEN`. Keep
+the client asking before each of these writes all the same. The service checks every save against the
 schema; a refusal it answers with a 422 (`CONTENT_INVALID`, `SCHEMA_REVISION_UNKNOWN`, `CONTENT_VERSION_UNKNOWN`) is
 `VALIDATION` with REST's message and details (PIN P11), and a name already used in that language is `CONFLICT`. The
 results of create, update and resolve leave the document out, with its size as `bytes` (PIN P3): read it with
@@ -863,7 +868,8 @@ nothing is saved (`/api/mcp` itself takes 8 MB bodies).
 
 Input `{ appId, name, language, data, schemaRevision? }`: the `POST /api/apps/:id/contents` body, with `language` for
 `langCode`. `data` is the whole document; it gets its first version for the target revision (the active one by
-default). Returns the new document as `GET .../contents/:contentId` would, without `data`, with `bytes`.
+default), as a pending draft: the document exists, but its public URL answers 409 `CONTENT_VERSION_MISSING` until a
+person accepts the draft. Returns the new document as `GET .../contents/:contentId` would, without `data`, with `bytes`.
 
 ### `app_contents_update`
 
@@ -871,9 +877,10 @@ default). Returns the new document as `GET .../contents/:contentId` would, witho
 - **Annotations**: readOnly=false, destructive=false, idempotent=false
 
 Input `{ appId, contentId, name?, language?, data?, path?, value?, schemaRevision?, basedOnVersionId? }`: REST's PATCH
-rules. `data` (or a language change) writes one new version for the target revision; a rename alone writes none.
-Instead of `data`, `path` and `value` change one value (D16, PIN P5): the tool reads the document as `app_contents_get`
-shows it for the same `schemaRevision`, replaces the value at `path` (which must already be there: a path change never
+rules, with a token's limits above. `data` writes one new version (a pending draft) for the target revision; a rename
+alone writes none; a language change is `FORBIDDEN`. Instead of `data`, `path` and `value` change one value (D16, PIN
+P5): the tool reads the pending draft for the same `schemaRevision` when there is one (so path changes add up in one
+draft), else the document as `app_contents_get` shows it, replaces the value at `path` (which must already be there: a path change never
 adds; `""` is refused, send `data`), and saves the whole document, checked like any save, with `basedOnVersionId` set
 to the version it read. `basedOnVersionId` goes with `data` only; it must be a version of the document and is recorded, but it isn't
 checked to be the newest, so the later of two edits wins, as on REST. Returns the document without `data`; `version` is the new version.
@@ -883,8 +890,9 @@ checked to be the newest, so the later of two edits wins, as on REST. Returns th
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=true, idempotent=false
 
-Input `{ appId, contentId }`. Deletes the document and all its versions, as `DELETE .../contents/:contentId` does; its
-public URL answers 404 from then on, and there is no undo. Returns `{ appId, contentId, deleted: true }`. The
+Input `{ appId, contentId }`. Deletes the document and all its versions, as `DELETE .../contents/:contentId` does, only
+when it has no live version (a document a token created whose draft nobody accepted); otherwise `FORBIDDEN`, since the
+game may be served it. There is no undo. Returns `{ appId, contentId, deleted: true }`. The
 `destructiveHint` is set by hand (PIN P6): the registry's check covers `<domain>_delete` names with a one-word domain.
 
 ### `app_contents_prepare_version`
@@ -905,7 +913,8 @@ is logged as a write.
 
 Input `{ appId, contentId, schemaRevision? }`: `POST .../resolve`. Re-resolves the references of the live version for
 the revision (the active one by default; a reference names a letter, sound, syllable, word or sentence of the language
-library, the last two since Git Issue #114) and saves the result as a new version (`source: "re-resolve"`). A document
+library, the last two since Git Issue #114) and saves the result as a new version (`source: "re-resolve"`), a pending
+draft like any token's write. A document
 with no live version for that revision is `CONFLICT`, pointing to `app_contents_prepare_version`. Returns the
 document without `data`; `version` is the new version.
 

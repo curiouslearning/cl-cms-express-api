@@ -167,7 +167,7 @@ Feature: Gameplay data tools: creating, changing, preparing, re-resolving and de
 
   # QA 3: with a second schema revision saved (not active), a revision named in a call is the one written, and the
   # game is still served the active one.
-  @tool:app_contents_prepare_version @tool:app_contents_update
+  @tool:app_contents_prepare_version @tool:app_contents_update @tool:app_contents_get
   Scenario: A document prepared for revision 2 and saved for it gets a draft for revision 2 that later path changes build on, and the game is still served revision 1
     Given an admin saves FTM's schema with a new title at "2.2.0" as revision 2
     And an "edit" token owned by a "user"
@@ -185,7 +185,9 @@ Feature: Gameplay data tools: creating, changing, preparing, re-resolving and de
     When I call the tool "app_contents_update" with {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","path":"/title","value":"Feed the Monster (revision 2, changed)","schemaRevision":2}
     Then the result "version.schemaRevision" equals 2
     And the result "version.served" equals false
-    And the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001?schemaRevision=2&draft=true" equals the remembered "next" with "/title" set to "Feed the Monster (revision 2, changed)"
+    When I call the tool "app_contents_get" with {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","schemaRevision":2,"draft":true,"path":"/title"}
+    Then the result "data" equals "Feed the Monster (revision 2, changed)"
+    And the result "version.draftStatus" equals "pending"
     And the public document of GET "/api/public/contents/50000000-0000-4000-8000-000000000001" has "Feed the Monster" at "/title"
 
   @tool:app_contents_resolve
@@ -209,7 +211,7 @@ Feature: Gameplay data tools: creating, changing, preparing, re-resolving and de
     And the REST response of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions" has 1 item
 
   @tool:app_contents_delete
-  Scenario: Deleting a document removes it and its public URL at once; a second delete is NOT_FOUND
+  Scenario: Deleting a document a token created, which has only a draft, removes it; a second delete is NOT_FOUND (Git Issue #120)
     Given an "edit" token owned by a "user"
     And I remember the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" as "starter"
     And I call the tool "app_contents_create" with {"appId":"40000000-0000-4000-8000-000000000001","name":"English – to delete","language":"en","data":{{starter}}}
@@ -337,8 +339,9 @@ Feature: Gameplay data tools: creating, changing, preparing, re-resolving and de
 
     Examples:
       | tool                         | text                                                                   |
-      | app_contents_create          | is served at once on the document's publicUrl                          |
-      | app_contents_update          | is served at once on the document's publicUrl                          |
+      | app_contents_create          | The new version is a pending draft                                     |
+      | app_contents_update          | The new version is a pending draft                                     |
+      | app_contents_update          | moving the document to another language is refused with FORBIDDEN      |
       | app_contents_update          | the later of two edits wins                                            |
-      | app_contents_resolve         | is served at once on the document's publicUrl                          |
+      | app_contents_resolve         | no tool can accept one                                                 |
       | app_contents_prepare_version | it stores nothing                                                      |

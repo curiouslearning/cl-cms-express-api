@@ -25,7 +25,7 @@ writes its scenarios first and sees them fail, then implements. One commit per t
   `docs/openapi.yaml`. Scenarios in `apps.drafts.api.feature` (happy paths, bearer 403, contributor 403, 404, 409,
   400, a bearer write not served, a bearer delete of a served document 403; the 422 on accept is tested once, in the
   service scenarios).
-- [ ] T004 [US1] [US3] MCP: the write tools say their write is a draft; `app_contents_get` takes
+- [X] T004 [US1] [US3] MCP: the write tools say their write is a draft; `app_contents_get` takes
   `draft`; a path update starts from the pending draft. `apps.write.mcp.feature` (and the other MCP features whose
   writes now land as drafts) updated; `docs/mcp-tools.md`.
 
