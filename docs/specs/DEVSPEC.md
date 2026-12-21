@@ -235,7 +235,12 @@ checks it stays in step with `env.ts` and `.env.example`.
    cached, never carry a `Set-Cookie` (Git Issue #70).
 10. Each mount: disabled mounts answer 404 before any guard; otherwise guards for its access level (for `signed-in`
    and `session`: `requireAuth`, the `Origin` check of section 6.3, then `requireSession` for `session`), `beforeBody`
-   handlers, its own JSON parser, then the router.
+   handlers, its own JSON parser, the NUL check, then the router. The NUL check (`refuseNul` in
+   `src/shared/http/nul.ts`, Git Issue #149) refuses U+0000, which Postgres text cannot hold, in the URL path (as
+   `%00`), the query (keys and values) and the JSON body (every string and every key, at any depth) with `400
+   VALIDATION_ERROR` (section 7.2). It runs on every mount except `/api/mcp` and the three OAuth mounts
+   (`Mount.nulCheck: false`), which refuse U+0000 in their own formats (sections 28.3 and 29.2). File bytes are never
+   checked: a multipart body is read by its route.
 11. 404 handler (`Route <METHOD> <path> not found`), then the error handler (section 7).
 
 ### 6.2 Mount table
@@ -409,6 +414,14 @@ response: method, path without query, status, duration, user email, credential k
 query strings are never logged. Secrets are redacted: JWTs, `crmcp_` tokens, preview tokens in paths, any 32+
 character base64url run except UUIDs, and the sign-in `idToken` field.
 
+An error is logged as `{ name, message }` (`errorFields`), and an `Error` placed in any field of a line the same way. A
+database error (the pg driver's own, drizzle's `DrizzleQueryError` around it, or any error whose `cause` is a driver
+error) is logged only by its name, SQLSTATE `code`, `routine`, `table`, `column` and `constraint`, those it has: never
+its message, `detail` or hint, nor the query's parameters, which can quote request values and emails (Git Issue #149).
+The issue asked to keep the database's own message; the project owner decided to leave it out, as a driver message can
+quote a value too. A stack, at debug level, keeps only its frames. drizzle-orm 0.45 does not set `DrizzleQueryError`'s
+name, so it is recognised by its class and by its cause, not by its name.
+
 ## 7. Error handling (R-41)
 
 ### 7.1 Envelope
@@ -421,7 +434,7 @@ section 28.4.
 
 | Status | Code | Raised by |
 |---|---|---|
-| 400 | `VALIDATION_ERROR` | Any `ZodError` (message "Request validation failed", details = Zod issues) or `ValidationError` |
+| 400 | `VALIDATION_ERROR` | Any `ZodError` (message "Request validation failed", details = Zod issues) or `ValidationError`; the NUL check (below) |
 | 400 | `BAD_REQUEST` | `BadRequestError`; malformed percent-encoding |
 | 400 | `MALFORMED_JSON` | Unparseable JSON body |
 | 400 | `MALFORMED_BODY` | Body that cannot be read (aborted, bad length, bad compression) |
@@ -444,6 +457,15 @@ Other middleware's 4xx errors (http-errors style, marked safe to show) keep thei
 `UNAUTHORIZED` for a 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409, `TOO_MANY_REQUESTS` 429 and `CLIENT_ERROR`
 for any other; a 400 is `MALFORMED_BODY` when it has no type or one raised while reading the body (aborted, bad
 length, bad compression), and `BAD_REQUEST` otherwise.
+
+**U+0000 (Git Issue #149).** The NUL check of section 6.1 answers `400 VALIDATION_ERROR` with a message naming the
+part ("The request body cannot contain the NUL character (U+0000)", "The query string …", "The URL path …") and
+`details` listing at most 20 places, in document order, as `{ path, message }`: each path is relative to its part, as
+the route's own Zod parse gives it (`["displayNameNative"]`, `["segments", 0]`; `[]` for the URL path), with the message
+"Must not contain the NUL character (U+0000)"; an object whose key holds U+0000 is named by its own path, "A key must
+not contain the NUL character (U+0000)". The parts are checked in the order path, query, body, and the first one
+holding U+0000 is reported. Other control characters are not refused there (some features refuse them in their own
+fields: app definitions, pack entries, v2 file paths).
 
 The `Error` schema's `code` enum in `docs/openapi.yaml` lists every code in this table and the paragraph above, and
 every feature code: 56 codes
@@ -810,8 +832,11 @@ All list routes need `?language=`. "Editor" routes refuse contributors with 403.
   (`REFERENCED`); phoneme (409 if a sound uses it).
 - Media (`phonics.media.ts`): accepted images `image/png`, `image/jpeg`, `image/webp`; audio `audio/mpeg`,
   `audio/wav`, `audio/ogg`, `audio/webm` (aliases `audio/mp3`, `audio/x-wav`, `audio/wave`, `audio/vnd.wave`,
-  `video/webm`). Other types 415; empty file 400; audio whose first bytes do not match its type 415. Images get no
-  content check. The file is stored first, then the row records key, type, fingerprint and byte size; a vanished row
+  `video/webm`). Other types 415; empty file 400; a file whose first bytes do not match its type 415, "The file's
+  content is not <type>: its first bytes do not match that format" (`checkAudioContent` and `checkImageContent` in
+  `src/shared/http/media-types.ts`: MP3 ID3 or frame sync, WAV `RIFF`…`WAVE`, Ogg `OggS`, WebM EBML; PNG's
+  eight-byte signature, JPEG `FF D8 FF`, WebP `RIFF`…`WEBP`). Pictures are checked since Git Issue #149, on REST and
+  through MCP `library_set_image`; pictures stored before it are not checked again. The file is stored first, then the row records key, type, fingerprint and byte size; a vanished row
   discards the new object (404); the old object is discarded when its key changes. Deleting a letter, sound or word
   discards its files (best effort).
 - Authenticated downloads send `Cache-Control: private, no-cache`. Public files send a strong ETag (SHA-256
@@ -1666,7 +1691,9 @@ Folder `src/features/mcp` plus each feature's `mcp/` folder. Tool reference for 
 
 ### 28.3 Call path
 
-Parse input with the tool's Zod schema (`VALIDATION` with `[{path, message}]`), run the handler, parse the output
+Refuse U+0000 anywhere in the input (`VALIDATION`, "The input contains the NUL character (U+0000), which text cannot
+hold", details as in section 7.2; the handler does not run; Git Issue #149), parse input with the tool's Zod schema
+(`VALIDATION` with `[{path, message}]`), run the handler, parse the output
 (undeclared fields stripped; mismatch is `INTERNAL`). Every non-read call logs `mcp tool write` with tool, token id,
 touched ids and outcome. Registration (`mcp.registry.ts`) refuses duplicate names, names not matching
 `^[a-z][a-z0-9_]{0,63}$`, wrong `readOnlyHint`, `<domain>_delete...` without `destructiveHint`, and schemas that do
@@ -1814,6 +1841,10 @@ Folder `src/features/mcp-oauth`. Mounts `/.well-known/oauth-protected-resource`,
   rotation. Only SHA-256 hashes are stored. Scope is always `mcp`; a requested scope is ignored.
 - An access token acts exactly as the bound MCP token (same permission and role cap) and only at `/api/mcp`.
 - Revoke deletes the grant found by the token (unless a different `client_id` is given).
+- Every text field of the OAuth requests (`text()` and `required()` in `mcp-oauth.validation.ts`) refuses U+0000
+  (Git Issue #149): register answers `invalid_client_metadata` naming the field (`invalid_redirect_uri` for
+  `redirect_uris`), the authorize page its 400 error page, token and revoke `invalid_request`. The shared NUL check of
+  section 6.1 does not run on these mounts: their form bodies are parsed inside the router.
 - Expired codes and grants are purged on register, approve and code exchange.
 
 ## 30. Developer spec (R-40)

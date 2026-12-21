@@ -59,7 +59,7 @@ rule for this issue); CI runs them again on the pull request.
 
 ## Phase 4: Living documents
 
-- [ ] T006 `docs/specs/DEVSPEC.md`: 6.1 (the NUL check in each mount's chain), 6.8 (database errors in the log), 7.2
+- [X] T006 `docs/specs/DEVSPEC.md`: 6.1 (the NUL check in each mount's chain), 6.8 (database errors in the log), 7.2
   (`VALIDATION_ERROR` from the NUL check), 13.2 (pictures get a content check), 28.3 (MCP refuses NUL before the
   parse), 29.2 (OAuth text fields refuse NUL); fragment `docs/specs/changes/149-devspec.md`.
 - [ ] T007 `docs/openapi.yaml`: text can't hold U+0000 (the `BadRequest` answer); the picture upload's description
