@@ -70,3 +70,35 @@ rule for this issue); CI runs them again on the pull request.
 
 `PRD.md` and `UISPEC.md` are unchanged: R-11, R-38, R-39, R-41 and R-45 already ask for what this branch makes true,
 and the API serves no page.
+
+## Phase 5: Independent review findings
+
+The review (a separate agent, read only, fast-mode checks) of the branch at `94c8f28` found two inputs that still
+reach Postgres with U+0000, one order the tests did not pin, one log line, and three nits. One task each.
+
+- [ ] T009 [F1] Multipart text fields and file names. `POST /api/content-items` reads its multipart fields
+  (`uploadFieldsSchema`) and stores the file name, and the mount check sees no body for multipart. `parseMultipart`
+  (`src/shared/http/multipart.ts`) refuses U+0000 in a text field or a file name with the body's `400
+  VALIDATION_ERROR` (the field named), after the parse, so the temporary files are removed. Scenarios first:
+  `multipart.service.feature` (a field value, a file name sent as `filename*=UTF-8''…%00…`); `nul.api.feature` (an
+  upload with `langCode` holding NUL). Documents: spec.md, DEVSPEC 6.1, the contract's conventions and BadRequest,
+  TESTSPEC 31, fragments.
+- [ ] T010 [F2] A session cookie whose decoded value holds U+0000 (`__session=%00`) reaches the session lookup before
+  any mount, on every non-public route and `/api/me`. `readCookie` (`src/shared/http/cookies.ts`) reads it as no
+  cookie, as it does an undecodable one. Scenario first: a `%00` row in `session.api.feature`'s malformed-cookie
+  outline (red on Postgres only: the mock finds no session either). Documents: spec.md, DEVSPEC 9.2, fragment.
+- [ ] T011 [F3] No test pins the check after a mount's own body parser (only `/api/apps` has one besides MCP).
+  Scenario in `nul.api.feature`: `POST /api/apps` with a NUL in its body is 400 naming the field; shown red by moving
+  the check before the parser (not committed). TESTSPEC 31, fragment.
+- [ ] T012 [F4] The start-up sync's two warnings log `error.message` (`src/features/apps/apps.startup.ts`), so a
+  failed query's parameters (documents, `updatedBy` emails) reach the log. They use `errorFields`. Scenario first in
+  `apps.startup.service.feature`: an app failing with the query builder's error is logged by name and code, not its
+  parameter. Documents: DEVSPEC 6.8 says which lines still log a message (no request value in any), spec.md, fragment.
+- [ ] T013 [F5] `docs/mcp-tools.md`: the `VALIDATION` row says U+0000 is refused before the schema check;
+  `library_set_image` says the first bytes must match the type. `docs/openapi.yaml`'s conventions name MCP next to
+  OAuth as refusing NUL in its own format.
+- [ ] T014 [F6] spec.md names the audit log's `audit entry not recorded` line, which keeps the actor's email by #63's
+  decision, among the lines that stay as they are.
+- [ ] T015 [F7] The URL path check refuses only an escaped NUL: an outline in `nul.service.feature` calls `refuseNul`
+  with `%00` (refused) and `%2500` (passes). It tests behaviour that already exists, so there is no red run.
+  TESTSPEC 31, fragment.
