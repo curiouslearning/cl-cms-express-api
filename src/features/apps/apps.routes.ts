@@ -131,7 +131,8 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
 
   router.get('/:id/contents', async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    res.json(await service.listContents(id, contentListQuerySchema.parse(req.query).lang, base(req)));
+    const { lang, proposed } = contentListQuerySchema.parse(req.query);
+    res.json(await service.listContents(id, lang, base(req), { proposed }));
   });
 
   router.post('/:id/contents', editorOnly, async (req, res) => {

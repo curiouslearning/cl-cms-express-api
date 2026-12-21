@@ -71,7 +71,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   /** The value at `path`, read whole, or put together from the parts its outline names (what a client does). */
   const readBack = async (path: string): Promise<unknown> => {
-    const result = await call('app_contents_get', { appId: FTM_APP_ID, contentId: created['id'], path });
+    // A token's new document is a proposed document, read as its draft (Git Issue #120).
+    const result = await call('app_contents_get', { appId: FTM_APP_ID, contentId: created['id'], path, draft: true });
     const read: Read = { path, truncated: result['truncated'] === true, bytes: Number(result['bytes']), limitBytes: Number(result['limitBytes']) };
     reads.push(read);
     if (!read.truncated) return result['data'];
@@ -140,7 +141,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then('REST holds the whole document', async () => {
-    const response = await as(ctx.app, 'admin').get(`/api/apps/${FTM_APP_ID}/contents/${String(created['id'])}`);
+    const response = await as(ctx.app, 'admin').get(`/api/apps/${FTM_APP_ID}/contents/${String(created['id'])}?draft=true`);
     expect(response.status).toBe(200);
     expect((response.body as { data: unknown }).data).toEqual(document);
   });

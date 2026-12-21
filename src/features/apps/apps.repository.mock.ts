@@ -133,9 +133,11 @@ export function createMockAppsRepository(
   /** The content's draft by id, if it is pending; otherwise the outcome that says why not. */
   const pendingDraft = (contentId: string, draftId: string): AppContentDraftRecord | 'not-found' | 'not-pending' => {
     const draft = drafts.find((d) => d.contentId === contentId && d.id === draftId);
-    if (!draft || !contents.has(contentId)) return 'not-found';
+    if (!draft) return 'not-found';
     return draft.status === 'pending' ? draft : 'not-pending';
   };
+  /** A pending draft of a proposed document (a token's create, Git Issue #120): no content row. */
+  const isProposalPending = (d: AppContentDraftRecord): boolean => d.status === 'pending' && d.name !== null && !contents.has(d.contentId);
   const review = (draft: AppContentDraftRecord, status: 'accepted' | 'discarded', { by, at }: DraftReview): void => {
     Object.assign(draft, { status, reviewedBy: by, reviewedAt: new Date(at) });
   };
@@ -323,7 +325,7 @@ export function createMockAppsRepository(
           .sort(byContentName),
       ),
     findContent: (id) => Promise.resolve(copy(contents.get(id))),
-    insertContent: (row, first, draft) =>
+    insertContent: (row, first) =>
       lockLanguage(row.langCode, async () => {
         const hasLanguage = await languageExists(row.langCode);
         // Same order as Postgres: the app first, then the language.
@@ -335,7 +337,6 @@ export function createMockAppsRepository(
         const stored = { ...copy(row), syncedAt: row.updatedAt };
         contents.set(row.id, stored);
         if (first) storeVersion(stored, first.version, first.references);
-        else if (draft) storeDraft(draft);
         return copy(stored);
       }),
     updateContent: (id, patch) => {
@@ -384,7 +385,21 @@ export function createMockAppsRepository(
       const language = patch.langCode ?? current?.langCode;
       return language === undefined ? write() : lockLanguage(language, write);
     },
-    insertDraft: (draft) => Promise.resolve(contents.has(draft.contentId) ? storeDraft(draft) : 'not-found'),
+    insertDraft: (draft) => {
+      const { name, langCode } = draft;
+      if (name === null || langCode === null) return Promise.resolve(contents.has(draft.contentId) ? storeDraft(draft) : 'not-found');
+      // A proposed document: the same checks as a content's insert, and no other proposed document has its name.
+      return lockLanguage(langCode, async () => {
+        const hasLanguage = await languageExists(langCode);
+        if (!apps.has(draft.appId)) return 'no-app';
+        if (!hasLanguage) return 'no-language';
+        const proposalTaken = drafts.some(
+          (d) => isProposalPending(d) && d.appId === draft.appId && d.langCode === langCode && d.name === name && d.contentId !== draft.contentId,
+        );
+        if (contents.has(draft.contentId) || contentKeyTaken({ appId: draft.appId, langCode, name }) || proposalTaken) return 'taken';
+        return storeDraft(draft);
+      });
+    },
     findDraft: (contentId, draftId) => Promise.resolve(copy(drafts.find((d) => d.contentId === contentId && d.id === draftId))),
     listDrafts: (contentIds) => {
       const out = new Map<string, Omit<AppContentDraftRecord, 'data'>[]>();
@@ -394,7 +409,38 @@ export function createMockAppsRepository(
       }
       return Promise.resolve(out);
     },
-    acceptDraft: (contentId, draftId, version, refs, patch, by) => {
+    listProposals: (appId, langCode) =>
+      Promise.resolve(
+        drafts
+          .filter((d) => isProposalPending(d) && d.appId === appId && (langCode === undefined || d.langCode === langCode))
+          .reverse()
+          .map(({ data: _data, ...summary }) => copy(summary)),
+      ),
+    deleteProposal: (contentId) => {
+      if (contents.has(contentId) || !drafts.some((d) => d.contentId === contentId)) return Promise.resolve('not-found');
+      drafts = drafts.filter((d) => d.contentId !== contentId);
+      return Promise.resolve('deleted');
+    },
+    acceptDraft: (contentId, draftId, version, refs, patch, by, newContent) => {
+      if (newContent) {
+        // A proposed document: its draft must be pending, then the content's insert with the version as its first.
+        return lockLanguage(newContent.langCode, async () => {
+          const draft = pendingDraft(contentId, draftId);
+          if (typeof draft === 'string') return draft;
+          const hasLanguage = await languageExists(newContent.langCode);
+          if (!apps.has(newContent.appId)) return 'no-app';
+          if (!hasLanguage) return 'no-language';
+          const gone = await goneReferences(refs);
+          if (gone) return gone;
+          if (contents.has(newContent.id) || contentKeyTaken(newContent)) return 'taken';
+          if (draft.status !== 'pending') return 'not-pending';
+          const stored = { ...copy(newContent), syncedAt: newContent.updatedAt };
+          contents.set(stored.id, stored);
+          storeVersion(stored, version, refs);
+          review(draft, 'accepted', by);
+          return copy(stored);
+        });
+      }
       const current = contents.get(contentId);
       const write = async (): Promise<AppContentRecord | 'not-found' | 'not-pending' | 'no-language' | 'taken' | ReferencesGone> => {
         const draft = pendingDraft(contentId, draftId);

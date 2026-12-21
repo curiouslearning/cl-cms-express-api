@@ -80,6 +80,11 @@ export interface AppContentSummary {
    * token that a signed-in editor has not accepted or discarded yet. Never served.
    */
   drafts: DraftContentVersion[];
+  /**
+   * A proposed document (Git Issue #120): a token created it and no editor accepted a draft of it yet, so it has no
+   * content row, only drafts. Listed only on request (`proposed=true`), read with `draft=true`; nothing is served.
+   */
+  proposed: boolean;
 }
 
 /** A pending draft of a content (Git Issue #120). */

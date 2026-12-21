@@ -37,6 +37,7 @@ import type {
   SchemaVersionToSave,
   UsageRecord,
 } from './apps.repository';
+import { byContentName } from './apps.repository';
 import { SchemaFetchError, schemaUrlOf, type SchemaFetcher } from './apps.schema-fetcher';
 import { isSchemaless, type SchemaState, type SchemaVersionsService, type VersionProvenance } from './apps.schema-versions.service';
 import { adoptContent, isPreviousReleaseEdit } from './apps.startup';
@@ -106,11 +107,12 @@ export interface AppsService {
   deleteApp: (id: string) => Promise<void>;
 
   // `base` = the public API origin (PUBLIC_API_BASE or the request's) for `publicUrl`.
-  /** 404 when the app does not exist. */
-  listContents: (appId: string, langCode: string | undefined, base: string) => Promise<AppContentSummary[]>;
+  /** 404 when the app does not exist. `proposed`: the proposed documents too (Git Issue #120), in the same order. */
+  listContents: (appId: string, langCode: string | undefined, base: string, options?: { proposed?: boolean }) => Promise<AppContentSummary[]>;
   /**
    * 404 unless the content belongs to the app. Shows the live version for `schemaRevision` (404 when it has none),
-   * else the served version, else the newest live one, else the stored document (contract §8.3).
+   * else the served version, else the newest live one, else the stored document (contract §8.3). `draft`: the pending
+   * draft for the revision instead; a proposed document (Git Issue #120) is read only so (404 otherwise).
    */
   getContent: (appId: string, contentId: string, base: string, schemaRevision?: number, options?: { draft?: boolean }) => Promise<AppContent>;
   /** Every content version, newest first. */
@@ -611,12 +613,12 @@ export function createAppsService({
       referencesOutdated: served !== undefined && isOutdated(staleness, served.id),
       previousReleaseEdit: previousReleaseEditOf(row),
       publicStatus: publicStatusOf({
-        // A content with only drafts is versioned: its stored document is a draft's, never served (Git Issue #120).
-        versioned: live.length > 0 || drafts.length > 0,
+        versioned: live.length > 0,
         served: served && { hasReferences: served.hasReferences, resolved: served.hasSnapshot },
         storedHoldsReferences: holds,
       }),
       drafts: pending,
+      proposed: false,
     };
   };
 
@@ -626,14 +628,11 @@ export function createAppsService({
   /** A content's drafts of every status (newest first, Git Issue #120). */
   const draftsOf = async (contentId: string): Promise<AppContentDraftSummaryRecord[]> =>
     (await repository.listDrafts([contentId])).get(contentId) ?? [];
-  /** Whether a content has any version, a draft included (else it is unversioned: legacy, or the previous release's). */
-  const hasVersions = async (contentId: string): Promise<boolean> =>
-    (await liveOf(contentId)).length > 0 || (await draftsOf(contentId)).length > 0;
 
   /** A content with the document of `shown` (a version or a draft of it), else the stored document (unversioned). */
   const contentView = async (app: AppRecord, row: AppContentRecord, base: string, shown: Shown | undefined): Promise<AppContent> => {
     const [revisions, live, drafts] = await Promise.all([revisionsOf(app.id), liveOf(row.id), draftsOf(row.id)]);
-    const holds = live.length === 0 && drafts.length === 0 && (await storedHoldsReferences(app, row.data));
+    const holds = live.length === 0 && (await storedHoldsReferences(app, row.data));
     const staleness = await stalenessOf(entriesOf(app, row, live));
     const version =
       shown &&
@@ -649,16 +648,91 @@ export function createAppsService({
     };
   };
 
-  /**
-   * The detail without a revision: the served version, else the newest live one, else the newest pending draft (a
-   * content an AI created and nobody accepted yet, Git Issue #120), else the stored document.
-   */
-  const defaultShown = async (app: AppRecord, contentId: string): Promise<Shown | undefined> => {
+  /** The detail without a revision: the served version, else the newest live one, else the stored document. */
+  const defaultShown = async (app: AppRecord, contentId: string): Promise<ContentVersionItem | undefined> => {
     const live = await liveOf(contentId);
     const shown = servedVersionOf(live, app.activeSchemaId) ?? live[0];
-    if (shown) return repository.findContentVersion(contentId, shown.id);
-    const pending = (await draftsOf(contentId)).find((d) => d.status === 'pending');
-    return pending && repository.findDraft(contentId, pending.id);
+    return shown && repository.findContentVersion(contentId, shown.id);
+  };
+
+  /** A proposed document of the app (Git Issue #120): no content row, at least one pending draft (newest first). */
+  interface Proposal {
+    pending: AppContentDraftSummaryRecord[];
+  }
+  const proposalOf = async (appId: string, contentId: string): Promise<Proposal | undefined> => {
+    if (await repository.findContent(contentId)) return undefined;
+    const pending = ((await repository.listDrafts([contentId])).get(contentId) ?? []).filter(
+      (d) => d.status === 'pending' && d.name !== null && d.appId === appId,
+    );
+    return pending.length === 0 ? undefined : { pending };
+  };
+
+  /** A proposed document as a content (Git Issue #120): never served (no content row), no versions, its drafts. */
+  const proposalSummary = (revisions: Revisions, { pending }: Proposal, base: string): AppContentSummary => {
+    // Newest first: the name and language are the newest draft's (a token may rename it).
+    const [newest] = pending;
+    const oldest = pending[pending.length - 1];
+    if (!newest || !oldest) throw new Error('A proposed document has a pending draft');
+    return {
+      id: newest.contentId,
+      appId: newest.appId,
+      name: newest.name ?? '',
+      langCode: newest.langCode ?? '',
+      schemaVersion: newest.schemaVersion,
+      createdAt: oldest.createdAt.toISOString(),
+      updatedAt: newest.createdAt.toISOString(),
+      publicUrl: publicUrlOf(base, newest.contentId),
+      schemaRevision: null,
+      versions: [],
+      schemaOutdated: true,
+      referencesOutdated: false,
+      previousReleaseEdit: false,
+      publicStatus: 'missing-version',
+      drafts: pending
+        .map((d) => ({
+          id: d.id,
+          schemaRevision: revisionIn(revisions, d.schemaId),
+          schemaVersion: d.schemaVersion,
+          createdAt: d.createdAt.toISOString(),
+          createdBy: d.createdBy,
+        }))
+        .sort((a, b) => a.schemaRevision - b.schemaRevision),
+      proposed: true,
+    };
+  };
+
+  /** A proposed document with one of its drafts shown. */
+  const proposalView = async (app: AppRecord, proposal: Proposal, base: string, shown: AppContentDraftRecord): Promise<AppContent> => {
+    const revisions = await revisionsOf(app.id);
+    const oldest = proposal.pending[proposal.pending.length - 1];
+    return {
+      ...proposalSummary(revisions, proposal, base),
+      data: shown.data,
+      version: draftSummaryView(app, revisions, shown),
+      resolvedAt: null,
+      outdatedReferences: [],
+      createdBy: oldest?.createdBy ?? shown.createdBy,
+      updatedBy: shown.createdBy,
+    };
+  };
+
+  /** The proposed document after a token wrote `stored`, one of its drafts. */
+  const proposalWritten = async (app: AppRecord, stored: AppContentDraftRecord, base: string): Promise<AppContent> => {
+    const proposal = await proposalOf(app.id, stored.contentId);
+    if (!proposal) throw contentNotFound(stored.contentId);
+    return proposalView(app, proposal, base, stored);
+  };
+
+  /** The schema version a draft read is for: the revision asked for, else the active one; 404 when the app has none. */
+  const draftTargetOf = async (app: AppRecord, contentId: string, schemaRevision: number | undefined): Promise<AppSchemaVersionRecord> => {
+    const target =
+      schemaRevision === undefined
+        ? app.activeSchemaId === null
+          ? undefined
+          : await repository.findSchemaVersionById(app.activeSchemaId)
+        : await repository.findSchemaVersion(app.id, schemaRevision);
+    if (!target) throw new NotFoundError(`Content ${contentId} has no pending draft for schema revision ${String(schemaRevision ?? 'none')}`);
+    return target;
   };
 
   /** The pending draft of a content for a schema version, with its document (404 when there is none). */
@@ -672,7 +746,7 @@ export function createAppsService({
   /** Stores a pending draft and shows the content with it (Git Issue #120). */
   const draftWritten = async (app: AppRecord, row: AppContentRecord, version: AppContentVersionRecord, base: string): Promise<AppContent> => {
     const stored = await repository.insertDraft(draftOf(version));
-    if (stored === 'not-found') throw contentNotFound(row.id);
+    if (typeof stored === 'string') throw contentNotFound(row.id);
     return contentView(app, row, base, stored);
   };
 
@@ -690,9 +764,71 @@ export function createAppsService({
    */
   const adoptBeforeWrite = async (app: AppRecord, row: AppContentRecord, base: string): Promise<AppContentRecord | undefined> => {
     if (app.activeSchemaId === null) return undefined;
-    // A content with only drafts is not unversioned: its stored document is a draft's and is never adopted (#120).
-    if (!isPreviousReleaseEdit(row) && (await hasVersions(row.id))) return undefined;
+    if (!isPreviousReleaseEdit(row) && (await liveOf(row.id)).length > 0) return undefined;
     return adoptContent({ repository, projectReferences, now, generateId }, app, row, base);
+  };
+
+  /**
+   * A change to a proposed document (Git Issue #120): only a token makes one (a new draft of it, superseding its
+   * pending draft for the revision); a session accepts or discards its drafts instead.
+   */
+  const updateProposal = async (
+    app: AppRecord,
+    contentId: string,
+    { pending }: Proposal,
+    { name, langCode, data, schemaRevision, basedOnVersionId }: UpdateContentInput,
+    by: ContentWriter,
+    base: string,
+  ): Promise<AppContent> => {
+    const [newest] = pending;
+    if (!newest?.name || !newest.langCode) throw contentNotFound(contentId);
+    if (!isDraftWriter(by)) throw new NotFoundError(`Content ${contentId} is a proposed document: accept or discard its draft instead`);
+    if (langCode !== undefined && langCode !== newest.langCode) throw tokenRefused('Moving a document to another language');
+    const target = await targetOf(app, schemaRevision);
+    if (!target) throw revisionUnknown(app.id, schemaRevision ?? 0);
+    const from = pending.find((d) => d.schemaId === target.id) ?? newest;
+    const document = data ?? (await repository.findDraft(contentId, from.id))?.data;
+    if (document === undefined) throw contentNotFound(contentId);
+    if (basedOnVersionId !== undefined && !(await repository.findDraft(contentId, basedOnVersionId))) throw contentVersionUnknown(basedOnVersionId);
+    validateAgainst(target, document);
+    const resolution = await resolve(target, document, newest.langCode, base);
+    const { version } = newVersion({ id: contentId, appId: app.id }, target, document, resolution, basedOnVersionId ?? from.id, now(), by.email);
+    const stored = await repository.insertDraft({ ...draftOf(version), name: name ?? newest.name, langCode: newest.langCode });
+    if (stored === 'no-app') throw appNotFound(app.id);
+    if (stored === 'no-language') throw unknownLanguage(newest.langCode);
+    if (stored === 'taken') throw contentNameTaken(name ?? newest.name, newest.langCode);
+    if (stored === 'not-found') throw contentNotFound(contentId);
+    return proposalWritten(app, stored, base);
+  };
+
+  /** Accepts a proposed document's draft (Git Issue #120): its content row and first live version, in one write. */
+  const acceptProposal = async (app: AppRecord, contentId: string, versionId: string, by: string, base: string): Promise<AppContent> => {
+    const draft = await pendingDraftOf(contentId, versionId);
+    if (draft.name === null || draft.langCode === null) throw notPending(versionId);
+    const target = await repository.findSchemaVersionById(draft.schemaId);
+    if (!target) throw new NotFoundError(`The schema version of draft ${versionId} is gone`);
+    validateAgainst(target, draft.data);
+    const resolution = await resolve(target, draft.data, draft.langCode, base);
+    const at = now();
+    const row: AppContentRecord = {
+      id: contentId,
+      appId: app.id,
+      name: draft.name,
+      langCode: draft.langCode,
+      schemaVersion: target.schemaVersion,
+      data: draft.data,
+      createdAt: at,
+      updatedAt: at,
+      createdBy: draft.createdBy,
+      updatedBy: by,
+      syncedAt: null,
+    };
+    const { version, references } = newVersion(row, target, draft.data, resolution, draft.id, at, by);
+    version.source = 'accepted';
+    const stored = await repository.acceptDraft(contentId, draft.id, version, references, { updatedAt: at, updatedBy: by }, { by, at }, row);
+    if (stored === 'not-pending') throw notPending(versionId);
+    if (stored === 'no-app') throw appNotFound(app.id);
+    return shownAfterWrite(app, written(stored, row, undefined, undefined), version.id, base);
   };
 
   /** The content after a write that stored `versionId`. */
@@ -833,37 +969,41 @@ export function createAppsService({
       if (outcome === 'in-use') throw new ConflictError(`App ${id} still has contents; delete them first`);
     },
 
-    listContents: async (appId, langCode, base) => {
+    listContents: async (appId, langCode, base, { proposed = false } = {}) => {
       const app = await findApp(appId);
       const rows = await repository.listContents(appId, langCode);
       const ids = rows.map((r) => r.id);
       const [revisions, live, drafts] = await Promise.all([revisionsOf(appId), repository.liveContentVersions(ids), repository.listDrafts(ids)]);
       const staleness = await stalenessOf(rows.flatMap((row) => entriesOf(app, row, live.get(row.id) ?? [])));
-      return Promise.all(
+      const contents = await Promise.all(
         rows.map(async (row) => {
           const own = live.get(row.id) ?? [];
-          const ownDrafts = drafts.get(row.id) ?? [];
           // Only a legacy (unversioned) content needs its document: does it hold references? (contract §6.6)
-          const unversioned = own.length === 0 && ownDrafts.length === 0;
-          const stored = unversioned && app.activeSchemaId !== null ? await repository.findContent(row.id) : undefined;
+          const stored = own.length === 0 && app.activeSchemaId !== null ? await repository.findContent(row.id) : undefined;
           const holds = stored !== undefined && (await storedHoldsReferences(app, stored.data));
-          return summaryView(app, revisions, row, own, holds, base, staleness, ownDrafts);
+          return summaryView(app, revisions, row, own, holds, base, staleness, drafts.get(row.id) ?? []);
         }),
       );
+      if (!proposed) return contents;
+      const pendingOf = new Map<string, AppContentDraftSummaryRecord[]>();
+      for (const d of await repository.listProposals(appId, langCode)) pendingOf.set(d.contentId, [...(pendingOf.get(d.contentId) ?? []), d]);
+      const proposals = [...pendingOf.values()].map((pending) => proposalSummary(revisions, { pending }, base));
+      return [...contents, ...proposals].sort(byContentName);
     },
 
     getContent: async (appId, contentId, base, schemaRevision, { draft = false } = {}) => {
+      const proposal = await proposalOf(appId, contentId);
+      if (proposal) {
+        const app = await findApp(appId);
+        if (!draft) throw new NotFoundError(`Content ${contentId} is a proposed document with no accepted version: read its draft with draft=true`);
+        const target = await draftTargetOf(app, contentId, schemaRevision);
+        return proposalView(app, proposal, base, await pendingDraftShown(contentId, target.id, target.revision));
+      }
       const row = await findContent(appId, contentId);
       const app = await findApp(appId);
       if (draft) {
         // As for a live version: a revision the app does not have is a 404, like one without a draft.
-        const target =
-          schemaRevision === undefined
-            ? app.activeSchemaId === null
-              ? undefined
-              : await repository.findSchemaVersionById(app.activeSchemaId)
-            : await repository.findSchemaVersion(appId, schemaRevision);
-        if (!target) throw new NotFoundError(`Content ${contentId} has no pending draft for schema revision ${String(schemaRevision ?? 'none')}`);
+        const target = await draftTargetOf(app, contentId, schemaRevision);
         return contentView(app, row, base, await pendingDraftShown(contentId, target.id, target.revision));
       }
       if (schemaRevision === undefined) return contentView(app, row, base, await defaultShown(app, contentId));
@@ -874,7 +1014,8 @@ export function createAppsService({
     },
 
     listContentVersions: async (appId, contentId) => {
-      await findContent(appId, contentId);
+      // A proposed document has drafts only (Git Issue #120).
+      if (!(await proposalOf(appId, contentId))) await findContent(appId, contentId);
       const app = await findApp(appId);
       const revisions = await revisionsOf(appId);
       const versions = (await repository.listContentVersions(contentId)).map((v) => versionSummaryView(app, revisions, v, v.live));
@@ -883,10 +1024,11 @@ export function createAppsService({
     },
 
     getContentVersion: async (appId, contentId, versionId) => {
-      const row = await findContent(appId, contentId);
+      const proposed = await proposalOf(appId, contentId);
+      const row = proposed ? undefined : await findContent(appId, contentId);
       const app = await findApp(appId);
-      const found = await repository.findContentVersion(contentId, versionId);
-      if (!found) {
+      const found = row && (await repository.findContentVersion(contentId, versionId));
+      if (!row || !found) {
         // A draft (Git Issue #120): its own table, never live, so no flags.
         const draft = await repository.findDraft(contentId, versionId);
         if (!draft) throw new NotFoundError(`Content ${contentId} has no version ${versionId}`);
@@ -929,7 +1071,10 @@ export function createAppsService({
     },
 
     prepareContentVersion: async (appId, contentId, { schemaRevision, fromVersionId }, base) => {
-      const row = await findContent(appId, contentId);
+      const newest = (await proposalOf(appId, contentId))?.pending[0];
+      // A proposed document (Git Issue #120) is copied from its draft: the newest pending one unless named.
+      const draft = newest ? await repository.findDraft(contentId, newest.id) : undefined;
+      const row = draft?.langCode ? { langCode: draft.langCode } : await findContent(appId, contentId);
       const app = await findApp(appId);
       const target = await targetOf(app, schemaRevision);
       if (!target) throw revisionUnknown(appId, schemaRevision);
@@ -939,9 +1084,9 @@ export function createAppsService({
         if (!from) throw contentVersionUnknown(fromVersionId);
         source = from;
       } else {
-        const shown = previousReleaseEditOf(row) ? undefined : await defaultShown(app, contentId);
+        const shown = draft ?? ('data' in row && !previousReleaseEditOf(row) ? await defaultShown(app, contentId) : undefined);
         // Unversioned, or an unadopted previous-release edit: the stored document (contract §8.3.2).
-        source = shown ?? { id: null, data: row.data };
+        source = shown ?? ('data' in row ? { id: null, data: row.data } : { id: null, data: {} });
       }
       const data = structuredClone(source.data);
       // As a save would check it (contract §6.5 steps 1–2), every problem listed; nothing is stored.
@@ -996,16 +1141,27 @@ export function createAppsService({
         // A legacy app without any schema version: validated against its stored schema, no content version.
         validateDocument(app, data);
       }
-      const inserted = draft && first ? await repository.insertContent(row, undefined, draftOf(first.version)) : await repository.insertContent(row, first);
+      if (draft && first) {
+        // A token's document is a proposed document: its draft and no content row, so nothing of it is served by this
+        // image or the previous one, and nothing counts it as a content until an editor accepts it (Git Issue #120).
+        const stored = await repository.insertDraft({ ...draftOf(first.version), name, langCode });
+        if (stored === 'no-app' || stored === 'not-found') throw appNotFound(appId);
+        if (stored === 'no-language') throw unknownLanguage(langCode);
+        if (stored === 'taken') throw contentNameTaken(name, langCode);
+        return proposalWritten(app, stored, base);
+      }
+      const inserted = await repository.insertContent(row, first);
       if (inserted === 'no-app') throw appNotFound(appId);
       if (inserted === 'no-language') throw unknownLanguage(langCode);
       if (inserted === 'taken') throw contentNameTaken(name, langCode);
       if ('referencesGone' in inserted) throw referencesGone(inserted);
-      if (draft && first) return contentView(app, inserted, base, await repository.findDraft(inserted.id, first.version.id));
       return first ? shownAfterWrite(app, inserted, first.version.id, base) : contentView(app, inserted, base, undefined);
     },
 
-    updateContent: async (appId, contentId, { name, langCode, data, schemaRevision, basedOnVersionId }, by, base) => {
+    updateContent: async (appId, contentId, input, by, base) => {
+      const proposal = await proposalOf(appId, contentId);
+      if (proposal) return updateProposal(await findApp(appId), contentId, proposal, input, by, base);
+      const { name, langCode, data, schemaRevision, basedOnVersionId } = input;
       let current = await findContent(appId, contentId);
       const app = await findApp(appId);
       const languageChanged = langCode !== undefined && langCode !== current.langCode;
@@ -1089,6 +1245,11 @@ export function createAppsService({
     },
 
     deleteContent: async (appId, contentId, by) => {
+      if (await proposalOf(appId, contentId)) {
+        // A proposed document: its drafts are all there is of it (Git Issue #120).
+        if ((await repository.deleteProposal(contentId)) === 'not-found') throw contentNotFound(contentId);
+        return;
+      }
       await findContent(appId, contentId);
       const outcome = await repository.deleteContent(contentId, { keepLive: isDraftWriter(by) });
       if (outcome === 'not-found') throw contentNotFound(contentId);
@@ -1096,6 +1257,7 @@ export function createAppsService({
     },
 
     acceptDraft: async (appId, contentId, versionId, by, base) => {
+      if (await proposalOf(appId, contentId)) return acceptProposal(await findApp(appId), contentId, versionId, by, base);
       let current = await findContent(appId, contentId);
       const app = await findApp(appId);
       const draft = await pendingDraftOf(contentId, versionId);
@@ -1110,11 +1272,12 @@ export function createAppsService({
       version.source = 'accepted';
       const stored = await repository.acceptDraft(contentId, draft.id, version, references, { updatedAt: at, updatedBy: by }, { by, at });
       if (stored === 'not-pending') throw notPending(versionId);
+      if (stored === 'no-app') throw appNotFound(appId);
       return shownAfterWrite(app, written(stored, current, undefined, undefined), version.id, base);
     },
 
     discardDraft: async (appId, contentId, versionId, by) => {
-      await findContent(appId, contentId);
+      if (!(await proposalOf(appId, contentId))) await findContent(appId, contentId);
       const app = await findApp(appId);
       await pendingDraftOf(contentId, versionId);
       const outcome = await repository.discardDraft(contentId, versionId, { by, at: now() });
@@ -1125,11 +1288,14 @@ export function createAppsService({
 
     publicDocument: async (contentId) => {
       const row = await repository.findContent(contentId);
+      if (!row && (await draftsOf(contentId)).some((d) => d.status === 'pending' && d.name !== null)) {
+        // A proposed document (Git Issue #120): nothing of it is served until an editor accepts a draft of it.
+        throw new CodedConflictError('CONTENT_VERSION_MISSING', `Content ${contentId} is a proposed document: no editor has accepted a draft of it yet`);
+      }
       const app = row ? await repository.findApp(row.appId) : undefined;
       if (!row || !app) throw contentNotFound(contentId);
       const live = (await repository.liveContentVersions([row.id])).get(row.id) ?? [];
-      // A content with only drafts is versioned: its stored document is a draft's and is never served (#120).
-      const versioned = live.length > 0 || (await draftsOf(row.id)).length > 0;
+      const versioned = live.length > 0;
       const summary = servedVersionOf(live, app.activeSchemaId);
       const served = summary ? await repository.liveContentVersion(row.id, summary.schemaId) : undefined;
       const active = !versioned && app.activeSchemaId !== null ? await repository.findSchemaVersionById(app.activeSchemaId) : undefined;

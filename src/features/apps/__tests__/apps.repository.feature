@@ -381,16 +381,51 @@ Feature: Apps repository contract
     And I draft the version "d3" of "Pack" for revision 1
     Then the drafts of "Pack" should be "d3 pending, d2 pending, d1 superseded"
 
-  Scenario: A content inserted with a first draft has no version, no references, and the draft's document as the mirror
+  Scenario: A proposed document is drafts and no content row: not a content, not counted, not blocking; its name must be free
     Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
-    When I insert the content "Pack" in "fr" for "Zebra" with the draft "f1" for revision 1
-    Then the write should return the content "Pack"
-    And the live versions of "Pack" should be ""
-    And the content "Pack" should mirror "f1" stamped "1.0.0"
-    And the content "Pack" should be synced
-    And the drafts of "Pack" should be "f1 pending"
-    When I delete the content "Pack"
-    Then no draft of the deleted content should remain
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
+    When I propose the document "Story" in "fr" for "Zebra" with the draft "p1" for revision 1
+    Then the write should return the draft "p1", pending
+    And the contents of "Zebra" should be "Pack (fr)"
+    And the content count of "Zebra" should be 1
+    And the readiness of revision 2 of "Zebra" should be "Pack fr missing-version"
+    And the proposals of "Zebra" should be "Story (fr) p1"
+    When I propose the draft "p2" of the proposed document "Story" for revision 1
+    Then the proposals of "Zebra" should be "Story (fr) p2"
+    And the drafts of the proposed document "Story" should be "p2 pending, p1 superseded"
+    When I propose the document "Pack" in "fr" for "Zebra" with the draft "p3" for revision 1
+    Then the write should report "taken"
+    When I propose the document "Story" in "fr" for "Zebra" with the draft "p4" for revision 1
+    Then the write should report "taken"
+    When I propose a document for an unknown app
+    Then the write should report "no-app"
+
+  Scenario: Accepting a proposed document's draft creates its content row and first live version, in one write
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And I propose the document "Story" in "fr" for "Zebra" with the draft "p1" for revision 1
+    When I accept the draft "p1" of the proposed document "Story" as the version "a1" for revision 1 referencing "grapheme g1 at /a"
+    Then the write should return the content "Story"
+    And the live versions of "Story" should be "a1 for 1"
+    And the references of the live versions of "Story" should be "a1 /a grapheme g1"
+    And the content "Story" should mirror "a1" stamped "1.0.0"
+    And the drafts of "Story" should be "p1 accepted by the reviewer"
+    And the proposals of "Zebra" should be ""
+
+  Scenario: Discarding or deleting a proposed document leaves nothing listed; a content is not a proposed document
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
+    And I propose the document "Story" in "fr" for "Zebra" with the draft "p1" for revision 1
+    And I propose the document "Tale" in "fr" for "Zebra" with the draft "t1" for revision 1
+    When I discard the draft "p1" of the proposed document "Story"
+    Then the write should return the draft "p1", discarded by the reviewer
+    And the proposals of "Zebra" should be "Tale (fr) t1"
+    When I delete the proposed document "Tale"
+    Then the write should report "deleted"
+    And the proposals of "Zebra" should be ""
+    And the drafts of the proposed document "Tale" should be ""
+    When I delete the proposed document "Pack"
+    Then the write should report "not-found"
+    And the contents of "Zebra" should be "Pack (fr)"
 
   Scenario: Accepting a pending draft stores the live version and marks the draft, in one write; a draft that is not pending is refused
     Given the app "Zebra" with the versions "1.0.0" and "2.0.0"

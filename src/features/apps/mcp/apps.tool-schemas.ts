@@ -263,6 +263,9 @@ export const contentSummaryOutputSchema = z.object({
       }),
     )
     .describe('The pending drafts, one per revision at most: versions written with a token that wait for a person to accept or discard them in the CMS. The game is never served a draft.'),
+  proposed: z
+    .boolean()
+    .describe('True for a proposed document: one a token created and no person accepted yet. It has drafts only, no version, is not a content of the app until a person accepts its draft in the CMS, and its publicUrl answers CONTENT_VERSION_MISSING. Read it with app_contents_get and draft true.'),
 });
 
 const contentVersionOutputSchema = z.object({

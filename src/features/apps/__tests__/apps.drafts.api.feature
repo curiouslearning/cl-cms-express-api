@@ -87,3 +87,36 @@ Feature: AI pre-fill lands as a draft, through the API (Git Issue #120, R-56)
     When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001"
     Then the response status should be 403
     And the error code should be "FORBIDDEN"
+
+  Scenario: A token's new document is a proposed document: listed on request, read as a draft, made a content by an editor
+    Given I use a bearer "edit" token owned by "editor@curiouslearning.org"
+    When I POST the English starter fixture as "From AI" in "en" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response status should be 201
+    And the response field "proposed" should equal true
+    And I remember the response field "id" as "story"
+    And I remember the response field "version.id" as "first"
+    When I GET "/api/public/contents/{{story}}" without credentials
+    Then the response status should be 409
+    And the error code should be "CONTENT_VERSION_MISSING"
+    Given I am not signed in
+    And I sign in with a session as an editor
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents"
+    Then the response should be a list of 1 item
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents?proposed=true"
+    Then the response should be a list of 2 items
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{story}}"
+    Then the response status should be 404
+    When I GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{story}}?draft=true"
+    Then the response status should be 200
+    And the response field "proposed" should equal true
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{story}}/versions/prepare" with:
+      """
+      { "schemaRevision": 1 }
+      """
+    Then the response status should be 200
+    And the response field "basedOnVersionId" should equal "{{first}}"
+    When I POST "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{story}}/versions/{{first}}/accept"
+    Then the response status should be 200
+    And the response field "proposed" should equal false
+    When I GET "/api/public/contents/{{story}}" without credentials
+    Then the response status should be 200

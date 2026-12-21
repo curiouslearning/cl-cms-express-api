@@ -21,10 +21,12 @@ Feature: Gameplay data tools: creating, changing, preparing, re-resolving and de
     And the result "version.draftStatus" equals "pending"
     And the result "version.served" equals false
     And the result "publicStatus" equals "missing-version"
+    And the result "proposed" equals true
     And I remember the result field "id" as "copy"
-    And the REST response of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{copy}}" without "data" matches the result apart from "bytes"
-    And the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{copy}}" equals the remembered "starter"
-    And the size of the slice "" of the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{copy}}" is the result "bytes"
+    And the REST status of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{copy}}" is 404
+    And the REST response of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{copy}}?draft=true" without "data" matches the result apart from "bytes"
+    And the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{copy}}?draft=true" equals the remembered "starter"
+    And the size of the slice "" of the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{copy}}?draft=true" is the result "bytes"
     And the app should have logged 1 "mcp tool write" line for "app_contents_create" with "contentId" equal to "{{copy}}" and ok true
     And the app should have logged 1 "mcp tool write" line for "app_contents_create" with "appId" equal to "40000000-0000-4000-8000-000000000001" and ok true
 
@@ -211,7 +213,7 @@ Feature: Gameplay data tools: creating, changing, preparing, re-resolving and de
     And the REST response of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions" has 1 item
 
   @tool:app_contents_delete
-  Scenario: Deleting a document a token created, which has only a draft, removes it; a second delete is NOT_FOUND (Git Issue #120)
+  Scenario: Deleting a proposed document (a token created it, nobody accepted it) removes it; a second delete is NOT_FOUND (Git Issue #120)
     Given an "edit" token owned by a "user"
     And I remember the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" as "starter"
     And I call the tool "app_contents_create" with {"appId":"40000000-0000-4000-8000-000000000001","name":"English – to delete","language":"en","data":{{starter}}}

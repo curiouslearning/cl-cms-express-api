@@ -713,14 +713,78 @@ export const appsRepositoryContract =
       result = await repo.insertDraft(await draftRow({ id: randomUUID(), appId: (await appNamed('Zebra')).id }, version, Number(revision), AT));
     });
 
+    /** Proposed documents (a token's create, no content row): their content id and language, by name. */
+    const proposalsMap = new Map<string, { id: string; langCode: string }>();
+    let proposalsOf: AppsRepository | undefined;
+    /** The map of this scenario's repository (each scenario has a new one). */
+    const proposalsNow = (): Map<string, { id: string; langCode: string }> => {
+      if (proposalsOf !== repo) {
+        proposalsMap.clear();
+        proposalsOf = repo;
+      }
+      return proposalsMap;
+    };
+    const proposalNamed = (name: string): { id: string; langCode: string } => {
+      const found = proposalsNow().get(name);
+      if (!found) throw new Error(`No proposed document "${name}"`);
+      return found;
+    };
+
+    const propose = async (name: string, lang: string, appName: string, draft: string, revision: string): Promise<void> => {
+      // Always a new document; the first one of a name is the one the other steps mean.
+      const id = randomUUID();
+      if (!proposalsNow().has(name)) proposalsNow().set(name, { id, langCode: lang });
+      const row = await draftRow({ id, appId: (await appNamed(appName)).id }, draft, Number(revision), tick());
+      result = await repo.insertDraft({ ...row, name, langCode: lang });
+    };
+    when(/^I propose the document "([^"]*)" in "([^"]*)" for "([^"]*)" with the draft "([^"]*)" for revision (\d+)$/, propose);
+
+    when(/^I propose the draft "([^"]*)" of the proposed document "([^"]*)" for revision (\d+)$/, async (draft: string, name: string, revision: string) => {
+      const { id, langCode } = proposalNamed(name);
+      const row = await draftRow({ id, appId: (await appNamed('Zebra')).id }, draft, Number(revision), tick());
+      result = await repo.insertDraft({ ...row, name, langCode });
+    });
+
+    when('I propose a document for an unknown app', async () => {
+      const row = await draftRow({ id: randomUUID(), appId: (await appNamed('Zebra')).id }, 'px', 1, AT);
+      result = await repo.insertDraft({ ...row, appId: randomUUID(), name: 'Lost', langCode: 'fr' });
+    });
+
+    then(/^the content count of "([^"]*)" should be (\d+)$/, async (name: string, n: string) => {
+      expect((await repo.contentCounts()).get((await appNamed(name)).id) ?? 0).toBe(Number(n));
+    });
+
+    then(/^the proposals of "([^"]*)" should be "(.*)"$/, async (name: string, expected: string) => {
+      const listed = await repo.listProposals((await appNamed(name)).id);
+      expect(listed.map((d) => `${String(d.name)} (${String(d.langCode)}) ${nameOfVersion(d.id)}`)).toEqual(list(expected));
+    });
+
+    then(/^the drafts of the proposed document "([^"]*)" should be "(.*)"$/, async (name: string, expected: string) => {
+      const { id } = proposalNamed(name);
+      const drafts = (await repo.listDrafts([id])).get(id) ?? [];
+      expect(drafts.map((d) => `${nameOfVersion(d.id)} ${reviewOf(d)}`)).toEqual(list(expected));
+    });
+
     when(
-      /^I insert the content "([^"]*)" in "([^"]*)" for "([^"]*)" with the draft "([^"]*)" for revision (\d+)$/,
-      async (name: string, lang: string, appName: string, version: string, revision: string) => {
-        const row = content((await appNamed(appName)).id, name, lang);
-        const draft = await draftRow(row, version, Number(revision), row.updatedAt);
-        result = await repo.insertContent({ ...row, data: draft.data, schemaVersion: draft.schemaVersion }, undefined, draft);
+      /^I accept the draft "([^"]*)" of the proposed document "([^"]*)" as the version "([^"]*)" for revision (\d+) referencing "(.*)"$/,
+      async (draft: string, name: string, version: string, revision: string, refs: string) => {
+        const { id, langCode } = proposalNamed(name);
+        const appId = (await appNamed('Zebra')).id;
+        const at = tick();
+        const row = { ...(await versionRow({ id, appId }, version, Number(revision), at)), source: 'accepted', basedOnVersionId: idOf(versionIds, draft) };
+        const newContent: AppContentRecord = { ...content(appId, name, langCode), id, data: row.data, schemaVersion: row.schemaVersion, createdAt: at, updatedAt: at };
+        result = await repo.acceptDraft(id, idOf(versionIds, draft), row, referencesOf(refs), { updatedAt: at, updatedBy: REVIEW.by }, REVIEW, newContent);
       },
     );
+
+    when(/^I discard the draft "([^"]*)" of the proposed document "([^"]*)"$/, async (draft: string, name: string) => {
+      result = await repo.discardDraft(proposalNamed(name).id, idOf(versionIds, draft), REVIEW);
+    });
+
+    when(/^I delete the proposed document "([^"]*)"$/, async (name: string) => {
+      const id = proposalsNow().get(name)?.id ?? (await contentNamed(name)).id;
+      result = await repo.deleteProposal(id);
+    });
 
     when(
       /^I accept the draft "([^"]*)" of "([^"]*)" as the version "([^"]*)" for revision (\d+) referencing "(.*)"$/,
@@ -752,10 +816,6 @@ export const appsRepositoryContract =
       const target = await contentNamed(name);
       const drafts = (await repo.listDrafts([target.id])).get(target.id) ?? [];
       expect(drafts.map((d) => `${nameOfVersion(d.id)} ${reviewOf(d)}`)).toEqual(list(expected));
-    });
-
-    then('no draft of the deleted content should remain', async () => {
-      expect((await repo.listDrafts([remembered])).get(remembered)).toBeUndefined();
     });
 
     then(/^the draft "([^"]*)" of "([^"]*)" should be found, "([^"]*)", with its document$/, async (version: string, name: string, status: string) => {

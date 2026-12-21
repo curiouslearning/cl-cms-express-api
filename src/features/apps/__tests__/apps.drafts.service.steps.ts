@@ -44,10 +44,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let thrown: unknown;
 
   const content = (): AppContent => answer as AppContent;
+  /** A document's id by name, a proposed document's included (Git Issue #120). */
+  /** Ids seen, so a document no longer listed (discarded or deleted) can still be asked for. */
+  const seen = new Map<string, string>();
   const idOf = async (name: string): Promise<string> => {
-    const found = (await repository.listContents(appId)).find((c) => c.name === name);
-    if (!found) throw new Error(`No document "${name}"`);
-    return found.id;
+    const found = (await service.listContents(appId, undefined, BASE, { proposed: true })).find((c) => c.name === name);
+    if (found) seen.set(name, found.id);
+    const id = found?.id ?? seen.get(name);
+    if (id === undefined) throw new Error(`No document "${name}"`);
+    return id;
   };
   const versionsOf = async (name: string): Promise<ContentVersionSummary[]> => service.listContentVersions(appId, await idOf(name));
   const draftOf = async (name: string, status: string): Promise<ContentVersionSummary> => {
@@ -89,6 +94,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     });
     answer = undefined;
     thrown = undefined;
+    seen.clear();
   });
 
   given(/^the app "([^"]*)" with the document "([^"]*)" titled "([^"]*)"$/, async (name: string, document: string, title: string) => {
@@ -121,7 +127,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^a token creates the document "([^"]*)" titled "([^"]*)"$/, async (name: string, title: string) => {
-    answer = await service.createContent(appId, { name, langCode: 'en', data: { title } }, TOKEN, BASE);
+    await attempt(() => service.createContent(appId, { name, langCode: 'en', data: { title } }, TOKEN, BASE));
   });
 
   when(/^a token re-resolves "([^"]*)"$/, async (name: string) => {
@@ -266,7 +272,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the document "([^"]*)" should not exist$/, async (name: string) => {
     expect(thrown).toBeUndefined();
-    expect((await repository.listContents(appId)).some((c) => c.name === name)).toBe(false);
+    expect((await service.listContents(appId, undefined, BASE, { proposed: true })).some((c) => c.name === name)).toBe(false);
   });
 
   then(/^the document "([^"]*)" read for its draft should show the title "([^"]*)"$/, async (name: string, title: string) => {
@@ -282,6 +288,35 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const id = await idOf(name);
     await service.discardDraft(appId, id, (await draftOf(name, 'pending')).id, EDITOR);
     await attempt(() => service.getContent(appId, id, BASE, Number(revision), { draft: true }));
+  });
+
+  then(/^the answer should be a proposed document with the public status "([^"]*)"$/, (status: string) => {
+    expect(thrown).toBeUndefined();
+    expect([content().proposed, content().publicStatus, content().versions]).toEqual([true, status, []]);
+  });
+
+  then(/^the contents of the app( with the proposed documents)? should be "(.*)"$/, async (proposed: string | undefined, expected: string) => {
+    const listed = await service.listContents(appId, undefined, BASE, { proposed: proposed !== undefined });
+    expect(listed.map((c) => (c.proposed ? `${c.name} (proposed)` : c.name))).toEqual(expected.split(', '));
+  });
+
+  then(/^the app should count (\d+) contents?$/, async (n: string) => {
+    expect((await service.getApp(appId)).contentCount).toBe(Number(n));
+  });
+
+  then('the active schema version should have no blocking content', async () => {
+    const active = (await repository.findApp(appId))?.activeSchemaId ?? '';
+    expect(await repository.readiness(appId, active)).toEqual([]);
+  });
+
+  when(/^the document "([^"]*)" is read without asking for its draft$/, async (name: string) => {
+    const id = await idOf(name);
+    await attempt(() => service.getContent(appId, id, BASE));
+  });
+
+  then(/^the public document of "([^"]*)" should fail as not found$/, async (name: string) => {
+    const id = await idOf(name);
+    expectErrorNamed(await captureError(() => service.publicDocument(id)), 'NotFoundError');
   });
 
   then('it should fail as forbidden', () => {

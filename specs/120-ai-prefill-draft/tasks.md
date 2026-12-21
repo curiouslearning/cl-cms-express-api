@@ -53,7 +53,7 @@ typecheck, `test:db` between T001 and T008); T009 and this phase fix that.
   `discardDraft`, drafts deleted with their content) under the shared contract; the service reads and writes drafts
   there; the rollback and script database scenarios name the new head and table; content copy leaves the table behind
   (`copy-plan.ts`, `copy-plan.service.feature`).
-- [ ] T011 [D] A token's create stores a proposed document (no content row): `insertDraft` for a proposed document,
+- [X] T011 [D] A token's create stores a proposed document (no content row): `insertDraft` for a proposed document,
   `listProposals`, `deleteProposal`, `acceptDraft` creating the row; the service's proposed documents (list with
   `proposed=true`, read with `draft=true`, change, delete, accept, discard, public 409); the draft filters that kept a
   draft-only content "versioned" removed; not counted by activation readiness. OpenAPI, `docs/mcp-tools.md`.

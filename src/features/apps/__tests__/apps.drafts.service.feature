@@ -25,12 +25,35 @@ Feature: AI pre-fill lands as a draft (Git Issue #120)
     Then it should fail with the code "CONTENT_INVALID"
     And the document "Levels" should list 0 pending drafts
 
-  Scenario: A token's new document has a draft and no live version; the public URL is not served
+  Scenario: A token's new document is a proposed document: drafts only, no content, not served, not listed by default
     When a token creates the document "Story" titled "From AI"
     Then the answer's version should be a "pending" draft, not live and not served
     And the answer should show the title "From AI"
+    And the answer should be a proposed document with the public status "missing-version"
     And the public document of "Story" should fail with the code "CONTENT_VERSION_MISSING"
-    And the document "Story" should have the public status "missing-version"
+    And the contents of the app should be "Levels"
+    And the contents of the app with the proposed documents should be "Levels, Story (proposed)"
+    And the app should count 1 content
+    And the active schema version should have no blocking content
+    When the document "Story" is read without asking for its draft
+    Then it should fail as not found
+
+  Scenario: A token's new document takes a name no document and no other proposed document has
+    Given a token creates the document "Story" titled "From AI"
+    When a token creates the document "Story" titled "Again"
+    Then it should fail as a conflict
+    When a token creates the document "Levels" titled "Again"
+    Then it should fail as a conflict
+
+  Scenario: A token builds on its proposed document; an editor who discards its draft leaves nothing
+    Given a token creates the document "Story" titled "First idea"
+    When a token changes "Story" to the title "Second idea"
+    Then the answer should be a proposed document with the public status "missing-version"
+    And the versions of "Story" should be "pending draft, superseded draft"
+    And the document "Story" read for its draft should show the title "Second idea"
+    When an editor discards the pending draft of "Story"
+    Then the contents of the app with the proposed documents should be "Levels"
+    And the public document of "Story" should fail as not found
 
   Scenario: A token's re-resolve is a pending draft
     When a token re-resolves "Levels"
@@ -54,7 +77,7 @@ Feature: AI pre-fill lands as a draft (Git Issue #120)
     When a token writes data to a document of a legacy app
     Then it should fail as forbidden
 
-  Scenario: A token may delete a document that has only drafts
+  Scenario: A token may delete its proposed document
     Given a token creates the document "Story" titled "From AI"
     When a token deletes "Story"
     Then the document "Story" should not exist
@@ -68,10 +91,13 @@ Feature: AI pre-fill lands as a draft (Git Issue #120)
     And the document "Levels" should list 0 pending drafts
     And the draft of "Levels" should be "accepted" by the editor
 
-  Scenario: An editor accepts a token's new document, which is then served
+  Scenario: An editor accepts a token's new document: it becomes a content, served
     Given a token creates the document "Story" titled "From AI"
     When an editor accepts the pending draft of "Story"
-    Then the public document of "Story" should have the title "From AI"
+    Then the answer's version should be live and served
+    And the public document of "Story" should have the title "From AI"
+    And the contents of the app should be "Levels, Story"
+    And the versions of "Story" should be "accepted draft, live"
 
   Scenario: An editor discards a draft: nothing else changes
     Given a token changes "Levels" to the title "From AI"
@@ -98,11 +124,9 @@ Feature: AI pre-fill lands as a draft (Git Issue #120)
     And the document "Levels" should list 1 pending draft, for revision 1
     And the public document of "Levels" should have the title "Live"
 
-  Scenario: A document with drafts shows them; the draft is read on request, and shown when nothing is live
+  Scenario: A document with drafts shows them; the draft is read on request
     Given a token changes "Levels" to the title "From AI"
     Then the document "Levels" read for its draft should show the title "From AI"
     And the document "Levels" should show the title "Live"
-    Given a token creates the document "Story" titled "Only a draft"
-    Then the document "Story" should show the title "Only a draft"
-    When the document "Story" is read for a draft of revision 1 after it is discarded
+    When the document "Levels" is read for a draft of revision 1 after it is discarded
     Then it should fail as not found

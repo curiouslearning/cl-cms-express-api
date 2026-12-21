@@ -4519,6 +4519,13 @@ paths:
           required: false
           description: Only this language (an unknown one lists nothing).
           schema: { type: string, minLength: 1, maxLength: 64 }
+        - name: proposed
+          in: query
+          required: false
+          description: >-
+            `true`: the proposed documents too (Git Issue #120), with `proposed: true`, in the same order; any other value
+            is false.
+          schema: { type: string }
       responses:
         '200':
           description: Contents.
@@ -4538,7 +4545,10 @@ paths:
         references (`{ type, id }` at `reference` fields) must exist and belong to `langCode` (422 `CONTENT_INVALID`
         with `code` `REFERENCE_NOT_FOUND` / `REFERENCE_WRONG_LANGUAGE` per path); the content version stores the
         document, its references and the resolved document. An app without any schema version (legacy) validates
-        against its stored schema and stores no content version.
+        against its stored schema and stores no content version. Git Issue #120: with a bearer token the document is a
+        proposed document instead (`proposed: true`): one pending draft and no content (no version, not listed unless
+        `proposed=true`, not counted, its public URL answers 409 `CONTENT_VERSION_MISSING`) until an editor signed in
+        with a session accepts the draft; 403 for an app without schema versions.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -4579,8 +4589,8 @@ paths:
       description: >-
         Contract §8.3: without `schemaRevision`, the served version, else the newest live version of any revision, else
         (unversioned) the stored document with `version: null`. With `schemaRevision`, the content's live version for
-        that revision (404 when it has none). A content with only drafts (Git Issue #120) shows its newest pending
-        draft. With `draft=true`, the pending draft for the revision (default the active one; 404 when it has none).
+        that revision (404 when it has none). With `draft=true`, the pending draft for the revision (default the active
+        one; 404 when it has none; Git Issue #120). A proposed document is read only with `draft=true` (404 otherwise).
       x-roles: [admin, user, contributor]
       parameters:
         - name: schemaRevision
@@ -5748,7 +5758,7 @@ components:
             the app is not linked. An engine has at most one app. Existing apps start unlinked; an admin links them.
     AppContentSummary:
       type: object
-      required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl, schemaRevision, versions, schemaOutdated, referencesOutdated, previousReleaseEdit, publicStatus, drafts]
+      required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl, schemaRevision, versions, schemaOutdated, referencesOutdated, previousReleaseEdit, publicStatus, drafts, proposed]
       properties:
         id: { type: string, format: uuid }
         appId: { type: string, format: uuid }
@@ -5775,13 +5785,20 @@ components:
         publicStatus:
           type: string
           enum: [served, legacy, not-resolved, missing-version]
-          description: 'What the public endpoint answers: 200 from a version, 200 stored document, 409 `CONTENT_NOT_RESOLVED`, 409 `CONTENT_VERSION_MISSING` (also for a content that has only drafts).'
+          description: 'What the public endpoint answers: 200 from a version, 200 stored document, 409 `CONTENT_NOT_RESOLVED`, 409 `CONTENT_VERSION_MISSING` (also for a proposed document).'
         drafts:
           type: array
           description: >-
             Git Issue #120: the pending drafts, at most one per revision, by revision ascending: versions written with a
             bearer token that a person signed in with a session has not accepted or discarded yet. Never served.
           items: { $ref: '#/components/schemas/DraftContentVersion' }
+        proposed:
+          type: boolean
+          description: >-
+            Git Issue #120: a proposed document, created with a bearer token and not accepted yet. It has drafts only (no
+            content row, no version), is listed only with `proposed=true`, read only with `draft=true`, and never counts
+            as a content of the app (counts, activation readiness, schema version usage). Accepting its draft makes it a
+            content with the same id.
     DraftContentVersion:
       type: object
       required: [id, schemaRevision, schemaVersion, createdAt, createdBy]

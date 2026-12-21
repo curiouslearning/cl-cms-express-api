@@ -220,6 +220,8 @@ export type NoLanguage = 'no-language';
 export type NotPending = 'not-pending';
 /** A delete that keeps live contents found a live version (Git Issue #120). */
 export type HasLive = 'live';
+/** A proposed document's drafts were deleted (Git Issue #120). */
+export type Deleted = 'deleted';
 
 /** Who accepted or discarded a draft, and when (Git Issue #120). */
 export interface DraftReview {
@@ -231,7 +233,7 @@ const byId = (a: { id: string }, b: { id: string }): number => compareText(a.id,
 
 /** List orders shared by every implementation: the root collation, never the host's locale (spec 068), then id. */
 export const byAppName = (a: AppRecord, b: AppRecord): number => compareText(a.name, b.name) || byId(a, b);
-export const byContentName = (a: AppContentSummaryRecord, b: AppContentSummaryRecord): number =>
+export const byContentName = (a: Pick<AppContentSummaryRecord, 'name' | 'langCode' | 'id'>, b: Pick<AppContentSummaryRecord, 'name' | 'langCode' | 'id'>): number =>
   compareText(a.name, b.name) || compareText(a.langCode, b.langCode) || byId(a, b);
 
 /** Usages: by app name, content name, language, then schema revision. */
@@ -361,12 +363,7 @@ export interface AppsRepository {
    * versioned app), also stores the content's first content version and its references, the mirror (`data`,
    * `schemaVersion`) from that version. `syncedAt` is set to `updatedAt` (this release wrote the row).
    */
-  insertContent: (
-    row: AppContentRecord,
-    first?: FirstContentVersion,
-    /** Instead of `first` (Git Issue #120): the content's first draft, stored pending; the row holds its document. */
-    draft?: NewContentDraft,
-  ) => Promise<AppContentRecord | NoApp | NoLanguage | Taken | ReferencesGone>;
+  insertContent: (row: AppContentRecord, first?: FirstContentVersion) => Promise<AppContentRecord | NoApp | NoLanguage | Taken | ReferencesGone>;
   /**
    * A changed `langCode` must name an existing language. An empty patch returns the content unchanged; any other
    * patch also sets `syncedAt` to the resulting `updatedAt`, unless it sets `syncedAt` itself.
@@ -397,18 +394,26 @@ export interface AppsRepository {
   // Drafts (Git Issue #120): their own table; no read of the versions above ever sees one ---------------------------
 
   /**
-   * Stores a pending draft, atomically: the content exists; an earlier pending draft of the same (content, schema
-   * version) becomes `superseded`. Neither the content row, its mirror, its versions nor any reference row changes.
+   * Stores a pending draft, atomically: an earlier pending draft of the same (content, schema version) becomes
+   * `superseded`. Neither a content row, its mirror, its versions nor any reference row changes. A draft of a content
+   * (`name` null): the content exists (`not-found`). A draft of a proposed document (`name` and `langCode` set, a
+   * token's create): no content has its id, the app and the language exist, and no content and no other proposed
+   * document with a pending draft has that name in that language (`taken`).
    */
-  insertDraft: (draft: NewContentDraft) => Promise<AppContentDraftRecord | NotFound>;
+  insertDraft: (draft: NewContentDraft) => Promise<AppContentDraftRecord | NotFound | NoApp | NoLanguage | Taken>;
   /** A draft of the content, any status, with its document. */
   findDraft: (contentId: string, draftId: string) => Promise<AppContentDraftRecord | undefined>;
   /** Per content, its drafts of every status, newest first, without documents; contents without drafts are absent. */
   listDrafts: (contentIds: readonly string[]) => Promise<Map<string, AppContentDraftSummaryRecord[]>>;
+  /** An app's proposed documents (no content row): their pending drafts, newest first; optionally one language only. */
+  listProposals: (appId: string, langCode?: string) => Promise<AppContentDraftSummaryRecord[]>;
+  /** Deletes the drafts of a proposed document; `not-found` when it has none or has a content row. */
+  deleteProposal: (contentId: string) => Promise<Deleted | NotFound>;
   /**
    * Accepts a pending draft: in one write, the draft must be pending (`not-pending` otherwise; one of the content's,
    * `not-found` otherwise), `version` is stored as `insertContentVersion` stores one, and the draft becomes `accepted`
-   * with the review. A refused write changes nothing.
+   * with the review. A refused write changes nothing. For a proposed document `newContent` is its content row, inserted
+   * with the version as its first (`insertContent`'s rules).
    */
   acceptDraft: (
     contentId: string,
@@ -417,7 +422,8 @@ export interface AppsRepository {
     references: NewReference[],
     patch: ContentVersionPatch,
     review: DraftReview,
-  ) => Promise<AppContentRecord | NotFound | NotPending | NoLanguage | Taken | ReferencesGone>;
+    newContent?: AppContentRecord,
+  ) => Promise<AppContentRecord | NotFound | NotPending | NoApp | NoLanguage | Taken | ReferencesGone>;
   /** A pending draft becomes `discarded` with the review. */
   discardDraft: (contentId: string, draftId: string, review: DraftReview) => Promise<AppContentDraftRecord | NotFound | NotPending>;
 

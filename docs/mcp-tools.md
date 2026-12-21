@@ -830,7 +830,8 @@ game is served. An unknown app, or one without a schema yet, is `NOT_FOUND`, poi
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{ appId, language? }`: REST's `?lang=`, named `language`, matched exactly. Returns `{ contents }`: the array
-`GET /api/apps/:id/contents` returns, without the documents. An unknown app is `NOT_FOUND`, pointing to `apps_list`.
+`GET /api/apps/:id/contents?proposed=true` returns, without the documents: the proposed documents (Git Issue #120,
+`proposed: true`, created with a token and not accepted yet) are listed too. An unknown app is `NOT_FOUND`, pointing to `apps_list`.
 
 ### `app_contents_get`
 
@@ -838,9 +839,9 @@ Input `{ appId, language? }`: REST's `?lang=`, named `language`, matched exactly
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{ appId, contentId, schemaRevision?, path?, draft? }`. The document as `GET /api/apps/:id/contents/:contentId`
-returns it: the version the game is served, else the newest live one, else (a document with only drafts) its newest
-pending draft (`schemaRevision` picks that revision's live version; `draft: true` its pending draft, as `?draft=true`;
-`drafts` lists the pending ones). `data`
+returns it: the version the game is served, else the newest live one (`schemaRevision` picks that revision's live
+version; `draft: true` its pending draft, as `?draft=true`; `drafts` lists the pending ones). A proposed document is
+read only with `draft: true` (`NOT_FOUND` otherwise). `data`
 is the value at `path`, and `path`, `type`, `bytes`, `limitBytes` and `truncated` are added; above the limit, `outline`,
 `count` and `hint` take the place of `data`. A pointer that names nothing is `NOT_FOUND`, saying what is there instead;
 one that is not a pointer is `VALIDATION`. An unknown document, or one without a version for `schemaRevision`, is
@@ -867,9 +868,12 @@ nothing is saved (`/api/mcp` itself takes 8 MB bodies).
 - **Annotations**: readOnly=false, destructive=false, idempotent=false
 
 Input `{ appId, name, language, data, schemaRevision? }`: the `POST /api/apps/:id/contents` body, with `language` for
-`langCode`. `data` is the whole document; it gets its first version for the target revision (the active one by
-default), as a pending draft: the document exists, but its public URL answers 409 `CONTENT_VERSION_MISSING` until a
-person accepts the draft. Returns the new document as `GET .../contents/:contentId` would, without `data`, with `bytes`.
+`langCode`. `data` is the whole document, checked for the target revision (the active one by default) and stored as a
+pending draft of a **proposed document** (`proposed: true`, Git Issue #120): no content and no version exist yet, so
+the app's document count, schema activation and Publish do not see it, `app_contents_list` lists it, and its public
+URL answers 409 `CONTENT_VERSION_MISSING` until a person accepts the draft, which makes it a document with the same
+id. Its name must be free among the app's documents and proposed documents in that language (`CONFLICT`). Returns the
+new document as `GET .../contents/:contentId?draft=true` would, without `data`, with `bytes`.
 
 ### `app_contents_update`
 
@@ -878,7 +882,8 @@ person accepts the draft. Returns the new document as `GET .../contents/:content
 
 Input `{ appId, contentId, name?, language?, data?, path?, value?, schemaRevision?, basedOnVersionId? }`: REST's PATCH
 rules, with a token's limits above. `data` writes one new version (a pending draft) for the target revision; a rename
-alone writes none; a language change is `FORBIDDEN`. Instead of `data`, `path` and `value` change one value (D16, PIN
+alone writes none; a language change is `FORBIDDEN`. On a proposed document every change is a new draft of it (a
+rename too). Instead of `data`, `path` and `value` change one value (D16, PIN
 P5): the tool reads the pending draft for the same `schemaRevision` when there is one (so path changes add up in one
 draft), else the document as `app_contents_get` shows it, replaces the value at `path` (which must already be there: a path change never
 adds; `""` is refused, send `data`), and saves the whole document, checked like any save, with `basedOnVersionId` set

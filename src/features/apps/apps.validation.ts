@@ -64,7 +64,14 @@ export const contentParamsSchema = z.object({ id: z.uuid(), contentId: z.uuid() 
 export const publicContentParamsSchema = z.object({ contentId: z.uuid() });
 
 /** `?lang=` narrows a content list to one language (an unknown one lists nothing); other parameters are ignored. */
-export const contentListQuerySchema = z.object({ lang: z.string().trim().min(1).max(64).optional() });
+export const contentListQuerySchema = z.object({
+  lang: z.string().trim().min(1).max(64).optional(),
+  /** `?proposed=true`: the proposed documents too (Git Issue #120); any other value is false. */
+  proposed: z
+    .string()
+    .optional()
+    .transform((value) => value === 'true'),
+});
 
 const langCode = z.string().trim().min(1, 'Language code is required').max(64);
 const data = jsonObject('The content document');
