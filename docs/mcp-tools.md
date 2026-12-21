@@ -24,7 +24,7 @@ A failing call answers `{ isError: true, code, message, details? }`; the message
 
 | Code | Meaning |
 |---|---|
-| `VALIDATION` | The input is wrong; `details` lists each Zod issue with its path. |
+| `VALIDATION` | The input is wrong; `details` lists each Zod issue with its path. Text holding U+0000 (NUL) anywhere in the input is refused before the schema check, `details` naming each place, and the tool does not run (Git Issue #149). |
 | `NOT_FOUND` | No such tool, asset, app or document, or nothing at a JSON pointer. |
 | `CONFLICT` | The state does not allow it (a duplicate, a changed library, a plan with conflicts). |
 | `REFERENCED` | The asset is still used; `details` has `contentCount` and `usages` (at most 50, `truncated: true` when there are more; left out when they cannot be read). |
@@ -409,8 +409,9 @@ Returns `{ removed: true }`.
 - **Annotations**: readOnly=false, destructive=false, idempotent=true
 
 Input `{ id }` or `{ key }` of a grapheme, `mimeType` (`image/png`, `image/jpeg`, `image/webp`) and `dataBase64` (at most
-5 MB decoded). Any other asset type is VALIDATION. Returns the grapheme as `library_get_asset` does, with
-`detail.hasImage: true`.
+5 MB decoded). Any other asset type is VALIDATION. The same checks as the REST upload apply: accepted type, not empty,
+bytes that match the type (a text file labelled PNG is refused, Git Issue #149). Returns the grapheme as
+`library_get_asset` does, with `detail.hasImage: true`. Nothing is stored when a check fails.
 
 ### `library_remove_image`
 

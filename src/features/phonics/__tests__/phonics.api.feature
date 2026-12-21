@@ -897,6 +897,15 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
       | audio/ogg  | audio/webm | /api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio                |
       | audio/webm | audio/mpeg | /api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio                |
 
+  Scenario: A picture whose bytes are not its declared type is refused with 415, and the letter keeps no picture (Git Issue #149)
+    Given I am signed in as an editor
+    When I PUT a "image/png" file with "text/plain" content to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 415
+    And the error code should be "UNSUPPORTED_MEDIA_TYPE"
+    And the error message should mention "image/png"
+    When I GET "/api/graphemes/10000000-0000-4000-8000-000000000001"
+    Then the response field "hasImage" should equal false
+
   Scenario: Replacing an MP3 with a WAV deletes the MP3
     Given I am signed in as an editor
     When I PUT a "audio/mpeg" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"

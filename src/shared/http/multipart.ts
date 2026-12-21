@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import busboy from 'busboy';
 import type { Request } from 'express';
-import { BadRequestError, PayloadTooLargeError, UnsupportedMediaTypeError } from './errors';
+import { BadRequestError, PayloadTooLargeError, UnsupportedMediaTypeError, ValidationError, type ValidationIssue } from './errors';
+import { hasNul, MAX_NUL_PLACES, NUL_FILE_NAME_MESSAGE, NUL_IN_BODY, NUL_MESSAGE } from './nul';
 
 export interface MultipartLimits {
   /** Accepted file fields and the byte limit of each; any other file field is refused. */
@@ -62,16 +63,22 @@ export function parseMultipart(req: Request, limits: MultipartLimits): Promise<P
     const open: { stream: NodeJS.ReadableStream & { destroy: (error?: Error) => void }; out: { destroy: () => void } }[] = [];
     let failure: Error | undefined;
     let settled = false;
+    // U+0000 in a text field or a file name (Git Issue #149): Postgres text cannot hold it, and the mount's NUL check
+    // sees no multipart body. Refused once the body is read, after any other failure, so the files are removed as usual.
+    const nulPlaces: ValidationIssue[] = [];
 
     const fail = (error: Error): void => {
       failure ??= error;
+    };
+    const noteNul = (place: ValidationIssue): void => {
+      if (nulPlaces.length < MAX_NUL_PLACES) nulPlaces.push(place);
     };
 
     const finish = (): void => {
       if (settled) return;
       settled = true;
       void Promise.allSettled(writes).then(() => {
-        const error = failure;
+        const error = failure ?? (nulPlaces.length > 0 ? new ValidationError(NUL_IN_BODY, nulPlaces) : undefined);
         if (error) {
           void cleanup().then(() => {
             reject(error);
@@ -102,10 +109,12 @@ export function parseMultipart(req: Request, limits: MultipartLimits): Promise<P
 
     parser.on('field', (name, value, info) => {
       if (info.valueTruncated) fail(new PayloadTooLargeError(`Field "${name}" is too long`));
+      if (hasNul(value)) noteNul({ path: [name], message: NUL_MESSAGE });
       fields[name] = value;
     });
 
     parser.on('file', (field, stream, info) => {
+      if (hasNul(info.filename)) noteNul({ path: [field], message: NUL_FILE_NAME_MESSAGE });
       const limit = limits.files[field];
       if (limit === undefined || field in files) {
         fail(new BadRequestError(limit === undefined ? `Unexpected file field "${field}"` : `Duplicate file field "${field}"`));

@@ -52,15 +52,33 @@ const AUDIO_SIGNATURES: Record<string, (head: Uint8Array) => boolean> = {
   'audio/webm': (head) => head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3,
 };
 
+/** Does the file's first bytes (at least 12 are read) look like the image type? (Git Issue #149) */
+const IMAGE_SIGNATURES: Record<string, (head: Uint8Array) => boolean> = {
+  // The eight-byte PNG signature: 0x89, "PNG", CR LF, SUB, LF.
+  'image/png': (head) => head[0] === 0x89 && startsWith(head, 1, 'PNG\r\n\x1a\n'),
+  // The start-of-image marker and the first marker's 0xFF.
+  'image/jpeg': (head) => head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff,
+  'image/webp': (head) => startsWith(head, 0, 'RIFF') && startsWith(head, 8, 'WEBP'),
+};
+
+const checkContent = (signatures: Record<string, (head: Uint8Array) => boolean>, type: MediaType, head: Uint8Array): void => {
+  const matches = signatures[type.contentType];
+  if (matches === undefined || !matches(head)) {
+    throw new UnsupportedMediaTypeError(`The file's content is not ${type.contentType}: its first bytes do not match that format`);
+  }
+};
+
 /**
  * Refuses (415) an audio file whose first bytes do not match its declared type, so a renamed or mislabelled file is
  * never stored. `type` comes from `mediaType('audio', ...)`; `head` is `UploadedFile.head`.
  */
 export function checkAudioContent(type: MediaType, head: Uint8Array): void {
-  const matches = AUDIO_SIGNATURES[type.contentType];
-  if (matches === undefined || !matches(head)) {
-    throw new UnsupportedMediaTypeError(`The file's content is not ${type.contentType}: its first bytes do not match that format`);
-  }
+  checkContent(AUDIO_SIGNATURES, type, head);
+}
+
+/** The same for a picture (Git Issue #149): `type` comes from `mediaType('image', ...)`. */
+export function checkImageContent(type: MediaType, head: Uint8Array): void {
+  checkContent(IMAGE_SIGNATURES, type, head);
 }
 
 /** The accepted content types of a kind, for messages. */

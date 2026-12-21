@@ -1,7 +1,7 @@
 import { BadRequestError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
 import type { UploadedFile } from '@/shared/http/multipart';
 import { fileFingerprint } from '@/shared/data/fingerprint';
-import { acceptedTypes, checkAudioContent, DEFAULT_MEDIA_LIMIT, mediaType, type MediaKind, type MediaType } from '@/shared/http/media-types';
+import { acceptedTypes, checkAudioContent, checkImageContent, DEFAULT_MEDIA_LIMIT, mediaType, type MediaKind, type MediaType } from '@/shared/http/media-types';
 import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
 import type { PhonicsRepository } from './phonics.repository';
 import type { PhonicsService } from './phonics.service';
@@ -46,7 +46,9 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
     const type = mediaType(kind, file.mimeType);
     if (!type) throw new UnsupportedMediaTypeError(`"${file.mimeType}" is not an accepted ${kind} type (${acceptedTypes(kind)})`);
     if (file.size === 0) throw new BadRequestError('The uploaded file is empty');
+    // The first bytes must be those of the declared type: audio since spec 019 T021, pictures since Git Issue #149.
     if (kind === 'audio') checkAudioContent(type, file.head);
+    else checkImageContent(type, file.head);
     return type;
   };
 

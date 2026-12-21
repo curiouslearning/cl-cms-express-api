@@ -553,6 +553,9 @@ back to revision 1 again records revision 4; the publish scenario asserts "Publi
 | `mcp.wiring.mcp.feature` | 3 | test, db | R-38 |
 | `mcp.writebucket.api.feature` | 1 | test, db | R-38 |
 
+`mcp.wiring.mcp.feature` also shows a tool's input holding U+0000 refused as `VALIDATION` before the tool runs, with
+nothing stored (`languages_create`, Git Issue #149).
+
 `mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (69) and a scenario
 tagged `@tool:<name>`, and the reverse; no tool may promote, demote, publish, upload a pack or reload a schema, and
 only `admin` tools write schema apps (Git Issue #113). The `admin` level (an `edit` token whose owner is an admin)
@@ -569,6 +572,10 @@ capped one).
 | `mcp-oauth.flow.api.feature` | 8 (1 outline) | test, db | R-39 |
 | `mcp-oauth.repository.feature` | 9 | test, db | R-39 |
 | `mcp-oauth.service.feature` | 27 (5 outlines) | test | R-39 |
+
+`mcp-oauth.api.feature` shows U+0000 refused in each endpoint's own shape: a registration (`invalid_client_metadata`),
+a token request form (`invalid_request`) and the authorize request (the 400 page), where it used to answer 500 on
+Postgres (Git Issue #149).
 
 ## 29. Game developer spec (R-40) · 32 scenarios [auto]
 
@@ -608,9 +615,12 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 | `cors-and-security.api.feature` | 13 (1 outline) | test, db | R-45 |
 | `error-handling.service.feature` | 15 | test | R-41 |
 | `logging.api.feature` | 13 (7 outlines) | test, db | R-45 |
+| `logging.db.feature` | 1 | db | R-45 |
 | `logging.service.feature` | 17 (10 outlines) | test | R-45 |
 | `media-types.service.feature` | 2 (2 outlines) | test | R-11 |
-| `multipart.service.feature` | 5 | test | R-11, R-18 |
+| `multipart.service.feature` | 5 | test | R-11, R-18, R-41 |
+| `nul.api.feature` | 4 | test, db | R-41 |
+| `nul.service.feature` | 4 (2 outlines) | test | R-41 |
 | `rate-limit.api.feature` | 6 | test, db | R-45 |
 
 `contract.feature` compares the mounted app with `docs/openapi.yaml`: every mounted route documented and the reverse,
@@ -621,6 +631,24 @@ of the revisions codes alone). The codes are read from every file under `src/` o
 first string an error's constructor or the error handler's `envelope` gets) and from the error handler's own codes;
 an outline checks that the search finds a code in any quotes, after a status number or variable, over several lines and
 in the handler's `envelope`, and finds nothing where no code is written.
+
+U+0000 (Git Issue #149): `nul.service.feature` proves the rule once, on the helper: it finds the character in strings
+and keys at any depth, names each place relative to the value (at most 20, in document order), lets other control
+characters through, and checks a value nested 100 000 levels deep without running out of stack; on the middleware, the
+URL path is refused only for an escaped NUL (`%00`, while `%2500`, the text `%00`, passes). `nul.api.feature`
+proves the REST wiring: a body field (and nothing is created), a body under `/api/apps`, which its mount's own parser
+reads (so the check must come after it), a query value, the URL path and an upload's multipart text field (`POST
+/api/content-items`) answer `400 VALIDATION_ERROR` with the part and the places, and the access guard answers first. Under `npm run test:db` these run on Postgres, where a NUL used to answer 500. A multipart body is
+not parsed before its route, so `multipart.service.feature` proves its rule: a text field or a file name holding
+U+0000 is refused, naming the field, and no temporary file remains. MCP's and OAuth's wiring is in sections 27 and 28.
+
+Database errors in the log (Git Issue #149): `logging.service.feature` builds one from the real classes (drizzle's
+`DrizzleQueryError` around a pg `DatabaseError` with a table, column, constraint, detail and hint) and finds only the
+name and codes in its fields and in any log field it is placed in; the older scenario with a fake shape stays.
+`logging.db.feature` logs a query that really fails on Postgres and finds its SQLSTATE code and not its parameter.
+
+`media-types.service.feature` checks the picture signatures (PNG, JPEG, WebP) next to the audio ones (Git Issue #149);
+the 415 is wired once in `phonics.api.feature` and once in `library.image.mcp.feature` (a row of its refusal outline).
 
 ## 32. Configuration and environment (R-01, R-45) · 83 scenarios in `src/config/__tests__/` [auto]
 
@@ -819,7 +847,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-08 | §11 `languages.api`, `languages.write.mcp`, `languages.tools.service`; `seed-language-from-template.service.feature`; template ports in phonics and library |
 | R-09 | §11 `languages.api`, `languages.service`; `language-references`, `language-delete-dependents.db`; `library.uitexts.api` and `.repository` (a language with UI text) |
 | R-10 | §12 phonics; §13 library writes, keys, repositories; `register-library.*`, `registry.db` |
-| R-11 | `phonics.api`, `phonics.public-audio.api`; `library.*.audio.api`, `library.public-audio.api` and `apps.reference-kinds.api` (public syllable and sentence audio, Git Issue #114), `library.audio.mcp`, `library.image.mcp`; `media-types.service`, `multipart.service`; object store |
+| R-11 | `phonics.api`, `phonics.public-audio.api`; `library.*.audio.api`, `library.public-audio.api` and `apps.reference-kinds.api` (public syllable and sentence audio, Git Issue #114), `library.audio.mcp`, `library.image.mcp`; `media-types.service` (picture signatures too, Git Issue #149), `multipart.service`; object store |
 | R-12 | `phonics.usages.api`, `library.usedby.api`, `library.*.audio.api` (usages), `library.references.service`, `reference-guard` (syllables and sentences too, review of pull request #134); `apps.reference-kinds.api` (usages and the `REFERENCED` guard of syllables and sentences, Git Issue #114) |
 | R-13 | `library.read.api`, `library.detail.api`, `library.read.mcp`, `library.service`, `collation.service`; `library.uitexts.api` (UI text in the lists and the summary). The web app's current-language choice: web repo |
 | R-14 | `library.snapshots.*`, `fingerprint.service`; `library.uitexts.api` (UI text in snapshots) |
@@ -849,11 +877,11 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (69 tools; the admin tools in `apps.admin.mcp` and `requirements.write.mcp`); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
-| R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature |
+| R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature; U+0000 refused (Git Issue #149): `nul.service`, `nul.api`, `mcp.wiring.mcp`, `mcp-oauth.api` |
 | R-42 | Partly: per-feature scenarios that check who and when fields (uploads, snapshots, overrides, activations, revisions, requirements versions, user removal); the audit log of Publish and rollback in §47 (R-54). No test that every write is logged (Git Issue #118) |
 | R-43 | Not automated |
 | R-44 | §34 migrations, rollback, scripts, client, start-up (with the manifests change-over, `startup.db`); §46 `game-manifests.adopt.service`; `repositories.*`, `data-source.service`; `apps.mirror.api`, `apps.startup.api`, `languages.defaults.db` |
-| R-45 | §30 health; §31 CORS, the `Origin` check (`origin.api`), security headers, logging, rate limits; §32 config; §35 container, shutdown, CI scripts, workflows; CI jobs (section 5). The deploy itself: cl-cms-infra-tofu, not this repo |
+| R-45 | §30 health; §31 CORS, the `Origin` check (`origin.api`), security headers, logging (database errors without values: `logging.service`, `logging.db`, Git Issue #149), rate limits; §32 config; §35 container, shutdown, CI scripts, workflows; CI jobs (section 5). The deploy itself: cl-cms-infra-tofu, not this repo |
 | R-46 | Not applicable to the API: web repo (`cl-cms-react-app`) TESTSPEC |
 | R-47 | §13 `library.uitexts.api` (import, translations, keys, recordings), `.repository`, `.service`, `.mcp`; `rollback.db` (0033); `language-assets.service`, `requirements.*` and `v2-format.drift` keep the game types only |
 | R-48 | §13 `library.uitexts.review.api` (draft, approve, out of date, audit), `.service`, `.mcp` (drafts only) |

@@ -24,3 +24,12 @@ Feature: The MCP registry is wired into the app
     And an "edit" token owned by an "admin"
     And the token's owner is removed
     Then the token should authenticate to nothing
+
+  Scenario: A NUL in a tool's input is refused before the tool runs, and nothing is stored (Git Issue #149)
+    Given an "edit" token owned by an "admin"
+    When I call the tool "languages_create" with {"code":"zz-nul","displayName":"x\u0000y"}
+    Then the result is an error "VALIDATION"
+    And the error message should include "The input contains the NUL character (U+0000), which text cannot hold. Fix the input"
+    And the error details should include "displayName"
+    When I call the tool "languages_get" with {"code":"zz-nul"}
+    Then the result is an error "NOT_FOUND"

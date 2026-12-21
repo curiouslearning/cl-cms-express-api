@@ -758,14 +758,21 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     'audio/webm': [0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0, 0, 0, 0],
   };
 
+  /** The first bytes of each accepted image format (the server checks them too, Git Issue #149). */
+  const IMAGE_HEADERS: Record<string, number[]> = {
+    'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    'image/jpeg': [0xff, 0xd8, 0xff, 0xe0],
+    'image/webp': [0x52, 0x49, 0x46, 0x46, 0x24, 0, 0, 0, 0x57, 0x45, 0x42, 0x50],
+  };
+
   /** The bytes of the last media upload, to compare with what a GET returns. */
   let lastMedia: Buffer | undefined;
 
   /** Deterministic bytes: a size and a type give the same content every time. */
   const mediaBytes = (contentType: string, size: number, contentOf = contentType): Buffer => {
     const body = Array.from({ length: size }, (_, i) => (i * 31 + contentType.length * 7) % 256);
-    // Audio files start with the real header of their format (the server checks it); other types are opaque bytes.
-    const header = AUDIO_HEADERS[mediaType('audio', contentOf)?.contentType ?? ''] ?? [];
+    // Audio and image files start with the real header of their format (the server checks it); other types are opaque bytes.
+    const header = AUDIO_HEADERS[mediaType('audio', contentOf)?.contentType ?? ''] ?? IMAGE_HEADERS[mediaType('image', contentOf)?.contentType ?? ''] ?? [];
     return Buffer.from([...header, ...body.slice(header.length)].slice(0, Math.max(size, 0)));
   };
 
@@ -1332,6 +1339,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     const message = (last().body as ErrorBody).error.message;
     expect(message).toMatch(new RegExp(pattern));
     expect(message).not.toMatch(/static\/|zips\/|[0-9a-f]{8}-[0-9a-f]{4}-/);
+  });
+
+  // Git Issue #149: a feature file cannot hold U+0000, so the step adds the named field holding one ("e", NUL, "n").
+  when(/^I upload to "([^"]*)" with the field "([^"]*)" holding a NUL and:$/, async (url: string, name: string, rows: { field: string; value: string }[]) => {
+    await upload(url, [...rows, { field: name, value: 'e\u0000n' }]);
   });
 
   when(/^I upload to "([^"]*)" with:$/, async (url: string, rows: { field: string; value: string }[]) => {
