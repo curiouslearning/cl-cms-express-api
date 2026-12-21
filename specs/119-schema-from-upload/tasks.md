@@ -83,10 +83,11 @@ service feature, the HTTP shape and wiring in API scenarios.
 - [X] T010 Fix T002: the migration scenarios know head `0040_app-schema-proposals` (`rollback.db.feature`,
   `scripts.db.feature`, 41 migrations, 43 tracking rows) and a new rollback scenario proves the down's table guard;
   `docs/migrations.md`, DEVSPEC section 33 (41 migrations) and TESTSPEC section 34 follow.
+- [X] T011 Fix T010: the DEVSPEC fragment names section 33's migration count.
 
 ## Dependencies and parallel work
 
-No task runs in parallel (one agent, shared files). T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010.
+No task runs in parallel (one agent, shared files). T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011.
 
 ## Implementation strategy
 
