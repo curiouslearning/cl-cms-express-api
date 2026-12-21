@@ -48,6 +48,6 @@ the pull request is the full run.
 - [X] T006 DEVSPEC: 21.1, 21.2 (the overrides service writes only the manifest, the builder always reads it, the games
   not in the manifest), 39 and 39.4 (the dual write is over; rows read only by the change-over; the drop is later), the
   table's row in the data model; fragment `124-devspec.md`.
-- [ ] T007 TESTSPEC: section 21's rows (overrides service, api, write.mcp, load, assemble), section 46 (the
+- [X] T007 TESTSPEC: section 21's rows (overrides service, api, write.mcp, load, assemble), section 46 (the
   `expand.db` row removed), R-30's coverage row, the paragraph on tests added and removed; fragment `124-testspec.md`.
   Counts left to the stamp.

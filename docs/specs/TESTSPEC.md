@@ -472,6 +472,18 @@ runs that tool on a fake check (per-type sums, the cap, a book's app entry).
 | `language-apps.repository.feature` | 10 | test, db | R-30 |
 | `language-apps.write.mcp.feature` | 16 (1 outline) | test, db | R-30, R-38 |
 
+Git Issue #124 (`specs/124-apps-tab-manifest-view`): the Apps tab and the language app tools write the language
+manifest and nothing else. `language-apps.overrides.service` runs over the language manifests made by the change-over,
+with the builder wired to them as in `src/app.ts`: its eleven scenarios of override rows go with the dual write, two are
+added (a blank or null title brings the default back; no change writes an old override row) and five are rewritten (an
+app not in the list is not found even with an old row; a refused order leaves the manifest; removed and back with the
+default title; reset; switching, retitling and ordering). `language-apps.api` loses the two scenarios of rows for apps
+whose packs are gone and checks the stored language manifest instead of rows (nine rewritten); `language-apps.write.mcp`
+does the same (thirteen rewritten). `language-apps.assemble.service` adds one (a game not in the manifest shows its
+default title and no order, whatever an old row says); `language-apps.load.service` builds with each language's
+manifest (two rewritten). §46's `game-manifests.expand.db` (the previous image's list) is removed. 3 scenarios added,
+14 removed, 29 rewritten.
+
 ## 22. v2 file format (R-31) · 42 scenarios [auto]
 
 All pure module checks.
@@ -1233,7 +1245,6 @@ yet). Placed after section 45 because sections are never renumbered; the change 
 | `src/features/game-manifests/__tests__/game-manifests.adopt.service.feature` | 17 | test | R-44, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.api.feature` | 17 (2 outlines) | test, db | R-02, R-41, R-52, R-53 |
 | `src/features/game-manifests/__tests__/game-manifests.mcp.feature` | 5 | test, db | R-38, R-52 |
-| `src/features/game-manifests/__tests__/game-manifests.expand.db.feature` | 1 | db | R-30, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.pin-lock.db.feature` | 4 | db | R-19, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.qa.service.feature` | 6 (1 outline) | test | R-55 |
 | `src/features/game-manifests/__tests__/game-manifests.state.db.feature` | 1 | db | R-44, R-55 |
@@ -1254,7 +1265,7 @@ Pull request 2 (`121-manifests-publish`) changes the counts to repository 15 (a 
 25 (a missing language manifest made when read), adopt 15 (the one-time refresh of untouched language manifests, four
 scenarios; Publish from fresh manifests writes the same bytes as from the app lists, over the fixtures and 300 seeded
 random sets) and the new `expand.db` (after Apps tab edits the previous image's automatic list equals the language
-manifest; it fails without the order write). Elsewhere it adds: §15 content items (pinned versions refused before the
+manifest; it fails without the order write; Git Issue #124 removed it with the dual write it checked). Elsewhere it adds: §15 content items (pinned versions refused before the
 live check, `force` included; clean-up keeps them; `pinnedBy` over REST and MCP), §19 (`requirements_list_missing`'s
 app entry from the manifest), §20 (the asset set follows the manifest), §21 language apps (the list is the manifest,
 the Apps tab and the tools write it, reset keeps the place, removed and back on, a lost manifest recovered), §24

@@ -1,0 +1,1 @@
+- George Dzavashvili — The Apps tab and the language app tools write the language manifest only (Git Issue #124): section 21 rewrites the overrides service, API and write tool scenarios over the language manifest and adds one assemble scenario, and section 46 drops game-manifests.expand.db; 3 scenarios added, 14 removed, 29 rewritten.
