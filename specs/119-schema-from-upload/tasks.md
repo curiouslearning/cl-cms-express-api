@@ -33,7 +33,7 @@ service feature, the HTTP shape and wiring in API scenarios.
 
 ## Phase 2: Foundation
 
-- [ ] T001 [US2] The strict reader. Write `src/features/apps/__tests__/apps.package.service.feature` (+ steps) with
+- [X] T001 [US2] The strict reader. Write `src/features/apps/__tests__/apps.package.service.feature` (+ steps) with
   real ZIPs (`test/support/zip-fixtures.ts`): no file → undefined; at the root and one folder down → the object; deeper
   → undefined; the shallowest wins; two at the shallowest depth → refused (ambiguous); declared over 5 MB → refused
   before reading (a fake reader proves no stream was opened); a stream longer than declared → refused; encrypted and
