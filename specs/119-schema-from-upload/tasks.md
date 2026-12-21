@@ -101,10 +101,15 @@ service feature, the HTTP shape and wiring in API scenarios.
   or unlinked), answering 404 as no proposal rather than serving it. A service scenario; DEVSPEC 19.1 and
   19.3, `docs/openapi.yaml` (the read's description), fragments. The API scenario that reads a proposal links the app to its
   engine first.
+- [X] T015 Fix T005 (review, low): `content-items.uploads.api.feature` keeps one wiring scenario (an engine ZIP's
+  schema becomes the linked app's proposal, readable over HTTP); the 2 scenarios that repeated the `unchanged`,
+  `unlinked`, `invalid`, `none` and language-pack outcomes, proved in `apps.proposals.service.feature`,
+  `apps.package.service.feature` and `content-items.package.service.feature`, are removed with the
+  `@engine-with-broken-schema` fixture. TESTSPEC fragment (2 removed).
 
 ## Dependencies and parallel work
 
-No task runs in parallel (one agent, shared files). T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013 → T014.
+No task runs in parallel (one agent, shared files). T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013 → T014 → T015.
 
 ## Implementation strategy
 

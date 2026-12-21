@@ -1082,7 +1082,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       bytes: Buffer.from(buildZip([{ name: 'Img/A.png', data: 'one' }, { name: 'img/a.png', data: 'two' }])),
       filename: 'clash.zip',
     },
-    // Git Issue #119: engine ZIPs carrying content-schema.json (a closed object schema at 9.0.0), or a broken one.
+    // Git Issue #119: an engine ZIP carrying content-schema.json (a closed object schema at 9.0.0).
     '@engine-with-schema': {
       bytes: Buffer.from(
         buildZip([
@@ -1093,10 +1093,6 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
           },
         ]),
       ),
-      filename: 'engine.zip',
-    },
-    '@engine-with-broken-schema': {
-      bytes: Buffer.from(buildZip([{ name: 'index.html', data: '<p>game</p>' }, { name: 'content-schema.json', data: '{not json' }])),
       filename: 'engine.zip',
     },
     '@override': {
