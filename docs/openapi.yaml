@@ -4464,6 +4464,39 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+  /api/apps/{id}/schema/proposal:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [apps]
+      operationId: getAppSchemaProposal
+      summary: The schema the newest engine upload proposed for this app, as an import result
+      description: >-
+        Git Issue #119: an engine upload whose ZIP carries `content-schema.json` (root or one folder down) keeps it,
+        converted, as the proposal of the app linked to the engine; a newer upload's replaces it. No upload saves a
+        schema version: an admin saves the proposal's `definition` with `POST …/schema/versions` (`importedFrom`
+        `import-upload`), then dismisses it. The check runs when it is read. 404 for an unknown app or no proposal.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The proposal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaProposal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [apps]
+      operationId: dismissAppSchemaProposal
+      summary: Dismiss the app's schema proposal
+      x-roles: [admin]
+      responses:
+        '204': { description: Dismissed. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/apps/{id}/schema/import:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -5945,6 +5978,17 @@ components:
             definition: { $ref: '#/components/schemas/Definition' }
             source: { type: string, enum: [import-upload, import-app-url] }
             sourceUrl: { type: [string, 'null'] }
+    SchemaProposal:
+      allOf:
+        - $ref: '#/components/schemas/ImportResult'
+        - type: object
+          required: [appId, contentItemId, engineSlug, uploadedBy, createdAt]
+          properties:
+            appId: { type: string, format: uuid }
+            contentItemId: { type: string, description: The engine upload that carried it. }
+            engineSlug: { type: string }
+            uploadedBy: { type: string, description: The uploader's email. }
+            createdAt: { type: string, format: date-time }
     MediaUpload:
       type: object
       required: [file]

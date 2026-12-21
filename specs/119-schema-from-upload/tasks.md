@@ -55,7 +55,7 @@ service feature, the HTTP shape and wiring in API scenarios.
   item id, engine, uploader and time, replacing an earlier one → `proposed`; a store failure → `error`; `get` answers the
   import result with provenance and a live `versionSuggestion`, 404 for an unknown app or no proposal; `dismiss` 404
   when none. See them fail. Then `apps.proposals.service.ts` and `SchemaProposal` in `apps.types.ts`.
-- [ ] T004 [US1][US3] Routes. Write `apps.proposals.api.feature` (+ steps): an app's proposal is read by any signed-in
+- [X] T004 [US1][US3] Routes. Write `apps.proposals.api.feature` (+ steps): an app's proposal is read by any signed-in
   role (seeded through the module), 404 without one, 400 malformed id; only an admin dismisses (403 editor), 204 then
   404; deleting an app deletes its proposal. See them fail. Then the two routes in `apps.routes.ts`, the module's
   `proposals` dep and `openPackage` export (`index.ts`), app deletion removing the proposal, the wiring in `src/app.ts`

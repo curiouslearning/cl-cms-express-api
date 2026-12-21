@@ -236,6 +236,32 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     bearer = raw;
   };
 
+  // Git Issue #119: an app's schema proposal, as an engine upload would leave it: the ftm definition at another version.
+  // "the app at the returned location" is the app a POST just created.
+  let proposalAppId: string | undefined;
+  given(
+    /^the app (?:"(.*)"|at the returned location) has a schema proposal at version "(.*)" from upload "(.*)" of the engine "(.*)" by "(.*)"$/,
+    async (named: string | undefined, version: string, itemId: string, engineSlug: string, by: string) => {
+      const location: unknown = named === undefined ? last().headers['location'] : undefined;
+      const appId = named ?? (typeof location === 'string' ? location.split('/').pop() : undefined) ?? '';
+      proposalAppId = appId;
+      await ctx.repositories.schemaProposals.put({
+        appId,
+        contentItemId: itemId,
+        engineSlug,
+        definition: { ...ftmDefinitionFixture(), schemaVersion: version },
+        warnings: [],
+        uploadedBy: by,
+        createdAt: new Date('2026-12-21T09:00:00.000Z'),
+      });
+    },
+  );
+
+  then('the schema proposal of that app should be gone', async () => {
+    expect(proposalAppId).toBeDefined();
+    expect(await ctx.repositories.schemaProposals.find(proposalAppId ?? '')).toBeUndefined();
+  });
+
   given(/^I use a bearer "(.*)" token owned by "(.*)"$/, (permission: string, owner: string) => useBearerToken(permission, owner));
   given(/^I use a bearer "(.*)" token owned by "(.*)" that ended (\d+) minutes? ago$/, useBearerToken);
 
@@ -1581,10 +1607,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       .set('Access-Control-Request-Method', method);
   });
 
-  when('I GET the returned location', async () => {
+  when(/^I (GET|DELETE) the returned location$/, async (method: string) => {
     const location = last().headers['location'];
     if (typeof location !== 'string') throw new Error('The last response had no Location header');
-    await send('GET', location);
+    await send(method, location);
   });
 
   // Assertions ----------------------------------------------------------------
