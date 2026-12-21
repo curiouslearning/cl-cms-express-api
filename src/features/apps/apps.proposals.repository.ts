@@ -12,6 +12,9 @@ export interface SchemaProposalsRepository {
   find: (appId: string) => Promise<SchemaProposalRecord | undefined>;
   /** Stores the app's proposal, replacing the one before. */
   put: (row: SchemaProposalRecord) => Promise<void>;
-  /** Forgets the app's proposal; whether there was one. */
-  remove: (appId: string) => Promise<boolean>;
+  /**
+   * Forgets the app's proposal; whether there was one. With `contentItemId`, only the proposal of that upload, in one
+   * step, so a newer upload's proposal is never removed in its place.
+   */
+  remove: (appId: string, contentItemId?: string) => Promise<boolean>;
 }

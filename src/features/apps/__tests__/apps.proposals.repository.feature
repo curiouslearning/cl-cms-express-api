@@ -23,6 +23,15 @@ Feature: Schema proposals repository contract (Git Issue #119)
     When I remove the proposal of app "app-a"
     Then the removal should answer false
 
+  Scenario: Removing a named upload's proposal removes only that one
+    When upload "item-1" of engine "ftm" proposes schema "1.1.0" for app "app-a" by "dev@curiouslearning.org" at 10:00
+    And I remove the proposal of upload "item-2" of app "app-a"
+    Then the removal should answer false
+    And app "app-a" should have the proposal of upload "item-1" of engine "ftm" with schema "1.1.0" by "dev@curiouslearning.org" at 10:00
+    When I remove the proposal of upload "item-1" of app "app-a"
+    Then the removal should answer true
+    And app "app-a" should have no proposal
+
   Scenario: Returned records are copies
     When upload "item-1" of engine "ftm" proposes schema "1.1.0" for app "app-a" by "dev@curiouslearning.org" at 10:00
     And I change the definition of a returned proposal of app "app-a"

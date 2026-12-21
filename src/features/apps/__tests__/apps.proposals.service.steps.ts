@@ -79,7 +79,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         proposals: {
           find: (appId) => proposals.find(appId),
           put: (row) => proposals.put(row),
-          remove: (appId) => proposals.remove(appId),
+          remove: (appId, contentItemId) => proposals.remove(appId, contentItemId),
         },
         apps,
         versions,
@@ -209,9 +209,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     });
   });
 
-  when(/^the proposal of "(.*)" is dismissed$/, async (name: string) => {
+  when(/^the proposal of upload "(.*)" of "(.*)" is dismissed$/, async (itemId: string, name: string) => {
     const appId = await idOf(name);
-    thrown = await captureError(() => service.dismiss(appId));
+    thrown = await captureError(() => service.dismiss(appId, itemId));
   });
 
   then(
@@ -234,6 +234,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       expect(proposal?.versionSuggestion).toBeDefined();
     },
   );
+
+  then(/^it should fail as a conflict "(.*)" naming upload "(.*)"$/, (code: string, itemId: string) => {
+    expect(thrown).toMatchObject({ status: 409, code, details: { contentItemId: itemId } });
+  });
 
   then('it should fail as not found', () => {
     expectErrorNamed(thrown, 'NotFoundError');

@@ -54,6 +54,10 @@ export const schemaProposalsRepositoryContract =
       removed = await repo.remove(appId);
     });
 
+    when(/^I remove the proposal of upload "(.*)" of app "(.*)"$/, async (itemId: string, appId: string) => {
+      removed = await repo.remove(appId, itemId);
+    });
+
     then(/^the removal should answer (true|false)$/, (answer: string) => {
       expect(removed).toBe(answer === 'true');
     });

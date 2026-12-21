@@ -1,6 +1,6 @@
 // Schema proposals (Git Issue #119): an engine upload's content-schema.json, converted as an imported schema is and kept
 // for the app linked to the engine, waiting for an admin to save it as a version. No upload writes a schema version.
-import { NotFoundError } from '@/shared/http/errors';
+import { CodedConflictError, NotFoundError } from '@/shared/http/errors';
 import { errorFields, type Logger } from '@/shared/http/logging';
 import { importJsonSchema } from './apps.import';
 import { readSchemaFile as readFromZip, SCHEMA_FILE } from './apps.package';
@@ -49,8 +49,12 @@ export interface SchemaProposalsService {
   openPackage: (pkg: SchemaPackage) => Promise<() => Promise<SchemaPackageOutcome>>;
   /** The app's proposal, checked against its latest version now; 404 for an unknown app or no proposal. */
   get: (appId: string) => Promise<SchemaProposal>;
-  /** Removes the app's proposal; 404 when it has none. */
-  dismiss: (appId: string) => Promise<void>;
+  /**
+   * Removes the app's proposal of the upload `contentItemId` (the one the admin opened); 404 when it has none, 409
+   * `SCHEMA_PROPOSAL_REPLACED` (`details.contentItemId`, the stored one's) when a newer upload replaced it, removing
+   * nothing.
+   */
+  dismiss: (appId: string, contentItemId: string) => Promise<void>;
 }
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -120,8 +124,15 @@ export function createSchemaProposalsService({
       };
     },
 
-    dismiss: async (appId) => {
-      if (!(await proposals.remove(appId))) throw noProposal(appId);
+    dismiss: async (appId, contentItemId) => {
+      if (await proposals.remove(appId, contentItemId)) return;
+      const stored = await proposals.find(appId);
+      if (!stored) throw noProposal(appId);
+      throw new CodedConflictError(
+        'SCHEMA_PROPOSAL_REPLACED',
+        `The schema proposal of app ${appId} is now upload ${stored.contentItemId}'s, not upload ${contentItemId}'s: read it again`,
+        { contentItemId: stored.contentItemId },
+      );
     },
   };
 }

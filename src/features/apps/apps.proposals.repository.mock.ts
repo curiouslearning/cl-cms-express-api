@@ -15,6 +15,10 @@ export function createMockSchemaProposalsRepository(seed: SchemaProposalRecord[]
       return Promise.resolve();
     },
 
-    remove: (appId) => Promise.resolve(rows.delete(appId)),
+    remove: (appId, contentItemId) => {
+      const row = rows.get(appId);
+      if (row === undefined || (contentItemId !== undefined && row.contentItemId !== contentItemId)) return Promise.resolve(false);
+      return Promise.resolve(rows.delete(appId));
+    },
   };
 }

@@ -24,17 +24,24 @@ Feature: An app's schema proposal over HTTP (Git Issue #119)
     When I GET "/api/apps/not-a-uuid/schema/proposal"
     Then the response status should be 400
 
-  Scenario: Only an admin dismisses a proposal, once
+  Scenario: Only an admin dismisses a proposal, once, naming the upload it came from
     Given the app "40000000-0000-4000-8000-000000000001" has a schema proposal at version "9.0.0" from upload "c0000000-0000-4000-8000-000000000099" of the engine "ftm" by "dev@curiouslearning.org"
     And I am signed in as an editor
-    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/schema/proposal"
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/schema/proposal?contentItemId=c0000000-0000-4000-8000-000000000099"
     Then the response status should be 403
     Given I am signed in as an admin
     When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/schema/proposal"
+    Then the response status should be 400
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/schema/proposal?contentItemId=not-a-uuid"
+    Then the response status should be 400
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/schema/proposal?contentItemId=c0000000-0000-4000-8000-000000000098"
+    Then the response status should be 409
+    And the error code should be "SCHEMA_PROPOSAL_REPLACED"
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/schema/proposal?contentItemId=c0000000-0000-4000-8000-000000000099"
     Then the response status should be 204
     When I GET "/api/apps/40000000-0000-4000-8000-000000000001/schema/proposal"
     Then the response status should be 404
-    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/schema/proposal"
+    When I DELETE "/api/apps/40000000-0000-4000-8000-000000000001/schema/proposal?contentItemId=c0000000-0000-4000-8000-000000000099"
     Then the response status should be 404
 
   Scenario: Deleting an app deletes its proposal

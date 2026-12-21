@@ -12,6 +12,7 @@ import {
   contentVersionParamsSchema,
   createAppSchema,
   createContentSchema,
+  dismissProposalQuerySchema,
   idParamsSchema,
   importSchemaSchema,
   prepareContentVersionSchema,
@@ -137,7 +138,8 @@ export function createAppsRouter(
   });
 
   router.delete('/:id/schema/proposal', adminOnly, async (req, res) => {
-    await proposals.dismiss(idParamsSchema.parse(req.params).id);
+    const { id } = idParamsSchema.parse(req.params);
+    await proposals.dismiss(id, dismissProposalQuerySchema.parse(req.query).contentItemId);
     res.status(204).end();
   });
 

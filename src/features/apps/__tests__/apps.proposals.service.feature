@@ -69,7 +69,7 @@ Feature: An engine upload's schema file becomes its app's proposal, never a vers
   Scenario: Reading or dismissing without a proposal is not found
     When the proposal of "Garden" is read
     Then it should fail as not found
-    When the proposal of "Garden" is dismissed
+    When the proposal of upload "item-1" of "Garden" is dismissed
     Then it should fail as not found
 
   Scenario: Reading the proposal of an unknown app is not found
@@ -78,5 +78,11 @@ Feature: An engine upload's schema file becomes its app's proposal, never a vers
 
   Scenario: Dismissing a proposal removes it
     Given "Garden" has the proposal of upload "item-1" at version "1.1.0"
-    When the proposal of "Garden" is dismissed
+    When the proposal of upload "item-1" of "Garden" is dismissed
     Then "Garden" should have no proposal
+
+  Scenario: Dismissing a proposal a newer upload replaced is a conflict and deletes nothing
+    Given "Garden" has the proposal of upload "item-2" at version "1.2.0"
+    When the proposal of upload "item-1" of "Garden" is dismissed
+    Then it should fail as a conflict "SCHEMA_PROPOSAL_REPLACED" naming upload "item-2"
+    And "Garden" should have the proposal of upload "item-2" of the engine "garden" at version "1.2.0" by "dev@curiouslearning.org"

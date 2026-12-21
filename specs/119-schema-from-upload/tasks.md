@@ -91,10 +91,16 @@ service feature, the HTTP shape and wiring in API scenarios.
   stored" instead of the exception's text; the failure is logged with the engine and the upload's id, as `errorFields`
   gives it (no values, Git Issue #149). The service's and the module's `logger`, wired in `src/app.ts`; DEVSPEC 19.3
   and its fragment.
+- [X] T013 Fix T004 (review, medium): dismissing names the proposal the admin opened,
+  `DELETE …/schema/proposal?contentItemId=<uuid>` (required, Zod; 400 without it). When a newer upload has replaced it,
+  nothing is deleted and the answer is 409 `SCHEMA_PROPOSAL_REPLACED` (`details.contentItemId`, the stored one's): the
+  repository's `remove(appId, contentItemId?)` removes only the named upload's proposal, in one step (contract on the
+  mock and Postgres). Scenarios in the repository, service and API features; `docs/openapi.yaml` (parameter, 400, 409,
+  the code); DEVSPEC 19.1 and 19.3, TESTSPEC fragment.
 
 ## Dependencies and parallel work
 
-No task runs in parallel (one agent, shared files). T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012.
+No task runs in parallel (one agent, shared files). T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013.
 
 ## Implementation strategy
 

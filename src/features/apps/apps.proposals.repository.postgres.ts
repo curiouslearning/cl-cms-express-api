@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Database } from '@/shared/db/client';
 import type { SchemaProposalsRepository } from './apps.proposals.repository';
 import { appSchemaProposalsTable as proposals } from './apps.schema';
@@ -16,8 +16,9 @@ export function createPostgresSchemaProposalsRepository(db: Database): SchemaPro
       await db.insert(proposals).values(row).onConflictDoUpdate({ target: proposals.appId, set: changes });
     },
 
-    remove: async (appId) => {
-      const deleted = await db.delete(proposals).where(eq(proposals.appId, appId)).returning({ appId: proposals.appId });
+    remove: async (appId, contentItemId) => {
+      const which = contentItemId === undefined ? eq(proposals.appId, appId) : and(eq(proposals.appId, appId), eq(proposals.contentItemId, contentItemId));
+      const deleted = await db.delete(proposals).where(which).returning({ appId: proposals.appId });
       return deleted.length > 0;
     },
   };
