@@ -36,6 +36,20 @@ Feature: Text holding NUL is refused on every REST route (Git Issue #149)
       { "error": { "code": "VALIDATION_ERROR", "message": "The URL path cannot contain the NUL character (U+0000)", "details": [{ "path": [], "message": "Must not contain the NUL character (U+0000)" }] } }
       """
 
+  Scenario: A NUL in a body that a mount's own parser reads is refused too
+    The check runs after the mount's JSON parser: under /api/apps (5 MB bodies, parsed after the guard), a check placed
+    before it would see no body.
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Nul\u0000app", "url": "https://games.example.org/" }
+      """
+    Then the response status should be 400
+    And the response should be exactly:
+      """
+      { "error": { "code": "VALIDATION_ERROR", "message": "The request body cannot contain the NUL character (U+0000)", "details": [{ "path": ["name"], "message": "Must not contain the NUL character (U+0000)" }] } }
+      """
+
   Scenario: A NUL in an upload's text field is refused, naming the field, before the upload is looked at
     Given I am signed in as a contributor
     When I upload to "/api/content-items" with the field "langCode" holding a NUL and:

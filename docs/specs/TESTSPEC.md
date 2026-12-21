@@ -635,9 +635,9 @@ in the handler's `envelope`, and finds nothing where no code is written.
 U+0000 (Git Issue #149): `nul.service.feature` proves the rule once, on the helper: it finds the character in strings
 and keys at any depth, names each place relative to the value (at most 20, in document order), lets other control
 characters through, and checks a value nested 100 000 levels deep without running out of stack. `nul.api.feature`
-proves the REST wiring: a body field (and nothing is created), a query value, the URL path and an upload's multipart
-text field (`POST /api/content-items`) answer `400 VALIDATION_ERROR` with the part and the places, and the access
-guard answers first. Under `npm run test:db` these run on Postgres, where a NUL used to answer 500. A multipart body is
+proves the REST wiring: a body field (and nothing is created), a body under `/api/apps`, which its mount's own parser
+reads (so the check must come after it), a query value, the URL path and an upload's multipart text field (`POST
+/api/content-items`) answer `400 VALIDATION_ERROR` with the part and the places, and the access guard answers first. Under `npm run test:db` these run on Postgres, where a NUL used to answer 500. A multipart body is
 not parsed before its route, so `multipart.service.feature` proves its rule: a text field or a file name holding
 U+0000 is refused, naming the field, and no temporary file remains. MCP's and OAuth's wiring is in sections 27 and 28.
 

@@ -87,7 +87,7 @@ reach Postgres with U+0000, one order the tests did not pin, one log line, and t
   any mount, on every non-public route and `/api/me`. `readCookie` (`src/shared/http/cookies.ts`) reads it as no
   cookie, as it does an undecodable one. Scenario first: a `%00` row in `session.api.feature`'s malformed-cookie
   outline (red on Postgres only: the mock finds no session either). Documents: spec.md, DEVSPEC 9.2, fragment.
-- [ ] T011 [F3] No test pins the check after a mount's own body parser (only `/api/apps` has one besides MCP).
+- [X] T011 [F3] No test pins the check after a mount's own body parser (only `/api/apps` has one besides MCP).
   Scenario in `nul.api.feature`: `POST /api/apps` with a NUL in its body is 400 naming the field; shown red by moving
   the check before the parser (not committed). TESTSPEC 31, fragment.
 - [ ] T012 [F4] The start-up sync's two warnings log `error.message` (`src/features/apps/apps.startup.ts`), so a
