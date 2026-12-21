@@ -1256,7 +1256,9 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
 - **Proposals** (`apps.proposals.service.ts`, Git Issue #119): an engine upload's schema file (16.2) is converted by the
   import and refused (`invalid`) when the import refuses it or the check against the linked app's latest version has
   errors. A file equal to that version keeps nothing (`unchanged`); otherwise it becomes the app's one proposal, with
-  the upload's item id, the engine, the import's warnings, the uploader and the time. Reading it answers an import
+  the upload's item id, the engine, the import's warnings, the uploader and the time. A failure to keep it answers
+  `error` with the fixed message "the proposal could not be stored"; the failure itself is logged with the engine and
+  the upload's id, as `errorFields` gives it (no values, Git Issue #149), never answered. Reading it answers an import
   result (`source` `import-upload`, `sourceUrl` null; the check run at the read, its warnings after the import's) plus
   `appId`, `contentItemId`, `engineSlug`, `uploadedBy`, `createdAt`. An admin saves its `definition` with the versions
   route (`importedFrom` `import-upload`) and dismisses it; deleting an app (REST or MCP) deletes its proposal. No tool

@@ -1,5 +1,6 @@
 // Apps: games with a saved content schema, their per-language contents, and the public content documents (spec 010).
 import type { Router } from 'express';
+import type { Logger } from '@/shared/http/logging';
 import { createAppsRouter, createPublicContentsRouter } from './apps.routes';
 import { createAppsService, type AppsService, type AppsServiceDeps } from './apps.service';
 import { createSchemaVersionsService, type SchemaVersionsService } from './apps.schema-versions.service';
@@ -73,6 +74,8 @@ export type {
 export interface AppsModuleDeps extends Omit<AppsServiceDeps, 'versions'> {
   /** Each app's schema proposal, from its engine's uploads (Git Issue #119). */
   proposals: SchemaProposalsRepository;
+  /** Where a failure to keep a proposal is logged (Git Issue #119). */
+  logger?: Pick<Logger, 'warn'>;
   /** PUBLIC_API_BASE: the origin of `publicUrl` (default: the request's origin). */
   publicApiBase?: string | undefined;
 }
@@ -109,7 +112,7 @@ export interface AppsModule {
 }
 
 /** Composition root for the apps feature. */
-export function appsModule({ publicApiBase, proposals: proposalsRepository, ...deps }: AppsModuleDeps): AppsModule {
+export function appsModule({ publicApiBase, proposals: proposalsRepository, logger, ...deps }: AppsModuleDeps): AppsModule {
   const versions = createSchemaVersionsService({
     repository: deps.repository,
     fetchSchema: deps.fetchSchema,
@@ -130,6 +133,7 @@ export function appsModule({ publicApiBase, proposals: proposalsRepository, ...d
     apps: deps.repository,
     versions,
     ...(deps.now ? { now: deps.now } : {}),
+    ...(logger ? { logger } : {}),
   });
   return {
     apps: createAppsRouter(service, versions, proposals, publicApiBase),

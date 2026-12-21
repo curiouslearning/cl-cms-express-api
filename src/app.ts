@@ -478,6 +478,7 @@ export function buildCms({
   const apps = appsModule({
     repository: repos.apps,
     proposals: repos.schemaProposals,
+    logger,
     fetchSchema: schemaFetcher,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     // Spec 040: only initialized engines can hold a gameplay data schema.

@@ -54,11 +54,12 @@ Feature: An engine upload's schema file becomes its app's proposal, never a vers
       | a schema whose pattern "(a+)+$" is unsafe       | is refused: a repeated group            |
       | a schema at version "nope"                      | is not a semantic version               |
 
-  Scenario: A failure to store is an error notice
+  Scenario: A failure to store is an error notice with a fixed message; the failure is logged, not answered
     Given the engine ZIP carries a schema at version "1.1.0"
     And the proposals store fails
     When upload "item-1" of the engine "garden" by "dev@curiouslearning.org" is opened and saved
-    Then the outcome should be "error" with a message containing "store is down"
+    Then the outcome should be "error" with the message "the proposal could not be stored"
+    And the failure should be logged for upload "item-1" of the engine "garden" as "the store is down"
 
   Scenario: Reading a proposal answers it as an import result, checked against the latest version now
     Given "Garden" has the proposal of upload "item-1" at version "2.0.0"

@@ -85,9 +85,16 @@ service feature, the HTTP shape and wiring in API scenarios.
   `docs/migrations.md`, DEVSPEC section 33 (41 migrations) and TESTSPEC section 34 follow.
 - [X] T011 Fix T010: the DEVSPEC fragment names section 33's migration count.
 
+## Phase 6: Review findings (APPROVE WITH NITS: two medium, six low)
+
+- [X] T012 Fix T003 (review, medium): the `error` outcome answers the fixed message "the proposal could not be
+  stored" instead of the exception's text; the failure is logged with the engine and the upload's id, as `errorFields`
+  gives it (no values, Git Issue #149). The service's and the module's `logger`, wired in `src/app.ts`; DEVSPEC 19.3
+  and its fragment.
+
 ## Dependencies and parallel work
 
-No task runs in parallel (one agent, shared files). T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011.
+No task runs in parallel (one agent, shared files). T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010 → T011 → T012.
 
 ## Implementation strategy
 

@@ -1,6 +1,7 @@
 // Schema proposals (Git Issue #119): an engine upload's content-schema.json, converted as an imported schema is and kept
 // for the app linked to the engine, waiting for an admin to save it as a version. No upload writes a schema version.
 import { NotFoundError } from '@/shared/http/errors';
+import { errorFields, type Logger } from '@/shared/http/logging';
 import { importJsonSchema } from './apps.import';
 import { readSchemaFile as readFromZip, SCHEMA_FILE } from './apps.package';
 import type { SchemaProposalsRepository } from './apps.proposals.repository';
@@ -33,7 +34,12 @@ export interface SchemaProposalsServiceDeps {
   /** The strict reader of the ZIP's schema file (`apps.package.ts`); replaced in tests. */
   readSchemaFile?: (zipPath: string) => Promise<Record<string, unknown> | undefined>;
   now?: () => Date;
+  /** Where a failure to keep a proposal is logged, as `errorFields` gives it (never answered to the uploader). */
+  logger?: Pick<Logger, 'warn'>;
 }
+
+/** The `error` outcome's message: the failure itself is logged, not answered (review of Git Issue #119). */
+export const PROPOSAL_NOT_STORED = 'the proposal could not be stored';
 
 export interface SchemaProposalsService {
   /**
@@ -55,6 +61,7 @@ export function createSchemaProposalsService({
   versions,
   readSchemaFile = readFromZip,
   now = () => new Date(),
+  logger,
 }: SchemaProposalsServiceDeps): SchemaProposalsService {
   const done = (outcome: SchemaPackageOutcome) => () => Promise.resolve(outcome);
   const noProposal = (appId: string) => new NotFoundError(`App ${appId} has no schema proposal`);
@@ -87,7 +94,9 @@ export function createSchemaProposalsService({
           await proposals.put({ appId: app.id, contentItemId: itemId, engineSlug, definition, warnings, uploadedBy, createdAt: now() });
           return { outcome: 'proposed', appId: app.id };
         } catch (error: unknown) {
-          return { outcome: 'error', message: messageOf(error) };
+          // Logged as errorFields gives it, so a failed query's parameters never reach the log (Git Issue #149).
+          logger?.warn('content-schema.json could not be kept as a proposal', { engineSlug, contentItemId: itemId, ...errorFields(error, false) });
+          return { outcome: 'error', message: PROPOSAL_NOT_STORED };
         }
       };
     },

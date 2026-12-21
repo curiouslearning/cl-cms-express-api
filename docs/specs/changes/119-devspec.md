@@ -1,2 +1,3 @@
 - George Dzavashvili — Schema from an uploaded game (Git Issue #119): section 8.2 adds `app_schema_proposals`, section 16.2 reads an engine ZIP's `content-schema.json` strictly before extraction and answers what became of it in `schema`, sections 19.1 and 19.3 add reading and dismissing an app's proposal and its rules, and section 33.1 leaves the new table behind (15 tables).
 - George Dzavashvili — Schema from an uploaded game (Git Issue #119): section 33 counts 41 migrations, up to `0040_app-schema-proposals` with its guarded down.
+- George Dzavashvili — Schema from an uploaded game, review (Git Issue #119): section 19.3 answers a failure to keep a proposal with a fixed message and logs the failure without values.

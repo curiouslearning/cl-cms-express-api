@@ -41,6 +41,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let outcome: SchemaPackageOutcome | undefined;
   let proposal: SchemaProposal | undefined;
   let thrown: unknown;
+  let logged: { msg: string; fields: Record<string, unknown> | undefined }[];
 
   const idOf = async (name: string): Promise<string> => {
     const app = (await apps.listApps()).find((row) => row.name === name);
@@ -72,6 +73,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     outcome = undefined;
     proposal = undefined;
     thrown = undefined;
+    logged = [];
     const build = (): SchemaProposalsService =>
       createSchemaProposalsService({
         proposals: {
@@ -86,6 +88,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
           return file();
         },
         now: () => NOW,
+        logger: { warn: (msg, fields) => logged.push({ msg, fields }) },
       });
     service = build();
   });
@@ -157,6 +160,16 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   then(/^the outcome should be "(invalid|error)" with a message containing "(.*)"$/, (kind: string, text: string) => {
     expect(outcome?.outcome).toBe(kind);
     expect(outcome && 'message' in outcome ? outcome.message : '').toContain(text);
+  });
+
+  then(/^the outcome should be "error" with the message "(.*)"$/, (message: string) => {
+    expect(outcome).toEqual({ outcome: 'error', message });
+  });
+
+  and(/^the failure should be logged for upload "(.*)" of the engine "(.*)" as "(.*)"$/, (itemId: string, engineSlug: string, message: string) => {
+    expect(logged).toEqual([
+      { msg: 'content-schema.json could not be kept as a proposal', fields: { engineSlug, contentItemId: itemId, err: { name: 'Error', message } } },
+    ]);
   });
 
   then(
