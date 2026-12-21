@@ -333,14 +333,15 @@ can make, and when they reach the apps:
 | Version notes, slugs, engine settings, languages, language app overrides | CMS rows | At the next Publish (or never) |
 | Old-model manifests | CMS rows; no files written | Never |
 | Library text assets, snapshots, UI text import and translations | CMS rows | Never through Publish (UI text never reaches published files); a syllable's or sentence's text reaches a document only when it is saved or re-resolved |
-| Gameplay documents (`/api/apps/:id/contents…` writes, `app_contents_*` tools) | Pending drafts (content versions that are never live); a rename | When a person signed in with a session accepts the draft (section 19, Git Issue #120); a rename is a CMS row |
+| Gameplay documents (`/api/apps/:id/contents…` writes, `app_contents_*` tools) | Pending drafts (in `app_content_drafts`, never a version); a rename | When a person signed in with a session accepts the draft (section 19, Git Issue #120); a rename is a CMS row |
 | Letter pictures, sound, word, syllable and sentence audio, and grapheme, word and sound deletes (REST and `library_*` tools) | Library rows and media | **At once**, through `/api/public/graphemes/…`, `/api/public/words/…`, `/api/public/syllables/…` and `/api/public/sentences/…` |
 | Schema apps and schema versions (`apps_*` admin tools, an admin's `edit` token only) | Apps, schema versions, activations | **At once** for an activation: `/api/public/contents/:id` then serves each document's live version for the new schema |
 | Requirement lists (`requirements_*` admin tools, an admin's `edit` token only) | Requirement versions and activations | Not served to the apps; the checks and each language's asset set use the list in force from then on |
 
 Gameplay documents are closed by Git Issue #120 (section 19, "Drafts"): a token's create, data change and re-resolve
-store a pending draft that only a person signed in with a session accepts; a token may not move a document to another
-language, delete one with a live version, or write data to an app without schema versions (403 `FORBIDDEN`). The
+store a pending draft that only a person signed in with a session accepts, and adopt nothing; a token may not move a
+document to another language, delete any document but a proposed one, or write data to an app without schema versions
+(403 `FORBIDDEN`). The
 library media and schema activation rows are still an open decision (Git Issues #83 and #113): closing them needs
 either session-only writes there, which would remove MCP tools R-15 and R-38 require, or public URLs served from
 published snapshots. They are not changed; an activation serves each document's live version, never a draft.
@@ -548,7 +549,8 @@ variable.
 | `app_schema_versions` | `id`, `app_id`, `revision`, `schema_version` (semver), `definition`, `compiled`, `public_schema`, `warnings`, `version_suggestion` (json), `source`, `source_url?`, `created_at`, `created_by` | Unique (`app_id`, `revision`) and (`app_id`, `schema_version`). Immutable |
 | `app_schema_activations` | `id`, `app_id`, `schema_id`, `revision`, `previous_schema_id?`, `activated_at`, `activated_by`, `seq` | Insert-only activation log |
 | `app_contents` | `id`, `app_id`, `name`, `lang_code`, `schema_version`, `data` (json mirror), `created_at`, `updated_at`, `created_by`, `updated_by`, `synced_at?` | Unique (`app_id`, `lang_code`, `name`): gameplay documents |
-| `app_content_versions` | `id`, `content_id`, `app_id`, `schema_id`, `schema_version`, `data`, `resolved?`, `has_references`, `source` (`editor`/`re-resolve`/`adopted`/`accepted`), `based_on_version_id?`, `created_at`, `created_by`, `seq`, `draft_status?` (`pending`/`accepted`/`discarded`/`superseded`), `reviewed_by?`, `reviewed_at?` | Immutable content versions; a non-null `draft_status` is a draft, never live (0040, Git Issue #120); only the draft columns change on accept or discard |
+| `app_content_versions` | `id`, `content_id`, `app_id`, `schema_id`, `schema_version`, `data`, `resolved?`, `has_references`, `source` (`editor`/`re-resolve`/`adopted`/`accepted`), `based_on_version_id?`, `created_at`, `created_by`, `seq` | Immutable content versions, every one live in its turn (a draft is never one) |
+| `app_content_drafts` | `id`, `content_id`, `app_id`, `schema_id`, `schema_version`, `data`, `has_references`, `source`, `based_on_version_id?`, `name?`, `lang_code?`, `status` (`pending`/`superseded`/`discarded`/`accepted`), `created_at`, `created_by`, `reviewed_by?`, `reviewed_at?`, `seq` | Drafts (0040, Git Issue #120): unique partial index, one `pending` per (`content_id`, `schema_id`); `name`/`lang_code` set for a proposed document (no `app_contents` row yet); only `status` and the review change. The previous image does not know the table |
 | `app_content_references` | `content_version_id`, `content_id`, `schema_id`, `path`, `ref_type`, `target_id`, `fingerprint` | PK (`content_version_id`, `path`); index (`ref_type`, `target_id`) answers "where is this asset used" |
 
 **Requirements and app lists**
@@ -1194,7 +1196,7 @@ origin).
 | GET | `/:id/schema/activations` | any | 200 log, newest first | 404 |
 | POST | `/:id/schema/check` `{definition}` | admin | 200 check result (never 422) | 404 |
 | POST | `/:id/schema/import` `{from:'upload', schema} \| {from:'app-url'}` | admin | 200 import result (saves nothing) | 404; 422 `SCHEMA_FETCH_FAILED`, `IMPORT_FAILED` |
-| GET | `/:id/contents?lang=` | any | 200 summaries by name, language, id | 404 |
+| GET | `/:id/contents?lang=&proposed=` | any | 200 summaries by name, language, id; `proposed=true` adds the proposed documents | 404 |
 | POST | `/:id/contents` `{name, langCode, data, schemaRevision?}` | editor | 201, `Location` | 404; 400 unknown language; 422 `SCHEMA_REVISION_UNKNOWN`, `CONTENT_INVALID`; 409 name taken |
 | GET | `/:id/contents/:contentId?schemaRevision=&draft=` | any | 200 | 404 (with `draft=true`: no pending draft for the revision) |
 | GET | `/:id/contents/:contentId/versions` | any | 200 newest first | 404 |
@@ -1202,7 +1204,7 @@ origin).
 | POST | `/:id/contents/:contentId/versions/prepare` `{schemaRevision, fromVersionId?}` | editor | 200 `{ok, issues, data, basedOnVersionId}` (stores nothing) | 404; 422 `SCHEMA_REVISION_UNKNOWN`, `CONTENT_VERSION_UNKNOWN` |
 | POST | `/:id/contents/:contentId/resolve` `{schemaRevision?}` | editor | 200 | 404; 422; 409 `CONTENT_VERSION_MISSING` |
 | PATCH | `/:id/contents/:contentId` `{name?, langCode?, data?, schemaRevision?, basedOnVersionId?}` | editor | 200 | 404; 400; 422; 409 |
-| DELETE | `/:id/contents/:contentId` | editor | 204 | 404; 403 a bearer token and a live version |
+| DELETE | `/:id/contents/:contentId` | editor | 204 | 404; 403 a bearer token and a document that is not a proposed one |
 | POST | `/:id/contents/:contentId/versions/:versionId/accept` | editor, session only | 200 the content, showing its new live version | 400; 403 bearer token; 404; 409 `CONFLICT` not a pending draft; 422 `CONTENT_INVALID` |
 | POST | `/:id/contents/:contentId/versions/:versionId/discard` | editor, session only | 200 the draft's `ContentVersionSummary` | 400; 403 bearer token; 404; 409 `CONFLICT` not a pending draft |
 
@@ -1257,20 +1259,30 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   `FOR SHARE` lock). A schemaless app refuses documents (422). Each data write validates against the target schema
   version (Ajv 2020, strict, all errors, at most 50 issues listed) and stores an immutable content version (source
   `editor`, `re-resolve`, `adopted` or `accepted`). A rename alone writes no version. The live version is the newest
-  non-draft per document and schema version; the served version is the live one for the active schema. `basedOnVersionId` must belong to the
+  version per document and schema version (drafts are not versions); the served version is the live one for the active schema. `basedOnVersionId` must belong to the
   document but need not be the newest (last write wins).
 - **Drafts** (R-56, Git Issue #120): a create, data change or re-resolve made with a bearer token (REST or an MCP tool)
-  stores a content version with `draftStatus: pending` and writes no reference rows: never live, never served, never
-  adopted. One pending draft per document and schema version: a newer one marks the earlier `superseded`. A token may
-  rename; a language change, deleting a document with a live version (`deleteContent(id, { keepLive })`, checked under
-  the row lock) and a data write to an app without schema versions are 403 `FORBIDDEN`. Accept (session only, editor)
-  validates the draft against its schema version and resolves its references again, adopts a previous-release edit
-  first, then in one transaction re-checks the draft is still pending (`FOR UPDATE`), stores a live version (`source:
-  accepted`, `basedOnVersionId` = the draft) with its reference rows and marks the draft `accepted` with
-  `reviewedBy`/`reviewedAt`. Discard marks it `discarded` the same way; nothing else changes. A document created by a
-  token has only a draft: its mirror holds the draft's document, `versioned` counts drafts, so its public URL answers
-  409 `CONTENT_VERSION_MISSING` and its detail shows the draft. The views add `drafts` (the pending ones, by revision)
-  to a document and `draftStatus`, `reviewedBy`, `reviewedAt` to a version; `?draft=true` reads the pending draft. Not
+  stores a row in `app_content_drafts` (`insertDraft`), never in `app_content_versions`, and no reference rows: never
+  live, never served, and nothing that reads the current version (public URL, Publish, manifests, readiness, counts,
+  usages, the previous image) sees it. One pending draft per document and schema version (a unique partial index): a
+  newer one marks the earlier `superseded`. **A token adopts nothing**: a data change is a draft of what it sent; a
+  re-resolve of a stored document (unversioned, served as `legacy`, or with a previous-release edit) is a draft of that
+  stored document; a rename over a previous-release edit keeps `syncedAt`, so the edit stays to be seen. A token may
+  rename; a language change, deleting any document but a proposed one, and a data write to an app without schema
+  versions are 403 `FORBIDDEN`. Accept (session only, editor) validates the draft against its schema version and
+  resolves its references again, adopts a previous-release edit first, then in one transaction re-checks the draft is
+  still pending (`FOR UPDATE`), stores a live version (`source: accepted`, `basedOnVersionId` = the draft) with its
+  reference rows and marks the draft `accepted` with `reviewedBy`/`reviewedAt`. Discard marks it `discarded` the same
+  way; nothing else changes.
+- **Proposed documents** (Git Issue #120): a token's create stores only a draft carrying the new document's `name`
+  and `langCode`, under a content id with no `app_contents` row (an advisory lock per proposal serialises its writes;
+  the name must be free among the language's documents and pending proposals, else 409). It is not a content: not
+  listed unless `?proposed=true` (the `app_contents_list` tool asks for them), `proposed: true`, read only with
+  `?draft=true`, not counted, never blocking an activation; its public URL answers 409 `CONTENT_VERSION_MISSING` here
+  and 404 on the previous image; Publish and the manifests never see it. A token's change is a new draft of it; prepare
+  copies its draft; anyone with edit rights may delete it. Accepting its draft creates the content row (same id) and
+  its first live version in one write. The views add `drafts` (the pending ones, by revision) and `proposed` to a
+  document and `draftStatus`, `reviewedBy`, `reviewedAt` to a version; `?draft=true` reads the pending draft. Not
   recorded in the audit log yet (section 40, Git Issue #118): `acceptDraft`, `discardDraft` and the draft-mode writes
   are where it would plug in.
 - **References**: `{type, id}` values at reference nodes. Each is projected in the document's language through the
@@ -1777,11 +1789,11 @@ tools), language-apps, game-manifests, content-items, developer-spec, revisions.
 | `library_upsert_assets` | library | edit | Bulk create or update, dry run then apply with a plan hash (section 14.2) |
 | `apps_list` | apps | read | Lists schema apps |
 | `apps_get_schema` | apps | read | An app's active schema |
-| `app_contents_list` | apps | read | An app's gameplay documents, optional language |
+| `app_contents_list` | apps | read | An app's gameplay documents and proposed documents, optional language |
 | `app_contents_get` | apps | read | One document, whole or at a JSON pointer; an outline above `MCP_MAX_RESULT_BYTES`; `draft` reads the pending draft |
-| `app_contents_create` | apps | edit | Creates a document whose first version is a pending draft (section 19, Git Issue #120) |
+| `app_contents_create` | apps | edit | Creates a proposed document: a pending draft, no content until a person accepts it (section 19, Git Issue #120) |
 | `app_contents_update` | apps | edit | Writes a pending draft from new data, or from one existing value at a JSON pointer changed in the pending draft (else in what `app_contents_get` shows); renames |
-| `app_contents_delete` | apps | edit | Deletes a document that has no live version, and its versions (destructive) |
+| `app_contents_delete` | apps | edit | Deletes a proposed document and its drafts (destructive); any other document is `FORBIDDEN` |
 | `app_contents_prepare_version` | apps | edit | Prepares a version for another schema revision |
 | `app_contents_resolve` | apps | edit | Re-resolves a document's references into a pending draft |
 | `apps_create` | apps | admin | Registers a schema app (name, URL, engine link, optional first definition) |
@@ -1966,13 +1978,14 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
   <change>`; never edited once applied; never `drizzle-kit push`). 41 migrations exist, `0000_engines` to
-  `0040_content-version-drafts` (Git Issue #120: nullable `draft_status`, `reviewed_by`, `reviewed_at` on
-  `app_content_versions`; its down guards all three, so a rollback is refused once any draft was written, and with
-  `--allow-data-loss` drafts become ordinary versions, the newest live). `0039_game-manifest-state` (Git Issue #122)
+  `0040_content-drafts` (Git Issue #120: the new table `app_content_drafts`; `app_content_versions` is unchanged; its
+  down is guarded by `-- guard: table app_content_drafts`, so a rollback is refused once any draft was written, and with
+  `--allow-data-loss` the drafts and their review history are lost; content copy leaves the table behind). `0039_game-manifest-state` (Git Issue #122)
   added `game_manifests.state` with its check, default `production`, so the previous image's inserts and every
   manifest that existed are Production; its down is guarded by `-- guard: column game_manifests.state default
-  'production'`. The previous image on 0040 reads a draft as an ordinary version, so it would serve a pending draft:
-  roll the image back only with the schema (section 34).
+  'production'`. The previous image on 0040 ignores the drafts table, so it never
+  sees or serves a draft, and a proposed document (no `app_contents` row) is unknown to it: the image can be rolled
+  back without the schema.
 - Every migration has a hand-written down `drizzle/down/<tag>.sql`. Downs reverse the up in reverse order, separated by
   `--> statement-breakpoint`. Directives: `-- guard: table <t>`, `-- guard: column <t>.<c> [default '<literal>']`
   (refuse when the object holds data), `-- irreversible: <reason>` plus manual steps. `CASCADE` and `DROP SCHEMA` are
