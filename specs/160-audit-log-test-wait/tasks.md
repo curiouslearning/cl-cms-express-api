@@ -33,5 +33,21 @@ files the commit touches (the audit-log API scenarios on mocks and on Postgres);
 The independent review's findings, if any, become tasks here, one commit each. The last task records the full test in
 TESTSPEC section 42 (fragment `docs/specs/changes/160-testspec-42.md`, counts only, no commit id), before the run.
 
+The independent review (a separate agent, read only) found three; each is its own task and commit.
+
+- [ ] T003 [US1] Review finding 1. The two entries carry one time (the test clock is fixed), so the list orders them by
+  the order their inserts land, which background writes don't fix; and `findPage` lists and counts in two parallel
+  queries, so one read can count 2 and list 1. After the wait, the scenario reads each kind on its own
+  (`?kind=rollback`, then `?kind=publish`): one entry each, checked, no token text. Red first: with only the publish
+  write delayed 300 ms (not committed), the scenario as it is fails on `items.0`; with the reads by kind it passes, on
+  mocks and on Postgres. `spec.md`'s FR-001, acceptance scenario, edge cases and SC-001 corrected.
+- [ ] T004 Review finding 2. `docs/specs/TESTSPEC.md` section 47 also names the file's scenario "A bearer token is
+  refused without waiting for the audit store" (the store never answers; still 403 at once); a second line in
+  `160-testspec.md`.
+- [ ] T005 Review finding 3 (nit). The step parses the expected value once, before the wait, and its check shows the
+  answer's status with the field: a malformed value fails at once, and a 401 or 500 shows as such after the wait.
+- [ ] T006 TESTSPEC section 42: the full test of the branch, with its counts (fragment `160-testspec-42.md`), written
+  before the run.
+
 `PRD.md`, `DEVSPEC.md` and `UISPEC.md` are unchanged: R-54 and DEVSPEC section 40 already say a refused token's entry
 is written without holding the 403.
