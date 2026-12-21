@@ -61,7 +61,7 @@ typecheck, `test:db` between T001 and T008); T009 and this phase fix that.
   `legacy`) is 403; `deleteContent`'s `keepLive` removed with its contract scenario.
 - [X] T013 [C] A token never adopts: its data change, re-resolve and rename of an unversioned document or one with a
   previous release's edit adopt nothing (drafts of what it sent, or of the stored document).
-- [ ] T014 [F] A pending draft does not count for activation readiness or schema version usage (repository contract).
+- [X] T014 [F] A pending draft does not count for activation readiness or schema version usage (repository contract).
 - [ ] T015 DEVSPEC for the rework (body and fragment `120-devspec.md`).
 - [ ] T016 PRD R-56 for the rework (body and fragment `120-prd.md`).
 - [ ] T017 TESTSPEC for the rework (body and fragment `120-testspec.md`).

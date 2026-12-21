@@ -352,7 +352,7 @@ Feature: Apps repository contract
 
   # Git Issue #120: a document written with a bearer token is a draft until a signed-in editor accepts or discards it.
   # Drafts are in their own table: no read of the content versions sees one.
-  Scenario: A draft is stored apart from the versions: never a version, never live, no references, the content row alone
+  Scenario: A draft is stored apart from the versions: never a version, never live, no references, not counted, not ready
     Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
     And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing "grapheme g1 at /a"
     When I draft the version "d1" of "Pack" for revision 1
@@ -370,6 +370,7 @@ Feature: Apps repository contract
       | revision | schemaVersion | active | latest | contentCount | missingContentCount |
       | 2        | 2.0.0         | false  | true   | 0            | 1                   |
       | 1        | 1.0.0         | true   | false  | 1            | 0                   |
+    And the readiness of revision 2 of "Zebra" should be "Pack fr missing-version"
     When I draft the version "d3" of an unknown content for revision 1
     Then the write should report "not-found"
 
