@@ -1281,7 +1281,9 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   `?draft=true`, not counted, never blocking an activation; its public URL answers 409 `CONTENT_VERSION_MISSING` here
   and 404 on the previous image; Publish and the manifests never see it. A token's change is a new draft of it; prepare
   copies its draft; anyone with edit rights may delete it. Accepting its draft creates the content row (same id) and
-  its first live version in one write. The views add `drafts` (the pending ones, by revision) and `proposed` to a
+  its first live version in one write. A proposal never blocks a person: a person's document may take its name, and
+  accepting it is then 409 (the name is taken, nothing changes; the editor discards it); deleting its app deletes it
+  and its drafts in the same transaction. The views add `drafts` (the pending ones, by revision) and `proposed` to a
   document and `draftStatus`, `reviewedBy`, `reviewedAt` to a version; `?draft=true` reads the pending draft. Not
   recorded in the audit log yet (section 40, Git Issue #118): `acceptDraft`, `discardDraft` and the draft-mode writes
   are where it would plug in.
@@ -1301,7 +1303,8 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   revision, `basedOnVersionId`, the data and its references), so a refused PATCH adopts nothing. A language change
   alone still adopts first, because it copies the live version the adoption may create; its own checks, and a change
   someone else makes in the same instant, come after the adoption (Git Issue #71).
-- Deleting an app requires no documents; deleting a document removes its versions and reference rows. No soft delete.
+- Deleting an app requires no documents (proposed documents do not count, and go with it); deleting a document removes
+  its versions and reference rows. No soft delete.
 - Ports: `languageExists`, `engineExists`, `projectReferences` (phonics), `fetchSchema`. Exposes
   `references.usages`, `references.targetApps`, `references.appExists`, `references.count`, `service.engineSchema`,
   and `countReferencesIn(tx, ...)`, `countAppContentRows(tx, lang)` for other features' transactions.
@@ -1798,7 +1801,7 @@ tools), language-apps, game-manifests, content-items, developer-spec, revisions.
 | `app_contents_resolve` | apps | edit | Re-resolves a document's references into a pending draft |
 | `apps_create` | apps | admin | Registers a schema app (name, URL, engine link, optional first definition) |
 | `apps_update` | apps | admin | Changes an app's name, URL or engine link (`null` unlinks) |
-| `apps_delete` | apps | admin | Deletes an app without documents and its schema versions (destructive) |
+| `apps_delete` | apps | admin | Deletes an app without documents, its schema versions and its proposed documents (destructive) |
 | `apps_check_schema` | apps | admin | Checks a definition against the latest version; stores nothing (idempotent) |
 | `apps_import_schema` | apps | admin | Converts an uploaded or app-URL JSON Schema to a definition; stores nothing (idempotent) |
 | `apps_save_schema_version` | apps | admin | Saves the next schema version, with `created` |

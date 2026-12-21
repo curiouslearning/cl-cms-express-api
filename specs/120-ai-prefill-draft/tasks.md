@@ -84,3 +84,5 @@ One medium and five low findings; one task and commit each, scenarios first.
 - [X] T022 [L6] Duplicate scenarios: "its name must be free" and "not counted, not blocking" stay in the repository
   contract; the service's copies go (the scenario "A token's new document takes a name no document and no other
   proposed document has", the two count and readiness lines, and their two step definitions). One test fewer.
+- [X] T023 DEVSPEC for the second review: a proposal never blocks a person (its name may be taken, accept is then
+  409; its app's delete deletes it), the app delete and `apps_delete`; fragment `120-devspec.md`.
