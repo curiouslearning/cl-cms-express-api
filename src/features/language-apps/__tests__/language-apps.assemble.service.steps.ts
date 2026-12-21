@@ -3,10 +3,10 @@ import type { ContentItemRecord, ContentKind } from '@/features/content-items';
 import type { EngineRecord, Orientation } from '@/features/engines';
 import { createV2Validator } from '@/features/v2-format';
 import { featurePath } from '@test/support/test-app';
-import { assembleLanguageApps, assembleManifestApps } from '../language-apps.assemble';
+import { assembleLanguageApps, assembleManifestApps, assemblePublishedApps } from '../language-apps.assemble';
 import type { LanguageAppsInputs } from '../language-apps.inputs';
 import type { LanguageAppOverrideRecord } from '../language-apps.repository';
-import type { AppState, LanguageApp, LanguageAppList } from '../language-apps.types';
+import type { AppState, LanguageApp, LanguageAppList, ManifestEntryPins } from '../language-apps.types';
 
 type Row = Record<string, string>;
 
@@ -149,26 +149,31 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   // #121: the entries of a manifest, with the item each part pins (an empty cell = no pin).
-  when(/^the manifest list of "(.*)" is built from the entries:$/, (langCode: string, rows: Row[]) => {
+  const entriesOf = (rows: Row[]): ManifestEntryPins[] => {
     const pin = (row: Row, name: string): string | null => (cell(row, name) === '' ? null : cell(row, name));
-    result = assembleManifestApps(
-      inputs,
-      langCode,
-      rows.map((row) => {
-        const [engineSlug = '', bookSlug = ''] = cell(row, 'appKey').split(':');
-        return {
-          appKey: cell(row, 'appKey'),
-          engineSlug,
-          bookSlug,
-          position: Number(cell(row, 'position')),
-          engineItemId: pin(row, 'engine'),
-          coreItemId: pin(row, 'core'),
-          langItemId: cell(row, 'lang'),
-          title: pin(row, 'title'),
-          enabled: cell(row, 'enabled') !== 'false',
-        };
-      }),
-    );
+    return rows.map((row) => {
+      const [engineSlug = '', bookSlug = ''] = cell(row, 'appKey').split(':');
+      return {
+        appKey: cell(row, 'appKey'),
+        engineSlug,
+        bookSlug,
+        position: Number(cell(row, 'position')),
+        engineItemId: pin(row, 'engine'),
+        coreItemId: pin(row, 'core'),
+        langItemId: cell(row, 'lang'),
+        title: pin(row, 'title'),
+        enabled: cell(row, 'enabled') !== 'false',
+      };
+    });
+  };
+
+  when(/^the manifest list of "(.*)" is built from the entries:$/, (langCode: string, rows: Row[]) => {
+    result = assembleManifestApps(inputs, langCode, entriesOf(rows));
+  });
+
+  // #124: the list every reader sees, from a language manifest holding these entries.
+  when(/^the published list of "(.*)" is built from a manifest with the entries:$/, (langCode: string, rows: Row[]) => {
+    result = assemblePublishedApps(inputs, langCode, { langCode, id: 'm-1', version: 1, state: 'production', entries: entriesOf(rows) });
   });
 
   when(/^the lists of "(.*)" and "(.*)" are built$/, (a: string, b: string) => {

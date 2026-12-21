@@ -32,7 +32,7 @@ the pull request is the full run.
 
 ## Phase 2: Reading (US3, US4)
 
-- [ ] T002 The games not in the manifest are described without override rows (`assemblePublishedApps`: default title,
+- [X] T002 The games not in the manifest are described without override rows (`assemblePublishedApps`: default title,
   order null, by title then key). Scenario in `language-apps.assemble.service.feature`: an old row's title and order
   do not show on a game the manifest does not list.
 - [ ] T003 The builder always reads the manifests: `manifests` required in `LanguageAppsBuilderDeps`, the automatic
