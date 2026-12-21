@@ -61,6 +61,16 @@ migration or contract change.
 - Q: Does the new step change any other scenario? → A: No. It is a new step; the plain `I GET "<url>"` step and every
   scenario that uses it are unchanged.
 
+### Session 2026-12-21 (the independent review's findings, answered by the agent)
+
+- Q: Do the item checks still depend on the background writes? → A: **They did; now they don't (T003).** Both entries
+  carry one time, so the list orders them by when their inserts landed; with only the publish write late, the publish
+  came first and `items.0` failed. And `findPage` counts and lists in two parallel queries, so a read can count 2 and
+  list 1. After the wait, the scenario reads `?kind=rollback` and `?kind=publish` on their own: one entry each.
+- Q: Does TESTSPEC section 47 describe every scenario of the file? → A: **Not the hung-store one; it does now (T004).**
+- Q: Are the step's failure messages clear? → A: **Now they are (T005):** the expected value is parsed once, before the
+  wait, and the check shows the answer's status with the field.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - The audit-log scenarios pass on every run (Priority: P1)
@@ -78,7 +88,7 @@ without the new step.
 **Acceptance Scenarios**:
 
 1. **Given** the two refused-token entries are stored a few hundred milliseconds after the 403s, **When** the scenario
-   reads the audit log, **Then** it reads it again until both are there and checks them as before.
+   reads the audit log, **Then** it reads it again until both are there, then reads and checks each kind on its own.
 2. **Given** the entries are never stored, **When** the scenario reads the audit log, **Then** it fails after 3 s,
    showing the count it last read.
 
@@ -86,14 +96,19 @@ without the new step.
 
 - The entries are already stored at the first read (the usual case, and always on mocks): the first try passes, no
   wait.
-- An entry stored on the recorder's second or third try (after about 200 ms or 1.2 s): inside the 3 s.
+- An entry stored on the recorder's second or third try (after about 200 ms or 1.2 s): inside the 3 s, and possibly
+  after the other entry. Both carry one time (the test clock is fixed), so the list would order them by when they
+  landed: each is checked in a read of its own kind, not by its place in the list.
+- One read of the list counts and lists in two parallel queries (`findPage`), so it can count 2 while listing 1: the
+  entries are checked in reads made after the wait has seen both.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
 - **FR-001**: The scenario MUST read `GET /api/audit-log` again, every 50 ms for up to 3 s, until it reports both
-  entries, then check them as before.
+  entries, then check each entry in a read of its own kind (`?kind=rollback`, `?kind=publish`), so the order the
+  entries land in does not matter.
 - **FR-002**: The scenario MUST still fail when the entries never arrive, with the count it last read.
 - **FR-003**: No product code, route, answer or stored data MAY change; the scenario "A bearer token is refused
   without waiting for the audit store" stays as it is.
@@ -102,8 +117,8 @@ without the new step.
 
 ### Measurable Outcomes
 
-- **SC-001**: With the recorder's writes delayed 300 ms (a mutation, not committed), the scenario fails before the fix
-  and passes after it, on mocks and on Postgres.
+- **SC-001**: With the recorder's writes delayed 300 ms, and with only the publish write delayed 300 ms (mutations,
+  not committed), the scenario fails before the fix and passes after it, on mocks and on Postgres.
 - **SC-002**: Without the mutation, every audit-log scenario passes on both runners; the scenario and test counts are
   unchanged.
 

@@ -35,7 +35,7 @@ TESTSPEC section 42 (fragment `docs/specs/changes/160-testspec-42.md`, counts on
 
 The independent review (a separate agent, read only) found three; each is its own task and commit.
 
-- [ ] T003 [US1] Review finding 1. The two entries carry one time (the test clock is fixed), so the list orders them by
+- [X] T003 [US1] Review finding 1. The two entries carry one time (the test clock is fixed), so the list orders them by
   the order their inserts land, which background writes don't fix; and `findPage` lists and counts in two parallel
   queries, so one read can count 2 and list 1. After the wait, the scenario reads each kind on its own
   (`?kind=rollback`, then `?kind=publish`): one entry each, checked, no token text. Red first: with only the publish
