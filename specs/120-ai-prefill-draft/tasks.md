@@ -75,3 +75,6 @@ One medium and five low findings; one task and commit each, scenarios first.
 - [X] T019 [M1] A person's document may take a pending proposed document's name (a proposal never blocks a person);
   accepting the proposal is then refused (`taken`, 409) and changes nothing. Repository contract scenario, mock and
   Postgres (`apps.repository.feature`).
+- [X] T020 [L4] Stale text: `spec.md` FR-007 no longer says a draft is shown by default (FR-011: a proposed document
+  is read only with `draft=true`); the service's `deleteContent` comment says "a proposed document"; the leftover
+  `keepLive` doc comment in `apps.repository.ts` removed.

@@ -218,7 +218,6 @@ export type NoApp = 'no-app';
 export type NoLanguage = 'no-language';
 /** A draft accept or discard found the version, but it is not a pending draft (Git Issue #120). */
 export type NotPending = 'not-pending';
-/** A delete that keeps live contents found a live version (Git Issue #120). */
 /** A proposed document's drafts were deleted (Git Issue #120). */
 export type Deleted = 'deleted';
 

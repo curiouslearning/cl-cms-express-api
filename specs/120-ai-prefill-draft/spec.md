@@ -134,7 +134,8 @@ with `draft: true` returns it.
   otherwise.
 - **FR-007**: Content summaries and details MUST list the pending drafts (`drafts`); version summaries carry
   `draftStatus`, `reviewedBy`, `reviewedAt`. `GET …/contents/:contentId?draft=true` shows the pending draft for the
-  revision (404 when there is none); a document with no live version shows its newest pending draft by default.
+  revision (404 when there is none); without `draft=true` a draft is never shown, and a proposed document answers 404
+  (FR-011).
 - **FR-008**: A bearer token MUST NOT change a document's language, delete a document that has a content row, or
   write data to a legacy app: 403 `FORBIDDEN`. It MUST NOT adopt the previous release's writes.
 - **FR-009**: MCP: the write tools say their write is a draft that a person accepts in the CMS; `app_contents_get`

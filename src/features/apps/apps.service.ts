@@ -144,7 +144,7 @@ export interface AppsService {
     by: ContentWriter,
     base: string,
   ) => Promise<AppContent>;
-  /** A bearer caller deletes only a content without a live version (Git Issue #120). */
+  /** A bearer caller deletes only a proposed document (Git Issue #120). */
   deleteContent: (appId: string, contentId: string, by: ContentWriter) => Promise<void>;
   /**
    * Accepts a pending draft (Git Issue #120): its document is checked and resolved again for its schema version and
