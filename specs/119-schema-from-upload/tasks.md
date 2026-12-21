@@ -48,7 +48,7 @@ service feature, the HTTP shape and wiring in API scenarios.
 
 ## Phase 3: Proposals (US1, US3)
 
-- [ ] T003 [US1][US2] The proposals service. Write `apps.proposals.service.feature` (+ steps) with fakes: `openPackage`
+- [X] T003 [US1][US2] The proposals service. Write `apps.proposals.service.feature` (+ steps) with fakes: `openPackage`
   for an engine reads the file once before returning the save step; no file → `none`; a reader refusal or an import
   refusal → `invalid` with the message; at the save step, no linked app → `unlinked`; check errors → `invalid` (first
   error); equal to the latest version → `unchanged` with the revision and nothing stored; otherwise stored with the

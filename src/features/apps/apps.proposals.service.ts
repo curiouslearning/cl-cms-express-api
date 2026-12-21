@@ -1,0 +1,118 @@
+// Schema proposals (Git Issue #119): an engine upload's content-schema.json, converted as an imported schema is and kept
+// for the app linked to the engine, waiting for an admin to save it as a version. No upload writes a schema version.
+import { NotFoundError } from '@/shared/http/errors';
+import { importJsonSchema } from './apps.import';
+import { readSchemaFile as readFromZip, SCHEMA_FILE } from './apps.package';
+import type { SchemaProposalsRepository } from './apps.proposals.repository';
+import type { AppsRepository } from './apps.repository';
+import type { SchemaVersionsService } from './apps.schema-versions.service';
+import type { SchemaProposal } from './apps.types';
+import { canonicalJson } from './apps.versioning';
+
+/** An engine ZIP being uploaded, still in its temporary file, and the id its version will have. */
+export interface SchemaPackage {
+  engineSlug: string;
+  itemId: string;
+  zipPath: string;
+  /** The uploader's email. */
+  uploadedBy: string;
+}
+
+/** What became of an engine ZIP's schema file (the upload's `schema` notice). */
+export type SchemaPackageOutcome =
+  | { outcome: 'none' }
+  | { outcome: 'proposed'; appId: string }
+  | { outcome: 'unchanged'; appId: string; revision: number }
+  | { outcome: 'unlinked' }
+  | { outcome: 'invalid' | 'error'; message: string };
+
+export interface SchemaProposalsServiceDeps {
+  proposals: SchemaProposalsRepository;
+  apps: Pick<AppsRepository, 'findApp' | 'findAppByEngine'>;
+  versions: Pick<SchemaVersionsService, 'check' | 'latestOf'>;
+  /** The strict reader of the ZIP's schema file (`apps.package.ts`); replaced in tests. */
+  readSchemaFile?: (zipPath: string) => Promise<Record<string, unknown> | undefined>;
+  now?: () => Date;
+}
+
+export interface SchemaProposalsService {
+  /**
+   * Reads and converts the ZIP's schema file now, while the upload is still in its temporary file, and returns the step
+   * that stores it once the upload is recorded. Neither step throws: every outcome is a notice.
+   */
+  openPackage: (pkg: SchemaPackage) => Promise<() => Promise<SchemaPackageOutcome>>;
+  /** The app's proposal, checked against its latest version now; 404 for an unknown app or no proposal. */
+  get: (appId: string) => Promise<SchemaProposal>;
+  /** Removes the app's proposal; 404 when it has none. */
+  dismiss: (appId: string) => Promise<void>;
+}
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+export function createSchemaProposalsService({
+  proposals,
+  apps,
+  versions,
+  readSchemaFile = readFromZip,
+  now = () => new Date(),
+}: SchemaProposalsServiceDeps): SchemaProposalsService {
+  const done = (outcome: SchemaPackageOutcome) => () => Promise.resolve(outcome);
+  const noProposal = (appId: string) => new NotFoundError(`App ${appId} has no schema proposal`);
+
+  return {
+    openPackage: async ({ engineSlug, itemId, zipPath, uploadedBy }) => {
+      let schema: Record<string, unknown> | undefined;
+      try {
+        schema = await readSchemaFile(zipPath);
+      } catch (error: unknown) {
+        return done({ outcome: 'invalid', message: messageOf(error) });
+      }
+      if (schema === undefined) return done({ outcome: 'none' });
+      const imported = importJsonSchema(schema);
+      if (!imported.ok) return done({ outcome: 'invalid', message: `${SCHEMA_FILE} cannot be imported: ${imported.reason}` });
+      const { definition, warnings } = imported;
+
+      // Once the upload is recorded: the app linked now gets it (a link may have changed meanwhile).
+      return async (): Promise<SchemaPackageOutcome> => {
+        try {
+          const app = await apps.findAppByEngine(engineSlug);
+          if (!app) return { outcome: 'unlinked' };
+          const check = await versions.check(app.id, definition);
+          const [error] = check.errors;
+          if (error !== undefined) return { outcome: 'invalid', message: `${SCHEMA_FILE}: ${error.message}` };
+          const latest = await versions.latestOf(app.id);
+          if (latest && canonicalJson(latest.definition) === canonicalJson(definition)) {
+            return { outcome: 'unchanged', appId: app.id, revision: latest.revision };
+          }
+          await proposals.put({ appId: app.id, contentItemId: itemId, engineSlug, definition, warnings, uploadedBy, createdAt: now() });
+          return { outcome: 'proposed', appId: app.id };
+        } catch (error: unknown) {
+          return { outcome: 'error', message: messageOf(error) };
+        }
+      };
+    },
+
+    get: async (appId) => {
+      if (!(await apps.findApp(appId))) throw new NotFoundError(`App ${appId} not found`);
+      const row = await proposals.find(appId);
+      if (!row) throw noProposal(appId);
+      const check = await versions.check(appId, row.definition);
+      return {
+        ...check,
+        warnings: [...row.warnings, ...check.warnings],
+        definition: row.definition,
+        source: 'import-upload',
+        sourceUrl: null,
+        appId: row.appId,
+        contentItemId: row.contentItemId,
+        engineSlug: row.engineSlug,
+        uploadedBy: row.uploadedBy,
+        createdAt: row.createdAt.toISOString(),
+      };
+    },
+
+    dismiss: async (appId) => {
+      if (!(await proposals.remove(appId))) throw noProposal(appId);
+    },
+  };
+}
