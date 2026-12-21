@@ -213,6 +213,12 @@ with `assemblePublishedApps`.
 - **Q6. Does the issue need a web part?** → Yes: "Web: Apps tab reads the manifest" (state, QA lock, the games
   available to add, the mock answering as this API does). It is the web repository's `specs/124-…`.
 
+### Decision (2026-12-21, George)
+
+- Titles of removed and re-added apps: accepted. A game removed from a language's app list, or removed and added back,
+  takes its default title; the custom title of a game already removed is dropped too, including games already removed
+  today, with no data step. Removed games are never published (Q3).
+
 ### Analyze (2026-12-21)
 
 - Coverage: FR-001 → T001 (API and MCP scenarios keep their shapes); FR-002, FR-003, FR-004, FR-005 → T001; FR-006 →

@@ -66,3 +66,5 @@ the pull request is the full run.
 - [X] T010 Review finding (LOW): `docs/openapi.yaml` says what the code does now: the reset's `204` is "back on with
   its default title and keeps its place", and `LanguageAppList` lists the games not in the manifest "by title then
   key, with their default title". The web's contract snapshot is refreshed if it keeps descriptions.
+- [X] T011 Record the product decision of 2026-12-21 (George) in `spec.md` Clarifications: removed and re-added apps
+  take their default title, including games already removed today; no data step.
