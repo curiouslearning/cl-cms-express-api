@@ -30,7 +30,7 @@ rule for this issue); CI runs them again on the pull request.
 - [X] T002 [US1] MCP. `nulInput` in `src/features/mcp/mcp.errors.ts`; `mcp.registry.ts` refuses before the schema
   parse. Scenario first (an MCP scenario, run on Postgres by `test:db`): `languages_create` with a `displayName`
   holding NUL answers `VALIDATION` with the hint, and `languages_list` does not show the language.
-- [ ] T003 [US1] OAuth. `src/features/mcp-oauth/mcp-oauth.validation.ts`: `text()` and `required()` refuse NUL.
+- [X] T003 [US1] OAuth. `src/features/mcp-oauth/mcp-oauth.validation.ts`: `text()` and `required()` refuse NUL.
   Scenarios first in `src/features/mcp-oauth/__tests__/mcp-oauth.api.feature`: register with a `client_name` holding
   NUL is 400 `invalid_client_metadata`; a token request form with NUL is 400 `invalid_request`;
   `GET /api/oauth/authorize?client_id=%00` is the 400 HTML error page.
