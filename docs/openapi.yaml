@@ -19,7 +19,8 @@ info:
     bodies accept `""` or `null` for them. Creates answer 201 with `Location`, deletes 204 with no body, and
     background work 202. Every error uses the `Error` envelope. JSON bodies are limited to 100 kB. No text may hold
     U+0000 (NUL): a request with it in its path, query, JSON body or a multipart text field or file name is refused
-    with 400 `VALIDATION_ERROR`, `details` naming where (the OAuth endpoints refuse it in their own format).
+    with 400 `VALIDATION_ERROR`, `details` naming where (the OAuth endpoints, and `/api/mcp` with a `VALIDATION` tool
+    error, refuse it in their own format).
 
     **Uploads and previews.** `POST /api/content-items` takes multipart uploads (optional `Idempotency-Key` header).
     Session-dependent `/api` responses carry `Cache-Control: private, no-store` (routes with their own policy, and

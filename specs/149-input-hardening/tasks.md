@@ -94,7 +94,7 @@ reach Postgres with U+0000, one order the tests did not pin, one log line, and t
   failed query's parameters (documents, `updatedBy` emails) reach the log. They use `errorFields`. Scenario first in
   `apps.startup.service.feature`: an app failing with the query builder's error is logged by name and code, not its
   parameter. Documents: DEVSPEC 6.8 says which lines still log a message (no request value in any), spec.md, fragment.
-- [ ] T013 [F5] `docs/mcp-tools.md`: the `VALIDATION` row says U+0000 is refused before the schema check;
+- [X] T013 [F5] `docs/mcp-tools.md`: the `VALIDATION` row says U+0000 is refused before the schema check;
   `library_set_image` says the first bytes must match the type. `docs/openapi.yaml`'s conventions name MCP next to
   OAuth as refusing NUL in its own format.
 - [ ] T014 [F6] spec.md names the audit log's `audit entry not recorded` line, which keeps the actor's email by #63's
