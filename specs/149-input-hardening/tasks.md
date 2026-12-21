@@ -62,7 +62,7 @@ rule for this issue); CI runs them again on the pull request.
 - [X] T006 `docs/specs/DEVSPEC.md`: 6.1 (the NUL check in each mount's chain), 6.8 (database errors in the log), 7.2
   (`VALIDATION_ERROR` from the NUL check), 13.2 (pictures get a content check), 28.3 (MCP refuses NUL before the
   parse), 29.2 (OAuth text fields refuse NUL); fragment `docs/specs/changes/149-devspec.md`.
-- [ ] T007 `docs/openapi.yaml`: text can't hold U+0000 (the `BadRequest` answer); the picture upload's description
+- [X] T007 `docs/openapi.yaml`: text can't hold U+0000 (the `BadRequest` answer); the picture upload's description
   says its first bytes must match the declared type (its `415` is already listed). The contract test runs.
 - [ ] T008 `docs/specs/TESTSPEC.md`: rows for `nul.service.feature`, `nul.api.feature` and `logging.db.feature` in
   section 31, the prose of sections 12, 27, 28 and 31 where the new scenarios sit, the requirement coverage rows R-41
