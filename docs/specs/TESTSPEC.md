@@ -400,8 +400,8 @@ Promote and demote are the old publish model (R-35).
 | `apps.content-versions.api.feature` | 27 (2 outlines) | test, db | R-24, R-25 |
 | `apps.content-versions.service.feature` | 4 (1 outline) | test | R-24, R-25 |
 | `apps.definition.service.feature` | 20 (4 outlines) | test | R-23 |
-| `apps.drafts.api.feature` | 7 (2 outlines) | test, db | R-05, R-56 (accept and discard: session only, editors; `?draft=true`; a token's delete of a served document; Git Issue #120) |
-| `apps.drafts.service.feature` | 14 | test | R-24, R-25, R-56 (a token's writes are pending drafts; accept checks again; discard; the views; Git Issue #120) |
+| `apps.drafts.api.feature` | 7 (2 outlines) | test, db | R-05, R-56 (accept and discard: session only, editors; `?draft=true`; a token's delete of a served document; a proposed document through REST; Git Issue #120) |
+| `apps.drafts.service.feature` | 14 | test | R-24, R-25, R-56 (a token's writes are pending drafts and adopt nothing; proposed documents; accept checks again; discard; the views; Git Issue #120) |
 | `apps.engine-link.api.feature` | 12 (2 outlines) | test, db | R-22 |
 | `apps.ftm-public-schema.service.feature` | 3 | test | R-23 |
 | `apps.guardrails.service.feature` | 9 | test | R-23 |
@@ -431,13 +431,17 @@ Promote and demote are the old publish model (R-35).
 server in `test-app.ts`.
 
 Drafts (Git Issue #120): `apps.drafts.service.feature` holds the rules, a token's create, data change and re-resolve
-stored as pending drafts the public URL never serves, a newer draft superseding, the token's refusals (another
-language, deleting a served document, a legacy app), accept (checked and resolved again, refused when a letter is
-gone) and discard, and what the views show. `apps.repository.feature` adds six scenarios, run on the mock and on
-Postgres: a draft is never live and writes no reference rows, a newer pending draft supersedes, a first version as a
-draft, accept, discard, and the delete that keeps a live version. `apps.drafts.api.feature` keeps only the HTTP
-wiring. `apps.write.mcp.feature`'s token writes now expect drafts: not served, read with `draft`, the path change
-building on the pending draft, and the tools saying so.
+stored as pending drafts the public URL never serves, a newer draft superseding, a token adopting nothing (a document
+served as legacy, or the previous release's edit, stays as it is), proposed documents (not listed by default, not
+counted, not blocking, their name free, built on, deleted, discarded, accepted), the token's refusals (another
+language, deleting any document but a proposed one, a legacy app), accept (checked and resolved again, refused when a
+letter is gone) and discard, and what the views show. `apps.repository.feature` adds the drafts table's scenarios, run
+on the mock and on Postgres: a draft is never a version, writes no reference rows, counts in no schema version and
+makes no content ready; a newer pending draft supersedes; proposed documents (stored, listed apart, refused names,
+accepted into a content row and first version in one write, discarded, deleted); accept; discard.
+`apps.drafts.api.feature` keeps only the HTTP wiring and a proposed document end to end. `apps.write.mcp.feature`'s
+token writes now expect drafts: a create is a proposed document, read with `draft`, the path change building on the
+pending draft, and the tools saying so.
 
 ## 19. Asset requirements (R-26, R-27) · 98 scenarios [auto]
 
@@ -723,7 +727,7 @@ down in `drizzle/down/` (guards, `-- irreversible:` notes, adversarial downs). `
 that every migration rolls back to the previous schema and applies again (up, down, up), that rolling everything back
 empties the schema, and that guarded downs need `--allow-data-loss` once their objects hold data (the seed's MCP
 tokens store an end, so scenarios that roll a seeded database back past `0034_session-token-expiry` without the flag
-clear those ends first). A written draft makes `0040_content-version-drafts` need the flag (Git Issue #120).
+clear those ends first). A written draft makes `0040_content-drafts` need the flag (Git Issue #120).
 `scripts.db.feature` covers `db:migrate`, `db:seed`, `db:reset`, `db:status`, `db:rollback`, the deployment marker and
 the local-only refusals.
 
@@ -903,7 +907,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-52 | §46 `game-manifests.repository` (mock and Postgres), `.service`, `.adopt.service`, `.api`, `.mcp`; §11 `languages.api` and `languages.service` (a new language's manifest, a deleted language's manifests); §34 `startup.db`, `rollback.db` (the down of 0036) |
 | R-53 | §46 `game-manifests.view.service`, `.service`, `.api`; §21 `language-apps.assemble.service` (`assembleManifestApps`) |
 | R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `audit-log.states.api` (promote and demote, #122); `rollback.db` (0038) |
-| R-56 | §18 `apps.drafts.service` (the rules), `apps.drafts.api` (the routes, session only), `apps.repository` (drafts on the mock and on Postgres), `apps.write.mcp` (the tools' writes are drafts); `rollback.db` (0040) |
+| R-56 | §18 `apps.drafts.service` (the rules), `apps.drafts.api` (the routes, session only), `apps.repository` (the drafts table and proposed documents on the mock and on Postgres), `apps.write.mcp` (the tools' writes are drafts); `rollback.db` (0040) |
 
 ## 40. Checks done by hand [manual]
 
