@@ -40,3 +40,28 @@ writes its scenarios first and sees them fail, then implements. One commit per t
 - [X] T005 DEVSPEC: sections 6.3, 6.3.1, 8.2, 19, 28.5, 33; fragment `docs/specs/changes/120-devspec.md`.
 - [X] T006 PRD: new R-56, R-05, R-24, R-25, R-38 and the traceability rows; fragment `120-prd.md`.
 - [X] T007 TESTSPEC: the new feature file's row, the changed suites; fragment `120-testspec.md`.
+
+## Phase 5: Rework after review (21 Dec 2026)
+
+The review asked for changes; George decided that drafts get their own table (spec.md, "Rework after review"). One
+commit per task, scenarios first and seen failing. T001 to T004 and T008 stated gates that had not all passed (T004's
+typecheck, `test:db` between T001 and T008); T009 and this phase fix that.
+
+- [ ] T010 [A] Drafts in their own table: `app_content_drafts` (`apps.schema.ts`), migration `0040_content-drafts`
+  regenerated in place with its guarded down and its `docs/migrations.md` row; `app_content_versions` back to its
+  shape; repository interface, mock and Postgres (`insertDraft`, `findDraft`, `listDrafts`, `acceptDraft`,
+  `discardDraft`, drafts deleted with their content) under the shared contract; the service reads and writes drafts
+  there; the rollback and script database scenarios name the new head and table; content copy leaves the table behind
+  (`copy-plan.ts`, `copy-plan.service.feature`).
+- [ ] T011 [D] A token's create stores a proposed document (no content row): `insertDraft` for a proposed document,
+  `listProposals`, `deleteProposal`, `acceptDraft` creating the row; the service's proposed documents (list with
+  `proposed=true`, read with `draft=true`, change, delete, accept, discard, public 409); the draft filters that kept a
+  draft-only content "versioned" removed; not counted by activation readiness. OpenAPI, `docs/mcp-tools.md`.
+- [ ] T012 [B] A token deletes only a proposed document: a document with a content row (a live version, or served as
+  `legacy`) is 403; `deleteContent`'s `keepLive` removed with its contract scenario.
+- [ ] T013 [C] A token never adopts: its data change, re-resolve and rename of an unversioned document or one with a
+  previous release's edit adopt nothing (drafts of what it sent, or of the stored document).
+- [ ] T014 [F] A pending draft does not count for activation readiness or schema version usage (repository contract).
+- [ ] T015 DEVSPEC for the rework (body and fragment `120-devspec.md`).
+- [ ] T016 PRD R-56 for the rework (body and fragment `120-prd.md`).
+- [ ] T017 TESTSPEC for the rework (body and fragment `120-testspec.md`).
