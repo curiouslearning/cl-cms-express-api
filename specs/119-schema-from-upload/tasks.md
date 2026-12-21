@@ -80,10 +80,13 @@ service feature, the HTTP shape and wiring in API scenarios.
 - [X] T008 `docs/specs/DEVSPEC.md`: sections 8.2 (table), 16.2 (schema file), 19.1 and 19.3 (routes, rules), 33.1 (left
   behind), fragment `119-devspec.md`.
 - [X] T009 `docs/specs/TESTSPEC.md`: the new feature files' rows and the changed ones, fragment `119-testspec.md`.
+- [X] T010 Fix T002: the migration scenarios know head `0040_app-schema-proposals` (`rollback.db.feature`,
+  `scripts.db.feature`, 41 migrations, 43 tracking rows) and a new rollback scenario proves the down's table guard;
+  `docs/migrations.md`, DEVSPEC section 33 (41 migrations) and TESTSPEC section 34 follow.
 
 ## Dependencies and parallel work
 
-No task runs in parallel (one agent, shared files). T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009.
+No task runs in parallel (one agent, shared files). T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 → T010.
 
 ## Implementation strategy
 
