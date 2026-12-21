@@ -4625,7 +4625,8 @@ paths:
         content version; an empty body changes nothing. `schemaRevision` or `basedOnVersionId` without `data` and
         without a language change is 400. Git Issue #120: with a bearer token, `data` writes a pending draft (never
         live or served; a newer draft for the revision supersedes it), a rename is applied, and a language change or a
-        `data` write to an app without schema versions is 403 `FORBIDDEN`.
+        `data` write to an app without schema versions is 403 `FORBIDDEN`. A token adopts nothing: an unversioned
+        content stays served as legacy, and a previous-release edit stays to be seen (`previousReleaseEdit`).
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -4681,7 +4682,9 @@ paths:
         `updatedAt`/`updatedBy` change. A content the previous release wrote is adopted instead (`source: adopted`).
         409 `CONTENT_VERSION_MISSING` when the content has no live version for the revision; 422 `CONTENT_INVALID` when
         a target is now missing or of another language; 422 `SCHEMA_REVISION_UNKNOWN`. One content per call. An empty
-        body is allowed. Git Issue #120: with a bearer token the new version is a pending draft.
+        body is allowed. Git Issue #120: with a bearer token the new version is a pending draft and nothing is adopted:
+        an unversioned content, or one with a previous-release edit, is re-resolved from its stored document
+        (`basedOnVersionId` null).
       x-roles: [admin, user]
       requestBody:
         required: false

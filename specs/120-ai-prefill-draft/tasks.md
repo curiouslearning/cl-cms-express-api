@@ -59,7 +59,7 @@ typecheck, `test:db` between T001 and T008); T009 and this phase fix that.
   draft-only content "versioned" removed; not counted by activation readiness. OpenAPI, `docs/mcp-tools.md`.
 - [X] T012 [B] A token deletes only a proposed document: a document with a content row (a live version, or served as
   `legacy`) is 403; `deleteContent`'s `keepLive` removed with its contract scenario.
-- [ ] T013 [C] A token never adopts: its data change, re-resolve and rename of an unversioned document or one with a
+- [X] T013 [C] A token never adopts: its data change, re-resolve and rename of an unversioned document or one with a
   previous release's edit adopt nothing (drafts of what it sent, or of the stored document).
 - [ ] T014 [F] A pending draft does not count for activation readiness or schema version usage (repository contract).
 - [ ] T015 DEVSPEC for the rework (body and fragment `120-devspec.md`).

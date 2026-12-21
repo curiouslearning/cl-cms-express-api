@@ -249,7 +249,7 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
       defineTool({
         name: 'app_contents_resolve',
         title: "Re-resolve a document's references",
-        description: `Re-resolves the references of a gameplay data document's live version (the letters, sounds, syllables, words and sentences of the language library it names) and saves the result as a new version, as POST …/resolve does: for the active revision unless schemaRevision names another. Use it when app_contents_get shows referencesOutdated. ${LANDS_AS_DRAFT} The answer is the document without its data; version is the new version. ${NOT_A_LANGUAGE_APP} ${TYPED}`,
+        description: `Re-resolves the references of a gameplay data document's live version (the letters, sounds, syllables, words and sentences of the language library it names) and saves the result as a new version, as POST …/resolve does: for the active revision unless schemaRevision names another. Use it when app_contents_get shows referencesOutdated. A document without a version (served as legacy) or with an edit of the previous release is re-resolved from its stored document; nothing is adopted. ${LANDS_AS_DRAFT} The answer is the document without its data; version is the new version. ${NOT_A_LANGUAGE_APP} ${TYPED}`,
         inputSchema: resolveContentInput,
         outputSchema: contentWrittenOutputSchema,
         annotations: WRITE,

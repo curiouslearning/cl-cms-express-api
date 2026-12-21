@@ -110,6 +110,17 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     if (typeof stored !== 'object') throw new Error(`The unversioned document was not stored: ${stored}`);
   });
 
+  given(/^the previous release edited "([^"]*)" to the title "([^"]*)"$/, async (name: string, title: string) => {
+    // The previous release writes the row and leaves syncedAt as it was, so the edit is detectable (contract §8.3.4).
+    const id = await idOf(name);
+    const row = await repository.findContent(id);
+    if (!row) throw new Error(`No content row for "${name}"`);
+    // This release last wrote it an hour before the test clock, the previous release an hour after it.
+    const synced = new Date(NOW.getTime() - 3_600_000);
+    const later = new Date(NOW.getTime() + 3_600_000);
+    await repository.updateContent(id, { data: { title }, updatedAt: later, updatedBy: ADMIN, syncedAt: synced });
+  });
+
   // Writes ----------------------------------------------------------------------------------------------------------
 
   given(/^a token changes "([^"]*)" to the title "([^"]*)"$/, async (name: string, title: string) => {
@@ -266,7 +277,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the versions of "([^"]*)" should be "(.*)"$/, async (name: string, expected: string) => {
     const labels = (await versionsOf(name)).map((v) => (v.draftStatus === null ? (v.live ? 'live' : 'superseded') : `${v.draftStatus} draft`));
-    expect(labels).toEqual(expected.split(', '));
+    expect(labels).toEqual(expected === '' ? [] : expected.split(', '));
+  });
+
+  then(/^the document "([^"]*)" should show the previous release's edit$/, async (name: string) => {
+    expect((await service.getContent(appId, await idOf(name), BASE)).previousReleaseEdit).toBe(true);
   });
 
   then(/^the draft of "([^"]*)" should be "([^"]*)" by the editor$/, async (name: string, status: string) => {

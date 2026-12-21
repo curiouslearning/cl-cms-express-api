@@ -84,6 +84,43 @@ Feature: AI pre-fill lands as a draft (Git Issue #120)
     And the document "Old" should exist
     And the public document of "Old" should have the title "Stored"
 
+  Scenario: A token's data change of a document served as legacy adopts nothing: a draft of what it sent
+    Given the unversioned document "Old" titled "Stored"
+    When a token changes "Old" to the title "From AI"
+    Then the answer's version should be a "pending" draft, not live and not served
+    And the versions of "Old" should be "pending draft"
+    And the document "Old" should have the public status "legacy"
+    And the public document of "Old" should have the title "Stored"
+
+  Scenario: A token's re-resolve of a document served as legacy adopts nothing: a draft of its stored document
+    Given the unversioned document "Old" titled "Stored"
+    When a token re-resolves "Old"
+    Then the answer's version should be a "pending" draft, not live and not served
+    And the answer's version should have the source "re-resolve"
+    And the document "Old" read for its draft should show the title "Stored"
+    And the versions of "Old" should be "pending draft"
+    And the document "Old" should have the public status "legacy"
+
+  Scenario: A token's rename of a document served as legacy adopts nothing
+    Given the unversioned document "Old" titled "Stored"
+    When a token renames "Old" to "Older"
+    Then the versions of "Older" should be ""
+    And the document "Older" should have the public status "legacy"
+
+  Scenario: A token's writes over the previous release's edit adopt nothing, and the edit stays to be seen
+    Given the previous release edited "Levels" to the title "Old edit"
+    When a token changes "Levels" to the title "From AI"
+    Then the versions of "Levels" should be "pending draft, live"
+    And the document "Levels" should show the previous release's edit
+    When a token renames "Levels" to "Levels 2"
+    Then the versions of "Levels 2" should be "pending draft, live"
+    And the document "Levels 2" should show the previous release's edit
+    When a token re-resolves "Levels 2"
+    Then the answer's version should have the source "re-resolve"
+    And the document "Levels 2" read for its draft should show the title "Old edit"
+    And the versions of "Levels 2" should be "pending draft, superseded draft, live"
+    And the document "Levels 2" should show the previous release's edit
+
   Scenario: A token may delete its proposed document
     Given a token creates the document "Story" titled "From AI"
     When a token deletes "Story"

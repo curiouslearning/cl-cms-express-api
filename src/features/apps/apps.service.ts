@@ -758,6 +758,10 @@ export function createAppsService({
     throw new NotFoundError(`Content ${contentId} has no version ${versionId}`);
   };
 
+  /** A token's rename keeps the previous release's edit detectable: it adopted nothing (Git Issue #120). */
+  const tokenPatch = (row: AppContentRecord, patch: ContentVersionPatch): AppContentPatch =>
+    isPreviousReleaseEdit(row) ? { ...patch, syncedAt: row.syncedAt } : patch;
+
   /**
    * Adopts a content the previous release wrote (an edit, or a content it created without a version) before this
    * release writes it (contract §8.3.4); returns the content afterwards, or undefined when there is nothing to adopt.
@@ -1051,6 +1055,18 @@ export function createAppsService({
       const app = await findApp(appId);
       const target = await targetOf(app, schemaRevision);
       if (!target) throw noSchemaYet(appId);
+      if (isDraftWriter(by)) {
+        // A token adopts nothing (Git Issue #120): a stored document (unversioned, or the previous release's edit) is
+        // re-resolved as it is stored, else the live version for the target; either way into a draft.
+        const stored = isPreviousReleaseEdit(current) || (await liveOf(contentId)).length === 0;
+        const from = stored ? { id: null, data: current.data } : await repository.liveContentVersion(contentId, target.id);
+        if (!from) throw versionMissing(contentId, target.revision);
+        validateAgainst(target, from.data);
+        const resolution = await resolve(target, from.data, current.langCode, base);
+        const { version } = newVersion(current, target, from.data, resolution, from.id, now(), by.email);
+        version.source = 're-resolve';
+        return draftWritten(app, current, version, base);
+      }
       // The previous release's last write (or a content it created) is adopted instead (contract §8.3.4).
       const adopted = await adoptBeforeWrite(app, current, base);
       if (adopted) return contentView(app, adopted, base, await defaultShown(app, contentId));
@@ -1060,7 +1076,6 @@ export function createAppsService({
       const at = now();
       const { version, references } = newVersion(current, target, live.data, await resolve(target, live.data, current.langCode, base), live.id, at, by.email);
       version.source = 're-resolve';
-      if (isDraftWriter(by)) return draftWritten(app, current, version, base);
       const stored = written(
         await repository.insertContentVersion(contentId, version, references, { updatedAt: at, updatedBy: by.email }),
         current,
@@ -1209,8 +1224,9 @@ export function createAppsService({
         }
       }
 
-      // A write of this release never overwrites the previous release's last write unseen: it is adopted first.
-      current = (await adoptBeforeWrite(app, current, base)) ?? current;
+      // A write of this release never overwrites the previous release's last write unseen: it is adopted first. A
+      // token's write adopts nothing (Git Issue #120): adopting makes a live version, which only a person may.
+      if (!draft) current = (await adoptBeforeWrite(app, current, base)) ?? current;
 
       const patch: ContentVersionPatch = { updatedAt: at, updatedBy: by.email };
       if (name !== undefined) patch.name = name;
@@ -1218,7 +1234,7 @@ export function createAppsService({
 
       if (draft && checked !== undefined && target !== undefined) {
         // A token's data change waits as a draft; its rename (a CMS row, not in the served document) is applied.
-        const renamed = name === undefined ? current : written(await repository.updateContent(contentId, patch), current, name, undefined);
+        const renamed = name === undefined ? current : written(await repository.updateContent(contentId, tokenPatch(current, patch)), current, name, undefined);
         const { version } = newVersion(renamed, target, checked.document, checked.resolution, basedOnVersionId ?? null, at, by.email);
         return draftWritten(app, renamed, version, base);
       }
@@ -1226,7 +1242,9 @@ export function createAppsService({
       if (target === undefined) {
         // A rename creates no content version (A18); an empty patch changes nothing.
         const renamed =
-          name === undefined && langCode === undefined ? current : written(await repository.updateContent(contentId, patch), current, name, langCode);
+          name === undefined && langCode === undefined
+            ? current
+            : written(await repository.updateContent(contentId, draft ? tokenPatch(current, patch) : patch), current, name, langCode);
         return contentView(app, renamed, base, await defaultShown(app, contentId));
       }
 

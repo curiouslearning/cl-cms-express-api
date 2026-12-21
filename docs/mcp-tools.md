@@ -883,7 +883,8 @@ new document as `GET .../contents/:contentId?draft=true` would, without `data`, 
 Input `{ appId, contentId, name?, language?, data?, path?, value?, schemaRevision?, basedOnVersionId? }`: REST's PATCH
 rules, with a token's limits above. `data` writes one new version (a pending draft) for the target revision; a rename
 alone writes none; a language change is `FORBIDDEN`. On a proposed document every change is a new draft of it (a
-rename too). Instead of `data`, `path` and `value` change one value (D16, PIN
+rename too). A token adopts nothing (Git Issue #120): a document served as legacy stays so, and a previous release's
+edit stays to be seen. Instead of `data`, `path` and `value` change one value (D16, PIN
 P5): the tool reads the pending draft for the same `schemaRevision` when there is one (so path changes add up in one
 draft), else the document as `app_contents_get` shows it, replaces the value at `path` (which must already be there: a path change never
 adds; `""` is refused, send `data`), and saves the whole document, checked like any save, with `basedOnVersionId` set
@@ -919,8 +920,9 @@ is logged as a write.
 Input `{ appId, contentId, schemaRevision? }`: `POST .../resolve`. Re-resolves the references of the live version for
 the revision (the active one by default; a reference names a letter, sound, syllable, word or sentence of the language
 library, the last two since Git Issue #114) and saves the result as a new version (`source: "re-resolve"`), a pending
-draft like any token's write. A document
-with no live version for that revision is `CONFLICT`, pointing to `app_contents_prepare_version`. Returns the
+draft like any token's write. A token adopts nothing: a document stored before versioning (served as legacy), or one
+the previous release edited, is re-resolved from its stored document into the draft, and stays served as it is. A
+document with a live version but none for that revision is `CONFLICT`, pointing to `app_contents_prepare_version`. Returns the
 document without `data`; `version` is the new version.
 
 ### Schema apps: admin tools
