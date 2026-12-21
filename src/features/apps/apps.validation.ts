@@ -89,7 +89,14 @@ export const updateContentSchema = z
   });
 
 /** `?schemaRevision=` on a content detail: the live version for that revision (contract §8.3); others are ignored. */
-export const contentDetailQuerySchema = z.object({ schemaRevision: z.coerce.number().int().min(1).optional() });
+export const contentDetailQuerySchema = z.object({
+  schemaRevision: z.coerce.number().int().min(1).optional(),
+  /** `?draft=true`: the pending draft for the revision instead (Git Issue #120); any other value is false. */
+  draft: z
+    .string()
+    .optional()
+    .transform((value) => value === 'true'),
+});
 export const contentVersionParamsSchema = z.object({ id: z.uuid(), contentId: z.uuid(), versionId: z.uuid() });
 /** Prepare a content version for a target revision from one of the content's versions (contract §8.3.2). */
 export const prepareContentVersionSchema = z.object({ schemaRevision, fromVersionId: z.uuid().optional() }).strict();

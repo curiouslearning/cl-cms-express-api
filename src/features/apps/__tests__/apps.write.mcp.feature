@@ -1,13 +1,14 @@
 Feature: Gameplay data tools: creating, changing, preparing, re-resolving and deleting documents (CLT-158)
   The edit tools call the apps service the REST routes use, so a write follows REST's rules: the document is checked
-  against the schema on every save, `data` (or a language change) writes one new immutable version, a rename alone
-  writes none. They need an `edit` token whose owner is an editor. A refusal the service answers with a 422 is a
+  against the schema on every save, `data` writes one new immutable version, a rename alone writes none. A token's
+  version is a draft (Git Issue #120): it waits for a person to accept it in the CMS, and the game keeps being served
+  the live version. They need an `edit` token whose owner is an editor. A refusal the service answers with a 422 is a
   VALIDATION error with REST's message and details (PIN P11). Write results leave the document out (PIN P3). The seed:
   Feed The Monster (40000000-0000-4000-8000-000000000001, revision 1), and "English – starter levels"
   (50000000-0000-4000-8000-000000000001, "en"), whose only version is 70000000-0000-4000-8000-000000000001.
 
   @tool:app_contents_create
-  Scenario: An editor's edit token creates a document as POST /api/apps/:id/contents does
+  Scenario: An editor's edit token creates a document as POST /api/apps/:id/contents does, as a draft the game is not served
     Given the app is rebuilt with {"publicApiBase":"https://api.example.org"}
     And an "edit" token owned by a "user"
     And I remember the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" as "starter"
@@ -17,8 +18,9 @@ Feature: Gameplay data tools: creating, changing, preparing, re-resolving and de
     And the result "name" equals "English – MCP copy"
     And the result "langCode" equals "en"
     And the result "version.schemaRevision" equals 1
-    And the result "version.served" equals true
-    And the result "publicStatus" equals "served"
+    And the result "version.draftStatus" equals "pending"
+    And the result "version.served" equals false
+    And the result "publicStatus" equals "missing-version"
     And I remember the result field "id" as "copy"
     And the REST response of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{copy}}" without "data" matches the result apart from "bytes"
     And the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{copy}}" equals the remembered "starter"
@@ -73,19 +75,20 @@ Feature: Gameplay data tools: creating, changing, preparing, re-resolving and de
     And the result has no "data"
     And the result "version.source" equals "editor"
     And the result "version.basedOnVersionId" equals "70000000-0000-4000-8000-000000000001"
-    And the result "version.served" equals true
+    And the result "version.draftStatus" equals "pending"
+    And the result "version.served" equals false
     And the REST response of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions" has 2 items
 
   @tool:app_contents_update
-  Scenario: A path and a value change only that value, write one new version, and the public URL serves it at once (PIN P1, P5)
+  Scenario: A path and a value change only that value in one new draft, and the public URL keeps serving the live version (PIN P5, Git Issue #120)
     Given an "edit" token owned by a "user"
     And I remember the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" as "starter"
     When I call the tool "app_contents_update" with {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","path":"/Levels/0/LevelMeta/LetterGroup","value":5}
     Then the result is not an error
     And the result "version.basedOnVersionId" equals "70000000-0000-4000-8000-000000000001"
-    And the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" equals the remembered "starter" with "/Levels/0/LevelMeta/LetterGroup" set to 5
+    And the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001?draft=true" equals the remembered "starter" with "/Levels/0/LevelMeta/LetterGroup" set to 5
     And the REST response of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001/versions" has 2 items
-    And the public document of GET "/api/public/contents/50000000-0000-4000-8000-000000000001" has 5 at "/Levels/0/LevelMeta/LetterGroup"
+    And the public document of GET "/api/public/contents/50000000-0000-4000-8000-000000000001" has 1 at "/Levels/0/LevelMeta/LetterGroup"
     And the app should have logged 1 "mcp tool write" line for "app_contents_update" with "contentId" equal to "50000000-0000-4000-8000-000000000001" and ok true
 
   @tool:app_contents_update
@@ -94,7 +97,7 @@ Feature: Gameplay data tools: creating, changing, preparing, re-resolving and de
     And I remember the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" as "starter"
     When I call the tool "app_contents_update" with {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","path":"/FeedbackTexts","value":["Great!","Well done!","Amazing!"]}
     Then the result is not an error
-    And the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" equals the remembered "starter" with "/FeedbackTexts" set to ["Great!","Well done!","Amazing!"]
+    And the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001?draft=true" equals the remembered "starter" with "/FeedbackTexts" set to ["Great!","Well done!","Amazing!"]
 
   @tool:app_contents_update
   Scenario: A value the schema refuses is refused with REST's message, and nothing is saved
@@ -157,15 +160,15 @@ Feature: Gameplay data tools: creating, changing, preparing, re-resolving and de
 
     Examples:
       | case                      | input                                                                                                                                                                            | code       | text |
-      | unknown language          | {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","language":"zz"}                                                              | VALIDATION | Unknown language "zz" |
+      | another language          | {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","language":"fr"}                                                              | FORBIDDEN  | Moving a document to another language changes what the games are served at once |
       | unknown base version      | {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","data":{{starter}},"basedOnVersionId":"70000000-0000-4000-8000-000000000099"} | VALIDATION | is not a version of this content. Call app_contents_get |
       | no version for revision 2 | {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","path":"/title","value":"Hi","schemaRevision":2}                              | NOT_FOUND  | has no version for schema revision 2. Call app_contents_list |
       | unknown document          | {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000099","name":"X"}                                                                   | NOT_FOUND  | Call app_contents_list |
 
   # QA 3: with a second schema revision saved (not active), a revision named in a call is the one written, and the
   # game is still served the active one.
-  @tool:app_contents_prepare_version @tool:app_contents_update @tool:app_contents_get
-  Scenario: A document prepared for revision 2 and saved for it gets a version for revision 2, and the game is still served revision 1
+  @tool:app_contents_prepare_version @tool:app_contents_update
+  Scenario: A document prepared for revision 2 and saved for it gets a draft for revision 2 that later path changes build on, and the game is still served revision 1
     Given an admin saves FTM's schema with a new title at "2.2.0" as revision 2
     And an "edit" token owned by a "user"
     And I remember the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001" with "/title" set to "Feed the Monster (revision 2)" as "next"
@@ -182,8 +185,7 @@ Feature: Gameplay data tools: creating, changing, preparing, re-resolving and de
     When I call the tool "app_contents_update" with {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","path":"/title","value":"Feed the Monster (revision 2, changed)","schemaRevision":2}
     Then the result "version.schemaRevision" equals 2
     And the result "version.served" equals false
-    When I call the tool "app_contents_get" with {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","schemaRevision":2,"path":"/title"}
-    Then the result "data" equals "Feed the Monster (revision 2, changed)"
+    And the REST document of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/50000000-0000-4000-8000-000000000001?schemaRevision=2&draft=true" equals the remembered "next" with "/title" set to "Feed the Monster (revision 2, changed)"
     And the public document of GET "/api/public/contents/50000000-0000-4000-8000-000000000001" has "Feed the Monster" at "/title"
 
   @tool:app_contents_resolve

@@ -13,7 +13,7 @@ writes its scenarios first and sees them fail, then implements. One commit per t
 
 ## Phase 2: Rules
 
-- [ ] T002 [US1] [US2] [US3] Draft rules in the service: a bearer caller's create, data change and re-resolve store
+- [X] T002 [US1] [US2] [US3] Draft rules in the service: a bearer caller's create, data change and re-resolve store
   pending drafts; language change, live delete and legacy data writes are 403 for a bearer caller; accept and discard;
   views (`drafts`, `draftStatus`, `reviewedBy`, `reviewedAt`, `versioned` counting drafts, `draft` read, the draft
   shown when nothing is live). Scenarios in `apps.drafts.service.feature`. The routes and tools pass the caller, so

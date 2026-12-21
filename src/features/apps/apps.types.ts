@@ -1,4 +1,5 @@
 // Public API types of the apps feature (what the routes send back). Dates are ISO 8601 strings.
+import type { DraftStatus } from './apps.schema';
 import type { Definition, Problem, ReferenceKind } from './apps.definition';
 import type { VersionSuggestion } from './apps.versioning';
 
@@ -74,6 +75,21 @@ export interface AppContentSummary {
   /** The previous release wrote the content after this release last did (contract §8.3.4). */
   previousReleaseEdit: boolean;
   publicStatus: PublicStatus;
+  /**
+   * The pending drafts (Git Issue #120), one per revision at most, by revision ascending: versions written with a
+   * token that a signed-in editor has not accepted or discarded yet. Never served.
+   */
+  drafts: DraftContentVersion[];
+}
+
+/** A pending draft of a content (Git Issue #120). */
+export interface DraftContentVersion {
+  id: string;
+  schemaRevision: number;
+  schemaVersion: string;
+  createdAt: string;
+  /** The email of the token's owner. */
+  createdBy: string;
 }
 
 /** A content version in a list (contract §8.3). */
@@ -82,11 +98,12 @@ export interface ContentVersionSummary {
   contentId: string;
   schemaRevision: number;
   schemaVersion: string;
-  source: 'editor' | 're-resolve' | 'adopted';
+  /** `accepted`: stored from a draft a signed-in editor accepted (`basedOnVersionId` is the draft). */
+  source: 'editor' | 're-resolve' | 'adopted' | 'accepted';
   basedOnVersionId: string | null;
   createdAt: string;
   createdBy: string;
-  /** The newest of its content for its schema version. */
+  /** The newest non-draft version of its content for its schema version. */
   live: boolean;
   /** Live and its schema version is active. */
   served: boolean;
@@ -95,6 +112,11 @@ export interface ContentVersionSummary {
   hasReferences: boolean;
   /** Its createdAt when it has a snapshot; null otherwise. */
   resolvedAt: string | null;
+  /** Null for a version a person wrote; a draft's status otherwise (Git Issue #120). A draft is never live. */
+  draftStatus: DraftStatus | null;
+  /** Who accepted or discarded the draft, and when; null otherwise. */
+  reviewedBy: string | null;
+  reviewedAt: string | null;
 }
 
 /** One content version with its authoring document. */

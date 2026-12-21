@@ -130,16 +130,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^an editor tries to add the content "(.*)" in "(.*)" to the app "(.*)"$/, async (name: string, lang: string, appName: string) => {
     thrown = await captureError(() =>
-      service.createContent(idOf(appName), { name, langCode: lang, data: {} }, 'editor@curiouslearning.org', BASE),
+      service.createContent(idOf(appName), { name, langCode: lang, data: {} }, { email: 'editor@curiouslearning.org', credential: 'session' }, BASE),
     );
   });
 
   given(/^"(.*)" added the content "(.*)" in "(.*)" to the app "(.*)"$/, async (by: string, name: string, lang: string, appName: string) => {
-    content = await service.createContent(idOf(appName), { name, langCode: lang, data: {} }, by, BASE);
+    content = await service.createContent(idOf(appName), { name, langCode: lang, data: {} }, { email: by, credential: 'session' }, BASE);
   });
 
   when(/^"(.*)" renames the content to "(.*)"$/, async (by: string, name: string) => {
-    content = await service.updateContent(content.appId, content.id, { name }, by, BASE);
+    content = await service.updateContent(content.appId, content.id, { name }, { email: by, credential: 'session' }, BASE);
   });
 
   then(/^a (\w+) should be raised$/, (name: string) => {

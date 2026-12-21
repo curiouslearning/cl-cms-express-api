@@ -134,14 +134,14 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
 
   router.post('/:id/contents', editorOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    const created = await service.createContent(id, createContentSchema.parse(req.body), currentUser(req).email, base(req));
+    const created = await service.createContent(id, createContentSchema.parse(req.body), currentUser(req), base(req));
     res.status(201).location(`${req.baseUrl}/${id}/contents/${created.id}`).json(created);
   });
 
   router.get('/:id/contents/:contentId', async (req, res) => {
     const { id, contentId } = contentParamsSchema.parse(req.params);
-    const { schemaRevision } = contentDetailQuerySchema.parse(req.query);
-    res.json(await service.getContent(id, contentId, base(req), schemaRevision));
+    const { schemaRevision, draft } = contentDetailQuerySchema.parse(req.query);
+    res.json(await service.getContent(id, contentId, base(req), schemaRevision, { draft }));
   });
 
   router.get('/:id/contents/:contentId/versions', async (req, res) => {
@@ -158,7 +158,7 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
     const { id, contentId } = contentParamsSchema.parse(req.params);
     // An empty body (no JSON at all) is allowed.
     const input = resolveContentSchema.parse(req.body ?? {});
-    res.json(await service.resolveContent(id, contentId, input, currentUser(req).email, base(req)));
+    res.json(await service.resolveContent(id, contentId, input, currentUser(req), base(req)));
   });
 
   router.get('/:id/contents/:contentId/versions/:versionId', async (req, res) => {
@@ -169,12 +169,12 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
   router.patch('/:id/contents/:contentId', editorOnly, async (req, res) => {
     const { id, contentId } = contentParamsSchema.parse(req.params);
     const input = updateContentSchema.parse(req.body);
-    res.json(await service.updateContent(id, contentId, input, currentUser(req).email, base(req)));
+    res.json(await service.updateContent(id, contentId, input, currentUser(req), base(req)));
   });
 
   router.delete('/:id/contents/:contentId', editorOnly, async (req, res) => {
     const { id, contentId } = contentParamsSchema.parse(req.params);
-    await service.deleteContent(id, contentId);
+    await service.deleteContent(id, contentId, currentUser(req));
     res.status(204).end();
   });
 

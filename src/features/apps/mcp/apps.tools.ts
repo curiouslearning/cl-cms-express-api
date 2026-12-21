@@ -112,6 +112,16 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
     throw new ValidationError(message, [{ path: ['data'], message }]);
   };
 
+  /** The pending draft for the revision (Git Issue #120), else what app_contents_get shows. */
+  const pendingDraftElseShown = async (appId: string, contentId: string, base: string, schemaRevision: number | undefined): Promise<AppContent> => {
+    try {
+      return await apps.getContent(appId, contentId, base, schemaRevision, { draft: true });
+    } catch (error: unknown) {
+      if (!(error instanceof NotFoundError)) throw error;
+      return apps.getContent(appId, contentId, base, schemaRevision);
+    }
+  };
+
   return {
     tools: [
       defineTool({
@@ -170,7 +180,7 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
         handler: async (ctx, { appId, name, language, data, schemaRevision }) => {
           touch(ctx, appId);
           const input = { name, langCode: language, data: withinLimit(data), ...(schemaRevision === undefined ? {} : { schemaRevision }) };
-          const created = await refused(apps.createContent(appId, input, ctx.user.email, ctx.publicBase), APP_IDS);
+          const created = await refused(apps.createContent(appId, input, ctx.user, ctx.publicBase), APP_IDS);
           touch(ctx, appId, created.id);
           return written(created);
         },
@@ -188,9 +198,10 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
           let document = data;
           let basedOn = basedOnVersionId;
           if (path !== undefined) {
-            // PIN P5: the change starts from what app_contents_get shows for the same revision, and records that version.
+            // PIN P5: the change starts from what app_contents_get shows for the same revision, and records that version;
+            // Git Issue #120: from the pending draft for the revision when there is one, so changes add up in one draft.
             const notFound = schemaRevision === undefined ? CONTENT_IDS : CONTENT_IDS_OR_PREPARE;
-            const shown = await refused(apps.getContent(appId, contentId, ctx.publicBase, schemaRevision), notFound);
+            const shown = await refused(pendingDraftElseShown(appId, contentId, ctx.publicBase, schemaRevision), notFound);
             document = replacedIn(shown.data, path, value);
             basedOn = shown.version?.id;
           }
@@ -201,7 +212,7 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
             ...(schemaRevision === undefined ? {} : { schemaRevision }),
             ...(basedOn === undefined ? {} : { basedOnVersionId: basedOn }),
           };
-          return written(await refused(apps.updateContent(appId, contentId, input, ctx.user.email, ctx.publicBase), CONTENT_IDS));
+          return written(await refused(apps.updateContent(appId, contentId, input, ctx.user, ctx.publicBase), CONTENT_IDS));
         },
       }),
       defineTool({
@@ -215,7 +226,7 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
         requires: 'edit',
         handler: async (ctx, { appId, contentId }) => {
           touch(ctx, appId, contentId);
-          await refused(apps.deleteContent(appId, contentId), CONTENT_IDS);
+          await refused(apps.deleteContent(appId, contentId, ctx.user), CONTENT_IDS);
           return { appId, contentId, deleted: true as const };
         },
       }),
@@ -246,7 +257,7 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
         handler: async (ctx, { appId, contentId, schemaRevision }) => {
           touch(ctx, appId, contentId);
           const input = schemaRevision === undefined ? {} : { schemaRevision };
-          return written(await refused(apps.resolveContent(appId, contentId, input, ctx.user.email, ctx.publicBase), CONTENT_IDS));
+          return written(await refused(apps.resolveContent(appId, contentId, input, ctx.user, ctx.publicBase), CONTENT_IDS));
         },
       }),
     ],
