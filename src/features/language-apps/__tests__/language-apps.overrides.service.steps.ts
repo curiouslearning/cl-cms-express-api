@@ -11,11 +11,10 @@ import {
 import { createLogger } from '@/shared/http/logging';
 import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
-import { assembleLanguageApps } from '../language-apps.assemble';
 import { createLanguageAppsBuilder } from '../language-apps.builder';
 import { loadLanguageAppsInputs } from '../language-apps.inputs';
 import { createLanguageAppOverridesService, type LanguageAppOverridesService } from '../language-apps.overrides';
-import type { LanguageAppOverrideRecord, LanguageAppOverridesRepository } from '../language-apps.repository';
+import type { LanguageAppOverridesRepository } from '../language-apps.repository';
 import { createMockLanguageAppOverridesRepository } from '../language-apps.repository.mock';
 import type { AppState, LanguageApp, LanguageAppList } from '../language-apps.types';
 
@@ -31,9 +30,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let service: LanguageAppOverridesService;
   let answer: LanguageAppList | undefined;
   let raised: unknown;
-  let manifests: GameManifestsRepository | undefined;
-  let gameManifests: GameManifestsService | undefined;
-  let inputsDeps: Parameters<typeof loadLanguageAppsInputs>[0];
+  let manifests: GameManifestsRepository;
+  let gameManifests: GameManifestsService;
 
   const app = (key: string, code: string): LanguageApp => {
     expect(answer?.langCode).toBe(code);
@@ -41,27 +39,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     if (!found) throw new Error(`No app ${key} in the answer`);
     return found;
   };
-  const row = async (key: string): Promise<LanguageAppOverrideRecord | undefined> => overrides.find(...split(key));
 
-  given('the mock content and no override', () => {
+  // The language manifests made from the lists as the change-over does, and the service wired as in src/app.ts.
+  given('the mock content and its language manifests', async () => {
     overrides = createMockLanguageAppOverridesRepository([]);
-    const contentItems = createMockContentItemsRepository();
-    const engines = createMockEnginesRepository();
-    inputsDeps = { contentItems, engines, overrides };
-    service = createLanguageAppOverridesService({
-      repository: overrides,
-      builder: createLanguageAppsBuilder(inputsDeps),
-      languageExists: (code) => Promise.resolve(LANGUAGES.has(code)),
-      now: () => at('12:00'),
-    });
-    answer = undefined;
-    raised = undefined;
-    manifests = undefined;
-    gameManifests = undefined;
-  });
-
-  // #121 T022: the language manifests, made from the lists as the change-over does, wired in as in src/app.ts.
-  given('the changes also go to the language manifests', async () => {
+    const inputsDeps = { contentItems: createMockContentItemsRepository(), engines: createMockEnginesRepository(), overrides };
     const repository = createMockGameManifestsRepository({ manifests: [], entries: [] });
     const language = (code: string) => Promise.resolve(LANGUAGES.has(code) ? { code, displayName: code.toUpperCase(), status: 'active' } : undefined);
     await ensureLanguageManifests({
@@ -83,28 +65,22 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     manifests = repository;
     gameManifests = manifestService;
     service = createLanguageAppOverridesService({
-      repository: overrides,
-      builder: createLanguageAppsBuilder(inputsDeps),
+      builder: createLanguageAppsBuilder({ ...inputsDeps, manifests: (codes) => manifestService.publishedManifests(codes) }),
       languageExists: (code) => Promise.resolve(LANGUAGES.has(code)),
-      now: () => at('12:00'),
-      manifest: {
-        change: (code, by, edit) => manifestService.changeLanguageEntries(code, by, edit),
-        previousList: (code) => createLanguageAppsBuilder(inputsDeps).build(code),
-      },
+      manifest: { change: (code, by, edit) => manifestService.changeLanguageEntries(code, by, edit) },
     });
+    answer = undefined;
+    raised = undefined;
   });
 
   given(/^the language manifest of "(.*)" is gone$/, async (code: string) => {
-    await manifests?.deleteByLanguage(code);
+    await manifests.deleteByLanguage(code);
   });
 
-  const languageManifest = async (code: string) => {
-    if (!gameManifests) throw new Error('No language manifests in this scenario');
-    return gameManifests.getLanguage(code);
-  };
+  const languageManifest = (code: string) => gameManifests.getLanguage(code);
 
-  then(/^the language manifest of "(.*)" should list "(.*)" at version (\d+), by "(.*)"$/, async (code: string, games: string, version: string, by: string) => {
-    expect(raised).toBeUndefined();
+  then(/^the language manifest of "(.*)" should (still )?list "(.*)" at version (\d+), by "(.*)"$/, async (code: string, still: string | undefined, games: string, version: string, by: string) => {
+    if (still === undefined) expect(raised).toBeUndefined();
     const read = await languageManifest(code);
     const shown = read.entries.map((entry) => {
       const notes = [...(entry.isDefaultTitle ? [] : [entry.title]), ...(entry.enabled ? [] : ['off'])];
@@ -118,26 +94,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(entry?.packs.map((pack) => pack.pinned?.id ?? null)).toEqual(entry?.packs.map((pack) => pack.newest?.id ?? null));
   });
 
-  then(/^the previous image should list the apps of "(.*)" as the language manifest does$/, async (code: string) => {
-    const previous = assembleLanguageApps(await loadLanguageAppsInputs(inputsDeps, [code]), code).apps.filter((candidate) => candidate.state !== 'removed');
-    const read = await languageManifest(code);
-    expect(previous.map((candidate) => [candidate.appKey, candidate.title, candidate.state])).toEqual(
-      read.entries.map((entry) => [entry.appKey, entry.title, entry.enabled ? 'on' : 'off']),
-    );
-  });
-
+  /** A row an earlier image wrote (#124: nothing writes them any more). */
   given(
-    /^the override "(.*)" is state "(.*)", (?:title "(.*)"|no title), (?:order (\d+)|no order)(?: at (\S+))?$/,
-    async (key: string, state: string, title: string | undefined, order: string | undefined, time: string | undefined) => {
+    /^the old override "(.*)" is state "(.*)", title "(.*)", order (\d+)$/,
+    async (key: string, state: string, title: string, order: string) => {
       const [langCode, appKey] = split(key);
       await overrides.put({
         langCode,
         appKey,
         state: state as AppState,
-        title: title ?? null,
-        sortOrder: order === undefined ? null : Number(order),
+        title,
+        sortOrder: Number(order),
         updatedBy: 'editor@curiouslearning.org',
-        updatedAt: at(time ?? '09:00'),
+        updatedAt: at('09:00'),
       });
     },
   );
@@ -203,35 +172,12 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(answer?.apps.map((candidate) => candidate.appKey)).toEqual(keys.split(', '));
   });
 
-  then(
-    /^the override "(.*)" should be state "(.*)", (?:title "(.*)"|no title), (?:order (\d+)|no order), by "(.*)" at (\S+)$/,
-    async (key: string, state: string, title: string | undefined, order: string | undefined, by: string, time: string) => {
-      expect(raised).toBeUndefined();
-      const [langCode, appKey] = split(key);
-      expect(await row(key)).toEqual({
-        langCode,
-        appKey,
-        state,
-        title: title ?? null,
-        sortOrder: order === undefined ? null : Number(order),
-        updatedBy: by,
-        updatedAt: at(time),
-      });
-    },
-  );
-  then(/^there should be no override "(.*)"$/, async (key: string) => {
+  then(/^the override rows should be exactly the old override "(.*)"$/, async (key: string) => {
     expect(raised).toBeUndefined();
-    expect(await row(key)).toBeUndefined();
-  });
-  then(/^there should still be no override "(.*)"$/, async (key: string) => {
-    expect(await row(key)).toBeUndefined();
-  });
-  then(/^the override "(.*)" should have been written at (\S+)$/, async (key: string, time: string) => {
-    expect(raised).toBeUndefined();
-    expect((await row(key))?.updatedAt).toEqual(at(time));
-  });
-  then(/^the override "(.*)" should still have order (\d+)$/, async (key: string, order: string) => {
-    expect((await row(key))?.sortOrder).toBe(Number(order));
+    const [langCode, appKey] = split(key);
+    expect((await overrides.findByLanguages()).map((row) => `${row.langCode}/${row.appKey}/${row.state}/${String(row.title)}/${String(row.sortOrder)}`)).toEqual([
+      `${langCode}/${appKey}/off/Old/9`,
+    ]);
   });
   then(/^a (\w+) should have been raised naming "(.*)"$/, (name: string, problem: string) => {
     expectErrorNamed(raised, name);

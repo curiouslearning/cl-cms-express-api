@@ -17,7 +17,7 @@ the pull request is the full run.
 
 ## Phase 1: The writes go to the language manifest only (US1, US2)
 
-- [ ] T001 The overrides service writes only the language manifest. `language-apps.overrides.ts`: deps
+- [X] T001 The overrides service writes only the language manifest. `language-apps.overrides.ts`: deps
   `{ builder, languageExists, manifest }` (manifest required, `LanguageManifestPort = { change }`); `repository`,
   `now`, `previousList`, `keepOrder`, `nextOverride`, `isDefaultOverride` removed; an app must be in the list (404);
   a game added back has no title. `src/app.ts`: `previousImageApps` removed, deps rewired. Tool descriptions: a

@@ -28,6 +28,7 @@ import { languageAppOverridesFixtures, pickLiveVersion } from '@/features/langua
 import { buildZip } from './zip-fixtures';
 import { eventually, hasTestDatabase, testDatabase } from './database';
 import { decodeEverything, encodedPath } from './encoding';
+import { storedLanguageManifest } from './language-manifest';
 import { createTestContext, featurePath, REVISIONS_TEST_NOW, roleFromPhrase, type TestContext, type TestObjectStore } from './test-app';
 
 /** Language pack uploads need an icon (spec 029 T008). */
@@ -356,25 +357,9 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     else expect(row).toMatchObject({ itemId: id, ...(by === undefined ? {} : { deletedBy: by }) });
   });
 
-  const storedOverride = (key: string) => {
-    const slash = key.indexOf('/');
-    return ctx.repositories.languageAppOverrides.find(key.slice(0, slash), key.slice(slash + 1));
-  };
-
-  then(
-    /^the stored override "(.*)" should be state "(.*)", (?:title "(.*)"|no title), (?:order (\d+)|no order), by "(.*)"$/,
-    async (key: string, state: string, title: string | undefined, order: string | undefined, by: string) => {
-      expect(await storedOverride(key)).toMatchObject({
-        state,
-        title: title ?? null,
-        sortOrder: order === undefined ? null : Number(order),
-        updatedBy: by,
-      });
-    },
-  );
-
-  then(/^there should be no stored override "(.*)"$/, async (key: string) => {
-    expect(await storedOverride(key)).toBeUndefined();
+  // #124: an Apps tab change writes the language manifest and nothing else.
+  then(/^the stored language manifest of "(.*)" should list "(.*)", by "(.*)"$/, async (code: string, games: string, by: string) => {
+    expect(await storedLanguageManifest(ctx.repositories.gameManifests, code)).toEqual({ games: games.split(', '), by });
   });
 
   /** `ftm`, or a book app `crwp:the-cat` (spec 036 adds books: its core pack is made ready too). */
