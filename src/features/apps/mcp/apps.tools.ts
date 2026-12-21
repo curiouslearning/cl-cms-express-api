@@ -165,7 +165,7 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
         annotations: READ,
         requires: 'read',
         handler: async (ctx, { appId, contentId, schemaRevision, path = '', draft }) => {
-          const { data, ...content } = await refused(apps.getContent(appId, contentId, ctx.publicBase, schemaRevision, { draft }), CONTENT_IDS);
+          const { data, ...content } = await refused(apps.getContent(appId, contentId, ctx.publicBase, schemaRevision, { draft: draft === true }), CONTENT_IDS);
           return { ...content, ...sliceOf(data, path, maxResultBytes) };
         },
       }),

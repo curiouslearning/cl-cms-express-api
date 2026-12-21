@@ -29,6 +29,9 @@ writes its scenarios first and sees them fail, then implements. One commit per t
   `draft`; a path update starts from the pending draft. `apps.write.mcp.feature` (and the other MCP features whose
   writes now land as drafts) updated; `docs/mcp-tools.md`.
 
+- [X] T009 Fix T004: `app_contents_get` passes `draft` as a boolean (`exactOptionalPropertyTypes` refused the
+  optional value; T004's gate output hid the type error).
+
 ## Phase 4: Living documents
 
 - [ ] T005 DEVSPEC: sections 6.3, 6.3.1, 8.2, 19, 28.5, 33; fragment `docs/specs/changes/120-devspec.md`.
