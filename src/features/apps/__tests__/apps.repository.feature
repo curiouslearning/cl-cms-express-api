@@ -412,6 +412,18 @@ Feature: Apps repository contract
     And the drafts of "Story" should be "p1 accepted by the reviewer"
     And the proposals of "Zebra" should be ""
 
+  Scenario: A person's document may take a proposed document's name; accepting the proposal is then refused and changes nothing
+    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
+    And I propose the document "Story" in "fr" for "Zebra" with the draft "p1" for revision 1
+    When I insert the content "Story" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
+    Then the write should return the content "Story"
+    When I accept the draft "p1" of the proposed document "Story" as the version "a1" for revision 1 referencing ""
+    Then the write should report "taken"
+    And no content version "a1" should exist
+    And the drafts of the proposed document "Story" should be "p1 pending"
+    And the proposals of "Zebra" should be "Story (fr) p1"
+    And the contents of "Zebra" should be "Story (fr)"
+
   Scenario: Discarding or deleting a proposed document leaves nothing listed; a content is not a proposed document
     Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
     And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""

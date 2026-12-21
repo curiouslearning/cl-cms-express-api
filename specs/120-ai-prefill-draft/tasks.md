@@ -67,3 +67,11 @@ typecheck, `test:db` between T001 and T008); T009 and this phase fix that.
 - [X] T017 TESTSPEC for the rework (body and fragment `120-testspec.md`).
 - [X] T018 The Postgres proposal check: the raw `not exists` subquery gets its parentheses (found by the branch's one
   `npm run test:db` run: 14 scenarios failed on Postgres only).
+
+## Phase 6: Second review (22 Dec 2026, APPROVE WITH NITS)
+
+One medium and five low findings; one task and commit each, scenarios first.
+
+- [X] T019 [M1] A person's document may take a pending proposed document's name (a proposal never blocks a person);
+  accepting the proposal is then refused (`taken`, 409) and changes nothing. Repository contract scenario, mock and
+  Postgres (`apps.repository.feature`).
