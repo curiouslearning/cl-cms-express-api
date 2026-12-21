@@ -16,7 +16,7 @@ files the commit touches (the audit-log API scenarios on mocks and on Postgres);
 
 ## Phase 1: Behaviour
 
-- [ ] T001 [US1] Test. `test/support/api-steps.ts`: the step `I GET "<url>" until the response field "<path>" equals
+- [X] T001 [US1] Test. `test/support/api-steps.ts`: the step `I GET "<url>" until the response field "<path>" equals
   <json>` sends the GET and checks the field inside `eventually` (every 50 ms, up to 3 s). The scenario at
   `src/features/audit-log/__tests__/audit-log.publish.api.feature:122` reads the log with it. Red first: with
   `audit-log.service.ts`'s `record` waiting 300 ms before each write (not committed), the scenario as it is fails on

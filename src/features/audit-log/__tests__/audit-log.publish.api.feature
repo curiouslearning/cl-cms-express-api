@@ -128,7 +128,7 @@ Feature: Every Publish and rollback leaves one audit entry (Git Issue #63)
     Then the response status should be 403
     Given I am not signed in
     And I am signed in as an admin
-    When I GET "/api/audit-log"
+    When I GET "/api/audit-log" until the response field "total" equals 2
     Then the response field "total" should equal 2
     And the response field "items.0" should match:
       """
