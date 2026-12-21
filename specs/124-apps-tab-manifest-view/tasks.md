@@ -41,7 +41,7 @@ the pull request is the full run.
 
 ## Phase 3: Documents (FR-009)
 
-- [ ] T004 `docs/openapi.yaml` (the apps routes' descriptions and `LanguageApp.order`/`title`) and `docs/mcp-tools.md`
+- [X] T004 `docs/openapi.yaml` (the apps routes' descriptions and `LanguageApp.order`/`title`) and `docs/mcp-tools.md`
   ("Language apps": no override rows, a re-added game has its default title, an app must be in the list).
 - [ ] T005 PRD: R-30 (no overrides kept in step), R-29 (the games not in the manifest with their default title);
   fragment `124-prd.md`.

@@ -716,7 +716,9 @@ paths:
       description: >-
         Since #121 the list is the language manifest: its games in their order, with the versions it pins (each pack
         with the newest version of its part), then the games that have a language pack in the language but are not in
-        the manifest, as `removed`. A language with no manifest gets its empty one. An unknown language is 404.
+        the manifest, as `removed` (#124: with their default title and no saved order). A language with no manifest
+        gets its empty one. An unknown language is 404. Every write below changes the language manifest and nothing
+        else (#124).
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -738,10 +740,10 @@ paths:
       operationId: setLanguageAppOrder
       summary: "CLT-213: save the order of the language's apps that are not removed"
       description: >-
-        `appKeys` names each of the language's apps that are not removed exactly once; they get the saved orders 1, 2,
-        3 … (only rows whose order changes are written). A missing, unknown, removed or repeated key is a 400
-        `VALIDATION_ERROR` and nothing changes. Removed apps keep their saved order. #121: the language manifest's
-        games take this order (a new manifest version). Answers the app list.
+        `appKeys` names each of the language's apps that are not removed exactly once. A missing, unknown, removed or
+        repeated key is a 400 `VALIDATION_ERROR` and nothing changes. #121: the language manifest's games take this
+        order (a new manifest version); a game the order does not name keeps its place after them. Answers the app
+        list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -780,12 +782,10 @@ paths:
       operationId: setLanguageAppState
       summary: "CLT-213: turn an app on or off, or remove it, in one language"
       description: >-
-        Overrides are kept by language and app key, so new pack versions keep them. Setting `on` on an app with no
-        title and no saved order deletes its override. A key that is neither in the list nor has an override is 404;
-        a removed app can always be set back to `on`. #121: the change goes to the language manifest (a new version):
+        A key that is not in the list is 404. #121: the change goes to the language manifest (a new version):
         `on`/`off` sets the game's `enabled`, and a game not in the manifest is added at the end, pinned to the newest
-        stored version of each part (else the newest), with the title its override kept; `removed` takes it out. An
-        app with no language pack changes only its override. Answers the app list.
+        ready version of each part (else the newest), with its default title (#124); `removed` takes it out, its title
+        with it. New pack versions change no pin. Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -826,8 +826,7 @@ paths:
       description: >-
         The title is trimmed; null, empty or whitespace only clears it and the default title (the book's or engine's)
         applies. #121: the language manifest's game takes the title (a new version); an app that is not a game of the
-        manifest (shown as removed) is 404: switch it on first (before #121 the title was saved on the app's override;
-        the web app offers no title edit on a removed app). Answers the app list.
+        manifest (shown as removed) is 404: switch it on first. Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -864,10 +863,11 @@ paths:
     delete:
       tags: [languages]
       operationId: resetLanguageApp
-      summary: "CLT-213: reset an app to automatic in one language (deletes its override)"
+      summary: "CLT-213: reset an app in one language: on, with its default title"
       description: >-
         #121: in the language manifest the game is switched on with its default title and keeps its place (a new
-        version); a game not in it is added at the end. The override row keeps the place as its saved order.
+        version); a game not in it is added at the end. Nothing else is written (#124). A key that is not in the list
+        is 404.
       x-roles: [admin, user]
       responses:
         '204': { description: The app is automatic. }
