@@ -51,3 +51,9 @@ the pull request is the full run.
 - [X] T007 TESTSPEC: section 21's rows (overrides service, api, write.mcp, load, assemble), section 46 (the
   `expand.db` row removed), R-30's coverage row, the paragraph on tests added and removed; fragment `124-testspec.md`.
   Counts left to the stamp.
+
+## Phase 4: Review findings
+
+- [X] T008 Review finding (LOW): `docs/migrations.md` said the Apps tab and the tools "keep the overrides in step"; it
+  now says they no longer write `language_app_overrides` (#124), the table stays until a later issue drops it, and a
+  roll-back to the previous image loses no edits and publishes the same files.
