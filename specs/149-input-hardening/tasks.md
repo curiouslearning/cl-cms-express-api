@@ -27,7 +27,7 @@ rule for this issue); CI runs them again on the pull request.
   (+ `.api.steps.ts`): `POST /api/languages` with `displayNameNative` holding NUL is 400 naming it, and no language
   is created; `GET /api/phonemes?language=%00` is 400 naming `language`; `GET /api/library/snapshots/%00` is 400 for
   the URL path; the same body without a credential is 401.
-- [ ] T002 [US1] MCP. `nulInput` in `src/features/mcp/mcp.errors.ts`; `mcp.registry.ts` refuses before the schema
+- [X] T002 [US1] MCP. `nulInput` in `src/features/mcp/mcp.errors.ts`; `mcp.registry.ts` refuses before the schema
   parse. Scenario first (an MCP scenario, run on Postgres by `test:db`): `languages_create` with a `displayName`
   holding NUL answers `VALIDATION` with the hint, and `languages_list` does not show the language.
 - [ ] T003 [US1] OAuth. `src/features/mcp-oauth/mcp-oauth.validation.ts`: `text()` and `required()` refuse NUL.

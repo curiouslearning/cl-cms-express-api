@@ -1,7 +1,8 @@
 import type { ZodType } from 'zod';
 import { ADMIN_ROLES, EDITOR_ROLES, type CurrentUser, type RequestHeaders, type Role } from '@/shared/auth/auth';
 import { errorFields, type Logger } from '@/shared/http/logging';
-import { forbiddenTool, INTERNAL_REASON, invalidInput, mapThrown, toolError, unknownTool, type ToolError } from './mcp.errors';
+import { findNul } from '@/shared/http/nul';
+import { forbiddenTool, INTERNAL_REASON, invalidInput, mapThrown, nulInput, toolError, unknownTool, type ToolError } from './mcp.errors';
 import { toJsonSchema, type JsonSchema } from './mcp.schema';
 
 /**
@@ -226,6 +227,9 @@ export function createMcpRegistry({ resolvePrincipal, logger }: McpRegistryDeps)
 
   const run = async (entry: Entry, ctx: ToolContext, input: unknown, touched: Touched): Promise<ToolResult> => {
     const { tool } = entry;
+    // Postgres text cannot hold U+0000: refused wherever it sits, before the parse and the handler (Git Issue #149).
+    const nul = findNul(input);
+    if (nul.length > 0) return nulInput(nul);
     const parsed = tool.inputSchema.safeParse(input);
     if (!parsed.success) return invalidInput(parsed.error);
     try {
