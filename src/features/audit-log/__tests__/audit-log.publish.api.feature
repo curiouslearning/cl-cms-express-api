@@ -128,8 +128,9 @@ Feature: Every Publish and rollback leaves one audit entry (Git Issue #63)
     Then the response status should be 403
     Given I am not signed in
     And I am signed in as an admin
-    When I GET "/api/audit-log"
-    Then the response field "total" should equal 2
+    When I GET "/api/audit-log" until the response field "total" equals 2
+    And I GET "/api/audit-log?kind=rollback"
+    Then the response field "total" should equal 1
     And the response field "items.0" should match:
       """
       { "kind": "rollback", "outcome": "refused", "at": "2026-11-20T09:30:00.000Z",
@@ -137,7 +138,10 @@ Feature: Every Publish and rollback leaves one audit entry (Git Issue #63)
         "revision": null, "rollbackOf": 7, "languages": [], "manifests": [],
         "reason": { "code": "TOKEN_NOT_ALLOWED", "message": "This action requires a signed-in session" } }
       """
-    And the response field "items.1" should match:
+    And the response body should not contain "crmcp_"
+    When I GET "/api/audit-log?kind=publish"
+    Then the response field "total" should equal 1
+    And the response field "items.0" should match:
       """
       { "kind": "publish", "outcome": "refused", "revision": null, "rollbackOf": null, "languages": [], "manifests": [],
         "reason": { "code": "TOKEN_NOT_ALLOWED" } }

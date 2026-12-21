@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.42 (Git Issue #63) · **Last updated:** 2026-12-19
-**Trace targets:** PRD v0.24 · DEVSPEC v0.38 · UISPEC v0.1
+**Status:** v0.43 (Git Issues #149, #160) · **Last updated:** 2026-12-21
+**Trace targets:** PRD v0.24 · DEVSPEC v0.39 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-54, defined in the PRD) each test group checks, which checks are done by
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 288 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3301, of which 453 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 316 `*.steps.ts`: 272 run in `npm test`, 153 run in `npm run test:db` (some run in both) |
+| Feature files | 291 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3321, of which 456 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 319 `*.steps.ts`: 274 run in `npm test`, 155 run in `npm run test:db` (some run in both) |
 | MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -267,11 +267,11 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `languages.write.mcp.feature` | 17 (1 outline) | test, db | R-06, R-08, R-09, R-38 |
 | `src/workflows/__tests__/seed-language-from-template.service.feature` | 9 (1 outline) | test | R-08 |
 
-## 12. Phonics: graphemes, phonemes, sounds and words (R-10, R-11, R-12) · 160 scenarios [auto]
+## 12. Phonics: graphemes, phonemes, sounds and words (R-10, R-11, R-12) · 161 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `phonics.api.feature` | 76 (15 outlines) | test, db | R-10, R-11, R-12 |
+| `phonics.api.feature` | 77 (15 outlines) | test, db | R-10, R-11, R-12 |
 | `phonics.public-audio.api.feature` | 23 (6 outlines) | test, db | R-11 |
 | `phonics.registry.repository.feature` | 6 (1 outline) | test, db | R-10 |
 | `phonics.repository.feature` | 22 | test, db | R-10 |
@@ -388,7 +388,7 @@ Promote and demote are the old publish model (R-35).
 | `activity-library.api.feature` | 11 (2 outlines) | test, db | R-21 |
 | `activity-library.service.feature` | 20 (1 outline) | test | R-21 |
 
-## 18. Schema apps and gameplay data (R-22 to R-25) · 416 scenarios [auto]
+## 18. Schema apps and gameplay data (R-22 to R-25) · 417 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -418,7 +418,7 @@ Promote and demote are the old publish model (R-35).
 | `apps.service.feature` | 14 | test | R-22, R-24 |
 | `apps.slice.service.feature` | 11 | test | R-24, R-38 |
 | `apps.startup.api.feature` | 11 (1 outline) | test, db | R-23, R-24, R-44 |
-| `apps.startup.service.feature` | 5 | test | R-23 |
+| `apps.startup.service.feature` | 6 | test | R-23 |
 | `apps.tools.guard.service.feature` | 1 | test | R-38 (the editors' tools never reach the admin methods) |
 | `apps.update.service.feature` | 4 | test | R-22, R-23 (the app PATCH with `schema` writes both or neither, Git Issue #71) |
 | `apps.versioning.service.feature` | 17 (6 outlines) | test | R-23 |
@@ -536,7 +536,7 @@ back to revision 1 again records revision 4; the publish scenario asserts "Publi
 | `publishing.repository.feature` | 6 (1 outline) | test, db | R-37 |
 | `publishing.service.feature` | 6 | test | R-37 |
 
-## 27. MCP server (R-02, R-38) · 122 scenarios [auto]
+## 27. MCP server (R-02, R-38) · 123 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -550,7 +550,7 @@ back to revision 1 again records revision 4; the publish scenario asserts "Publi
 | `mcp.ratelimit.api.feature` | 16 (1 outline) | test, db | R-38 |
 | `mcp.registry.service.feature` | 11 (2 outlines) | test | R-38 |
 | `mcp.server.service.feature` | 7 | test | R-38 |
-| `mcp.wiring.mcp.feature` | 3 | test, db | R-38 |
+| `mcp.wiring.mcp.feature` | 4 | test, db | R-38 |
 | `mcp.writebucket.api.feature` | 1 | test, db | R-38 |
 
 `mcp.wiring.mcp.feature` also shows a tool's input holding U+0000 refused as `VALIDATION` before the tool runs, with
@@ -564,11 +564,11 @@ token, like a missing name), `mcp.authorization.mcp` (a user's token refused eve
 them on the next call), `mcp.http.api` (a deactivated admin's token is 401 for an admin tool, which does not run), `mcp.authenticate.service` and `mcp-tokens.principal.service` (the owner's role next to the
 capped one).
 
-## 28. Claude connector OAuth (R-39) · 61 scenarios [auto]
+## 28. Claude connector OAuth (R-39) · 62 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `mcp-oauth.api.feature` | 17 (2 outlines) | test, db | R-39 |
+| `mcp-oauth.api.feature` | 18 (2 outlines) | test, db | R-39 |
 | `mcp-oauth.flow.api.feature` | 8 (1 outline) | test, db | R-39 |
 | `mcp-oauth.repository.feature` | 9 | test, db | R-39 |
 | `mcp-oauth.service.feature` | 27 (5 outlines) | test | R-39 |
@@ -617,11 +617,11 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 | `error-handling.service.feature` | 15 | test | R-41 |
 | `logging.api.feature` | 13 (7 outlines) | test, db | R-45 |
 | `logging.db.feature` | 1 | db | R-45 |
-| `logging.service.feature` | 17 (10 outlines) | test | R-45 |
+| `logging.service.feature` | 19 (10 outlines) | test | R-45 |
 | `media-types.service.feature` | 2 (2 outlines) | test | R-11 |
-| `multipart.service.feature` | 5 | test | R-11, R-18, R-41 |
-| `nul.api.feature` | 4 | test, db | R-41 |
-| `nul.service.feature` | 4 (2 outlines) | test | R-41 |
+| `multipart.service.feature` | 7 | test | R-11, R-18, R-41 |
+| `nul.api.feature` | 6 | test, db | R-41 |
+| `nul.service.feature` | 5 (3 outlines) | test | R-41 |
 | `rate-limit.api.feature` | 6 | test, db | R-45 |
 
 `contract.feature` compares the mounted app with `docs/openapi.yaml`: every mounted route documented and the reverse,
@@ -929,6 +929,10 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 | Content copy on Postgres (R-50) | `copy.db.feature` (with the end-to-end scenario of Git Issue #105) was written without a local Postgres; it runs in CI's `test-db` job only. The stores there are memory stores described as GCS buckets, so the wiring to real GCS buckets is covered only by the trial copy (§40) |
 
 ## 42. Current pass count [auto]
+
+**Input hardening, after the independent review (Git Issue #149, branch `149-input-hardening`), 2026-12-21.** In the gate container (`node:22-bookworm-slim`, `git` installed for the spec-documents tests) with a throwaway `postgres:16`: fast mode at each commit (typecheck, lint, the touched folders' tests; the touched Postgres-only files and API scenarios on Postgres), then, after the review's seven findings (T009 to T015), the full test once on the head that is pushed: `npm ci`, typecheck, lint and build pass; `test:coverage` (2 workers) 274 of 274 suites, 5087 of 5087 tests; `test:db` (in band) 155 of 155 suites, 2824 of 2824 tests; coverage at or above the 80% threshold in both; `npm run specs:check` ok. All pass.
+
+**The refused-token audit scenario waits for its entries, after the independent review (Git Issue #160, branch `160-audit-log-test-wait`), 2026-12-21.** In the gate container (`node:22-bookworm-slim`, `git` installed for the spec-documents tests) with a throwaway `postgres:16`: fast mode at each commit (typecheck, lint, every API scenario on mocks as the shared step file changed, the audit-log scenarios on Postgres), then, after the review's three findings (T003 to T005), the full test once on the head that is pushed: `npm ci`, typecheck, lint and build pass; `test:coverage` (2 workers) 274 of 274 suites, 5087 of 5087 tests; `test:db` (in band) 155 of 155 suites, 2824 of 2824 tests; coverage at or above the 80% threshold in both; `npm run specs:check` ok. All pass.
 
 **Audit log for Publish and rollback (Git Issue #63, branch `63-publish-audit-log`), 2026-12-19.** On `e654c04`, in the gate container (`node:22-bookworm-slim` with `git` installed, `node_modules` in a volume) with a throwaway `postgres:16`: fast mode at each commit (typecheck, lint, the touched folders' tests; the `*.db.steps.ts` of the touched database code), then, as a branch with a migration, `test:db` once (in band): 153 of 153 suites, 2806 of 2806 tests (96.9%, 87.87%, 97.04%, 98.41%), 30 more than before the branch (the new feature's API and repository scenarios on Postgres and 0038's rollback). All pass. `test:coverage` and `build` run in CI; the commit after the run changes only the spec documents.
 
@@ -1322,7 +1326,7 @@ languages and its language manifest), one refused for a missing file (its revisi
 another runs (no revision), a write failing part-way (the languages it was sending), a rollback that works (each of
 three actions one entry), a rollback to the live revision and to an unknown one (failed), the audit store refusing
 every write (the publish still answers 201 and the error log holds the entry), a bearer token refused on publish and on rollback
-(`refused`, the token's owner, no token text in the log), and requests refused by a role or a body (no entry). Elsewhere: in `revisions.service.feature` (§24) one step (an unexpected error's entry is
+(`refused`, the token's owner, no token text in the log; the API writes both entries in the background, so the scenario reads the log again until they are there, Git Issue #160), a bearer token refused while the audit store never answers (both 403 at once, without waiting for the entry), and requests refused by a role or a body (no entry). Elsewhere: in `revisions.service.feature` (§24) one step (an unexpected error's entry is
 `INTERNAL_ERROR` without the error's text), the entry's check in the not-recorded, recovered and taken-over scenarios,
 and one scenario (a rollback to a revision that did not publish is logged as failed) and one scenario in `rollback.db.feature` (§34: a stored entry makes the
 rollback of 0038 need the flag). The promote and move back wiring (Git Issue #122, `audit-log.states.api`): a
@@ -1448,3 +1452,11 @@ leaves one publish and one promote entry, nothing for its move to Production. Te
 - 2026-12-18 — George Dzavashvili — Section 2.1 says where a new test belongs: each rule is tested once, at the lowest layer that can prove it (Git Issue #133).
 - 2026-12-19 — George Dzavashvili — Audit log for Publish and rollback (Git Issue #63): section 47 added (the audit log's repository, service, read route and publish hook scenarios), R-54's row in the requirement coverage (the read is session only: a token is refused), R-34 and R-42 updated, and the rollback of 0038 in section 34.
 - 2026-12-19 — George Dzavashvili — Section 42: the `test:db` run of the audit log branch (Git Issue #63).
+- 2026-12-21 — Bernhard Cena — Input hardening (Git Issue #149): `nul.service.feature`, `nul.api.feature` and `logging.db.feature` get rows in section 31, which with sections 27 and 28 describes the new scenarios of `logging.service`, `phonics.api`, `mcp.wiring.mcp` and `mcp-oauth.api` and the picture rows of `media-types.service` and `library.image.mcp`; section 39's R-11, R-41 and R-45 rows name them.
+- 2026-12-21 — Bernhard Cena — Review of the input hardening (Git Issue #149): `multipart.service.feature` refuses a text field and a file name holding U+0000, and `nul.api.feature` an upload's text field (section 31).
+- 2026-12-21 — Bernhard Cena — Review of the input hardening (Git Issue #149): `nul.api.feature` refuses U+0000 in a body under `/api/apps`, which pins the check after a mount's own parser (section 31).
+- 2026-12-21 — Bernhard Cena — Review of the input hardening (Git Issue #149): `nul.service.feature` shows the URL path refused only for an escaped NUL, `%2500` let through (section 31).
+- 2026-12-21 — Bernhard Cena — Section 42: the full test of the input hardening branch, after its review (Git Issue #149).
+- 2026-12-21 — Bernhard Cena — The refused-token audit scenario waits for its entries (Git Issue #160): `audit-log.publish.api.feature` reads the log again until the two entries the API writes in the background are there (section 47).
+- 2026-12-21 — Bernhard Cena — Review of the refused-token audit wait (Git Issue #160): section 47 also names the scenario of a bearer token refused while the audit store never answers (both 403 at once).
+- 2026-12-21 — Bernhard Cena — Section 42: the full test of the branch that makes the refused-token audit scenario wait for its entries, after its review (Git Issue #160).

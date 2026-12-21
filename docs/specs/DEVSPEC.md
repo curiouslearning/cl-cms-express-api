@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.38 (Git Issue #63) · **Last updated:** 2026-12-19
-**Trace targets:** PRD v0.24 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.42
+**Status:** v0.39 (Git Issue #149) · **Last updated:** 2026-12-21
+**Trace targets:** PRD v0.24 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.43
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -2588,3 +2588,7 @@ method is routed (404). No MCP tool.
 - 2026-12-18 — George Dzavashvili — Review of CI is the one full test run (Git Issue #143, T009, T010): section 34.1 makes a change under `drizzle/` or to a `*.schema.ts` the trigger for the local `test:db`, and the agent stops and tells the person when a check stays red after two fix pushes or fails for flaky or infrastructure reasons.
 - 2026-12-18 — George Dzavashvili — Merge of `develop` (`f05799b`, Git Issue #137, pull request 146) into the CI-is-the-one-full-run branch (Git Issue #143): both sides kept; this branch started under the old rule, so it adds no fragments, takes v0.37 above develop's stamped v0.36, and keeps every change-log line of both sides.
 - 2026-12-19 — George Dzavashvili — Audit log for Publish and rollback (Git Issue #63): section 40 added (the `audit_entries` table, `GET /api/audit-log` for admins, session only, the `record` port that never throws, waits 200 ms then 1 s between its three tries, and what the log does not promise), the publish flow's audit step (a refused token included), the revisions service's `audit` dependency, migration 0038 and the content copy leaving the table behind.
+- 2026-12-21 — Bernhard Cena — Input hardening (Git Issue #149): text holding U+0000 is refused with 400 `VALIDATION_ERROR` on every REST mount, as `VALIDATION` over MCP and in the OAuth endpoints' own error shapes (6.1, 7.2, 28.3, 29.2); a database error is logged by its name and codes only, never its message, detail or the query's parameters (6.8); a letter picture's first bytes must match its declared type, as audio's do (13.2).
+- 2026-12-21 — Bernhard Cena — Review of the input hardening (Git Issue #149): a multipart text field or file name holding U+0000 is refused too, by `parseMultipart`, as uploads read their fields after the mount's check (6.1).
+- 2026-12-21 — Bernhard Cena — Review of the input hardening (Git Issue #149): a session cookie whose decoded value holds U+0000 reads as no cookie, so `__session=%00` is anonymous instead of a 500 (9.2).
+- 2026-12-21 — Bernhard Cena — Review of the input hardening (Git Issue #149): the start-up sync's warnings log an error as `errorFields` gives it, and section 6.8 names the lines that still log an error's message, none of which can quote a request value.
