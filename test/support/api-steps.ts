@@ -26,7 +26,7 @@ import { mediaType } from '@/shared/http/media-types';
 import { createV2Validator, iconPath, packManifestPath, type PackManifest } from '@/features/v2-format';
 import { languageAppOverridesFixtures, pickLiveVersion } from '@/features/language-apps';
 import { buildZip } from './zip-fixtures';
-import { hasTestDatabase, testDatabase } from './database';
+import { eventually, hasTestDatabase, testDatabase } from './database';
 import { decodeEverything, encodedPath } from './encoding';
 import { createTestContext, featurePath, REVISIONS_TEST_NOW, roleFromPhrase, type TestContext, type TestObjectStore } from './test-app';
 
@@ -677,6 +677,20 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I (GET|DELETE|POST|PATCH) "([^"]*)"$/, async (method: string, url: string) => {
     await send(method, url);
+  });
+
+  // Git Issue #160: some entries are written in the background (a refused bearer token's audit entry, #63), so a read
+  // straight after can come too early. The GET is sent again, every 50 ms for up to 3 s, until the field holds the
+  // value; the next steps read that last answer. It still fails, with the value last read, when the value never comes.
+  // The expected value is parsed once, before the wait; the check carries the answer's status on both sides, so a
+  // failure shows it (a 401 or 500 reads as such) without the step asking for any status.
+  when(/^I GET "([^"]*)" until the response field "(.*)" equals (.+)$/, async (url: string, path: string, json: string) => {
+    const expected: unknown = JSON.parse(fill(json));
+    await eventually(async () => {
+      await send('GET', url);
+      const status = response?.status;
+      expect({ status, [path]: field(path) }).toEqual({ status, [path]: expected });
+    });
   });
 
   when(/^I (POST|PATCH) "([^"]*)" as "([^"]*)" with:$/, async (method: string, url: string, type: string, body: string) => {
