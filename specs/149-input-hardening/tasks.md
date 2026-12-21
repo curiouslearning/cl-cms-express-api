@@ -99,6 +99,6 @@ reach Postgres with U+0000, one order the tests did not pin, one log line, and t
   OAuth as refusing NUL in its own format.
 - [X] T014 [F6] spec.md names the audit log's `audit entry not recorded` line, which keeps the actor's email by #63's
   decision, among the lines that stay as they are.
-- [ ] T015 [F7] The URL path check refuses only an escaped NUL: an outline in `nul.service.feature` calls `refuseNul`
+- [X] T015 [F7] The URL path check refuses only an escaped NUL: an outline in `nul.service.feature` calls `refuseNul`
   with `%00` (refused) and `%2500` (passes). It tests behaviour that already exists, so there is no red run.
   TESTSPEC 31, fragment.

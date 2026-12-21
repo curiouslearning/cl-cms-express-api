@@ -634,7 +634,8 @@ in the handler's `envelope`, and finds nothing where no code is written.
 
 U+0000 (Git Issue #149): `nul.service.feature` proves the rule once, on the helper: it finds the character in strings
 and keys at any depth, names each place relative to the value (at most 20, in document order), lets other control
-characters through, and checks a value nested 100 000 levels deep without running out of stack. `nul.api.feature`
+characters through, and checks a value nested 100 000 levels deep without running out of stack; on the middleware, the
+URL path is refused only for an escaped NUL (`%00`, while `%2500`, the text `%00`, passes). `nul.api.feature`
 proves the REST wiring: a body field (and nothing is created), a body under `/api/apps`, which its mount's own parser
 reads (so the check must come after it), a query value, the URL path and an upload's multipart text field (`POST
 /api/content-items`) answer `400 VALIDATION_ERROR` with the part and the places, and the access guard answers first. Under `npm run test:db` these run on Postgres, where a NUL used to answer 500. A multipart body is

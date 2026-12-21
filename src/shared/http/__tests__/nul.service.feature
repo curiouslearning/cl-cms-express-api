@@ -34,3 +34,14 @@ Feature: Finding NUL in text input (Git Issue #149)
   Scenario: A value nested 100000 levels deep is checked without running out of stack
     When I look for NUL in a value nested 100000 levels deep that holds one at the bottom
     Then it should be found once, 100000 levels deep
+
+  Scenario Outline: The URL path is refused only when it holds an escaped NUL
+    When the request "<url>" goes through the NUL check
+    Then it should be <outcome>
+
+    Examples:
+      | url                            | outcome                  |
+      | /api/library/snapshots/%00     | refused for the URL path |
+      | /api/library/snapshots/a%00b   | refused for the URL path |
+      | /api/languages/%2500           | let through              |
+      | /api/languages/en?note=%2500   | let through              |
