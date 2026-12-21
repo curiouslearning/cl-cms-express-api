@@ -86,3 +86,5 @@ One medium and five low findings; one task and commit each, scenarios first.
   proposed document has", the two count and readiness lines, and their two step definitions). One test fewer.
 - [X] T023 DEVSPEC for the second review: a proposal never blocks a person (its name may be taken, accept is then
   409; its app's delete deletes it), the app delete and `apps_delete`; fragment `120-devspec.md`.
+- [X] T024 TESTSPEC for the second review: section 18 (the repository's two new scenarios, the service's duplicates
+  gone); fragment `120-testspec.md` (counts left to `npm run specs:stamp`).

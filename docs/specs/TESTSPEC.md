@@ -432,13 +432,15 @@ server in `test-app.ts`.
 
 Drafts (Git Issue #120): `apps.drafts.service.feature` holds the rules, a token's create, data change and re-resolve
 stored as pending drafts the public URL never serves, a newer draft superseding, a token adopting nothing (a document
-served as legacy, or the previous release's edit, stays as it is), proposed documents (not listed by default, not
-counted, not blocking, their name free, built on, deleted, discarded, accepted), the token's refusals (another
+served as legacy, or the previous release's edit, stays as it is), proposed documents (not listed by default, built
+on, deleted, discarded, accepted), the token's refusals (another
 language, deleting any document but a proposed one, a legacy app), accept (checked and resolved again, refused when a
 letter is gone) and discard, and what the views show. `apps.repository.feature` adds the drafts table's scenarios, run
 on the mock and on Postgres: a draft is never a version, writes no reference rows, counts in no schema version and
-makes no content ready; a newer pending draft supersedes; proposed documents (stored, listed apart, refused names,
-accepted into a content row and first version in one write, discarded, deleted); accept; discard.
+makes no content ready; a newer pending draft supersedes; proposed documents (stored, listed apart, not counted, not
+blocking, refused names, accepted into a content row and first version in one write, refused on accept once a
+person's document took the name, discarded, deleted, deleted with their app); accept; discard. The name and count
+rules of proposed documents are proved there only, not again in the service feature.
 `apps.drafts.api.feature` keeps only the HTTP wiring and a proposed document end to end. `apps.write.mcp.feature`'s
 token writes now expect drafts: a create is a proposed document, read with `draft`, the path change building on the
 pending draft, and the tools saying so.
