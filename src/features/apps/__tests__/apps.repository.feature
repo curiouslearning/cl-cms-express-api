@@ -457,13 +457,6 @@ Feature: Apps repository contract
     When I discard the draft "zz" of "Pack"
     Then the write should report "not-found"
 
-  Scenario: A delete that keeps live contents refuses a content with a live version and deletes nothing
-    Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
-    And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing ""
-    When I delete the content "Pack", keeping live ones
-    Then the write should report "live"
-    And the live versions of "Pack" should be "v1 for 1"
-
   Scenario: Reference counts and usages: distinct contents over live versions of every schema version, not superseded ones
     Given the app "Zebra" with the versions "1.0.0" and "2.0.0"
     And the content "Pack" in "fr" for "Zebra" with the version "v1" for revision 1 referencing "grapheme g1 at /a, sound s1 at /b"

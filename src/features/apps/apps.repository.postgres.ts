@@ -18,7 +18,6 @@ import {
   type ContentVersionPatch,
   type Deleted,
   type FirstContentVersion,
-  type HasLive,
   type NewContentDraft,
   type NotPending,
   type AppContentVersionSummaryRecord,
@@ -63,7 +62,6 @@ const IN_USE: InUse = 'in-use';
 const NO_APP: NoApp = 'no-app';
 const NO_LANGUAGE: NoLanguage = 'no-language';
 const NOT_PENDING: NotPending = 'not-pending';
-const HAS_LIVE: HasLive = 'live';
 
 type Queries = Pick<Database, 'select'>;
 
@@ -636,19 +634,8 @@ export function createPostgresAppsRepository(
               );
             }),
           ),
-    deleteContent: (id, options = {}) =>
-      db.transaction(async (tx): Promise<AppContentRecord | NotFound | HasLive> => {
-        if (options.keepLive) {
-          // The row lock makes a racing version write (which locks it too) wait, or come first and be seen.
-          const [row] = await tx.select({ id: appContentsTable.id }).from(appContentsTable).where(eq(appContentsTable.id, id)).for('update');
-          if (!row) return NOT_FOUND;
-          const live = await tx
-            .select({ id: appContentVersionsTable.id })
-            .from(appContentVersionsTable)
-            .where(eq(appContentVersionsTable.contentId, id))
-            .limit(1);
-          if (live.length > 0) return HAS_LIVE;
-        }
+    deleteContent: (id) =>
+      db.transaction(async (tx): Promise<AppContentRecord | NotFound> => {
         const [deleted] = await tx.delete(appContentsTable).where(eq(appContentsTable.id, id)).returning();
         if (!deleted) return NOT_FOUND;
         await tx.delete(appContentReferencesTable).where(eq(appContentReferencesTable.contentId, id));

@@ -853,7 +853,7 @@ draft (`version.draftStatus: "pending"`): never live, never served; the document
 version until a person signed in to the CMS with a session accepts the draft (it is checked again and stored as the
 live version, `source: "accepted"`) or discards it. No tool and no token can accept or discard one. A newer draft for
 the same revision supersedes the earlier one (`superseded`). A token may rename a document; moving it to another
-language, deleting one with a live version, and writing data to an app without schema versions are `FORBIDDEN`. Keep
+language, deleting any document but a proposed one, and writing data to an app without schema versions are `FORBIDDEN`. Keep
 the client asking before each of these writes all the same. The service checks every save against the
 schema; a refusal it answers with a 422 (`CONTENT_INVALID`, `SCHEMA_REVISION_UNKNOWN`, `CONTENT_VERSION_UNKNOWN`) is
 `VALIDATION` with REST's message and details (PIN P11), and a name already used in that language is `CONFLICT`. The
@@ -895,9 +895,9 @@ checked to be the newest, so the later of two edits wins, as on REST. Returns th
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=true, idempotent=false
 
-Input `{ appId, contentId }`. Deletes the document and all its versions, as `DELETE .../contents/:contentId` does, only
-when it has no live version (a document a token created whose draft nobody accepted); otherwise `FORBIDDEN`, since the
-game may be served it. There is no undo. Returns `{ appId, contentId, deleted: true }`. The
+Input `{ appId, contentId }`. Deletes a proposed document (`proposed: true`, a token created it and nobody accepted
+its draft) with its drafts, as `DELETE .../contents/:contentId` does; any other document (a live version, or a stored
+document served as legacy) is `FORBIDDEN`, since the game may be served it. There is no undo. Returns `{ appId, contentId, deleted: true }`. The
 `destructiveHint` is set by hand (PIN P6): the registry's check covers `<domain>_delete` names with a one-word domain.
 
 ### `app_contents_prepare_version`

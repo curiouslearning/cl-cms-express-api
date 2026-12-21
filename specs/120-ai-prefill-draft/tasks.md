@@ -57,7 +57,7 @@ typecheck, `test:db` between T001 and T008); T009 and this phase fix that.
   `listProposals`, `deleteProposal`, `acceptDraft` creating the row; the service's proposed documents (list with
   `proposed=true`, read with `draft=true`, change, delete, accept, discard, public 409); the draft filters that kept a
   draft-only content "versioned" removed; not counted by activation readiness. OpenAPI, `docs/mcp-tools.md`.
-- [ ] T012 [B] A token deletes only a proposed document: a document with a content row (a live version, or served as
+- [X] T012 [B] A token deletes only a proposed document: a document with a content row (a live version, or served as
   `legacy`) is 403; `deleteContent`'s `keepLive` removed with its contract scenario.
 - [ ] T013 [C] A token never adopts: its data change, re-resolve and rename of an unversioned document or one with a
   previous release's edit adopt nothing (drafts of what it sent, or of the stored document).

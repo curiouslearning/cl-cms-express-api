@@ -77,6 +77,13 @@ Feature: AI pre-fill lands as a draft (Git Issue #120)
     When a token writes data to a document of a legacy app
     Then it should fail as forbidden
 
+  Scenario: A token may not delete a document served as legacy (stored before versioning): it is served too
+    Given the unversioned document "Old" titled "Stored"
+    When a token deletes "Old"
+    Then it should fail as forbidden
+    And the document "Old" should exist
+    And the public document of "Old" should have the title "Stored"
+
   Scenario: A token may delete its proposed document
     Given a token creates the document "Story" titled "From AI"
     When a token deletes "Story"

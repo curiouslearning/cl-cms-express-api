@@ -356,10 +356,9 @@ export function createMockAppsRepository(
       const language = patch.langCode ?? current?.langCode;
       return language === undefined ? write() : lockLanguage(language, write);
     },
-    deleteContent: (id, options = {}) => {
+    deleteContent: (id) => {
       const row = contents.get(id);
       if (!row) return Promise.resolve('not-found');
-      if (options.keepLive && liveOf(id).length > 0) return Promise.resolve('live');
       contents.delete(id);
       contentVersions = contentVersions.filter((v) => v.contentId !== id);
       references = references.filter((r) => r.contentId !== id);

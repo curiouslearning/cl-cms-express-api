@@ -4658,8 +4658,8 @@ paths:
       operationId: deleteAppContent
       summary: Delete a content
       description: >-
-        Git Issue #120: a bearer token may delete only a content without a live version (one that has only drafts);
-        otherwise 403 `FORBIDDEN`.
+        Git Issue #120: a bearer token may delete only a proposed document (its drafts); a content (a live version, or
+        its stored document served as legacy) is 403 `FORBIDDEN`. A session deletes either.
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }

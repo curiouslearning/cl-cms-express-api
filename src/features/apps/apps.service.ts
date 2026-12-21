@@ -1251,9 +1251,9 @@ export function createAppsService({
         return;
       }
       await findContent(appId, contentId);
-      const outcome = await repository.deleteContent(contentId, { keepLive: isDraftWriter(by) });
-      if (outcome === 'not-found') throw contentNotFound(contentId);
-      if (outcome === 'live') throw tokenRefused('Deleting a document that has a live version');
+      // A document with a content row is served (a live version, or its stored document as legacy): a person deletes it.
+      if (isDraftWriter(by)) throw tokenRefused('Deleting a document the game may be served');
+      if ((await repository.deleteContent(contentId)) === 'not-found') throw contentNotFound(contentId);
     },
 
     acceptDraft: async (appId, contentId, versionId, by, base) => {

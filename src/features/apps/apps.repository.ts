@@ -219,7 +219,6 @@ export type NoLanguage = 'no-language';
 /** A draft accept or discard found the version, but it is not a pending draft (Git Issue #120). */
 export type NotPending = 'not-pending';
 /** A delete that keeps live contents found a live version (Git Issue #120). */
-export type HasLive = 'live';
 /** A proposed document's drafts were deleted (Git Issue #120). */
 export type Deleted = 'deleted';
 
@@ -369,11 +368,8 @@ export interface AppsRepository {
    * patch also sets `syncedAt` to the resulting `updatedAt`, unless it sets `syncedAt` itself.
    */
   updateContent: (id: string, patch: AppContentPatch) => Promise<AppContentRecord | NotFound | NoLanguage | Taken>;
-  /**
-   * Also deletes its content versions, references and drafts. With `keepLive`, a content with a live version is kept and the
-   * outcome is `live` (Git Issue #120: a token deletes only a content whose versions are all drafts).
-   */
-  deleteContent: (id: string, options?: { keepLive?: boolean }) => Promise<AppContentRecord | NotFound | HasLive>;
+  /** Also deletes its content versions, references and drafts. */
+  deleteContent: (id: string) => Promise<AppContentRecord | NotFound>;
 
   // Content versions (spec 017) -----------------------------------------------------------------------------------
 

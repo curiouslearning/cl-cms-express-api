@@ -800,10 +800,6 @@ export const appsRepositoryContract =
       result = await repo.discardDraft((await contentNamed(name)).id, idOf(versionIds, draft), REVIEW);
     });
 
-    when(/^I delete the content "([^"]*)", keeping live ones$/, async (name: string) => {
-      result = await repo.deleteContent((await contentNamed(name)).id, { keepLive: true });
-    });
-
     const reviewOf = (d: { status: string; reviewedBy: string | null; reviewedAt: Date | null }): string =>
       d.reviewedBy === null ? d.status : `${d.status} by ${d.reviewedBy === REVIEW.by && d.reviewedAt?.getTime() === REVIEW.at.getTime() ? 'the reviewer' : d.reviewedBy}`;
 

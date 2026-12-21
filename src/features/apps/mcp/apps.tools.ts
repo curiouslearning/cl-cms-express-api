@@ -218,7 +218,7 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
       defineTool({
         name: 'app_contents_delete',
         title: 'Delete a gameplay data document',
-        description: `Deletes a gameplay data document with all its versions, as DELETE /api/apps/:id/contents/:contentId does, only when it has no live version (one that has only drafts, created with a token and not accepted yet); a document the game may be served is refused with FORBIDDEN (a person deletes it in the CMS), and there is no undo. ${NOT_A_LANGUAGE_APP}`,
+        description: `Deletes a gameplay data document with all its versions, as DELETE /api/apps/:id/contents/:contentId does, only when it is a proposed document (proposed true: created with a token, not accepted yet); any other document, which the game may be served, is refused with FORBIDDEN (a person deletes it in the CMS), and there is no undo. ${NOT_A_LANGUAGE_APP}`,
         inputSchema: contentIdsInput,
         outputSchema: contentDeletedOutputSchema,
         // PIN P6: set by hand. The registry asks for it only for `<one-word domain>_delete` names, and app_contents_ is two.

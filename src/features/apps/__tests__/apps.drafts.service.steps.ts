@@ -102,6 +102,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     await service.createContent(appId, { name: document, langCode: 'en', data: { title } }, SESSION, BASE);
   });
 
+  given(/^the unversioned document "([^"]*)" titled "([^"]*)"$/, async (name: string, title: string) => {
+    // A content row with no version: stored before versioning, served as legacy (contract §8.3.2).
+    const at = new Date('2026-10-01T00:00:00.000Z');
+    const row = { id: randomUUID(), appId, name, langCode: 'en', schemaVersion: '1.0.0', data: { title } };
+    const stored = await repository.insertContent({ ...row, createdAt: at, updatedAt: at, createdBy: ADMIN, updatedBy: ADMIN, syncedAt: null });
+    if (typeof stored !== 'object') throw new Error(`The unversioned document was not stored: ${stored}`);
+  });
+
   // Writes ----------------------------------------------------------------------------------------------------------
 
   given(/^a token changes "([^"]*)" to the title "([^"]*)"$/, async (name: string, title: string) => {
