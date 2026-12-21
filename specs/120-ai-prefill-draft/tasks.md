@@ -63,5 +63,5 @@ typecheck, `test:db` between T001 and T008); T009 and this phase fix that.
   previous release's edit adopt nothing (drafts of what it sent, or of the stored document).
 - [X] T014 [F] A pending draft does not count for activation readiness or schema version usage (repository contract).
 - [X] T015 DEVSPEC for the rework (body and fragment `120-devspec.md`).
-- [ ] T016 PRD R-56 for the rework (body and fragment `120-prd.md`).
+- [X] T016 PRD R-56 for the rework (body and fragment `120-prd.md`).
 - [ ] T017 TESTSPEC for the rework (body and fragment `120-testspec.md`).
