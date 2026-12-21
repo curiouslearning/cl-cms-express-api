@@ -71,7 +71,7 @@ service feature, the HTTP shape and wiring in API scenarios.
   fail. Then `readSchema` and `PackageUpload.itemId` in `content-items.uploads.ts`, `SchemaNotice` and
   `UploadResult.schema` in `content-items.types.ts`, the module dep, the wiring in `src/app.ts` (a refused file logged
   as the requirements file is) and `UploadResult` in `docs/openapi.yaml`.
-- [ ] T006 The game developer spec: section 9.1 says an engine ZIP may carry `content-schema.json` (root or one folder
+- [X] T006 The game developer spec: section 9.1 says an engine ZIP may carry `content-schema.json` (root or one folder
   down, 5 MB, a proposal an admin saves); version 2.4 and its test line.
 
 ## Phase 5: Living documents
