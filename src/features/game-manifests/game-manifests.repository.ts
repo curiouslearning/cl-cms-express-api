@@ -1,6 +1,6 @@
 import { compareText } from '@/shared/data/collation';
 import type { gameManifestEntriesTable, gameManifestsTable } from './game-manifests.schema';
-import type { GameManifestPurpose } from './game-manifests.types';
+import type { GameManifestPurpose, GameManifestState } from './game-manifests.types';
 
 /** A stored manifest: the table row without its insertion order (constitution II). */
 export type GameManifestRecord = Omit<typeof gameManifestsTable.$inferSelect, 'seq'>;
@@ -17,6 +17,7 @@ export interface StoredGameManifest {
 export interface GameManifestFilter {
   langCode?: string | undefined;
   purpose?: GameManifestPurpose | undefined;
+  state?: GameManifestState | undefined;
 }
 
 /**
@@ -58,7 +59,7 @@ export function assertDistinctEntries(stored: StoredGameManifest): void {
  * `game-manifests.repository.postgres.ts`; both pass `__tests__/game-manifests.repository.feature`.
  */
 export interface GameManifestsRepository {
-  /** Every manifest, or those of one language and/or purpose, in list order. */
+  /** Every manifest, or those of one language, purpose and/or state, in list order. */
   findAll: (filter?: GameManifestFilter) => Promise<GameManifestRecord[]>;
   findById: (id: string) => Promise<GameManifestRecord | undefined>;
   /** The language manifest of a language. */

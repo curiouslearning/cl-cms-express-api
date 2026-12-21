@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GAME_MANIFEST_PURPOSES } from './game-manifests.types';
+import { GAME_MANIFEST_PURPOSES, GAME_MANIFEST_STATES } from './game-manifests.types';
 
 /** A manifest's name: trimmed, 1 to 200 characters (data-model.md). */
 export const manifestNameSchema = z.string().trim().min(1).max(200);
@@ -31,11 +31,12 @@ export const updateGameManifestSchema = z
 export type CreateGameManifestInput = z.infer<typeof createGameManifestSchema>;
 export type UpdateGameManifestInput = z.infer<typeof updateGameManifestSchema>;
 
-/** `GET /`: `?language=&purpose=`. */
+/** `GET /`: `?language=&purpose=&state=`. */
 export const listGameManifestsQuerySchema = z
   .object({
     language: z.string().trim().toLowerCase().pipe(z.string().regex(/^[a-z0-9][a-z0-9-]*$/u).max(64)).optional(),
     purpose: z.enum(GAME_MANIFEST_PURPOSES).optional(),
+    state: z.enum(GAME_MANIFEST_STATES).optional(),
   })
   .strict();
 
@@ -69,5 +70,8 @@ export const changeGameManifestEntrySchema = z
   .strict();
 
 export const pinGameManifestEntrySchema = z.object({ itemId: z.string().min(1).max(200), expectedVersion: expectedVersionSchema.optional() }).strict();
+
+/** `POST /:id/promotion` and `/:id/demotion` (#122): no body, `{}`, or the version the change is based on. */
+export const stateChangeSchema = z.object({ expectedVersion: expectedVersionSchema.optional() }).strict();
 
 export const orderGameManifestSchema = z.object({ appKeys: z.array(appKeySchema).max(500), expectedVersion: expectedVersionSchema.optional() }).strict();

@@ -479,7 +479,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the content store should hold "(.*)" typed "(.*)" with Cache-Control "(.*)"$/, async (key: string, type: string, cacheControl: string) => {
-    expect(await ctx.repositories.contentObjects.get(key)).toMatchObject({ contentType: type, cacheControl });
+    expect(await ctx.repositories.contentObjects.get(fill(key))).toMatchObject({ contentType: type, cacheControl });
+  });
+
+  // #122: a language manifest put in a state directly (as a promote or a Publish would leave it).
+  given(/^the language manifest of "(.*)" is in "(development|qa|production)"$/, async (code: string, state: 'development' | 'qa' | 'production') => {
+    const manifest = await ctx.repositories.gameManifests.findLanguageManifest(code);
+    if (!manifest) throw new Error(`"${code}" has no language manifest`);
+    await ctx.repositories.gameManifests.write(manifest.id, (current) => Promise.resolve({ manifest: { ...current.manifest, state }, entries: current.entries }));
+  });
+
+  // #122: nothing written under a prefix (the live files after a promote, the QA location after a refusal).
+  then(/^the content store should hold nothing under "(.*)"$/, async (prefix: string) => {
+    expect(await ctx.repositories.contentObjects.list(prefix)).toEqual([]);
   });
 
   then(/^the content store file "(.*)" should have revision (\d+)$/, async (key: string, revision: string) => {
@@ -497,7 +509,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   const storedField = async (key: string, path: string): Promise<unknown> => {
-    const object = await ctx.repositories.contentObjects.get(key);
+    const object = await ctx.repositories.contentObjects.get(fill(key));
     if (!object) throw new Error(`The content store has no ${key}`);
     return path.split('.').reduce<unknown>(
       (at, part) => (at !== null && typeof at === 'object' ? (at as Record<string, unknown>)[part] : undefined),
@@ -519,7 +531,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the content store should not hold "(.*)"$/, async (key: string) => {
-    expect(await ctx.repositories.contentObjects.exists(key)).toBe(false);
+    expect(await ctx.repositories.contentObjects.exists(fill(key))).toBe(false);
   });
 
   then(/^the content store index should list the languages "(.*)"$/, async (codes: string) => {

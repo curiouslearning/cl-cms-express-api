@@ -109,6 +109,11 @@ export interface RevisionsServiceDeps {
   languages: { findAll: () => Promise<readonly Pick<LanguageRecord, 'code' | 'status'>[]> };
   /** The version of a pack (content item) id, or null when the CMS no longer has it (spec 036 I7). */
   packVersion: (id: string) => Promise<number | null>;
+  /**
+   * #122: told, after a publish (not a rollback) is recorded, which manifests its language files were made from, so
+   * they move to Production. Its failure is logged; the publish stands (the next one moves them).
+   */
+  onPublished?: (published: { manifests: readonly RevisionManifestRef[]; by: string; at: Date }) => Promise<void>;
   /** Git Issue #63: the audit log's port; every Publish and rollback records one entry through it. */
   audit: AuditRecorder;
 }
@@ -210,7 +215,7 @@ const byLanguageAppPath = (a: MissingFile, b: MissingFile): number =>
   a.langCode.localeCompare(b.langCode) || a.appId.localeCompare(b.appId) || a.path.localeCompare(b.path);
 
 export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsService {
-  const { repository, contentObjects, bucket, purger, loadSnapshot, now, shutdownSignal, logger, packVersion, languages, audit } = deps;
+  const { repository, contentObjects, bucket, purger, loadSnapshot, now, shutdownSignal, logger, packVersion, languages, onPublished, audit } = deps;
   const validator = deps.validator ?? createV2Validator();
   const encoder = new TextEncoder();
 
@@ -450,7 +455,9 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
   const dropReason = (entry: V2SnapshotLanguage | undefined): LanguageChange['reason'] => {
     if (entry === undefined) return 'deleted';
     const { status } = entry.language;
-    return status === 'active' ? 'no-visible-apps' : 'not-active';
+    if (status !== 'active') return 'not-active';
+    // #122: the language manifest was moved back to Development (by a later change of the rule's inputs).
+    return entry.apps.manifest?.state === 'development' ? 'manifest-in-development' : 'no-visible-apps';
   };
 
   /** Fills the drop reasons and the pack versions the pure diff leaves null. */
@@ -576,6 +583,14 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       return notRecorded(number, written, record, rollbackOf);
     }
     if (head === undefined) throw new PublishTakenOverError(number, written, true);
+    // #122: the live files now hold these manifests. A rollback puts old files back and moves no manifest.
+    if (onPublished !== undefined && rollbackOf === null && outcome.manifests !== null && outcome.manifests.length > 0) {
+      try {
+        await onPublished({ manifests: outcome.manifests, by: startedBy, at: head.finishedAt ?? now() });
+      } catch (error: unknown) {
+        logger.error('the published manifests could not be moved to production', { revision: number, error: messageOf(error) });
+      }
+    }
     return toRevision(head);
   };
 

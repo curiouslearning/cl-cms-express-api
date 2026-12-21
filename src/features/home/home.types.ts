@@ -70,7 +70,7 @@ export interface HomeRunningPublish {
 export interface HomePendingChange {
   langCode: string;
   change: 'added' | 'dropped' | 'changed';
-  reason: 'not-active' | 'no-visible-apps' | 'deleted' | null;
+  reason: 'not-active' | 'no-visible-apps' | 'deleted' | 'manifest-in-development' | null;
   apps: number;
 }
 

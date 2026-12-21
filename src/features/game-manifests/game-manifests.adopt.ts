@@ -60,6 +60,9 @@ export interface EnsureLanguageManifestsDeps {
  * nobody has edited (version 1, made by `system`) are rebuilt from today's app list by the same rule (same id, version
  * 1, by `system`); then the step is recorded. A crash before the record repeats the rebuild at the next start, which
  * gives the same lists. Manifests made later (a new language, this start's own) are never rebuilt.
+ *
+ * #122: the manifests the change-over makes are in Production; once the step is recorded, a missing language manifest
+ * (a new language whose create failed to make it) is made in Development, as a read of the language would make it.
  */
 export async function ensureLanguageManifests({
   repository,
@@ -84,6 +87,10 @@ export async function ensureLanguageManifests({
         manifest: {
           id,
           purpose: 'language',
+          // #122: the change-over (before its step is recorded) keeps what the language ships today, so its manifest is
+          // published as before. Later, a missing one is a new language whose create failed to make it: it starts in
+          // Development, as when a read makes it first (review L3).
+          state: refreshed ? 'development' : 'production',
           langCode: language.code,
           name: language.displayName,
           description: '',

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { TYPED_TEXT } from '@/features/mcp';
 import { languageCodeParamsSchema } from '@/features/languages';
 import { ORIENTATIONS, USER_TYPES } from '@/features/v2-format';
-import { GAME_MANIFEST_PURPOSES } from '../game-manifests.types';
+import { GAME_MANIFEST_PURPOSES, GAME_MANIFEST_STATES } from '../game-manifests.types';
 
 export const MAX_ITEMS = 200;
 export const DEFAULT_ITEMS = 50;
@@ -24,6 +24,7 @@ export const listInput = z
   .object({
     language: language.optional().describe('Only the manifests of this language (its code, as languages_list gives it).'),
     purpose: z.enum(GAME_MANIFEST_PURPOSES).optional().describe('Only manifests of this purpose: language (the one each language has), study, pilot or other.'),
+    state: z.enum(GAME_MANIFEST_STATES).optional().describe('Only manifests in this state: development, qa or production.'),
     maxItems: maxItems('items'),
   })
   .strict();
@@ -44,7 +45,10 @@ const person = z
 
 const summaryShape = {
   id: z.string(),
-  purpose: z.enum(GAME_MANIFEST_PURPOSES).describe('language: what the language publishes (once Publish reads manifests); study, pilot, other: lists kept for studies and pilots.'),
+  purpose: z.enum(GAME_MANIFEST_PURPOSES).describe('language: what the language publishes; study, pilot, other: lists kept for studies and pilots.'),
+  state: z
+    .enum(GAME_MANIFEST_STATES)
+    .describe('development: being worked on; qa: promoted, frozen and readable by a QA build of the parent app; production: published to the apps (only Publish, by a person, moves a manifest there).'),
   langCode: z.string(),
   name: z.string().describe(`The manifest's name. ${TYPED_TEXT}`),
   description: z.string().describe(TYPED_TEXT),

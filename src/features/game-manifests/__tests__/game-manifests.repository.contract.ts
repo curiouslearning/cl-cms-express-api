@@ -5,7 +5,7 @@ import type {
   GameManifestsRepository,
   StoredGameManifest,
 } from '../game-manifests.repository';
-import type { GameManifestPurpose } from '../game-manifests.types';
+import type { GameManifestPurpose, GameManifestState } from '../game-manifests.types';
 
 /** Builds a fresh repository holding exactly these manifests (in insertion order) and games. */
 export type GameManifestsRepositoryFactory = (
@@ -18,9 +18,10 @@ const LATER = new Date('2026-12-17T09:00:00.000Z');
 
 const list = (text: string): string[] => (text === '' ? [] : text.split(', '));
 
-const manifestRow = (id: string, purpose: GameManifestPurpose, langCode: string, name: string): GameManifestRecord => ({
+const manifestRow = (id: string, purpose: GameManifestPurpose, langCode: string, name: string, state: GameManifestState = 'production'): GameManifestRecord => ({
   id,
   purpose,
+  state,
   langCode,
   name,
   description: '',
@@ -79,7 +80,13 @@ export const gameManifestsRepositoryContract =
 
     given('a manifests repository holding:', (table: Record<string, string>[]) => {
       seedManifests = table.map((row) =>
-        manifestRow(row['id'] ?? '', (row['purpose'] ?? 'other') as GameManifestPurpose, row['langCode'] ?? '', row['name'] ?? ''),
+        manifestRow(
+          row['id'] ?? '',
+          (row['purpose'] ?? 'other') as GameManifestPurpose,
+          row['langCode'] ?? '',
+          row['name'] ?? '',
+          (row['state'] ?? 'production') as GameManifestState,
+        ),
       );
       seedEntries = [];
       built = false;
@@ -88,6 +95,24 @@ export const gameManifestsRepositoryContract =
 
     and(/^the manifest "(.*)" holding the games "(.*)"$/, (id: string, keys: string) => {
       seedEntries.push(...games(id, keys));
+    });
+
+    // #122: the state.
+    then(/^the manifests in the state "(.*)" should be "(.*)"$/, async (state: string, ids: string) => {
+      expect((await (await ready()).findAll({ state: state as GameManifestState })).map((row) => row.id)).toEqual(list(ids));
+    });
+
+    and(/^the manifests of the language "(.*)" in the state "(.*)" should be "(.*)"$/, async (code: string, state: string, ids: string) => {
+      expect((await (await ready()).findAll({ langCode: code, state: state as GameManifestState })).map((row) => row.id)).toEqual(list(ids));
+    });
+
+    when(/^I write the state of "(.*)" as "(.*)"$/, async (id: string, state: string) => {
+      written = await (await ready()).write(id, (current) => Promise.resolve({ manifest: { ...current.manifest, state: state as GameManifestState }, entries: current.entries }));
+    });
+
+    then(/^the manifest "(.*)" should be in the state "(.*)"$/, async (id: string, state: string) => {
+      expect(written?.manifest.state).toBe(state);
+      expect((await (await ready()).findById(id))?.state).toBe(state);
     });
 
     then(/^all manifests should be "(.*)"$/, async (ids: string) => {
