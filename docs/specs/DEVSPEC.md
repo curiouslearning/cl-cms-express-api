@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.40 (Git Issue #122) · **Last updated:** 2026-12-21
-**Trace targets:** PRD v0.25 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.44
+**Status:** v0.41 (Git Issue #124) · **Last updated:** 2026-12-21
+**Trace targets:** PRD v0.26 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.45
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -330,7 +330,7 @@ can make, and when they reach the apps:
 | Writes a token can make | What changes | Reaches the apps |
 |---|---|---|
 | Uploads (`POST /api/content-items`, upload or edit) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | At the next Publish |
-| Version notes, slugs, engine settings, languages, language app overrides | CMS rows | At the next Publish (or never) |
+| Version notes, slugs, engine settings, languages, language app changes (the language manifest, section 21) | CMS rows | At the next Publish (or never) |
 | Old-model manifests | CMS rows; no files written | Never |
 | Library text assets, snapshots, UI text import and translations | CMS rows | Never through Publish (UI text never reaches published files); a syllable's or sentence's text reaches a document only when it is saved or re-resolved |
 | Gameplay documents (`/api/apps/:id/contents…` writes, `app_contents_*` tools) | Documents and content versions | **At once**, through `/api/public/contents/:id` |
@@ -554,7 +554,7 @@ variable.
 |---|---|---|
 | `engine_requirement_versions` | `id`, `engine_slug`, `core_slug` default `''` (engine list), `revision`, `note`, `rules` (json), `source` (`admin`/`import`/`package`), `created_at`, `created_by` | Unique (`engine_slug`, `core_slug`, `revision`). Never updated |
 | `requirement_activations` | `id`, `engine_slug`, `core_slug`, `version_id`, `revision`, `previous_revision?`, `activated_at`, `activated_by`, `seq` | Insert-only; the latest row is the active version |
-| `language_app_overrides` | `lang_code`, `app_key`, `state` default `on` (check `on`/`off`/`removed`), `title?`, `sort_order?`, `updated_by?`, `updated_at` | PK (`lang_code`, `app_key`). Rows equal to the default are deleted |
+| `language_app_overrides` | `lang_code`, `app_key`, `state` default `on` (check `on`/`off`/`removed`), `title?`, `sort_order?`, `updated_by?`, `updated_at` | PK (`lang_code`, `app_key`). Git Issue #124: no longer written by the Apps tab or the tools; read only by the start-up change-over (39.4), not by the list builder; deleted with the language; dropped in a later release (the previous image reads it). Until the issue that drops the table the repository keeps `find`, `put`, `remove` and `putMany`, which nothing in `src/` calls any more (the tests use `put` to give the change-over its rows) |
 | `game_manifests` | `id`, `purpose` (check `language`/`study`/`pilot`/`other`), `lang_code`, `name`, `description` default `''`, `version` default 1, `state` (check `development`/`qa`/`production`, default `production`, Git Issue #122), `created_at`, `created_by`, `updated_at`, `updated_by`, `seq` | Partial unique index on `lang_code` where `purpose = 'language'` (one language manifest per language); index on `lang_code`. No foreign keys (Git Issue #121, section 39) |
 | `game_manifest_entries` | `manifest_id`, `app_key`, `engine_slug`, `book_slug` default `''`, `position`, `engine_item_id?`, `core_item_id?`, `lang_item_id`, `title?`, `enabled` default true, `updated_at`, `updated_by` | PK (`manifest_id`, `app_key`); indexes on the three item columns (which manifests pin a version) |
 | `game_manifest_steps` | `name`, `done_at` | PK `name`. One row per one-time start-up step of the manifests that is done (39.4) |
@@ -1350,8 +1350,9 @@ Folder `src/features/language-apps`. Mount `/api/languages` (signed-in, third ro
 | PUT | `/:code/apps/:appKey/title` `{title (<=200) \| null}` | editor | 200 list | 404 |
 | DELETE | `/:code/apps/:appKey/override` | editor | 204 | 404 |
 
-Since Git Issue #121 the list is the language manifest (section 39) and every write above changes it as well as the
-overrides (21.2).
+Since Git Issue #121 the list is the language manifest (section 39) and every write above changes it; since Git Issue
+#124 nothing else (21.2). The routes and the `language_apps_*` tools stay editable views of the language manifest (the
+Manifests page, section 39, edits the same list and moves pins).
 
 `appKey` is `<engine>` or `<engine>:<book>` (max 200).
 
@@ -1362,9 +1363,11 @@ overrides (21.2).
   `assemblePublishedApps` gives the manifest's games in position order with the versions they pin (state `on`/`off`
   from `enabled`, its title, `order` = position), each pack with `newest { id, version }` (the newest version of that
   part, `pickLiveVersion`), then every app of the automatic list that the manifest does not list, as `removed`,
-  not visible, in the automatic order. The list carries `manifest { id, version }` (null when the language has none).
-- The automatic list (`assembleLanguageApps`; the builder without the port, kept for the previous image's rule, the
-  start-up change-over and T024's comparison): one app per (engine, book) group of language packs. The live version
+  not visible, described with no override row (their default title, `order` null; by title then key; Git Issue
+  #124). The list carries `manifest { id, version, state }` (null when the language has none). The builder always has
+  the port (Git Issue #124).
+- The automatic list (`assembleLanguageApps`; used by the start-up change-over, 39.4, and for the games not in the
+  manifest): one app per (engine, book) group of language packs. The live version
   of each pack (language, engine, book) is the highest version whatever its channel, ties by id (`pickLiveVersion`).
   An override with no language pack shows no app.
 - App fields: `appKey`, `appId` (`<engine>[:<book>]::<lang>`), `engine`, `book`, `packs` (only existing slots, with
@@ -1379,29 +1382,20 @@ overrides (21.2).
   `pinned-version-missing` (`kind`, `itemId`: the pinned version no longer exists), in each part's place of the order.
 - Sort (automatic list): apps with a saved order first (ascending), then title (shared collation), then key. Removed
   apps stay listed, not visible.
-- Overrides: a change is merged into the stored row; a blank title becomes null; a row equal to the default (on, no
-  title, no order) is deleted; otherwise it is upserted with `updatedBy` (email) and `updatedAt`. Reorder must name
-  every app that is not removed exactly once; positions become 1, 2, ...; only changed rows are written, in one
-  transaction. Reset deletes the row. `updatedBy` and `updatedAt` are not returned by the API.
-- Manifest writes (Git Issue #121, `LanguageManifestPort { change, previousList }`, game-manifests
-  `changeLanguageEntries`, no version check; a missing language manifest is made first): `on`/`off` sets the game's
-  `enabled`; an app turned on (or reset) that the manifest does not list is added at the end, pinned to the newest
-  ready version of each part (else the newest, which then shows its problem), with the title its override kept; a
+- Writes (Git Issue #121, `LanguageManifestPort { change }`, game-manifests `changeLanguageEntries`, no version
+  check; a missing language manifest is made first). Every write first needs the language (404) and, except reorder,
+  the app in the list (404 `Language <code> has no app <key>`). Since Git Issue #124 they write the language manifest
+  and nothing else (the old override rows are not touched). Reorder must name every app that is not removed exactly
+  once (400, nothing changes). `on`/`off` sets the game's
+  `enabled`; an app turned on (or off, or reset) that the manifest does not list is added at the end, pinned to the newest
+  ready version of each part (else the newest, which then shows its problem), with its default title (Git Issue #124); a
   part with no version at all (a Layout B game's core, when its language pack came first) is left unpinned, no later
   upload fills that pin, and the game stays out of Publish (its problem shows) until an editor pins the core;
-  `removed` takes the game out; a title on an app that is not a game of the manifest (shown as removed) is 404 (before
-  #121 it was saved on the override; the web app offers "Edit title" only on apps that are not removed, so it never
-  sends one); reorder sets the
-  positions; reset switches the game on with its default title and keeps its place. An app with no language pack
-  changes only its override. The overrides are written right after the manifest (two features, not one transaction),
-  and when the previous image's automatic list would order the games differently every game gets its position as its
-  saved order (`keepOrder`), so the previous image publishes the same list. These are separate writes (the
-  manifest's transaction, then the override, then `keepOrder`'s overrides in one transaction): when a later one fails,
-  the request answers the error and the manifest keeps its change, so this image (and Publish) already shows it while
-  the previous image's overrides lag behind. Sending the same request again is safe: the manifest's side changes
-  nothing the second time (same version), and the overrides are written as they should have been.
-- Ports: builder (`contentItems.findAll`, `engines.findAll`, `engines.findCores`, `overrides.findByLanguages`);
-  overrides (`repository`, `builder.build`, `languageExists`, `now`, `manifest`). The builder's `buildAll` is used by publish and
+  `removed` takes the game out, its title with it; a title on an app that is not a game of the manifest (shown as
+  removed) is 404; reorder sets the positions (a game the order does not name keeps its place after them); reset
+  switches the game on with its default title and keeps its place. Each write is one locked change of the manifest.
+- Ports: builder (`contentItems.findAll`, `engines.findAll`, `engines.findCores`, `overrides.findByLanguages`,
+  `manifests`); the service (`builder.build`, `languageExists`, `manifest`). The builder's `buildAll` is used by publish and
   `build` by language assets and the activity library.
 
 ## 22. Language assets (R-28)
@@ -2267,11 +2261,9 @@ Folder `src/features/game-manifests` (Git Issue #121, `specs/121-manifests-api`)
 #121, Publish, the preview, the language assets and the Apps tab read each language's **language manifest** (21.2,
 24, 25): a pinned version ships, and a new upload ships only once a pin moves to it. Study, pilot and other manifests
 are not published. The Apps tab and the `language_apps_*` tools write the language manifest (21.2); a pinned version
-cannot be deleted (16.3). The previous image still publishes from the overrides. The Apps tab and the
-`language_apps_*` tools keep them in step, so for their edits the previous image publishes the same lists (T024
-proves the two lists agree); the manifest REST writes of 39.1 (`POST /:id/entries`, `PATCH` and `DELETE
-/:id/entries/:appKey`, `PUT /:id/entries/:appKey/pins/:kind`, `PUT /:id/order`) change only the manifest, so the
-previous image does not publish what they change. Game teams and the parent app team read this model in the developer
+cannot be deleted (16.3). Since Git Issue #124 the Apps tab and the `language_apps_*` tools no longer keep the old
+overrides in step: the previous image (the release of 15 to 18 December, `b6cab01`) publishes from the language
+manifests too, so every write here and in 39.1 reaches it. Game teams and the parent app team read this model in the developer
 documents (section 30: `game-developer-spec` 2.3, `parent-app-contract` 1.3) and `docs/mcp-tools.md` ("Manifests").
 Since Git Issue #122 each manifest has a state (39.6): only language manifests in QA or Production are published.
 
@@ -2369,7 +2361,8 @@ session-only is an open question for the product owner (review of pull request #
 - `ensureLanguageManifests` (`game-manifests.adopt.ts`) runs in `startCms` before anything is served. It reads the
   existing language manifests in one query (`findAll({ purpose: 'language' })`); each language
   without a language manifest gets one at version 1, by `system`, named after the language, with one game per app of
-  its app list (section 21) that is not removed, in the list's order, with the override title (null when default),
+  its automatic app list (section 21, `assembleLanguageApps`, the one reader of the override rows left) that is not
+  removed, in the list's order, with the override title (null when default),
   `enabled` = state `on`, and each part pinned to the version the list sends today (a missing part pinned to nothing,
   a pack not ready pinned as it is). It logs `game manifest made` (`langCode`, `manifestId`, `games`) per manifest;
   a language that has one is left alone, so later starts make nothing; a failure stops the start-up. A language
@@ -2381,8 +2374,9 @@ session-only is an open question for the product owner (review of pull request #
   games again from the app list of that moment, as above, and the step is recorded; later starts skip it. A manifest
   someone edited is left alone. This brings the manifests made by the first pull request's image, which nothing kept
   in step, up to date before Publish reads them. After a forced down of 0037 the next start refreshes once more.
-- Rolling forward after running the previous image (review of pull request 2): the previous image's Apps tab writes
-  only `language_app_overrides`, and the manifests, which this image publishes, never take those edits in. After the
+- Rolling forward after running an image older than #121's second pull request (review of pull request 2): that
+  image's Apps tab writes only `language_app_overrides`, and the manifests, which this image publishes, never take
+  those edits in (Git Issue #124: the rows also no longer describe anything here). After the
   roll forward, re-apply by hand every Apps-tab edit made on the previous image. Deleting the
   `121-refresh-untouched-language-manifests` row of `game_manifest_steps` rebuilds only the manifests nobody edited
   (version 1, by `system`); an edited manifest keeps its own list (`docs/migrations.md`, the 0036 and 0037 rows).
@@ -2594,3 +2588,5 @@ method is routed (404). No MCP tool.
 - 2026-12-21 — Bernhard Cena — Review of the input hardening (Git Issue #149): the start-up sync's warnings log an error as `errorFields` gives it, and section 6.8 names the lines that still log an error's message, none of which can quote a request value.
 - 2026-12-21 — George Dzavashvili — Manifest states (Git Issue #122): new 39.6 (Development, QA and Production, promote with its cross-check, move back, the frozen QA state, Publish to Production, the QA location and its root, publicly readable and to be confirmed, the state-change port with the actor, the outcome and refused or failed moves, and its mapping to the audit log; Publish makes Production only the version it wrote and ships every QA language manifest; move back removes the QA file after its commit; a manifest in Production stays editable); 39.4 makes a language manifest a later start makes in Development; 39.1 adds the promotion and demotion routes and the state filter, 39.2 the ports, 39.3 six error codes, 39.5 the state on the MCP read tools; 24 and 25 publish only language manifests in QA or Production, add the drop reason `manifest-in-development` and the `onPublished` port; 6.3 makes promote and move back session-only; 8.2 and 33 add `game_manifests.state` and migration 0039.
 - 2026-12-21 — George Dzavashvili — Manifest states with the audit log (Git Issue #122 after #63): 39.6's `onStateChange` is wired in `buildCms` to the audit log's recorder (promote as `promote`, move back as `demote`, `publish` skipped; a bearer token refused on them is not recorded, left for later); section 40 records promote and demote, gives the recorder to the manifests service and says what `refused` means for them; the out-of-scope list follows.
+- 2026-12-21 — George Dzavashvili — The Apps tab and the language app tools write the language manifest and nothing else (Git Issue #124): the dual write and keepOrder are gone, an app added back takes its default title, the games not in the manifest show their default title, the builder always reads the manifests (21.1, 21.2, 39, 39.4), and language_app_overrides is read only by the change-over until a later release drops it (8.2).
+- 2026-12-21 — George Dzavashvili — The list builder no longer reads the override rows, the change-over alone does, and the repository's `find`, `put`, `remove` and `putMany` are kept only until the issue that drops `language_app_overrides` (8.2).
