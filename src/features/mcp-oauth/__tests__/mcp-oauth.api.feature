@@ -80,6 +80,7 @@ Feature: The Claude connector's OAuth endpoints
       | { "client_name": "x" }                                                                       | invalid_redirect_uri    |
       | { "redirect_uris": ["http://localhost/cb"], "grant_types": ["client_credentials"] }          | invalid_client_metadata |
       | { "redirect_uris": ["http://localhost/cb"], "response_types": ["token"] }                    | invalid_client_metadata |
+      | { "redirect_uris": ["http://localhost/cb"], "client_name": "a\u0000b" }                     | invalid_client_metadata |
 
   Scenario: The authorize page names the client, the return host and the Tokens page
     Given Claude is registered as "Claude <b>bot</b>"
@@ -95,6 +96,12 @@ Feature: The Claude connector's OAuth endpoints
     When the browser opens the authorize page for the client "nobody"
     Then the response status should be 400
     And the response should be an HTML page containing "cannot be completed"
+    And the response header "Location" should be absent
+
+  Scenario: A NUL in the authorize request is the malformed-request page, not a 500 (Git Issue #149)
+    When I GET "/api/oauth/authorize?client_id=%00"
+    Then the response status should be 400
+    And the response should be an HTML page containing "malformed"
     And the response header "Location" should be absent
 
   Scenario: A request without PKCE goes back to Claude with an error
@@ -167,6 +174,7 @@ Feature: The Claude connector's OAuth endpoints
       | grant_type=authorization_code&client_id={{client}}           | 400    | invalid_request        |
       | grant_type=refresh_token&refresh_token=x&client_id=nobody    | 401    | invalid_client         |
       | grant_type=refresh_token&refresh_token=crmcprt_x&client_id={{client}} | 400 | invalid_grant   |
+      | grant_type=refresh_token&refresh_token=x&client_id=%00       | 400    | invalid_request        |
 
   Scenario: Revoking without a token is an OAuth error
     When Claude posts to the revocation endpoint "client_id=x"

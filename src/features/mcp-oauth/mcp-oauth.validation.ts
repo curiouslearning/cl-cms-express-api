@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { OAuthError } from '@/shared/http/errors';
+import { hasNul, NUL_MESSAGE } from '@/shared/http/nul';
 
-const text = (max: number) => z.string().max(max);
+/** Postgres text cannot hold U+0000, so no OAuth field may (Git Issue #149); each endpoint refuses it in its own shape. */
+const noNul = (value: string): boolean => !hasNul(value);
+
+const text = (max: number) => z.string().max(max).refine(noNul, NUL_MESSAGE);
 
 /** `GET /api/oauth/authorize` query and the hidden fields of the page's form (each at most once). */
 export const authorizeParamsSchema = z.object({
@@ -41,7 +45,12 @@ export function parseRegistration(body: unknown): RegistrationInput {
   throw new OAuthError('invalid_client_metadata', `Invalid client metadata: ${first?.path.join('.') ?? 'body'}`);
 }
 
-const required = (name: string) => z.string({ error: `${name} is required` }).min(1, `${name} is required`).max(2048);
+const required = (name: string) =>
+  z
+    .string({ error: `${name} is required` })
+    .min(1, `${name} is required`)
+    .max(2048)
+    .refine(noNul, `${name} must not contain the NUL character (U+0000)`);
 
 const codeGrantSchema = z.object({
   grant_type: z.literal('authorization_code'),

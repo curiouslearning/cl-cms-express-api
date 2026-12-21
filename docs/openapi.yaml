@@ -17,7 +17,10 @@ info:
 
     **Conventions.** Collections are bare JSON arrays. Fields that do not apply are `null` (never `""`); request
     bodies accept `""` or `null` for them. Creates answer 201 with `Location`, deletes 204 with no body, and
-    background work 202. Every error uses the `Error` envelope. JSON bodies are limited to 100 kB.
+    background work 202. Every error uses the `Error` envelope. JSON bodies are limited to 100 kB. No text may hold
+    U+0000 (NUL): a request with it in its path, query, JSON body or a multipart text field or file name is refused
+    with 400 `VALIDATION_ERROR`, `details` naming where (the OAuth endpoints, and `/api/mcp` with a `VALIDATION` tool
+    error, refuse it in their own format).
 
     **Uploads and previews.** `POST /api/content-items` takes multipart uploads (optional `Idempotency-Key` header).
     Session-dependent `/api` responses carry `Cache-Control: private, no-store` (routes with their own policy, and
@@ -3924,7 +3927,9 @@ paths:
       tags: [phonics]
       operationId: putGraphemeImage
       summary: Upload or replace the grapheme's image (a replaced file of another type is deleted)
-      description: Multipart field `file` (≤ 5 MB), declared type `image/png`, `image/jpeg` or `image/webp`.
+      description: >-
+        Multipart field `file` (≤ 5 MB), declared type `image/png`, `image/jpeg` or `image/webp`; its first bytes must
+        be those of that type, else 415.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -5452,7 +5457,7 @@ components:
               error: { type: string, description: 'e.g. invalid_request, invalid_client, invalid_grant, unsupported_grant_type, invalid_target, invalid_redirect_uri, invalid_client_metadata; temporarily_unavailable with 429 (with Retry-After and RateLimit-* headers)' }
               error_description: { type: string }
     BadRequest:
-      description: '`VALIDATION_ERROR` (with `details`), `MALFORMED_JSON`, `MALFORMED_BODY` (body that cannot be read, e.g. corrupt compression) or `BAD_REQUEST`.'
+      description: '`VALIDATION_ERROR` (with `details`; also for U+0000 anywhere in the path, query, JSON body or a multipart text field or file name), `MALFORMED_JSON`, `MALFORMED_BODY` (body that cannot be read, e.g. corrupt compression) or `BAD_REQUEST`.'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -5575,7 +5580,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     UnsupportedMediaType:
-      description: '`UNSUPPORTED_MEDIA_TYPE`: wrong body type (e.g. not `multipart/form-data` for uploads) or charset.'
+      description: '`UNSUPPORTED_MEDIA_TYPE`: wrong body type (e.g. not `multipart/form-data` for uploads) or charset, or an uploaded audio file or picture whose first bytes are not those of its declared type.'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

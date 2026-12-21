@@ -1,4 +1,6 @@
+import { DrizzleQueryError } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { DatabaseError } from 'pg';
 import { decodeEverything, encodedPath } from '@test/support/encoding';
 import { featurePath } from '@test/support/test-app';
 import { createLogger, errorFields, LOG_LEVELS, redact, redactPath, UNDECODABLE_PATH, type Logger, type LogLevel } from '../logging';
@@ -75,6 +77,29 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   given(/^an error whose message is "(.*)"$/, (message: string) => {
     thrown = new Error(message);
+  });
+  // The real classes (Git Issue #149): drizzle's wrapper never sets its own name, and the driver's error is named after
+  // the protocol message ("error"); its fields are set after construction, as the protocol parser sets them.
+  given(
+    /^the query builder's error around a driver error, for a query with the parameter "(.*)", where:$/,
+    (parameter: string, rows: { field: string; value: string }[]) => {
+      const driver = new DatabaseError('duplicate key value violates unique constraint "users_email_unique"', 120, 'error');
+      for (const { field, value } of rows) Object.assign(driver, { [field]: value });
+      thrown = new DrizzleQueryError('insert into "users" ("email") values ($1)', [parameter], driver);
+    },
+  );
+  then(/^the logged error without its stack should be (\{.*\})$/, (json: string) => {
+    expect({ ...logged?.err, stack: undefined }).toEqual(JSON.parse(json));
+  });
+  let written = '';
+  when(/^a logger writes it in the field "(.*)"$/, (field: string) => {
+    createLogger({ write: (line) => (written = line) }).error('x', { [field]: thrown });
+  });
+  then(/^the written line's field "(.*)" should be (\{.*\})$/, (field: string, json: string) => {
+    expect((JSON.parse(written) as Record<string, unknown>)[field]).toEqual(JSON.parse(json));
+  });
+  then(/^the written line should not contain "(.*)"$/, (text: string) => {
+    expect(written).not.toContain(text);
   });
   when('its log fields are built with the stack', () => {
     logged = errorFields(thrown, true) as { err: { stack?: string } };

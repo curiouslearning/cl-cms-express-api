@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { DrizzleQueryError } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { DatabaseError } from 'pg';
 import { featurePath } from '@test/support/test-app';
 import { FTM_ENGLISH_STARTER_ID } from '../apps.fixtures';
 import type { AppsRepository } from '../apps.repository';
@@ -71,7 +73,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     await mockPreviousRelease(repository).deleteContentRow(FTM_ENGLISH_STARTER_ID);
   });
 
-  given(/^the seeded apps repository with two legacy apps "(.*)" and "(.*)", where reading "(.*)"'s contents fails$/, async (a: string, b: string, broken: string) => {
+  const withBrokenApp = async (a: string, b: string, broken: string, failure: Error): Promise<void> => {
     const base = createMockAppsRepository();
     repository = base;
     warnings = [];
@@ -79,9 +81,22 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     await legacyApp(b);
     repository = {
       ...base,
-      unsyncedContents: (appId) => (appId === ids.get(broken) ? Promise.reject(new Error('disk on fire')) : base.unsyncedContents(appId)),
+      unsyncedContents: (appId) => (appId === ids.get(broken) ? Promise.reject(failure) : base.unsyncedContents(appId)),
     };
-  });
+  };
+
+  given(/^the seeded apps repository with two legacy apps "(.*)" and "(.*)", where reading "(.*)"'s contents fails$/, (a: string, b: string, broken: string) =>
+    withBrokenApp(a, b, broken, new Error('disk on fire')),
+  );
+
+  // Git Issue #149: the query builder's error around the pg driver's, its parameters in its message.
+  given(
+    /^the seeded apps repository with two legacy apps "(.*)" and "(.*)", where reading "(.*)"'s contents fails with the query builder's error for "(.*)"$/,
+    (a: string, b: string, broken: string, value: string) => {
+      const driver = Object.assign(new DatabaseError('canceling statement due to statement timeout', 100, 'error'), { severity: 'ERROR', code: '57014' });
+      return withBrokenApp(a, b, broken, new DrizzleQueryError('select * from app_contents where updated_by = $1', [value], driver));
+    },
+  );
 
   given('the seeded apps repository where every adoption finds its referenced assets gone', async () => {
     const base = createMockAppsRepository();
@@ -129,7 +144,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^a warning should have been logged for "(.*)"$/, (name: string) => {
-    expect(warnings).toEqual([{ msg: 'start-up sync: an app could not be synced', fields: { appId: ids.get(name), err: 'disk on fire' } }]);
+    expect(warnings).toEqual([{ msg: 'start-up sync: an app could not be synced', fields: { appId: ids.get(name), err: { name: 'Error', message: 'disk on fire' } } }]);
+  });
+
+  then(/^the warning for "(.*)" should name "(.*)" and not contain "(.*)"$/, (name: string, errorName: string, text: string) => {
+    const warning = warnings.find(({ fields }) => fields?.['appId'] === ids.get(name));
+    expect((warning?.fields?.['err'] as { name?: unknown } | undefined)?.name).toBe(errorName);
+    expect(JSON.stringify(warning)).not.toContain(text);
   });
 };
 

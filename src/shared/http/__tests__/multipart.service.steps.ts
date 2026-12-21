@@ -69,6 +69,33 @@ const steps: StepDefinitions = ({ when, then }) => {
       .attach(field, Buffer.alloc(Number(size), 1), 'big.zip');
   });
 
+  // Git Issue #149: U+0000 in a text field, and in a file name sent the RFC 5987 way, which busboy decodes.
+  when(
+    /^I upload the field "(.*)" holding a NUL and a (\d+)-byte file "(.*)" named "(.*)"$/,
+    async (name: string, size: string, field: string, filename: string) => {
+      response = await request(appWith(defaultLimits))
+        .post('/upload')
+        .field(name, 'a\u0000b')
+        .attach(field, Buffer.alloc(Number(size), 1), filename);
+    },
+  );
+
+  when(/^I upload a (\d+)-byte file "(.*)" whose file name holds a NUL$/, async (size: string, field: string) => {
+    const boundary = 'nul149';
+    const body = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${field}"; filename*=UTF-8''pack%00.zip\r\nContent-Type: application/zip\r\n\r\n`),
+      Buffer.alloc(Number(size), 1),
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    response = await request(appWith(defaultLimits)).post('/upload').set('Content-Type', `multipart/form-data; boundary=${boundary}`).send(body);
+  });
+
+  then(/^the error should be the body's NUL refusal naming "(.*)" with "(.*)"$/, (name: string, message: string) => {
+    expect(response.body).toEqual({
+      error: { code: 'VALIDATION_ERROR', message: 'The request body cannot contain the NUL character (U+0000)', details: [{ path: [name], message }] },
+    });
+  });
+
   when(/^I upload a (\d+)-byte file "(.*)" named "(.*)"$/, async (size: string, field: string, filename: string) => {
     response = await request(appWith(defaultLimits)).post('/upload').attach(field, Buffer.alloc(Number(size), 1), filename);
   });

@@ -3,7 +3,7 @@
 // import of a schema it wrote, adoption).
 import { randomUUID } from 'node:crypto';
 import { AppError } from '@/shared/http/errors';
-import type { Logger } from '@/shared/http/logging';
+import { errorFields, type Logger } from '@/shared/http/logging';
 import { importJsonSchema } from './apps.import';
 import { mirrorSchemaOf } from './apps.mirror';
 import { canonicalJson } from './apps.versioning';
@@ -95,8 +95,6 @@ export interface StartUpSyncReport {
   failedApps: string[];
 }
 
-const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
 /**
  * The start-up sync (research R16, R21): sweeps orphans; imports and activates the schema of each app without a
  * version (`legacy`, by `system`); imports a schema the previous release wrote into `apps.schema` as a new, inactive
@@ -117,7 +115,8 @@ export async function startUpSync(deps: StartUpSyncDeps): Promise<StartUpSyncRep
   try {
     await repository.sweepOrphans();
   } catch (error: unknown) {
-    logger?.warn('start-up sync: the orphan sweep failed', { err: describe(error) });
+    // Logged as errorFields gives it, so a failed query's parameters (documents, emails) never reach the log (Git Issue #149).
+    logger?.warn('start-up sync: the orphan sweep failed', errorFields(error, false));
   }
   for (const listed of await repository.listApps()) {
     try {
@@ -128,7 +127,7 @@ export async function startUpSync(deps: StartUpSyncDeps): Promise<StartUpSyncRep
       }
     } catch (error: unknown) {
       report.failedApps.push(listed.name);
-      logger?.warn('start-up sync: an app could not be synced', { appId: listed.id, err: describe(error) });
+      logger?.warn('start-up sync: an app could not be synced', { appId: listed.id, ...errorFields(error, false) });
     }
   }
   if (report.imported + report.adopted + report.failedApps.length > 0) logger?.info('start-up sync', { ...report });

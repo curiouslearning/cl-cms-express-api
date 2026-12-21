@@ -81,6 +81,7 @@ import type { AssetType } from '@/shared/data/asset-registry';
 import type { Repositories } from '@/shared/data/repositories';
 import { createNoopCdnPurger, type CdnPurger } from '@/shared/cdn/cdn-purger';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
+import { refuseNul } from '@/shared/http/nul';
 import { requireTrustedOrigin } from '@/shared/http/origin-check';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
 import { createLogger, requestLogger, type Logger } from '@/shared/http/logging';
@@ -242,6 +243,11 @@ export interface Mount {
   cacheControl?: string;
   /** false: the mount stays (and stays documented) but answers 404 to every method, before any guard. */
   enabled?: boolean;
+  /**
+   * false: the mount refuses U+0000 in its own answer format (MCP's JSON-RPC tool errors, OAuth's RFC bodies and page),
+   * so the shared check (`refuseNul`, Git Issue #149) does not run on it. Default true.
+   */
+  nulCheck?: boolean;
 }
 
 /** Whether `path` is `prefix` or under it; routing ignores case, so this does too. */
@@ -813,11 +819,14 @@ export function buildCms({
       beforeBody: [mcpRequestLimiter({ config: mcpConfig, logger })],
       jsonInflate: false,
       enabled: mcpConfig.enabled,
+      // A tool's input is checked for NUL by the registry, which answers it as a tool error (Git Issue #149).
+      nulCheck: false,
     },
     // The Claude connector (spec 025): discovery documents at their RFC paths, and the OAuth endpoints. Off with MCP.
-    { path: '/.well-known/oauth-protected-resource', access: 'public', router: mcpOAuth.protectedResource, cacheControl: 'no-store', enabled: mcpConfig.enabled },
-    { path: '/.well-known/oauth-authorization-server', access: 'public', router: mcpOAuth.authorizationServer, cacheControl: 'no-store', enabled: mcpConfig.enabled },
-    { path: '/api/oauth', access: 'public', router: mcpOAuth.oauth, enabled: mcpConfig.enabled },
+    // They answer in RFC shapes, so the OAuth schemas refuse NUL themselves; the documents read no input (Git Issue #149).
+    { path: '/.well-known/oauth-protected-resource', access: 'public', router: mcpOAuth.protectedResource, cacheControl: 'no-store', enabled: mcpConfig.enabled, nulCheck: false },
+    { path: '/.well-known/oauth-authorization-server', access: 'public', router: mcpOAuth.authorizationServer, cacheControl: 'no-store', enabled: mcpConfig.enabled, nulCheck: false },
+    { path: '/api/oauth', access: 'public', router: mcpOAuth.oauth, enabled: mcpConfig.enabled, nulCheck: false },
     { path: '/api/apps', access: 'signed-in', router: apps.apps, jsonLimit: APPS_JSON_LIMIT },
     // Public: launched apps fetch their content from their own origin, without the CMS session (spec 010).
     { path: PUBLIC_CONTENTS_PATH, access: 'public', router: apps.publicContents, anyOrigin: true },
@@ -1011,7 +1020,9 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
     if (sessionRequest) await cms.sessionRenewal(req, res, next);
     else next();
   });
-  for (const { path, access, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true } of mounts) {
+  // Text input that holds U+0000 is refused after a mount's guards and body parser, before its router (Git Issue #149).
+  const nulGuard = refuseNul();
+  for (const { path, access, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true, nulCheck = true } of mounts) {
     if (!enabled) {
       app.use(path, (req, _res, next) => {
         next(new NotFoundError(`Route ${req.method} ${req.baseUrl}${req.path} not found`));
@@ -1019,7 +1030,8 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
       continue;
     }
     const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit, ...(jsonInflate === undefined ? {} : { inflate: jsonInflate }) })];
-    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals, trustedOrigin), ...beforeBody, ...bodyParser, router);
+    const textCheck = nulCheck ? [nulGuard] : [];
+    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals, trustedOrigin), ...beforeBody, ...bodyParser, ...textCheck, router);
   }
 
   app.use(notFoundHandler);
