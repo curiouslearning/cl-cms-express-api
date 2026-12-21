@@ -81,3 +81,6 @@ One medium and five low findings; one task and commit each, scenarios first.
 - [X] T021 [L5] A proposed document never blocks a person: deleting an app with only proposed documents deletes their
   drafts in the same transaction (mock and Postgres), as it deletes its schema versions and activations. Repository
   contract scenario (`apps.repository.feature`).
+- [X] T022 [L6] Duplicate scenarios: "its name must be free" and "not counted, not blocking" stay in the repository
+  contract; the service's copies go (the scenario "A token's new document takes a name no document and no other
+  proposed document has", the two count and readiness lines, and their two step definitions). One test fewer.

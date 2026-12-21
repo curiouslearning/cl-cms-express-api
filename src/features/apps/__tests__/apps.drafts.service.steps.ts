@@ -323,15 +323,6 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(listed.map((c) => (c.proposed ? `${c.name} (proposed)` : c.name))).toEqual(expected.split(', '));
   });
 
-  then(/^the app should count (\d+) contents?$/, async (n: string) => {
-    expect((await service.getApp(appId)).contentCount).toBe(Number(n));
-  });
-
-  then('the active schema version should have no blocking content', async () => {
-    const active = (await repository.findApp(appId))?.activeSchemaId ?? '';
-    expect(await repository.readiness(appId, active)).toEqual([]);
-  });
-
   when(/^the document "([^"]*)" is read without asking for its draft$/, async (name: string) => {
     const id = await idOf(name);
     await attempt(() => service.getContent(appId, id, BASE));

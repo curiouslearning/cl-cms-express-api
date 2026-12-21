@@ -33,17 +33,8 @@ Feature: AI pre-fill lands as a draft (Git Issue #120)
     And the public document of "Story" should fail with the code "CONTENT_VERSION_MISSING"
     And the contents of the app should be "Levels"
     And the contents of the app with the proposed documents should be "Levels, Story (proposed)"
-    And the app should count 1 content
-    And the active schema version should have no blocking content
     When the document "Story" is read without asking for its draft
     Then it should fail as not found
-
-  Scenario: A token's new document takes a name no document and no other proposed document has
-    Given a token creates the document "Story" titled "From AI"
-    When a token creates the document "Story" titled "Again"
-    Then it should fail as a conflict
-    When a token creates the document "Levels" titled "Again"
-    Then it should fail as a conflict
 
   Scenario: A token builds on its proposed document; an editor who discards its draft leaves nothing
     Given a token creates the document "Story" titled "First idea"
