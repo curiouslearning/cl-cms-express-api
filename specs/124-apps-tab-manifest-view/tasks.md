@@ -43,7 +43,7 @@ the pull request is the full run.
 
 - [X] T004 `docs/openapi.yaml` (the apps routes' descriptions and `LanguageApp.order`/`title`) and `docs/mcp-tools.md`
   ("Language apps": no override rows, a re-added game has its default title, an app must be in the list).
-- [ ] T005 PRD: R-30 (no overrides kept in step), R-29 (the games not in the manifest with their default title);
+- [X] T005 PRD: R-30 (no overrides kept in step), R-29 (the games not in the manifest with their default title);
   fragment `124-prd.md`.
 - [ ] T006 DEVSPEC: 21.1, 21.2 (the overrides service writes only the manifest, the builder always reads it, the games
   not in the manifest), 39 and 39.4 (the dual write is over; rows read only by the change-over; the drop is later), the
