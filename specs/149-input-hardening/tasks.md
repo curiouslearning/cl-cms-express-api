@@ -83,7 +83,7 @@ reach Postgres with U+0000, one order the tests did not pin, one log line, and t
   `multipart.service.feature` (a field value, a file name sent as `filename*=UTF-8''…%00…`); `nul.api.feature` (an
   upload with `langCode` holding NUL). Documents: spec.md, DEVSPEC 6.1, the contract's conventions and BadRequest,
   TESTSPEC 31, fragments.
-- [ ] T010 [F2] A session cookie whose decoded value holds U+0000 (`__session=%00`) reaches the session lookup before
+- [X] T010 [F2] A session cookie whose decoded value holds U+0000 (`__session=%00`) reaches the session lookup before
   any mount, on every non-public route and `/api/me`. `readCookie` (`src/shared/http/cookies.ts`) reads it as no
   cookie, as it does an undecodable one. Scenario first: a `%00` row in `session.api.feature`'s malformed-cookie
   outline (red on Postgres only: the mock finds no session either). Documents: spec.md, DEVSPEC 9.2, fragment.

@@ -51,7 +51,9 @@ message instead of "Internal server error"; showing a refusal on its field is is
   /api/content-items` reads its text fields and stores the file name). Never file bytes; MCP's base64 media text
   cannot hold NUL (it would not be base64). Express 5 decodes `%00` into U+0000 in the query and the route parameters, and Node's HTTP parser
   refuses a raw NUL byte in a URL, so a NUL in the path can only arrive as `%00`, which the check looks for in the raw
-  path. Headers cannot carry NUL (Node refuses them).
+  path. Headers cannot carry a raw NUL (Node refuses them), but a cookie can carry an escaped one, `%00`, which the
+  session code decodes before any mount: a session cookie whose value holds NUL reads as no cookie (the independent
+  review, T010: `__session=%00` answered 500 on Postgres on `/api/me` and every signed-in route).
 - Q: What does the refusal say? → A: **`400 VALIDATION_ERROR`**, with a message naming the part ("The request body
   cannot contain the NUL character (U+0000)", "The query string …", "The URL path …") and `details` listing the
   places as `{ path, message }`, the path relative to that part, as the route's own Zod parse would give it
@@ -161,6 +163,8 @@ MCP, and to the public OAuth routes; each answers its validation error, on Postg
    `400 invalid_request`.
 9. **Given** a contributor, **When** they upload a language pack whose `langCode` field holds NUL, **Then** the answer
    is `400 VALIDATION_ERROR` naming `langCode` (it used to answer 500 on Postgres; T009).
+10. **Given** a session cookie `%00`, **When** it is sent to `/api/me` and a signed-in route, **Then** the caller is
+   anonymous (200 signed out, 401), never 500 (T010).
 
 ---
 
@@ -244,6 +248,7 @@ no picture; real PNG, JPEG and WebP files are accepted.
   UNSUPPORTED_MEDIA_TYPE` "The file's content is not <type>: its first bytes do not match that format", on REST and
   through MCP (`VALIDATION`); nothing is stored.
 - **FR-009**: Nothing stored changes: no migration, no clean-up of stored pictures or documents.
+- **FR-010**: A session cookie whose decoded value holds U+0000 MUST read as no cookie, so nothing is looked up.
 
 ## Success Criteria *(mandatory)*
 

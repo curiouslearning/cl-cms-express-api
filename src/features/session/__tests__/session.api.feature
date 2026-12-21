@@ -161,6 +161,7 @@ Feature: Session API
       | forged-session-id                              |
       | theAvJBP_IbupR7eX_gBkYJ_aopCOFqjLt18T_rPRq4    |
       | %E0%A4%A                                       |
+      | %00                                            |
 
   Scenario: A real session id with one character changed reads as anonymous
     Given I sign in with a session as an editor and one character of the cookie is changed

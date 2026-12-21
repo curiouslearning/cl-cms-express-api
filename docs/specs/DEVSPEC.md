@@ -640,6 +640,9 @@ Folder `src/features/session`. Mounts `/api/me` and `/api/session` (public).
 - Both sign-ins delete the session named by the cookie the client already sent, then create a new one.
 - Cookie `__session` (the only cookie Firebase Hosting forwards): `HttpOnly`, `SameSite=Lax`, `Path=/`,
   `Max-Age=1209600` (14 days, with the matching `Expires`), `Secure` in production. Sign-out clears it.
+- The cookie is read with `readCookie` (`src/shared/http/cookies.ts`): a value that cannot be decoded, or whose decoded
+  value holds U+0000 (`%00`: no session id does, and Postgres text cannot hold it; Git Issue #149), reads as no cookie,
+  so the request is anonymous and no session is looked up, renewed or deleted.
 - **Expiry** (Git Issue #70): sign-in stores `expires_at` = now + 14 days (`SESSION_LIFETIME_MS`). A session whose end
   has passed (or, when `expires_at` is null, 14 days after `created_at`) resolves to nobody and its row is deleted.
 - **Renewal on use**: the renewal middleware (`session.renewal.ts`, section 6.1 step 9) calls `renew(id)`, which moves
