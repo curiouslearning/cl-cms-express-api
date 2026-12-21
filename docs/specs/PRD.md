@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.24 (Git Issue #63) · **Last updated:** 2026-12-19
-**Trace targets:** DEVSPEC v0.38 · UISPEC v0.1 · TESTSPEC v0.42
+**Status:** v0.25 (Git Issue #122) · **Last updated:** 2026-12-21
+**Trace targets:** DEVSPEC v0.40 · UISPEC v0.1 · TESTSPEC v0.44
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -353,3 +353,5 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-17 — George Dzavashvili — Merge of `develop` (`63df276`, Git Issue #114, pull request #134) into Manifests in the API part 2 (Git Issue #121): both sides kept (R-11, R-24 and R-28's syllables and sentences with #121's R-28 wording); v0.22 stays above `develop`'s v0.21.
 - 2026-12-18 — George Dzavashvili — Manifests in the API, pull request 3 (Git Issue #121): R-40 says the game developer spec explains how an upload reaches learners through the language manifest's pins, and that the parent app contract (1.2) makes each language file from that language's manifest; v0.23.
 - 2026-12-19 — George Dzavashvili — Audit log for Publish and rollback (Git Issue #63): R-54 added, an append-only audit log of every Publish and rollback with who, when, what went out and the outcome, read by admins with a signed-in session only, written best effort with the error log as the fallback; a bearer token refused on publish or rollback is an entry too (refused); R-34 and R-42 point at it.
+- 2026-12-21 — George Dzavashvili — Manifest states (Git Issue #122): new R-55 (Development, QA and Production; promote to QA, refused while a game that would ship fails its check, and move back, both session-only; a manifest in QA cannot be changed; the QA location; only Publish reaches Production, and only at the version it published; a Publish ships every language manifest in QA; a manifest in Production stays editable; refused and failed moves are reported with who did it; the QA location's public visibility is to be confirmed) with its traceability row; R-28 blocks the promote on a failing check, R-32 publishes only language manifests in QA or Production and moves those still in QA at the version written to Production, R-33 gains the drop reason, R-52 starts new manifests in Development, R-05 adds the manifest promote and move back, and R-40 names contract 1.3.
+- 2026-12-21 — George Dzavashvili — Manifest states with the audit log (Git Issue #122 after #63): R-55's promotes and moves back, refused and failed ones included, are recorded in the audit log, a Publish to Production only as the Publish; R-54 gains promote and demote entries (a bearer token refused on them not yet), R-42 names them and R-54's traceability row adds `game-manifests`.

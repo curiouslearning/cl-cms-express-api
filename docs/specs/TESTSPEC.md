@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.43 (Git Issues #149, #160) · **Last updated:** 2026-12-21
-**Trace targets:** PRD v0.24 · DEVSPEC v0.39 · UISPEC v0.1
+**Status:** v0.44 (Git Issue #122) · **Last updated:** 2026-12-21
+**Trace targets:** PRD v0.25 · DEVSPEC v0.40 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-54, defined in the PRD) each test group checks, which checks are done by
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 291 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3321, of which 456 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 319 `*.steps.ts`: 274 run in `npm test`, 155 run in `npm run test:db` (some run in both) |
+| Feature files | 296 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3373, of which 464 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 324 `*.steps.ts`: 278 run in `npm test`, 158 run in `npm run test:db` (some run in both) |
 | MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -484,15 +484,15 @@ All pure module checks.
 | `v2-format.schema.service.feature` | 9 (7 outlines) | test | R-31 |
 | `v2-format.writer.service.feature` | 11 (1 outline) | test | R-31 |
 
-## 23. v2 file generation (R-31, R-32) · 42 scenarios [auto]
+## 23. v2 file generation (R-31, R-32) · 44 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `v2-publish.determinism.service.feature` | 4 | test | R-31, R-32 |
 | `v2-publish.errors.service.feature` | 9 (3 outlines) | test | R-31 |
-| `v2-publish.generate.service.feature` | 29 (4 outlines) | test | R-28, R-31, R-32 |
+| `v2-publish.generate.service.feature` | 31 (5 outlines) | test | R-28, R-31, R-32 |
 
-## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 162 scenarios [auto]
+## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 166 scenarios [auto]
 
 The v2 (current) publish model.
 
@@ -503,11 +503,11 @@ The v2 (current) publish model.
 | `revisions.diff.service.feature` | 10 | test | R-33 |
 | `revisions.history.api.feature` | 9 (3 outlines) | test, db | R-34 |
 | `revisions.mcp.feature` | 9 | test, db | R-32, R-33, R-38 |
-| `revisions.preview.api.feature` | 12 | test, db | R-33 |
+| `revisions.preview.api.feature` | 13 | test, db | R-33 |
 | `revisions.references.service.feature` | 5 | test | R-19 |
 | `revisions.repository.feature` | 18 | test, db | R-32, R-34, R-42 |
 | `revisions.rollback.api.feature` | 12 (1 outline) | test, db | R-34 |
-| `revisions.service.feature` | 40 (2 outlines) | test | R-28, R-32, R-34 |
+| `revisions.service.feature` | 43 (2 outlines) | test | R-28, R-32, R-34 |
 | `revisions.snapshot.service.feature` | 4 | test | R-32 |
 | `revisions.start.service.feature` | 5 | test | R-32 |
 | `revisions.tools.service.feature` | 7 | test | R-32, R-33, R-38 |
@@ -676,7 +676,7 @@ active there may be unread, and the documented local setup must use containers o
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 302 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 303 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -700,7 +700,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
-| `rollback.db.feature` | 46 (1 outline) | db | R-44, R-47, R-52, R-55 |
+| `rollback.db.feature` | 47 (1 outline) | db | R-44, R-47, R-52, R-55 |
 | `rollback.service.feature` | 11 (3 outlines) | test, db | R-44 |
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
@@ -929,6 +929,8 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 | Content copy on Postgres (R-50) | `copy.db.feature` (with the end-to-end scenario of Git Issue #105) was written without a local Postgres; it runs in CI's `test-db` job only. The stores there are memory stores described as GCS buckets, so the wiring to real GCS buckets is covered only by the trial copy (§40) |
 
 ## 42. Current pass count [auto]
+
+**Manifest states, the API (Git Issue #122, branch `122-manifest-states`), 2026-12-21.** In the gate container (`node:22-bookworm-slim`, `node_modules` in a volume) with a throwaway `postgres:16`: fast mode at each commit (typecheck, lint and the touched folders' tests at 2 workers); `test:coverage` is left to CI. `npm run test:db` (in band) on `78d4750` failed 39 tests in `rollback.db` and `scripts.db`, which still named migration 0037 as the head; after the fix (`81d179a`) it passed 152 of 152 suites, 2801 of 2801 tests (96.89%, 87.88%, 97.02%, 98.4%). `npm run specs:check` ok (the TESTSPEC fragment is pending, so the counts are left to the stamp). After merging `develop` (#63's audit log), renumbering the migration to `0039_game-manifest-state` and wiring the audit log, `npm run test:db` (in band) on `86cd3ba` passed 156 of 156 suites, 2835 of 2835 tests (96.9%, 87.88%, 97.04%, 98.41%).
 
 **Input hardening, after the independent review (Git Issue #149, branch `149-input-hardening`), 2026-12-21.** In the gate container (`node:22-bookworm-slim`, `git` installed for the spec-documents tests) with a throwaway `postgres:16`: fast mode at each commit (typecheck, lint, the touched folders' tests; the touched Postgres-only files and API scenarios on Postgres), then, after the review's seven findings (T009 to T015), the full test once on the head that is pushed: `npm ci`, typecheck, lint and build pass; `test:coverage` (2 workers) 274 of 274 suites, 5087 of 5087 tests; `test:db` (in band) 155 of 155 suites, 2824 of 2824 tests; coverage at or above the 80% threshold in both; `npm run specs:check` ok. All pass.
 
@@ -1218,25 +1220,25 @@ language's summary or checks failing, and no languages. An API scenario with no 
 the harness seeds the fixtures, whose languages hold content and cannot be deleted. Tests added by #111: 24 scenarios
 (24 Jest tests), 7 of them after the review of pull request #126; none removed.
 
-## 46. Manifests (R-52, R-53, R-55) · 86 scenarios [auto]
+## 46. Manifests (R-52, R-53, R-55) · 127 scenarios [auto]
 
 Git Issue #121, `specs/121-manifests-api` (pull request 1: manifests exist and change; Publish does not read them
 yet). Placed after section 45 because sections are never renumbered; the change log stays last.
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `src/features/game-manifests/__tests__/game-manifests.repository.feature` | 15 | test, db | R-52, R-53 |
+| `src/features/game-manifests/__tests__/game-manifests.repository.feature` | 16 | test, db | R-52, R-53 |
 | `src/features/game-manifests/__tests__/game-manifests.view.service.feature` | 6 | test | R-53 |
-| `src/features/game-manifests/__tests__/game-manifests.service.feature` | 25 (2 outlines) | test | R-52, R-53 |
-| `src/features/game-manifests/__tests__/game-manifests.adopt.service.feature` | 15 | test | R-44, R-52 |
-| `src/features/game-manifests/__tests__/game-manifests.api.feature` | 16 (2 outlines) | test, db | R-02, R-41, R-52, R-53 |
-| `src/features/game-manifests/__tests__/game-manifests.mcp.feature` | 4 | test, db | R-38, R-52 |
+| `src/features/game-manifests/__tests__/game-manifests.service.feature` | 26 (2 outlines) | test | R-52, R-53 |
+| `src/features/game-manifests/__tests__/game-manifests.adopt.service.feature` | 17 | test | R-44, R-52 |
+| `src/features/game-manifests/__tests__/game-manifests.api.feature` | 17 (2 outlines) | test, db | R-02, R-41, R-52, R-53 |
+| `src/features/game-manifests/__tests__/game-manifests.mcp.feature` | 5 | test, db | R-38, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.expand.db.feature` | 1 | db | R-30, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.pin-lock.db.feature` | 4 | db | R-19, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.qa.service.feature` | 6 (1 outline) | test | R-55 |
 | `src/features/game-manifests/__tests__/game-manifests.state.db.feature` | 1 | db | R-44, R-55 |
-| `src/features/game-manifests/__tests__/game-manifests.states.service.feature` | 17 (4 outlines) | test | R-28, R-52, R-55 |
-| `src/features/game-manifests/__tests__/game-manifests.states.api.feature` | 12 (2 outlines) | test, db | R-05, R-32, R-55 |
+| `src/features/game-manifests/__tests__/game-manifests.states.service.feature` | 20 (4 outlines) | test | R-28, R-52, R-55 |
+| `src/features/game-manifests/__tests__/game-manifests.states.api.feature` | 8 (2 outlines) | test, db | R-05, R-32, R-55 |
 
 The review of pull request 2 (T050, T052) adds `pin-lock.db` (Postgres only, through the repositories as the app wires
 them): a pin written while a delete holds its version waits and is refused `UNKNOWN_VERSION`; a delete while a pin is
@@ -1303,7 +1305,7 @@ open for several apps, none for no apps, other errors thrown), `startup.db` and 
 #121: 84 scenarios (73 here, 11 in other sections), 10 of them by the review of pull request #130; none removed. Checked by hand later: SC-007 (speed on a copy of real data,
 before `develop` goes into `main`).
 
-## 47. Audit log (R-54) · 28 scenarios [auto]
+## 47. Audit log (R-54) · 32 scenarios [auto]
 
 Git Issue #63, `specs/063-publish-audit-log`. Placed after section 46 because sections are never renumbered; the
 change log stays last.
@@ -1460,3 +1462,5 @@ leaves one publish and one promote entry, nothing for its move to Production. Te
 - 2026-12-21 — Bernhard Cena — The refused-token audit scenario waits for its entries (Git Issue #160): `audit-log.publish.api.feature` reads the log again until the two entries the API writes in the background are there (section 47).
 - 2026-12-21 — Bernhard Cena — Review of the refused-token audit wait (Git Issue #160): section 47 also names the scenario of a bearer token refused while the audit store never answers (both 403 at once).
 - 2026-12-21 — Bernhard Cena — Section 42: the full test of the branch that makes the refused-token audit scenario wait for its entries, after its review (Git Issue #160).
+- 2026-12-21 — George Dzavashvili — Manifest states (Git Issue #122): section 46 adds the rows of `game-manifests.qa.service`, `game-manifests.state.db`, `game-manifests.states.service` and `game-manifests.states.api` and cites R-55, with scenarios added in five of its files (two in the adopt feature); after the review the API scenarios keep only the wiring; section 23 adds the generator's rule by state, section 24 the drop reason and the `onPublished` report; section 29 pins `parent-app-contract` 1.3; section 34's rollback scenarios know migration 0039 and its guard; 52 scenarios added, 42 rewritten (the contract version, the new migration head), none removed.
+- 2026-12-21 — George Dzavashvili — Manifest states with the audit log (Git Issue #122 after #63): section 47 adds the row of `audit-log.states.api` (four scenarios: a promote, a move back and a refused promote recorded, a Publish of a promoted language manifest recorded once) and its checks, R-54's coverage row names it, and section 46's paragraph counts 52 scenarios added.

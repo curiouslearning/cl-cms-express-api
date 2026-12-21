@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.39 (Git Issue #149) · **Last updated:** 2026-12-21
-**Trace targets:** PRD v0.24 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.43
+**Status:** v0.40 (Git Issue #122) · **Last updated:** 2026-12-21
+**Trace targets:** PRD v0.25 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.44
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -2592,3 +2592,5 @@ method is routed (404). No MCP tool.
 - 2026-12-21 — Bernhard Cena — Review of the input hardening (Git Issue #149): a multipart text field or file name holding U+0000 is refused too, by `parseMultipart`, as uploads read their fields after the mount's check (6.1).
 - 2026-12-21 — Bernhard Cena — Review of the input hardening (Git Issue #149): a session cookie whose decoded value holds U+0000 reads as no cookie, so `__session=%00` is anonymous instead of a 500 (9.2).
 - 2026-12-21 — Bernhard Cena — Review of the input hardening (Git Issue #149): the start-up sync's warnings log an error as `errorFields` gives it, and section 6.8 names the lines that still log an error's message, none of which can quote a request value.
+- 2026-12-21 — George Dzavashvili — Manifest states (Git Issue #122): new 39.6 (Development, QA and Production, promote with its cross-check, move back, the frozen QA state, Publish to Production, the QA location and its root, publicly readable and to be confirmed, the state-change port with the actor, the outcome and refused or failed moves, and its mapping to the audit log; Publish makes Production only the version it wrote and ships every QA language manifest; move back removes the QA file after its commit; a manifest in Production stays editable); 39.4 makes a language manifest a later start makes in Development; 39.1 adds the promotion and demotion routes and the state filter, 39.2 the ports, 39.3 six error codes, 39.5 the state on the MCP read tools; 24 and 25 publish only language manifests in QA or Production, add the drop reason `manifest-in-development` and the `onPublished` port; 6.3 makes promote and move back session-only; 8.2 and 33 add `game_manifests.state` and migration 0039.
+- 2026-12-21 — George Dzavashvili — Manifest states with the audit log (Git Issue #122 after #63): 39.6's `onStateChange` is wired in `buildCms` to the audit log's recorder (promote as `promote`, move back as `demote`, `publish` skipped; a bearer token refused on them is not recorded, left for later); section 40 records promote and demote, gives the recorder to the manifests service and says what `refused` means for them; the out-of-scope list follows.
