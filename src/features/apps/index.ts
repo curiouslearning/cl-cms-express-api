@@ -43,8 +43,12 @@ export {
   appContentVersionsTable,
   appSchemaActivationsTable,
   appSchemaVersionsTable,
+  appSchemaProposalsTable,
   appsTable,
 } from './apps.schema';
+export type { SchemaProposalRecord, SchemaProposalsRepository } from './apps.proposals.repository';
+export { createMockSchemaProposalsRepository } from './apps.proposals.repository.mock';
+export { createPostgresSchemaProposalsRepository } from './apps.proposals.repository.postgres';
 export type {
   App,
   AppContent,

@@ -40,7 +40,7 @@ service feature, the HTTP shape and wiring in API scenarios.
   symlink entries → refused; a leading BOM is dropped; invalid UTF-8, invalid JSON, a non-object root, U+0000 in a value
   and in a key → refused with the reason. See them fail. Then `src/features/apps/apps.package.ts`
   (`readSchemaFile(zipPath, open?)`, `SchemaFileError`, `SCHEMA_FILE`, `MAX_SCHEMA_FILE_BYTES`).
-- [ ] T002 [US1] The proposals store. Write `apps.proposals.repository.feature` with its contract and the mock and
+- [X] T002 [US1] The proposals store. Write `apps.proposals.repository.feature` with its contract and the mock and
   Postgres steps: put, find, replace, remove (true/false), copies returned. See them fail. Then
   `appSchemaProposalsTable` in `apps.schema.ts`, the repository interface, mock and Postgres implementations, exports,
   `src/shared/db/schema.ts`, `src/shared/data/repositories.ts` (`schemaProposals`), the content copy's `LEFT_BEHIND`,

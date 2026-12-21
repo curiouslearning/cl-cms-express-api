@@ -63,6 +63,7 @@ export const LEFT_BEHIND: Readonly<Record<string, string>> = {
   mcp_oauth_grants: 'Claude connector OAuth grants (credentials)',
   upload_claims: 'upload bookkeeping (idempotency keys)',
   pending_pack_deletions: 'upload bookkeeping (deleted versions still to clean)',
+  app_schema_proposals: 'upload bookkeeping (schemas uploaded games proposed, Git Issue #119): an admin saves them on each environment',
   previews: 'short-lived preview tokens',
   revisions: 'publish history: prod publishes its own first revision',
   publishing_state: 'old-model delivery status',
