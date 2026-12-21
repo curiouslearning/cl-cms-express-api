@@ -44,7 +44,7 @@ The independent review (a separate agent, read only) found three; each is its ow
 - [X] T004 Review finding 2. `docs/specs/TESTSPEC.md` section 47 also names the file's scenario "A bearer token is
   refused without waiting for the audit store" (the store never answers; still 403 at once); a second line in
   `160-testspec.md`.
-- [ ] T005 Review finding 3 (nit). The step parses the expected value once, before the wait, and its check shows the
+- [X] T005 Review finding 3 (nit). The step parses the expected value once, before the wait, and its check shows the
   answer's status with the field: a malformed value fails at once, and a 401 or 500 shows as such after the wait.
 - [ ] T006 TESTSPEC section 42: the full test of the branch, with its counts (fragment `160-testspec-42.md`), written
   before the run.
