@@ -544,6 +544,7 @@ variable.
 | `apps` | `id`, `name`, `url`, `schema` (json mirror of the active compiled schema), `schema_version`, `schema_fetched_at?`, `active_schema_id?`, `engine_slug?`, `created_at`, `updated_at`, `created_by` | Unique `name`; unique `engine_slug` (one app per engine); `schema_fetched_at` belongs to the active version, like `schema` (section 19) |
 | `app_schema_versions` | `id`, `app_id`, `revision`, `schema_version` (semver), `definition`, `compiled`, `public_schema`, `warnings`, `version_suggestion` (json), `source`, `source_url?`, `created_at`, `created_by` | Unique (`app_id`, `revision`) and (`app_id`, `schema_version`). Immutable |
 | `app_schema_activations` | `id`, `app_id`, `schema_id`, `revision`, `previous_schema_id?`, `activated_at`, `activated_by`, `seq` | Insert-only activation log |
+| `app_schema_proposals` | `app_id` (PK), `content_item_id`, `engine_slug`, `definition`, `warnings` (json), `uploaded_by`, `created_at` | One per app: the schema its engine's newest upload carried (Git Issue #119); replaced by a newer one, deleted with the app or by an admin |
 | `app_contents` | `id`, `app_id`, `name`, `lang_code`, `schema_version`, `data` (json mirror), `created_at`, `updated_at`, `created_by`, `updated_by`, `synced_at?` | Unique (`app_id`, `lang_code`, `name`): gameplay documents |
 | `app_content_versions` | `id`, `content_id`, `app_id`, `schema_id`, `schema_version`, `data`, `resolved?`, `has_references`, `source` (`editor`/`re-resolve`/`adopted`), `based_on_version_id?`, `created_at`, `created_by`, `seq` | Immutable content versions |
 | `app_content_references` | `content_version_id`, `content_id`, `schema_id`, `path`, `ref_type`, `target_id`, `fingerprint` | PK (`content_version_id`, `path`); index (`ref_type`, `target_id`) answers "where is this asset used" |
@@ -1087,6 +1088,16 @@ Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
   is read before extraction and saved after the insert as a version waiting for an admin (section 20). The answer's
   `requirements` is `{outcome:'none'}`, `{outcome:'saved'|'unchanged', revision}` or
   `{outcome:'invalid'|'error', message}`; null for language packs and replays. It never fails the upload.
+- **Schema file** (engine uploads only, Git Issue #119): `content-schema.json` at the ZIP root or one folder down (the
+  shallowest; two at that depth are refused) is read before extraction, through the ZIP's index (`apps.package.ts`):
+  at most 5 MB, checked against the declared size before any byte is read and while reading, CRC32-checked, not
+  encrypted or a link, UTF-8 (one leading BOM dropped), JSON whose root is an object, no U+0000 in a string or key. It
+  is converted by the import (19.3) and, after the insert, checked against the latest version of the app linked to the
+  engine then, and kept as that app's proposal (`app_schema_proposals`, replacing an earlier one). The answer's `schema`
+  is `{outcome:'none'}`, `{outcome:'proposed', appId}`, `{outcome:'unchanged', appId, revision}` (equal to the app's
+  latest version; nothing kept), `{outcome:'unlinked'}` (no linked app; nothing kept) or
+  `{outcome:'invalid'|'error', message}`; null for book and language packs and replays. It never fails the upload and
+  never writes a schema version. The version's id is generated before both package reads, which receive it.
 - `autoAddedTo` is always null (uploads no longer touch manifests).
 
 ### 16.3 Version rules
@@ -1118,7 +1129,7 @@ Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
 - Ports: `packReferences()` (from revisions: live revision, live set, recent set, `publishRunning`),
   `pendingDeletions`, `engines`, `languages`, `objects`, `contentObjects`, `languageExists`, `readPackage`,
   `createPreview`, `claims`, `packLimits`, `shutdownSignal`, `onChange`, `logger`, `pinnedBy(itemIds)` (game-manifests,
-  two reads; empty when not wired).
+  two reads; empty when not wired), `readSchema` (apps' `openPackage`, Git Issue #119).
 - `db backfill-packs` (`src/shared/db/backfill-packs.ts`, CLI only) extracts packs and copies icons for older rows
   that lack them.
 - MCP tools: section 28.5 (no upload tool; uploads are REST only).
@@ -1191,6 +1202,8 @@ origin).
 | GET | `/:id/schema/activations` | any | 200 log, newest first | 404 |
 | POST | `/:id/schema/check` `{definition}` | admin | 200 check result (never 422) | 404 |
 | POST | `/:id/schema/import` `{from:'upload', schema} \| {from:'app-url'}` | admin | 200 import result (saves nothing) | 404; 422 `SCHEMA_FETCH_FAILED`, `IMPORT_FAILED` |
+| GET | `/:id/schema/proposal` | any | 200 `SchemaProposal` (Git Issue #119) | 404 unknown app or no proposal |
+| DELETE | `/:id/schema/proposal` | admin | 204 | 404 unknown app or no proposal |
 | GET | `/:id/contents?lang=` | any | 200 summaries by name, language, id | 404 |
 | POST | `/:id/contents` `{name, langCode, data, schemaRevision?}` | editor | 201, `Location` | 404; 400 unknown language; 422 `SCHEMA_REVISION_UNKNOWN`, `CONTENT_INVALID`; 409 name taken |
 | GET | `/:id/contents/:contentId?schemaRevision=` | any | 200 | 404 |
@@ -1240,6 +1253,14 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   `none` (`initial`, 1.0.0, for the first). A version that bumps less than suggested gets a non-blocking warning.
 - **Import** (`apps.import.ts`): JSON Schema 2020-12; the root must be an object or map; unmodelled constructs become
   `raw` fragments with warnings. Import never saves.
+- **Proposals** (`apps.proposals.service.ts`, Git Issue #119): an engine upload's schema file (16.2) is converted by the
+  import and refused (`invalid`) when the import refuses it or the check against the linked app's latest version has
+  errors. A file equal to that version keeps nothing (`unchanged`); otherwise it becomes the app's one proposal, with
+  the upload's item id, the engine, the import's warnings, the uploader and the time. Reading it answers an import
+  result (`source` `import-upload`, `sourceUrl` null; the check run at the read, its warnings after the import's) plus
+  `appId`, `contentItemId`, `engineSlug`, `uploadedBy`, `createdAt`. An admin saves its `definition` with the versions
+  route (`importedFrom` `import-upload`) and dismisses it; deleting an app (REST or MCP) deletes its proposal. No tool
+  reads or dismisses proposals.
 - **Activation**: locks the app; activating the active version records nothing; refused (409 `ACTIVATION_BLOCKED`)
   while any document lacks a live version for the target or has an unadopted edit from the previous release. On
   success it updates the app's mirror columns and each document's mirror, and appends to the activation log.
@@ -1271,7 +1292,8 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   alone still adopts first, because it copies the live version the adoption may create; its own checks, and a change
   someone else makes in the same instant, come after the adoption (Git Issue #71).
 - Deleting an app requires no documents; deleting a document removes its versions and reference rows. No soft delete.
-- Ports: `languageExists`, `engineExists`, `projectReferences` (phonics), `fetchSchema`. Exposes
+- Ports: `languageExists`, `engineExists`, `projectReferences` (phonics), `fetchSchema`, `proposals` (repository). Exposes
+  `openPackage` (Git Issue #119, wired to the upload's `readSchema`),
   `references.usages`, `references.targetApps`, `references.appExists`, `references.count`, `service.engineSchema`,
   and `countReferencesIn(tx, ...)`, `countAppContentRows(tx, lang)` for other features' transactions.
 - Ids: UUID v4. MCP: the editors' tools (`apps_list`, `apps_get_schema`, `app_contents_*`) and, for an admin's `edit`
@@ -1987,8 +2009,9 @@ pass a trial into throwaway databases and buckets and that review accepts them.
 
 - **Plan** (`copy-plan.ts`): 29 moved tables in load order, each with how a row belongs to a language (its column, or
   its parent row: `grapheme_sounds`, `word_segments`, `library_snapshot_items`, `app_content_versions`,
-  `app_content_references`, `game_manifest_entries`) and its uploads-store key columns; 14 tables left behind with
-  their reasons (users, sessions, MCP tokens and OAuth, upload claims, pending pack deletions, previews, revisions,
+  `app_content_references`, `game_manifest_entries`) and its uploads-store key columns; 15 tables left behind with
+  their reasons (users, sessions, MCP tokens and OAuth, upload claims, pending pack deletions, schema proposals (Git
+  Issue #119), previews, revisions,
   publishing state, manifests (old model), `game_manifest_steps`, `audit_entries`). `game_manifests` (every purpose, by `lang_code`)
   and `game_manifest_entries` (through their manifest) move last, after the content items they pin and the overrides
   (Git Issue #121); on the target the start-up step finds each copied language's manifest and makes none. The requirement lists (`engine_requirement_versions`, `requirement_activations`) move after the engines
