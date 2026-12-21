@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.44 (Git Issue #122) · **Last updated:** 2026-12-21
-**Trace targets:** PRD v0.25 · DEVSPEC v0.40 · UISPEC v0.1
+**Status:** v0.45 (Git Issue #124) · **Last updated:** 2026-12-21
+**Trace targets:** PRD v0.26 · DEVSPEC v0.41 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-54, defined in the PRD) each test group checks, which checks are done by
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 296 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3373, of which 464 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 324 `*.steps.ts`: 278 run in `npm test`, 158 run in `npm run test:db` (some run in both) |
+| Feature files | 295 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3363, of which 464 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 323 `*.steps.ts`: 278 run in `npm test`, 157 run in `npm run test:db` (some run in both) |
 | MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -458,17 +458,17 @@ runs that tool on a fake check (per-type sums, the cap, a book's app entry).
 | `language-assets.api.feature` | 10 | test, db | R-28 |
 | `language-assets.service.feature` | 21 | test | R-28 |
 
-## 21. Language app lists (R-29, R-30) · 106 scenarios [auto]
+## 21. Language app lists (R-29, R-30) · 97 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `language-apps.api.feature` | 19 (5 outlines) | test, db | R-29, R-30 |
-| `language-apps.assemble.service.feature` | 29 (1 outline) | test | R-29, R-53 |
+| `language-apps.api.feature` | 17 (5 outlines) | test, db | R-29, R-30 |
+| `language-apps.assemble.service.feature` | 30 (1 outline) | test | R-29, R-53 |
 | `language-apps.live-version.service.feature` | 3 (2 outlines) | test | R-29 |
-| `language-apps.load.service.feature` | 4 | test | R-29 |
+| `language-apps.load.service.feature` | 5 | test | R-29 |
 | `language-apps.mcp.feature` | 5 | test, db | R-29, R-38 |
 | `language-apps.overrides.db.feature` | 2 | db | R-30 |
-| `language-apps.overrides.service.feature` | 18 (1 outline) | test | R-30, R-42 |
+| `language-apps.overrides.service.feature` | 9 (1 outline) | test | R-30, R-42 |
 | `language-apps.repository.feature` | 10 | test, db | R-30 |
 | `language-apps.write.mcp.feature` | 16 (1 outline) | test, db | R-30, R-38 |
 
@@ -1232,7 +1232,7 @@ language's summary or checks failing, and no languages. An API scenario with no 
 the harness seeds the fixtures, whose languages hold content and cannot be deleted. Tests added by #111: 24 scenarios
 (24 Jest tests), 7 of them after the review of pull request #126; none removed.
 
-## 46. Manifests (R-52, R-53, R-55) · 127 scenarios [auto]
+## 46. Manifests (R-52, R-53, R-55) · 126 scenarios [auto]
 
 Git Issue #121, `specs/121-manifests-api` (pull request 1: manifests exist and change; Publish does not read them
 yet). Placed after section 45 because sections are never renumbered; the change log stays last.
@@ -1475,3 +1475,4 @@ leaves one publish and one promote entry, nothing for its move to Production. Te
 - 2026-12-21 — Bernhard Cena — Section 42: the full test of the branch that makes the refused-token audit scenario wait for its entries, after its review (Git Issue #160).
 - 2026-12-21 — George Dzavashvili — Manifest states (Git Issue #122): section 46 adds the rows of `game-manifests.qa.service`, `game-manifests.state.db`, `game-manifests.states.service` and `game-manifests.states.api` and cites R-55, with scenarios added in five of its files (two in the adopt feature); after the review the API scenarios keep only the wiring; section 23 adds the generator's rule by state, section 24 the drop reason and the `onPublished` report; section 29 pins `parent-app-contract` 1.3; section 34's rollback scenarios know migration 0039 and its guard; 52 scenarios added, 42 rewritten (the contract version, the new migration head), none removed.
 - 2026-12-21 — George Dzavashvili — Manifest states with the audit log (Git Issue #122 after #63): section 47 adds the row of `audit-log.states.api` (four scenarios: a promote, a move back and a refused promote recorded, a Publish of a promoted language manifest recorded once) and its checks, R-54's coverage row names it, and section 46's paragraph counts 52 scenarios added.
+- 2026-12-21 — George Dzavashvili — The Apps tab and the language app tools write the language manifest only (Git Issue #124): section 21 rewrites the overrides service, API and write tool scenarios over the language manifest and adds one assemble scenario, and section 46 drops game-manifests.expand.db; 3 scenarios added, 14 removed, 29 rewritten.
