@@ -618,7 +618,7 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 | `logging.db.feature` | 1 | db | R-45 |
 | `logging.service.feature` | 17 (10 outlines) | test | R-45 |
 | `media-types.service.feature` | 2 (2 outlines) | test | R-11 |
-| `multipart.service.feature` | 5 | test | R-11, R-18 |
+| `multipart.service.feature` | 5 | test | R-11, R-18, R-41 |
 | `nul.api.feature` | 4 | test, db | R-41 |
 | `nul.service.feature` | 4 (2 outlines) | test | R-41 |
 | `rate-limit.api.feature` | 6 | test, db | R-45 |
@@ -635,9 +635,11 @@ in the handler's `envelope`, and finds nothing where no code is written.
 U+0000 (Git Issue #149): `nul.service.feature` proves the rule once, on the helper: it finds the character in strings
 and keys at any depth, names each place relative to the value (at most 20, in document order), lets other control
 characters through, and checks a value nested 100 000 levels deep without running out of stack. `nul.api.feature`
-proves the REST wiring: a body field (and nothing is created), a query value and the URL path answer `400
-VALIDATION_ERROR` with the part and the places, and the access guard answers first. Under `npm run test:db` these run
-on Postgres, where a NUL used to answer 500. MCP's and OAuth's wiring is in sections 27 and 28.
+proves the REST wiring: a body field (and nothing is created), a query value, the URL path and an upload's multipart
+text field (`POST /api/content-items`) answer `400 VALIDATION_ERROR` with the part and the places, and the access
+guard answers first. Under `npm run test:db` these run on Postgres, where a NUL used to answer 500. A multipart body is
+not parsed before its route, so `multipart.service.feature` proves its rule: a text field or a file name holding
+U+0000 is refused, naming the field, and no temporary file remains. MCP's and OAuth's wiring is in sections 27 and 28.
 
 Database errors in the log (Git Issue #149): `logging.service.feature` builds one from the real classes (drizzle's
 `DrizzleQueryError` around a pg `DatabaseError` with a table, column, constraint, detail and hint) and finds only the

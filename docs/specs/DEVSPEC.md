@@ -239,8 +239,10 @@ checks it stays in step with `env.ts` and `.env.example`.
    `src/shared/http/nul.ts`, Git Issue #149) refuses U+0000, which Postgres text cannot hold, in the URL path (as
    `%00`), the query (keys and values) and the JSON body (every string and every key, at any depth) with `400
    VALIDATION_ERROR` (section 7.2). It runs on every mount except `/api/mcp` and the three OAuth mounts
-   (`Mount.nulCheck: false`), which refuse U+0000 in their own formats (sections 28.3 and 29.2). File bytes are never
-   checked: a multipart body is read by its route.
+   (`Mount.nulCheck: false`), which refuse U+0000 in their own formats (sections 28.3 and 29.2). A multipart body is
+   read by its route through `parseMultipart` (`src/shared/http/multipart.ts`), which refuses U+0000 in a text field
+   or a file name the same way once the body is read (the field named; for a file name "A file name must not contain
+   the NUL character (U+0000)"), and removes the temporary files. File bytes are never checked.
 11. 404 handler (`Route <METHOD> <path> not found`), then the error handler (section 7).
 
 ### 6.2 Mount table

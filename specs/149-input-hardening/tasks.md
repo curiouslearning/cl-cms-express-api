@@ -76,7 +76,7 @@ and the API serves no page.
 The review (a separate agent, read only, fast-mode checks) of the branch at `94c8f28` found two inputs that still
 reach Postgres with U+0000, one order the tests did not pin, one log line, and three nits. One task each.
 
-- [ ] T009 [F1] Multipart text fields and file names. `POST /api/content-items` reads its multipart fields
+- [X] T009 [F1] Multipart text fields and file names. `POST /api/content-items` reads its multipart fields
   (`uploadFieldsSchema`) and stores the file name, and the mount check sees no body for multipart. `parseMultipart`
   (`src/shared/http/multipart.ts`) refuses U+0000 in a text field or a file name with the body's `400
   VALIDATION_ERROR` (the field named), after the parse, so the temporary files are removed. Scenarios first:

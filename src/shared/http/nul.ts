@@ -1,6 +1,6 @@
 // U+0000 in text input (Git Issue #149). Postgres text cannot hold it ("invalid byte sequence for encoding UTF8: 0x00"),
 // so text that holds it is refused before any route, tool or query sees it: REST through `refuseNul` in every mount's
-// chain (`src/app.ts`), MCP in the tool registry, OAuth in its own schemas.
+// chain (`src/app.ts`) and `parseMultipart` for multipart bodies, MCP in the tool registry, OAuth in its own schemas.
 import type { RequestHandler } from 'express';
 import { ValidationError, type ValidationIssue } from './errors';
 
@@ -10,6 +10,10 @@ const NUL = '\u0000';
 export const NUL_MESSAGE = 'Must not contain the NUL character (U+0000)';
 /** An object with a key that holds U+0000 (the issue names the object). */
 export const NUL_KEY_MESSAGE = 'A key must not contain the NUL character (U+0000)';
+/** A multipart file whose name holds U+0000 (the issue names its field). */
+export const NUL_FILE_NAME_MESSAGE = 'A file name must not contain the NUL character (U+0000)';
+/** The refusal of a body (JSON or multipart) that holds U+0000. */
+export const NUL_IN_BODY = 'The request body cannot contain the NUL character (U+0000)';
 /** The most places one refusal names, so a body full of NULs cannot make a large answer. */
 export const MAX_NUL_PLACES = 20;
 
@@ -67,7 +71,7 @@ export function refuseNul(): RequestHandler {
     const inQuery = findNul(req.query);
     if (inQuery.length > 0) throw new ValidationError('The query string cannot contain the NUL character (U+0000)', inQuery);
     const inBody = findNul(req.body);
-    if (inBody.length > 0) throw new ValidationError('The request body cannot contain the NUL character (U+0000)', inBody);
+    if (inBody.length > 0) throw new ValidationError(NUL_IN_BODY, inBody);
     next();
   };
 }

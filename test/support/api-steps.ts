@@ -1341,6 +1341,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(message).not.toMatch(/static\/|zips\/|[0-9a-f]{8}-[0-9a-f]{4}-/);
   });
 
+  // Git Issue #149: a feature file cannot hold U+0000, so the step adds the named field holding one ("e", NUL, "n").
+  when(/^I upload to "([^"]*)" with the field "([^"]*)" holding a NUL and:$/, async (url: string, name: string, rows: { field: string; value: string }[]) => {
+    await upload(url, [...rows, { field: name, value: 'e\u0000n' }]);
+  });
+
   when(/^I upload to "([^"]*)" with:$/, async (url: string, rows: { field: string; value: string }[]) => {
     await upload(url, rows);
   });

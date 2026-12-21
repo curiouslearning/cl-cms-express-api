@@ -36,6 +36,20 @@ Feature: Text holding NUL is refused on every REST route (Git Issue #149)
       { "error": { "code": "VALIDATION_ERROR", "message": "The URL path cannot contain the NUL character (U+0000)", "details": [{ "path": [], "message": "Must not contain the NUL character (U+0000)" }] } }
       """
 
+  Scenario: A NUL in an upload's text field is refused, naming the field, before the upload is looked at
+    Given I am signed in as a contributor
+    When I upload to "/api/content-items" with the field "langCode" holding a NUL and:
+      | field      | value |
+      | kind       | lang  |
+      | engineSlug | ftm   |
+      | file       | @zip  |
+      | icon       | @png  |
+    Then the response status should be 400
+    And the response should be exactly:
+      """
+      { "error": { "code": "VALIDATION_ERROR", "message": "The request body cannot contain the NUL character (U+0000)", "details": [{ "path": ["langCode"], "message": "Must not contain the NUL character (U+0000)" }] } }
+      """
+
   Scenario: The access guard answers before the check
     Given I am not signed in
     When I POST "/api/languages" with:

@@ -46,9 +46,10 @@ message instead of "Internal server error"; showing a refusal on its field is is
   two discovery documents read no input). A route added later is covered without code of its own; so is
   `GET /api/audit-log` (#155). An unauthenticated request is still refused 401 first.
 - Q: What does it look at? → A: **The URL path, the query (keys and values) and the JSON body (every string and
-  every key, at any depth).** Never file bytes: uploads are multipart, read by their route, and no route reads a
-  multipart text field (`withFile` reads only the `file` part); MCP's base64 media text cannot hold NUL (it would not
-  be base64). Express 5 decodes `%00` into U+0000 in the query and the route parameters, and Node's HTTP parser
+  every key, at any depth).** A multipart body is not parsed before its route, so `parseMultipart` refuses a text
+  field or a file name holding NUL itself, with the body's refusal (the independent review, T009: `POST
+  /api/content-items` reads its text fields and stores the file name). Never file bytes; MCP's base64 media text
+  cannot hold NUL (it would not be base64). Express 5 decodes `%00` into U+0000 in the query and the route parameters, and Node's HTTP parser
   refuses a raw NUL byte in a URL, so a NUL in the path can only arrive as `%00`, which the check looks for in the raw
   path. Headers cannot carry NUL (Node refuses them).
 - Q: What does the refusal say? → A: **`400 VALIDATION_ERROR`**, with a message naming the part ("The request body
@@ -158,6 +159,8 @@ MCP, and to the public OAuth routes; each answers its validation error, on Postg
    HTML error page.
 8. **Given** no sign-in, **When** a client posts a token request form with a NUL in a field, **Then** the answer is
    `400 invalid_request`.
+9. **Given** a contributor, **When** they upload a language pack whose `langCode` field holds NUL, **Then** the answer
+   is `400 VALIDATION_ERROR` naming `langCode` (it used to answer 500 on Postgres; T009).
 
 ---
 
@@ -224,9 +227,10 @@ no picture; real PNG, JPEG and WebP files are accepted.
 
 ### Functional Requirements
 
-- **FR-001**: Every REST mount except MCP and OAuth MUST refuse U+0000 in the URL path, in the query (keys and values)
-  and in the JSON body (every string and every key, at any depth) with `400 VALIDATION_ERROR`, a message naming the
-  part, and `details` naming at most 20 places, each path relative to its part.
+- **FR-001**: Every REST mount except MCP and OAuth MUST refuse U+0000 in the URL path, in the query (keys and values),
+  in the JSON body (every string and every key, at any depth) and in a multipart body's text fields and file names
+  with `400 VALIDATION_ERROR`, a message naming the part, and `details` naming at most 20 places, each path relative
+  to its part.
 - **FR-002**: The check MUST run after the mount's access guards and body parser and before its router.
 - **FR-003**: The MCP registry MUST refuse U+0000 anywhere in a tool's input with `VALIDATION`, before the tool's
   schema parse; the handler MUST NOT run.
