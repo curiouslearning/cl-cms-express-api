@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from 'express';
-import { ADMIN_ROLES, currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import { ADMIN_ROLES, currentUser, EDITOR_ROLES, requireRole, requireSession } from '@/shared/auth/auth';
 import { publicBaseOf } from '@/shared/http/public-base';
 import type { SchemaVersionsService } from './apps.schema-versions.service';
 import type { AppsService } from './apps.service';
@@ -40,6 +40,8 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
   const base = (req: Request): string => publicBaseOf(req, publicApiBase);
   const adminOnly = requireRole(ADMIN_ROLES);
   const editorOnly = requireRole(EDITOR_ROLES);
+  // Git Issue #120: accepting or discarding a token's draft is a person's act, so a bearer token is refused first.
+  const sessionOnly = requireSession();
 
   router.get('/', async (_req, res) => {
     res.json(await service.listApps());
@@ -164,6 +166,16 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
   router.get('/:id/contents/:contentId/versions/:versionId', async (req, res) => {
     const { id, contentId, versionId } = contentVersionParamsSchema.parse(req.params);
     res.json(await service.getContentVersion(id, contentId, versionId));
+  });
+
+  router.post('/:id/contents/:contentId/versions/:versionId/accept', sessionOnly, editorOnly, async (req, res) => {
+    const { id, contentId, versionId } = contentVersionParamsSchema.parse(req.params);
+    res.json(await service.acceptDraft(id, contentId, versionId, currentUser(req).email, base(req)));
+  });
+
+  router.post('/:id/contents/:contentId/versions/:versionId/discard', sessionOnly, editorOnly, async (req, res) => {
+    const { id, contentId, versionId } = contentVersionParamsSchema.parse(req.params);
+    res.json(await service.discardDraft(id, contentId, versionId, currentUser(req).email));
   });
 
   router.patch('/:id/contents/:contentId', editorOnly, async (req, res) => {
