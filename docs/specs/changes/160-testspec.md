@@ -1,0 +1,1 @@
+- Bernhard Cena — The refused-token audit scenario waits for its entries (Git Issue #160): `audit-log.publish.api.feature` reads the log again until the two entries the API writes in the background are there (section 47).

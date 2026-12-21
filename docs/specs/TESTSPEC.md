@@ -1293,7 +1293,7 @@ languages and its language manifest), one refused for a missing file (its revisi
 another runs (no revision), a write failing part-way (the languages it was sending), a rollback that works (each of
 three actions one entry), a rollback to the live revision and to an unknown one (failed), the audit store refusing
 every write (the publish still answers 201 and the error log holds the entry), a bearer token refused on publish and on rollback
-(`refused`, the token's owner, no token text in the log), and requests refused by a role or a body (no entry). Elsewhere: in `revisions.service.feature` (§24) one step (an unexpected error's entry is
+(`refused`, the token's owner, no token text in the log; the API writes both entries in the background, so the scenario reads the log again until they are there, Git Issue #160), and requests refused by a role or a body (no entry). Elsewhere: in `revisions.service.feature` (§24) one step (an unexpected error's entry is
 `INTERNAL_ERROR` without the error's text), the entry's check in the not-recorded, recovered and taken-over scenarios,
 and one scenario (a rollback to a revision that did not publish is logged as failed) and one scenario in `rollback.db.feature` (§34: a stored entry makes the
 rollback of 0038 need the flag). Tests added by #63: the scenarios of the four files here, one in `revisions.service.feature` (§24) and one in `rollback.db.feature` (§34); none removed.

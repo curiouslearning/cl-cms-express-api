@@ -25,7 +25,7 @@ files the commit touches (the audit-log API scenarios on mocks and on Postgres);
 
 ## Phase 2: Living documents
 
-- [ ] T002 `docs/specs/TESTSPEC.md` section 47: the scenario reads the log again until both entries are there (they
+- [X] T002 `docs/specs/TESTSPEC.md` section 47: the scenario reads the log again until both entries are there (they
   are written in the background); fragment `docs/specs/changes/160-testspec.md`. Counts unchanged.
 
 ## Phase 3: The end
