@@ -41,7 +41,7 @@ The independent review (a separate agent, read only) found three; each is its ow
   (`?kind=rollback`, then `?kind=publish`): one entry each, checked, no token text. Red first: with only the publish
   write delayed 300 ms (not committed), the scenario as it is fails on `items.0`; with the reads by kind it passes, on
   mocks and on Postgres. `spec.md`'s FR-001, acceptance scenario, edge cases and SC-001 corrected.
-- [ ] T004 Review finding 2. `docs/specs/TESTSPEC.md` section 47 also names the file's scenario "A bearer token is
+- [X] T004 Review finding 2. `docs/specs/TESTSPEC.md` section 47 also names the file's scenario "A bearer token is
   refused without waiting for the audit store" (the store never answers; still 403 at once); a second line in
   `160-testspec.md`.
 - [ ] T005 Review finding 3 (nit). The step parses the expected value once, before the wait, and its check shows the
