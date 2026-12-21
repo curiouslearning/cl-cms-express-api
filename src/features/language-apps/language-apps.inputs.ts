@@ -18,7 +18,8 @@ export interface LanguageAppsInputs {
 export interface LanguageAppsDeps {
   contentItems: Pick<ContentItemsRepository, 'findAll'>;
   engines: Pick<EnginesRepository, 'findAll' | 'findCores'>;
-  overrides: Pick<LanguageAppOverridesRepository, 'findByLanguages'>;
+  /** Git Issue 124: read only by the start-up change-over; the list builder gives none and gets no override rows. */
+  overrides?: Pick<LanguageAppOverridesRepository, 'findByLanguages'>;
 }
 
 const langPacksOf = async (
@@ -32,7 +33,7 @@ const langPacksOf = async (
   return all.filter((item) => wanted.has(item.langCode));
 };
 
-/** Loads everything the app lists of the given languages (or of every language) need: six reads, no writes. */
+/** Loads everything the app lists of the given languages (or of every language) need: five reads (six with an overrides port), no writes. */
 export async function loadLanguageAppsInputs(
   deps: LanguageAppsDeps,
   langCodes?: readonly string[],
@@ -43,7 +44,7 @@ export async function loadLanguageAppsInputs(
     deps.contentItems.findAll({ kind: 'core' }),
     deps.engines.findAll(),
     deps.engines.findCores(),
-    deps.overrides.findByLanguages(langCodes),
+    deps.overrides?.findByLanguages(langCodes) ?? [],
   ]);
   return { langPacks, enginePacks, corePacks, engines, cores, overrides };
 }

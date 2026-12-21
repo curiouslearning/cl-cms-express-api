@@ -26,6 +26,11 @@ Feature: Loading the inputs of language app lists (spec 029, CLT-206)
     And the repositories should hold what they held before
     And the override "es/crwp:old-book" should still be stored
 
+  Scenario: Building reads no override rows (#124: nothing writes them, the lists do not use them)
+    Given the override reads are counted
+    When the list of "en" is built
+    Then the override rows should have been read 0 times
+
   Scenario: Building several languages loads the inputs and the manifests once (spec 032, the publish snapshot)
     Given the content-item reads are counted
     When the lists of "es, en" are built together

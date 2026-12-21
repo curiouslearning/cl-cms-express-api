@@ -9,7 +9,7 @@ export interface LanguageAppsBuilder {
   buildAll: (langCodes: readonly string[]) => Promise<LanguageAppList[]>;
 }
 
-export interface LanguageAppsBuilderDeps extends LanguageAppsDeps {
+export interface LanguageAppsBuilderDeps extends Omit<LanguageAppsDeps, 'overrides'> {
   /**
    * #121 T018: the published manifest of each of the given languages (the game-manifests feature's
    * `publishedManifests`, wired in src/app.ts): the lists are the manifests' games with their pinned versions. #124:
@@ -22,7 +22,7 @@ export interface LanguageAppsBuilderDeps extends LanguageAppsDeps {
 export function createLanguageAppsBuilder(deps: LanguageAppsBuilderDeps): LanguageAppsBuilder {
   const { manifests } = deps;
   const buildAll = async (langCodes: readonly string[]): Promise<LanguageAppList[]> => {
-    const [inputs, published] = await Promise.all([loadLanguageAppsInputs(deps, langCodes), manifests(langCodes)]);
+    const [inputs, published] = await Promise.all([loadLanguageAppsInputs({ contentItems: deps.contentItems, engines: deps.engines }, langCodes), manifests(langCodes)]);
     const byLanguage = new Map(published.map((manifest) => [manifest.langCode, manifest]));
     return langCodes.map((code) => assemblePublishedApps(inputs, code, byLanguage.get(code)));
   };

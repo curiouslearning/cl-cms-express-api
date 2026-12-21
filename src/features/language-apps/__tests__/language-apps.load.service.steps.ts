@@ -8,12 +8,14 @@ import { loadLanguageAppsInputs, type LanguageAppsDeps, type LanguageAppsInputs 
 import { createMockLanguageAppOverridesRepository } from '../language-apps.repository.mock';
 import type { LanguageAppList, PublishedManifest } from '../language-apps.types';
 
+type TestDeps = Required<LanguageAppsDeps>;
+
 const list = (text: string): string[] => (text === '' ? [] : text.split(', '));
 
 /** Each language's (empty) language manifest, as the game-manifests feature's `publishedManifests` answers. */
 const manifestOf = (langCode: string): PublishedManifest => ({ langCode, id: `m-${langCode}`, version: 1, state: 'production', entries: [] });
 
-const snapshot = async (deps: LanguageAppsDeps): Promise<unknown> => ({
+const snapshot = async (deps: TestDeps): Promise<unknown> => ({
   items: await deps.contentItems.findAll(),
   engines: await deps.engines.findAll(),
   cores: await deps.engines.findCores(),
@@ -21,13 +23,14 @@ const snapshot = async (deps: LanguageAppsDeps): Promise<unknown> => ({
 });
 
 const steps: StepDefinitions = ({ given, when, then, and }) => {
-  let deps: LanguageAppsDeps;
+  let deps: TestDeps;
   let inputs: LanguageAppsInputs;
   let built: LanguageAppList;
   let before: unknown;
   let reads = 0;
   let builtAll: LanguageAppList[] = [];
   let manifestReads = 0;
+  let overrideReads = 0;
   const builder = () =>
     createLanguageAppsBuilder({
       ...deps,
@@ -91,6 +94,24 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         },
       },
     };
+  });
+
+  given('the override reads are counted', () => {
+    const findByLanguages = deps.overrides.findByLanguages.bind(deps.overrides);
+    overrideReads = 0;
+    deps = {
+      ...deps,
+      overrides: {
+        findByLanguages: (codes) => {
+          overrideReads += 1;
+          return findByLanguages(codes);
+        },
+      },
+    };
+  });
+
+  then(/^the override rows should have been read (\d+) times$/, (n: string) => {
+    expect(overrideReads).toBe(Number(n));
   });
 
   when(/^the lists of "(.*)" are built together$/, async (codes: string) => {

@@ -57,3 +57,9 @@ the pull request is the full run.
 - [X] T008 Review finding (LOW): `docs/migrations.md` said the Apps tab and the tools "keep the overrides in step"; it
   now says they no longer write `language_app_overrides` (#124), the table stays until a later issue drops it, and a
   roll-back to the previous image loses no edits and publishes the same files.
+- [X] T009 Review finding (LOW): the list builder no longer reads the override rows (they were loaded and discarded by
+  `assemblePublishedApps`). `LanguageAppsDeps.overrides` is optional (`loadLanguageAppsInputs` gives `[]` without it),
+  `LanguageAppsBuilderDeps` omits it, `src/app.ts` no longer passes it to the builder; the change-over keeps its read.
+  The repository and the table stay. Scenario in `language-apps.load.service.feature`: building reads no override
+  rows. No test became unreachable, so none is removed. DEVSPEC 8.2 note names `find`, `put`, `remove`, `putMany` as
+  kept only until the issue that drops the table; fragment `124-devspec.md`.

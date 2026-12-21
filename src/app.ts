@@ -599,7 +599,6 @@ export function buildCms({
   const languageApps = createLanguageAppsBuilder({
     contentItems: repos.contentItems,
     engines: repos.engines,
-    overrides: repos.languageAppOverrides,
     manifests: (codes) => gameManifests.publishedManifests(codes),
   });
   // CLT-159 and spec 086: the requirements read tools; the gaps tool adds the language's app entry for the game.
