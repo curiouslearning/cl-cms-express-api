@@ -5,7 +5,7 @@ writes its scenarios first and sees them fail, then implements. One commit per t
 
 ## Phase 1: Storage
 
-- [ ] T001 [US1] [US2] Drafts in storage: `draft_status`, `reviewed_by`, `reviewed_at` on `app_content_versions`
+- [X] T001 [US1] [US2] Drafts in storage: `draft_status`, `reviewed_by`, `reviewed_at` on `app_content_versions`
   (`apps.schema.ts`), migration `0040_content-version-drafts` with its guarded down; repository interface, mock and
   Postgres: live reads ignore drafts, `insertDraftContentVersion` (supersedes the earlier pending draft),
   `insertContent` with a draft first version, `acceptDraft`, `discardDraft`, `draftContentVersions`,

@@ -19,7 +19,6 @@ import type {
   AppContentPatch,
   AppContentRecord,
   AppContentSummaryRecord,
-  AppContentVersionRecord,
   AppContentVersionSummaryRecord,
   AppPatch,
   AppRecord,
@@ -27,6 +26,7 @@ import type {
   AppsRepository,
   ContentVersionItem,
   ContentVersionPatch,
+  NewContentVersion,
   NewReference,
   ReferencesGone,
   RefusedSchemaVersionWrite,
@@ -352,7 +352,7 @@ export function createAppsService({
     basedOnVersionId: string | null,
     at: Date,
     by: string,
-  ): { version: AppContentVersionRecord; references: NewReference[] } => ({
+  ): { version: NewContentVersion; references: NewReference[] } => ({
     version: {
       id: generateId(),
       contentId: content.id,
@@ -824,7 +824,7 @@ export function createAppsService({
         updatedBy: by,
         syncedAt: null,
       };
-      let first: { version: AppContentVersionRecord; references: NewReference[] } | undefined;
+      let first: { version: NewContentVersion; references: NewReference[] } | undefined;
       if (target) {
         validateAgainst(target, data);
         first = newVersion(row, target, data, await resolve(target, data, langCode, base), null, at, by);

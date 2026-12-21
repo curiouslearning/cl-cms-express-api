@@ -281,6 +281,13 @@
       "when": 1797642734940,
       "tag": "0039_game-manifest-state",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797858567141,
+      "tag": "0040_content-version-drafts",
+      "breakpoints": true
     }
   ]
 }

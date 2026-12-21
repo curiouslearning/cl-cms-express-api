@@ -114,7 +114,13 @@ export const appSchemaActivationsTable = pgTable(
   (table) => [index('app_schema_activations_app_idx').on(table.appId)],
 );
 
-/** Immutable content versions (D11): the newest per (content, schema version) is live. */
+/**
+ * A draft's status (Git Issue #120): `pending` until a signed-in editor accepts or discards it; `superseded` when a
+ * newer pending draft of the same content and schema version replaced it. Null on a version a person wrote.
+ */
+export type DraftStatus = 'pending' | 'accepted' | 'discarded' | 'superseded';
+
+/** Immutable content versions (D11): the newest non-draft one per (content, schema version) is live. */
 export const appContentVersionsTable = pgTable(
   'app_content_versions',
   {
@@ -137,6 +143,15 @@ export const appContentVersionsTable = pgTable(
     basedOnVersionId: text('based_on_version_id'),
     createdAt: instant('created_at').notNull(),
     createdBy: text('created_by').notNull(),
+    /**
+     * Null: a version a person wrote. Otherwise a draft (Git Issue #120), written with a bearer token: never live,
+     * never served, no reference rows. Only the status changes after the insert.
+     */
+    draftStatus: text('draft_status').$type<DraftStatus>(),
+    /** Email of the editor who accepted or discarded the draft; null otherwise. */
+    reviewedBy: text('reviewed_by'),
+    /** When the draft was accepted or discarded; null otherwise. */
+    reviewedAt: instant('reviewed_at'),
     /** Insertion order: the newest is the highest. */
     seq: integer('seq').generatedAlwaysAsIdentity().notNull(),
   },
