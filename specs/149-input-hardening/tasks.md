@@ -64,7 +64,7 @@ rule for this issue); CI runs them again on the pull request.
   parse), 29.2 (OAuth text fields refuse NUL); fragment `docs/specs/changes/149-devspec.md`.
 - [X] T007 `docs/openapi.yaml`: text can't hold U+0000 (the `BadRequest` answer); the picture upload's description
   says its first bytes must match the declared type (its `415` is already listed). The contract test runs.
-- [ ] T008 `docs/specs/TESTSPEC.md`: rows for `nul.service.feature`, `nul.api.feature` and `logging.db.feature` in
+- [X] T008 `docs/specs/TESTSPEC.md`: rows for `nul.service.feature`, `nul.api.feature` and `logging.db.feature` in
   section 31, the prose of sections 12, 27, 28 and 31 where the new scenarios sit, the requirement coverage rows R-41
   and R-45; fragment `docs/specs/changes/149-testspec.md`. The counts are left to the stamp.
 
