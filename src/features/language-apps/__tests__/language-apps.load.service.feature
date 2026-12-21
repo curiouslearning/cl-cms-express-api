@@ -1,6 +1,7 @@
 Feature: Loading the inputs of language app lists (spec 029, CLT-206)
   loadLanguageAppsInputs reads packs, engines, books and overrides through the repositories and writes nothing; the
-  builder is one load and one assemble. Runs on the seeded mock repositories.
+  builder is one load, one read of the published language manifests and one assemble (#124: always from the
+  manifests). Runs on the seeded mock repositories, each language with an empty language manifest.
 
   Background:
     Given the seeded mock repositories
@@ -19,14 +20,15 @@ Feature: Loading the inputs of language app lists (spec 029, CLT-206)
     Then the language packs should all be in "en, es, fr, sw"
     And the overrides should be "en/crwp:the-cat, en/ftm, es/crwp:old-book, haitian-creole/ftm"
 
-  Scenario: Building writes nothing, and equals load then assemble (AC14)
+  Scenario: Building writes nothing, and equals load then assemble with the language manifest (AC14; #124)
     When the list of "en" is built
-    Then it should equal assembling the loaded inputs of "en"
+    Then it should equal assembling the loaded inputs of "en" with its language manifest
     And the repositories should hold what they held before
     And the override "es/crwp:old-book" should still be stored
 
-  Scenario: Building several languages loads the inputs once (spec 032, the publish snapshot)
+  Scenario: Building several languages loads the inputs and the manifests once (spec 032, the publish snapshot)
     Given the content-item reads are counted
     When the lists of "es, en" are built together
     Then the content items should have been read 3 times
+    And the language manifests should have been read once
     And the lists should be for "es, en", each equal to building it alone

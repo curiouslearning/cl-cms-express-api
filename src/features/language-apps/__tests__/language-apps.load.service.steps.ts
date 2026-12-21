@@ -2,13 +2,16 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { createMockContentItemsRepository } from '@/features/content-items';
 import { createMockEnginesRepository } from '@/features/engines';
 import { featurePath } from '@test/support/test-app';
-import { assembleLanguageApps } from '../language-apps.assemble';
+import { assemblePublishedApps } from '../language-apps.assemble';
 import { createLanguageAppsBuilder } from '../language-apps.builder';
 import { loadLanguageAppsInputs, type LanguageAppsDeps, type LanguageAppsInputs } from '../language-apps.inputs';
 import { createMockLanguageAppOverridesRepository } from '../language-apps.repository.mock';
-import type { LanguageAppList } from '../language-apps.types';
+import type { LanguageAppList, PublishedManifest } from '../language-apps.types';
 
 const list = (text: string): string[] => (text === '' ? [] : text.split(', '));
+
+/** Each language's (empty) language manifest, as the game-manifests feature's `publishedManifests` answers. */
+const manifestOf = (langCode: string): PublishedManifest => ({ langCode, id: `m-${langCode}`, version: 1, state: 'production', entries: [] });
 
 const snapshot = async (deps: LanguageAppsDeps): Promise<unknown> => ({
   items: await deps.contentItems.findAll(),
@@ -24,6 +27,15 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let before: unknown;
   let reads = 0;
   let builtAll: LanguageAppList[] = [];
+  let manifestReads = 0;
+  const builder = () =>
+    createLanguageAppsBuilder({
+      ...deps,
+      manifests: (codes) => {
+        manifestReads += 1;
+        return Promise.resolve(codes.map(manifestOf));
+      },
+    });
 
   given('the seeded mock repositories', async () => {
     deps = {
@@ -59,11 +71,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   when(/^the list of "(.*)" is built$/, async (code: string) => {
-    built = await createLanguageAppsBuilder(deps).build(code);
+    built = await builder().build(code);
   });
 
-  then(/^it should equal assembling the loaded inputs of "(.*)"$/, async (code: string) => {
-    expect(built).toEqual(assembleLanguageApps(await loadLanguageAppsInputs(deps, [code]), code));
+  then(/^it should equal assembling the loaded inputs of "(.*)" with its language manifest$/, async (code: string) => {
+    expect(built).toEqual(assemblePublishedApps(await loadLanguageAppsInputs(deps, [code]), code, manifestOf(code)));
     expect(built.apps.length).toBeGreaterThan(0);
   });
 
@@ -82,16 +94,21 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   when(/^the lists of "(.*)" are built together$/, async (codes: string) => {
-    builtAll = await createLanguageAppsBuilder(deps).buildAll(list(codes));
+    manifestReads = 0;
+    builtAll = await builder().buildAll(list(codes));
   });
 
   then(/^the content items should have been read (\d+) times$/, (n: string) => {
     expect(reads).toBe(Number(n));
   });
 
+  and('the language manifests should have been read once', () => {
+    expect(manifestReads).toBe(1);
+  });
+
   and(/^the lists should be for "(.*)", each equal to building it alone$/, async (codes: string) => {
     expect(builtAll.map((built) => built.langCode)).toEqual(list(codes));
-    for (const [i, code] of list(codes).entries()) expect(builtAll[i]).toEqual(await createLanguageAppsBuilder(deps).build(code));
+    for (const [i, code] of list(codes).entries()) expect(builtAll[i]).toEqual(await builder().build(code));
   });
 
   and('the repositories should hold what they held before', async () => {
