@@ -65,3 +65,5 @@ typecheck, `test:db` between T001 and T008); T009 and this phase fix that.
 - [X] T015 DEVSPEC for the rework (body and fragment `120-devspec.md`).
 - [X] T016 PRD R-56 for the rework (body and fragment `120-prd.md`).
 - [X] T017 TESTSPEC for the rework (body and fragment `120-testspec.md`).
+- [X] T018 The Postgres proposal check: the raw `not exists` subquery gets its parentheses (found by the branch's one
+  `npm run test:db` run: 14 scenarios failed on Postgres only).

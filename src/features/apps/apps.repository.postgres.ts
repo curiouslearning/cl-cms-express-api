@@ -205,7 +205,8 @@ async function lockProposal(tx: Tx, contentId: string): Promise<void> {
 const proposalPending = and(
   eq(appContentDraftsTable.status, 'pending'),
   isNotNull(appContentDraftsTable.name),
-  notExists(sql`select 1 from ${appContentsTable} where ${appContentsTable.id} = ${appContentDraftsTable.contentId}`),
+  // Raw SQL needs its own parentheses here (a builder subquery adds them).
+  notExists(sql`(select 1 from ${appContentsTable} where ${appContentsTable.id} = ${appContentDraftsTable.contentId})`),
 );
 
 /** Refuses a draft review unless the draft is a pending draft of the content (its row locked FOR UPDATE). */
