@@ -19,7 +19,7 @@ rule for this issue); CI runs them again on the pull request.
 
 ## Phase 1: NUL (User Story 1)
 
-- [ ] T001 [US1] Helper and REST check. `src/shared/http/nul.ts` (`hasNul`, `findNul`, `refuseNul`); `Mount.nulCheck`
+- [X] T001 [US1] Helper and REST check. `src/shared/http/nul.ts` (`hasNul`, `findNul`, `refuseNul`); `Mount.nulCheck`
   in `src/app.ts` (false on `/api/mcp`, `/api/oauth` and the two `/.well-known/oauth-*` mounts), the middleware after
   the mount's body parser. Scenarios first: `src/shared/http/__tests__/nul.service.feature` (+ steps): a NUL in a
   string at any depth, in an array, in a key; clean text and other control characters pass; a body nested 100 000
