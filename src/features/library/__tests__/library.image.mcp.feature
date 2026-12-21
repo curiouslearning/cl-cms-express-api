@@ -24,6 +24,7 @@ Feature: library_set_image and library_remove_image (spec 021, T023)
   Scenario Outline: Anything else is VALIDATION and stores nothing
     Given a base64 "png" payload remembered as "img"
     And a base64 "png" payload of 5242881 bytes remembered as "big"
+    And a base64 "text" payload remembered as "txt"
     And an "edit" token owned by a "user"
     When I call the tool "library_set_image" with {"key":"en.grapheme.c","mimeType":"<mime>","dataBase64":"<data>"}
     Then the result is an error "VALIDATION"
@@ -37,6 +38,7 @@ Feature: library_set_image and library_remove_image (spec 021, T023)
       | over 5 MB decoded | image/png   | {{big}}       |
       | empty             | image/png   |               |
       | invalid base64    | image/png   | not base64 !! |
+      | text sent as png  | image/png   | {{txt}}       |
 
   @tool:library_set_image
   Scenario: Only a grapheme has an image

@@ -49,7 +49,7 @@ rule for this issue); CI runs them again on the pull request.
 
 ## Phase 3: Letter pictures (User Story 3)
 
-- [ ] T005 [US3] `src/shared/http/media-types.ts`: `IMAGE_SIGNATURES` and `checkImageContent`;
+- [X] T005 [US3] `src/shared/http/media-types.ts`: `IMAGE_SIGNATURES` and `checkImageContent`;
   `src/features/phonics/phonics.media.ts` checks pictures in `accept`. Test helpers first, so existing picture
   uploads carry a real header (`test/support/api-steps.ts`, `phonics.service.steps.ts`). Scenarios first:
   `media-types.service.feature`, outlines for real PNG, JPEG and WebP heads passing and other formats, text and too few
