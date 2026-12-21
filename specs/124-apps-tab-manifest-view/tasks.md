@@ -45,7 +45,7 @@ the pull request is the full run.
   ("Language apps": no override rows, a re-added game has its default title, an app must be in the list).
 - [X] T005 PRD: R-30 (no overrides kept in step), R-29 (the games not in the manifest with their default title);
   fragment `124-prd.md`.
-- [ ] T006 DEVSPEC: 21.1, 21.2 (the overrides service writes only the manifest, the builder always reads it, the games
+- [X] T006 DEVSPEC: 21.1, 21.2 (the overrides service writes only the manifest, the builder always reads it, the games
   not in the manifest), 39 and 39.4 (the dual write is over; rows read only by the change-over; the drop is later), the
   table's row in the data model; fragment `124-devspec.md`.
 - [ ] T007 TESTSPEC: section 21's rows (overrides service, api, write.mcp, load, assemble), section 46 (the
