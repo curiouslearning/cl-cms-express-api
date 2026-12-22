@@ -917,7 +917,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature; U+0000 refused (Git Issue #149): `nul.service`, `nul.api`, `mcp.wiring.mcp`, `mcp-oauth.api` |
-| R-42 | Partly: per-feature scenarios that check who and when fields (uploads, snapshots, overrides, activations, revisions, requirements versions, user removal); the audit log of Publish and rollback in §47 (R-54). No test that every write is logged (Git Issue #118) |
+| R-42 | Partly: per-feature scenarios that check who and when fields (uploads, snapshots, overrides, activations, revisions, requirements versions, user removal); the audit log in §47 (R-54); every REST write and MCP write tool recorded or listed with its reason, `audit-log.changes.api` and `audit-log.coverage` in §47 and the every-write-tool scenario of `mcp.authorization.mcp` (§27) (Git Issue #118). The `*_by` fields' move to user ids is not built |
 | R-43 | Not automated |
 | R-44 | §34 migrations, rollback, scripts, client, start-up (with the manifests change-over, `startup.db`); §46 `game-manifests.adopt.service`; `repositories.*`, `data-source.service`; `apps.mirror.api`, `apps.startup.api`, `languages.defaults.db` |
 | R-45 | §30 health; §31 CORS, the `Origin` check (`origin.api`), security headers, logging (database errors without values: `logging.service`, `logging.db`, Git Issue #149), rate limits; §32 config; §35 container, shutdown, CI scripts, workflows; CI jobs (section 5). The deploy itself: cl-cms-infra-tofu, not this repo |
@@ -929,7 +929,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-51 | §45 `home.api` (through HTTP, on mocks and on Postgres: access, the seeded summary, after a publish, UI text, a running publish, a retired language), `home.service` (every count, row and table rule with fakes, the preview's error). The Home page itself: web repo |
 | R-52 | §46 `game-manifests.repository` (mock and Postgres), `.service`, `.adopt.service`, `.api`, `.mcp`; §11 `languages.api` and `languages.service` (a new language's manifest, a deleted language's manifests); §34 `startup.db`, `rollback.db` (the down of 0036) |
 | R-53 | §46 `game-manifests.view.service`, `.service`, `.api`; §21 `language-apps.assemble.service` (`assembleManifestApps`) |
-| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `audit-log.states.api` (promote and demote, #122); `rollback.db` (0038) |
+| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `audit-log.states.api` (promote and demote, #122); `audit-log.changes.api` and `audit-log.coverage` (change entries, #118); `rollback.db` (0038, 0042) |
 | R-56 | §18 `apps.drafts.service` (the rules), `apps.drafts.api` (the routes, session only), `apps.repository` (the drafts table and proposed documents on the mock and on Postgres), `apps.write.mcp` (the tools' writes are drafts); `rollback.db` (0040) |
 
 ## 40. Checks done by hand [manual]
@@ -1357,6 +1357,8 @@ change log stays last.
 | `src/features/audit-log/__tests__/audit-log.api.feature` | 9 (4 outlines) | test, db | R-02, R-41, R-54 |
 | `src/features/audit-log/__tests__/audit-log.publish.api.feature` | 11 | test, db | R-05, R-34, R-54 |
 | `src/features/audit-log/__tests__/audit-log.states.api.feature` | 4 | test, db | R-54, R-55 |
+| `src/features/audit-log/__tests__/audit-log.changes.api.feature` | 8 (1 outline) | test, db | R-42, R-54 (every REST change is an entry; Git Issue #118) |
+| `src/features/audit-log/__tests__/audit-log.coverage.feature` | 2 | test | R-42, R-54 (every documented write and write tool recorded or listed; Git Issue #118) |
 
 Checks: the repository contract on the mock and on Postgres (an entry reads back whole; newest first, ties the
 later-stored first; paging; kind and time-range filters with `from` inclusive and `to` exclusive; a repeated id keeps
@@ -1374,7 +1376,25 @@ and one scenario (a rollback to a revision that did not publish is logged as fai
 rollback of 0038 need the flag). The promote and move back wiring (Git Issue #122, `audit-log.states.api`): a
 promote (who, the language, the manifest and its version), a move back (`demote`) and a promote refused by the
 cross-check (`refused`, `CROSS_CHECK_FAILED`) each leave one entry, and a Publish of a promoted language manifest
-leaves one publish and one promote entry, nothing for its move to Production. Tests added by #63: the scenarios of the four files here, one in `revisions.service.feature` (§24) and one in `rollback.db.feature` (§34); none removed.
+leaves one publish and one promote entry, nothing for its move to Production (the scenarios read one kind at a time,
+as the Background's manifest writes are `change` entries). Tests added by #63: the scenarios of the four files here, one in `revisions.service.feature` (§24) and one in `rollback.db.feature` (§34); none removed.
+
+Change entries (Git Issue #118, `specs/118-audit-log-every-change`): the repository reads a `change` entry back whole
+and filters by record; the service stores a change with the same tries and error-log fallback, lists entries with
+`change` (null for the other kinds), and records an MCP write via `mcp` unless the tool is check-only or touched
+nothing; over HTTP an admin narrows the log to one record and to `kind=change`, and an empty `record` is 400.
+`audit-log.changes.api` drives probe routes behind the real guards: a 200, a 204 with every path parameter as a
+record, a 201 naming the `Location` id, a session-only mount, and a bearer token (`via: bearer`, its owner, no token
+text) are recorded; a read, a 400, a 500, an unmatched route, a public mount, a signed-out request and a listed check
+(`POST /api/manifests/validation`) are not. `audit-log.coverage` fails when a documented write on a mount that records
+nothing is not in `NOT_RECORDED`, or a listed operation or tool does not exist or gives no reason. Elsewhere:
+`mcp.authorization.mcp.feature` (§27) checks that each write tool's sample call leaves one entry naming it and its
+owner, none for the check-only tools; `mcp.errors.service.feature` (§27) two scenarios of the registry's `onWrite`
+(told of a successful write with its ids, before the answer; not told of errors, refusals, invalid input or reads);
+`rollback.db.feature` (§34) one scenario (a change entry makes the rollback of 0042 need the flag). Tests added by #118:
+the two files above (10 scenarios), 2 scenarios in `audit-log.repository`, 4 in `audit-log.service`, 1 in
+`audit-log.api` (and one more row of its malformed-query outline), 2 in `mcp.errors.service`, 1 in `rollback.db`, and
+one step in the every-write-tool scenario; none removed.
 
 ## 44. Change log
 
