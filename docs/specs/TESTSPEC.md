@@ -745,7 +745,7 @@ down in `drizzle/down/` (guards, `-- irreversible:` notes, adversarial downs). `
 that every migration rolls back to the previous schema and applies again (up, down, up), that rolling everything back
 empties the schema, and that guarded downs need `--allow-data-loss` once their objects hold data (the seed's MCP
 tokens store an end, so scenarios that roll a seeded database back past `0034_session-token-expiry` without the flag
-clear those ends first). A written draft makes `0040_content-drafts` need the flag (Git Issue #120).
+clear those ends first). A written draft makes `0041_content-drafts` need the flag (Git Issue #120).
 `scripts.db.feature` covers `db:migrate`, `db:seed`, `db:reset`, `db:status`, `db:rollback`, the deployment marker and
 the local-only refusals.
 How a command's failure reads (Git Issue #152): `startup.service` shows which failures are the database's own and get

@@ -31,7 +31,7 @@ TypeScript 5 (strict), Node 22, Express 5, Zod, Drizzle on PostgreSQL 16, Jest +
 
 ## Design
 
-### Data (`apps.schema.ts`, migration `0040_content-drafts`)
+### Data (`apps.schema.ts`, migration `0041_content-drafts`)
 
 `app_content_drafts`: `id`, `content_id`, `app_id`, `schema_id`, `schema_version`, `data`, `has_references`, `source`
 (`editor` | `re-resolve`), `based_on_version_id?`, `name?` and `lang_code?` (a proposed document), `status`
@@ -99,7 +99,7 @@ src/features/apps/
   mcp/apps.tools.ts, mcp/apps.tool-schemas.ts
   __tests__/apps.repository.feature (+ contract), apps.drafts.service.feature (+ steps),
             apps.drafts.api.feature (+ steps), apps.write.mcp.feature
-drizzle/0040_content-drafts.sql, drizzle/down/0040_content-drafts.sql, drizzle/meta/*
+drizzle/0041_content-drafts.sql, drizzle/down/0041_content-drafts.sql, drizzle/meta/*
 docs/openapi.yaml, docs/mcp-tools.md, docs/specs/{PRD,DEVSPEC,TESTSPEC}.md, docs/specs/changes/120-*.md
 ```
 

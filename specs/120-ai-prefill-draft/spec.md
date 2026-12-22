@@ -149,7 +149,7 @@ with `draft: true` returns it.
 
 ### Key Entities
 
-- **Draft** (new `app_content_drafts`, migration `0040_content-drafts`): the document, the content, app and schema
+- **Draft** (new `app_content_drafts`, migration `0041_content-drafts`): the document, the content, app and schema
   version ids, `status` (`pending`, `superseded`, `discarded`, `accepted`), `source`, `based_on_version_id`, who wrote
   it and when, who reviewed it and when, `seq`; `name` and `lang_code` for a proposed document. A unique partial index
   allows one pending draft per (content, schema version). `app_content_versions` is unchanged (its `source` gains the
@@ -192,7 +192,7 @@ with `draft: true` returns it.
 - Q: Does a draft-only document's mirror (`app_contents.data`) matter? → A: replaced on 21 Dec 2026: a draft-only
   document has no content row at all (a proposed document, "Rework after review").
 - Q: Migration ordering with branches building in parallel? → A: this branch takes the next free tag at the time of
-  writing (`0040_content-drafts`); a clash at merge is resolved by regenerating on top of `develop` (the tag is named
+  writing (`0041_content-drafts`); a clash at merge is resolved by regenerating on top of `develop` (the tag is named
   in `drizzle/`, `docs/migrations.md`, `rollback.db.feature`, `scripts.db.feature` and DEVSPEC 33).
 
 ### Rework after review (21 Dec 2026)

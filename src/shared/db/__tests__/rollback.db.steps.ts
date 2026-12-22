@@ -382,7 +382,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`update game_manifests set state = ${state} where id = ${id}`);
   });
 
-  // Git Issue #120: a draft (the down of 0040 guards its table).
+  // Git Issue #120: a draft (the down of 0041 guards its table).
   and(/^a pending draft of the content "(.*)" is stored$/, async (contentId: string) => {
     await db().execute(
       sql`insert into app_content_drafts (id, content_id, app_id, schema_id, schema_version, data, has_references, source, status, created_at, created_by)

@@ -47,7 +47,7 @@ The review asked for changes; George decided that drafts get their own table (sp
 commit per task, scenarios first and seen failing. T001 to T004 and T008 stated gates that had not all passed (T004's
 typecheck, `test:db` between T001 and T008); T009 and this phase fix that.
 
-- [X] T010 [A] Drafts in their own table: `app_content_drafts` (`apps.schema.ts`), migration `0040_content-drafts`
+- [X] T010 [A] Drafts in their own table: `app_content_drafts` (`apps.schema.ts`), migration `0041_content-drafts`
   regenerated in place with its guarded down and its `docs/migrations.md` row; `app_content_versions` back to its
   shape; repository interface, mock and Postgres (`insertDraft`, `findDraft`, `listDrafts`, `acceptDraft`,
   `discardDraft`, drafts deleted with their content) under the shared contract; the service reads and writes drafts
@@ -88,3 +88,11 @@ One medium and five low findings; one task and commit each, scenarios first.
   409; its app's delete deletes it), the app delete and `apps_delete`; fragment `120-devspec.md`.
 - [X] T024 TESTSPEC for the second review: section 18 (the repository's two new scenarios, the service's duplicates
   gone); fragment `120-testspec.md` (counts left to `npm run specs:stamp`).
+
+## Phase 7: Merge of develop (#119's 0040)
+
+- [X] T025 Renumber the drafts migration to `0041_content-drafts` after develop's `0040_app-schema-proposals` (#119):
+  develop's journal and 0040 snapshot kept, `db:generate` gives the same SQL with its snapshot after 0040's; the down is
+  renamed with its guard; the rollback and script scenarios name the head 0041 and 42 migrations, both 0040 and 0041
+  rollback scenarios kept; `docs/migrations.md`, DEVSPEC section 33, TESTSPEC section 34, the fragments and the spec
+  folder follow.
