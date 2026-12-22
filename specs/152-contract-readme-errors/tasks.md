@@ -54,5 +54,28 @@ lint, the `env-docs`, `developer-spec.service` and `architecture` tests and `npm
 The independent review's findings, if any, become tasks here, one commit each. The last task records the full test in
 TESTSPEC section 42 (fragment `docs/specs/changes/152-testspec-42.md`, counts only, no commit id), before the run.
 
+The independent review (a separate reviewer, read only) found three to fix and three nits; each change below is its
+own task and commit.
+
+- [ ] T006 [US1] Review finding 2. A database failure with no code that drizzle wraps (a connection closed while
+  connecting: `DrizzleQueryError` around "Connection terminated unexpectedly") lost its "database error" label.
+  `isDatabaseFailure` also counts an error along the chain that is drizzle's `DrizzleQueryError` (by class, or by
+  name), as DEVSPEC 6.8 counts a database error; a row in the `startup.service` outline, red first. DEVSPEC 33,
+  TESTSPEC 34 and spec.md say so; a line in each fragment.
+- [ ] T007 Review finding 1. A network failure on the way to a GCS bucket (the HTTP client's `FetchError` or
+  `GaxiosError`, `ECONNREFUSED`) carries the same codes as a lost database connection and still reads "cannot reach
+  Postgres", as before this branch; DEVSPEC 33 and spec.md said an object store's failure never does. Both now say
+  what the code does: an object store's refusal (an HTTP status) keeps its own message; a network code counts
+  whichever client raised it. A line in the DEVSPEC fragment.
+- [ ] T008 [US2] Review finding 3. The MCP tool `languages_create` published `displayNameNative` with `default: ""`,
+  generated from the create body's `.default('')`. The field is optional and described instead (trimmed; an empty or
+  missing value takes the display name); the service already copies the display name for both. A
+  `languages.tools.service` scenario reads the tool's input schema, red first. spec.md and a TESTSPEC fragment line.
+- [ ] T009 Review finding 4 (nit). In `activity-library.tree.ts` the comment on `versionsOf` called `pickLiveVersion`'s
+  pick the live version, and `summaryOf`'s said only that it "decides": both say it picks the newest. The name and
+  comment of `pickLiveVersion` itself (`language-apps`) are left as they are.
+- [ ] T010 Review finding 6 (nit). spec.md names "Connection terminated due to connection timeout" as pg-pool's, not
+  pg's; the outline's timeout row uses pg-pool's shape (the timeout error has no cause of its own).
+
 `PRD.md` and `UISPEC.md` are unchanged: no requirement or screen changes. DEVSPEC 12.2 and 18 already say what create,
 update and the Activity library do.
