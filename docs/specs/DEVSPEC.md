@@ -940,6 +940,10 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   `countForLanguage` counts syllables, sentences and UI text; the summary counts come from the sources and include
   syllables and UI text (whose `missingAudio` is always 0).
 - Media limits and types as in section 13.2 (audio only).
+- **Media drafts in the lists** (Git Issue #83, R-57): every `GET /api/library/assets` item (and `library_list_assets`)
+  carries `pendingMediaDrafts`, the number of its pending drafts (a letter counts its sounds' recordings), and the list
+  takes `mediaDrafts=pending|none` as it takes `audio`. The counts of a language are one grouped read
+  (`countPending`), made once per list or per opened library, never per item; the asset detail counts its own drafts.
 - **Media drafts** (Git Issue #83, R-57; `library.media-drafts.*`): a picture or recording written with a bearer token
   (REST or MCP) for a letter (its picture, or a sound's recording), a word, a syllable or a sentence is a row in
   `library_media_drafts` and a file under the asset's prefix, `<prefix>/drafts/<draftId>.<ext>`, that no row points

@@ -147,6 +147,57 @@ Feature: A token's picture or recording is a draft, through the API (Git Issue #
       | syllable | syllables | { "languageCode": "en", "text": "ba" }                                                                                   |
       | sentence | sentences | { "languageCode": "en", "text": "The cat sat." }                                                                         |
 
+  Scenario: The library lists count each item's waiting drafts and find the items that have one
+    Given I use a bearer "edit" token owned by "editor@curiouslearning.org"
+    When I PUT a "image/png" file of 500 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    Then the response status should be 202
+    When I PUT a "audio/mpeg" file of 2000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    Then the response status should be 202
+    Given I am not signed in
+    And I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "ab", "segments": ["30000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000002"] }
+      """
+    And I remember the response field "id" as "word"
+    And I POST "/api/syllables" with:
+      """
+      { "languageCode": "en", "text": "ba" }
+      """
+    And I remember the response field "id" as "syllable"
+    And I POST "/api/sentences" with:
+      """
+      { "languageCode": "en", "text": "The cat sat." }
+      """
+    And I remember the response field "id" as "sentence"
+    Given I am not signed in
+    And I use a bearer "edit" token owned by "editor@curiouslearning.org"
+    When I PUT a "audio/mpeg" file of 2000 bytes to "/api/words/{{word}}/audio"
+    And I PUT a "audio/mpeg" file of 2000 bytes to "/api/syllables/{{syllable}}/audio"
+    And I PUT a "audio/mpeg" file of 2000 bytes to "/api/sentences/{{sentence}}/audio"
+    Then the response status should be 202
+    Given I am not signed in
+    And I am signed in as a contributor
+    When I GET "/api/library/assets?language=en&type=grapheme&mediaDrafts=pending"
+    Then the response field "total" should equal 1
+    And the response field "items.0.id" should equal "10000000-0000-4000-8000-000000000001"
+    And the response field "items.0.pendingMediaDrafts" should equal 2
+    When I GET "/api/library/assets?language=en&type=grapheme&mediaDrafts=none&q=b"
+    Then the response field "items.0.pendingMediaDrafts" should equal 0
+    And the response body should not contain "10000000-0000-4000-8000-000000000001"
+    When I GET "/api/library/assets?language=en&type=word&mediaDrafts=pending"
+    Then the response field "total" should equal 1
+    And the response field "items.0.id" should equal "{{word}}"
+    And the response field "items.0.pendingMediaDrafts" should equal 1
+    When I GET "/api/library/assets?language=en&type=syllable&mediaDrafts=pending"
+    Then the response field "items.0.id" should equal "{{syllable}}"
+    When I GET "/api/library/assets?language=en&type=sentence&mediaDrafts=pending"
+    Then the response field "items.0.id" should equal "{{sentence}}"
+    When I GET "/api/library/assets?language=en&type=phoneme&mediaDrafts=pending"
+    Then the response field "total" should equal 0
+    When I GET "/api/library/assets?language=en&type=word&mediaDrafts=waiting"
+    Then the response status should be 400
+
   Scenario: Unknown and malformed draft ids
     Given I am signed in as an editor
     When I POST "/api/library/media-drafts/00000000-0000-4000-8000-0000000000ff/accept"

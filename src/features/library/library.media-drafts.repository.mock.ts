@@ -20,6 +20,11 @@ export function createMockMediaDraftsRepository(seed: readonly MediaDraftRecord[
       const row = drafts.get(id);
       return Promise.resolve(row ? copy(row) : undefined);
     },
+    countPending: (languageCode) => {
+      const counts = new Map<string, number>();
+      for (const row of drafts.values()) if (row.languageCode === languageCode && row.status === 'pending') counts.set(row.assetId, (counts.get(row.assetId) ?? 0) + 1);
+      return Promise.resolve(counts);
+    },
     listPending: (assetIds) => {
       const wanted = new Set(assetIds);
       return Promise.resolve([...drafts.values()].filter((row) => wanted.has(row.assetId) && row.status === 'pending').sort(newestFirst).map(copy));

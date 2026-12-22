@@ -45,3 +45,14 @@ Feature: Media draft repository (Git Issue #83)
     When the drafts of "g1" are deleted
     Then the deleted drafts should be "d2"
     And the pending drafts of "g1, w1" should be "d3"
+
+  Scenario: The pending drafts of a language are counted per asset in one read
+    Given a token's "audio" draft "d1" of the sound "s1" of the grapheme "g1" is stored by "ai@example.org"
+    And a token's "image" draft "d2" of the grapheme "g1" is stored by "ai@example.org"
+    And a token's "audio" draft "d3" of the word "w1" is stored by "ai@example.org"
+    And a token's "audio" draft "d4" of the sound "s1" of the grapheme "g1" is stored by "ai@example.org"
+    And a token's "audio" draft "d5" of the word "w9" in "fr" is stored by "ai@example.org"
+    And "ed@example.org" marks the draft "d3" "accepted" at "2026-12-22T10:00:00.000Z" in a unit
+    Then the pending draft counts of "en" should be "g1: 2"
+    And the pending draft counts of "fr" should be "w9: 1"
+    And the pending draft counts of "de" should be ""

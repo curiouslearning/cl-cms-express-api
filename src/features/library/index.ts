@@ -193,6 +193,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     references,
     sources: [...sources, ...libraryOwnSources(deps.repository)],
     pendingMediaDrafts: (ids) => mediaDrafts.pending(ids),
+    pendingMediaDraftCounts: (languageCode) => mediaDrafts.pendingCounts(languageCode),
   });
   return {
     services: { read, snapshots, syllables, sentences, syllableMedia, sentenceMedia, uiTexts, uiTextMedia, mediaDrafts },

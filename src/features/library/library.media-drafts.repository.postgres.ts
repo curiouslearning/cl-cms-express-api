@@ -22,6 +22,14 @@ export function createPostgresMediaDraftsRepository(db: Database): MediaDraftsRe
         return { draft: row, superseded };
       }),
     find: async (id) => (await db.select().from(t).where(eq(t.id, id)))[0],
+    countPending: async (languageCode) => {
+      const rows = await db
+        .select({ assetId: t.assetId, count: sql<number>`count(*)::int` })
+        .from(t)
+        .where(and(eq(t.languageCode, languageCode), eq(t.status, 'pending')))
+        .groupBy(t.assetId);
+      return new Map(rows.map((row) => [row.assetId, row.count]));
+    },
     listPending: async (assetIds) => {
       if (assetIds.length === 0) return [];
       return (await db.select().from(t).where(and(inArray(t.assetId, [...assetIds]), eq(t.status, 'pending')))).sort(newestFirst);

@@ -174,6 +174,8 @@ reads `accepted` with who and when. Discard another: it reads `discarded`, the p
 - **FR-006**: The library asset detail (REST and `library_get_asset`) lists the asset's pending media drafts
   (`mediaDrafts`); `GET /api/library/media-drafts/:draftId/file` answers a pending draft's bytes to any signed-in
   caller (`private, no-cache`), 404 otherwise.
+- **FR-006a** (after the browser check): every library list item carries `pendingMediaDrafts`, and the list filters
+  on `mediaDrafts=pending|none`, so an editor finds the items with a draft waiting without opening each one.
 - **FR-007**: A bearer token MUST NOT remove a served picture or recording, nor delete an asset or sound that has one:
   403 `FORBIDDEN`. Deleting an asset or sound deletes its drafts.
 - **FR-008**: No token activates a schema version: activate and reload are session-only routes; no MCP tool

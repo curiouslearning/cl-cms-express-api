@@ -58,3 +58,6 @@ For each part the first scenario written shows a token changing what is served t
   checked, so accept checks only that the asset and the file are still there (404 gone asset, 409 gone file).
 - [X] T016 (F) Leftovers: propose removes its file when the draft's row cannot be written, and forgets a draft whose
   asset (or sound) a person deleted meanwhile (404); the accept-against-upload race is noted in DEVSPEC 14.
+- [X] T017 (browser check) Every library list item carries `pendingMediaDrafts`, counted in one grouped read per list
+  (`countPending`, mock and Postgres under the contract), and the list takes `mediaDrafts=pending|none` like `audio`;
+  `library_list_assets` follows; OpenAPI, `docs/mcp-tools.md`, PRD R-57, DEVSPEC 14, TESTSPEC.

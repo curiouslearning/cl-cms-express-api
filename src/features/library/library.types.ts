@@ -16,6 +16,8 @@ export interface LibraryAssetSummary {
   soundsWithAudio: number | null;
   soundsTotal: number | null;
   usedByApps: { appId: string; appName: string }[];
+  /** How many pictures or recordings a token sent wait for a person's review (Git Issue #83). */
+  pendingMediaDrafts: number;
   createdAt: string;
   updatedAt: string;
 }

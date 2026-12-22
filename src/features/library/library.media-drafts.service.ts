@@ -92,6 +92,8 @@ export interface MediaDraftsService {
   file: (id: string) => Promise<StoredObject>;
   /** The pending drafts of these assets, newest first. */
   pending: (assetIds: readonly string[]) => Promise<MediaDraft[]>;
+  /** How many pending drafts each asset of a language has (none absent), in one read. */
+  pendingCounts: (languageCode: string) => Promise<Map<string, number>>;
   /** Removes an asset's drafts (or one sound's) and their files: the asset or the sound was deleted. */
   forget: (assetId: string, soundId?: string) => Promise<void>;
 }
@@ -232,6 +234,8 @@ export function createMediaDraftsService({ repository, objects, unitOfWork, regi
     },
 
     pending: async (assetIds) => (await repository.listPending(assetIds)).map(toMediaDraft),
+
+    pendingCounts: (languageCode) => repository.countPending(languageCode),
 
     forget,
   };

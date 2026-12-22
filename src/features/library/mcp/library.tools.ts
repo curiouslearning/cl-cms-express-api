@@ -78,7 +78,7 @@ export function libraryTools(deps: LibraryToolDeps): ToolModule {
         name: 'library_list_assets',
         title: 'List library assets',
         description:
-          'A filtered, sorted, paged list of one asset type in a language: filter by text (q), word tag, audio state (missing or linked) and whether an app uses it (any, none or an app id). Returns total, limit and offset for paging.',
+          'A filtered, sorted, paged list of one asset type in a language: filter by text (q), word tag, audio state (missing or linked), whether a picture or recording waits for review (mediaDrafts: pending or none; each item counts them in pendingMediaDrafts) and whether an app uses it (any, none or an app id). Returns total, limit and offset for paging.',
         inputSchema: listAssetsInputSchema,
         outputSchema: listAssetsOutputSchema,
         annotations: READ,

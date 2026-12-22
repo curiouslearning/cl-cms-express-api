@@ -18,7 +18,7 @@ export const mediaDraftsContract =
     let deleted: MediaDraftRecord[] = [];
     let refused: unknown;
 
-    const store = async (field: string, id: string, assetType: string, assetId: string, soundId: string | null, by: string): Promise<void> => {
+    const store = async (field: string, id: string, assetType: string, assetId: string, soundId: string | null, by: string, languageCode = 'en'): Promise<void> => {
       const result = await rig.repo.insert({
         id,
         assetId,
@@ -26,7 +26,7 @@ export const mediaDraftsContract =
         field,
         soundId,
         slot: mediaDraftSlot(assetId, field, soundId),
-        languageCode: 'en',
+        languageCode,
         objectKey: `${assetType}s/${assetId}/drafts/${id}.bin`,
         contentType: field === 'image' ? 'image/png' : 'audio/mpeg',
         fingerprint: `fp-${id}`,
@@ -54,6 +54,9 @@ export const mediaDraftsContract =
     // Bound once each: the scenarios use them as Given and as When.
     given(/^a token's "([^"]*)" draft "([^"]*)" of the word "([^"]*)" is stored by "([^"]*)"$/, (field: string, id: string, word: string, by: string) =>
       store(field, id, 'word', word, null, by),
+    );
+    given(/^a token's "([^"]*)" draft "([^"]*)" of the word "([^"]*)" in "([^"]*)" is stored by "([^"]*)"$/, (field: string, id: string, word: string, language: string, by: string) =>
+      store(field, id, 'word', word, null, by, language),
     );
     given(/^a token's "([^"]*)" draft "([^"]*)" of the sound "([^"]*)" of the grapheme "([^"]*)" is stored by "([^"]*)"$/, (field: string, id: string, sound: string, grapheme: string, by: string) =>
       store(field, id, 'grapheme', grapheme, sound, by),
@@ -101,6 +104,11 @@ export const mediaDraftsContract =
 
     then(/^the pending drafts of "([^"]*)" should be "([^"]*)"$/, async (assets: string, expected: string) => {
       expect(ids(await rig.repo.listPending(assets.split(', ')))).toBe(expected);
+    });
+
+    then(/^the pending draft counts of "([^"]*)" should be "([^"]*)"$/, async (language: string, expected: string) => {
+      const counts = await rig.repo.countPending(language);
+      expect([...counts].sort(([a], [b]) => a.localeCompare(b)).map(([id, n]) => `${id}: ${String(n)}`).join(', ')).toBe(expected);
     });
 
     then(/^"([^"]*)" should have no pending draft$/, async (asset: string) => {

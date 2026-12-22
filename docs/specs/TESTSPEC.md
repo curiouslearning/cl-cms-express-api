@@ -290,9 +290,9 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `library.detail.api.feature` | 5 | test, db | R-13 |
 | `library.image.mcp.feature` | 5 (2 outlines) | test, db | R-11, R-38, R-57 (a token's picture is a draft, Git Issue #83) |
 | `library.keys.service.feature` | 5 (2 outlines) | test | R-10 |
-| `library.media-drafts.api.feature` | 7 (1 outline) | test, db | R-05, R-57 (a token's PUT answers 202 and serves nothing new; accept and discard session-only for editors; the draft's file; a token's removal of a served file refused; Git Issue #83) |
-| `library.media-drafts.repository.feature` | 5 | test, db | R-57 (one pending draft per slot, a newer one supersedes; review; delete with the asset) |
-| `library.media-drafts.service.feature` | 10 (2 outlines) | test | R-57 (propose, supersede, accept in one unit after checking the asset and the file again, discard, forget) |
+| `library.media-drafts.api.feature` | 9 (2 outlines) | test, db | R-05, R-57 (a token's PUT answers 202 and serves nothing new; the lists count each item's waiting drafts and filter on them; accept and discard session-only for editors; the draft's file; a token's removal of a served file refused; Git Issue #83) |
+| `library.media-drafts.repository.feature` | 6 | test, db | R-57 (one pending draft per slot, a newer one supersedes; review; delete with the asset; the pending drafts of a language counted per asset) |
+| `library.media-drafts.service.feature` | 12 (2 outlines) | test | R-57 (propose, supersede, accept in one unit after checking the asset and the file again, discard, forget; no orphaned file or unreachable draft) |
 | `library.module.service.feature` | 2 | test | R-38 |
 | `library.projection.service.feature` | 6 | test | R-24, R-12 (syllable and sentence projections and the mock lock, Git Issue #114) |
 | `library.public-audio.api.feature` | 6 (2 outlines) | test, db | R-11 (public syllable and sentence audio, Git Issue #114) |

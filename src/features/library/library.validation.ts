@@ -17,6 +17,8 @@ export const listQuerySchema = z.object({
   q: z.string().normalize('NFC').trim().max(100).optional(),
   tag: z.string().normalize('NFC').trim().max(40).optional(),
   audio: z.enum(['missing', 'linked']).optional(),
+  /** `pending`: items with a picture or recording waiting for review; `none`: items without (Git Issue #83). */
+  mediaDrafts: z.enum(['pending', 'none']).optional(),
   /** `any`, `none` or an app id (an id that is not an app is a 400, checked by the service). */
   usedBy: z.union([z.enum(['any', 'none']), z.uuid()]).optional(),
   sort: z.enum(['text', 'updatedAt']).default('text'),

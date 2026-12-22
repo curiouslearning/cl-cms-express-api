@@ -89,6 +89,7 @@ export const assetSummarySchema = z.object({
   soundsWithAudio: z.number().nullable(),
   soundsTotal: z.number().nullable(),
   usedByApps: z.array(z.object({ appId: z.string(), appName: z.string() })),
+  pendingMediaDrafts: z.number().describe('How many pictures or recordings a token sent wait for a person to accept or discard them.'),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

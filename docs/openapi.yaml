@@ -3003,6 +3003,10 @@ paths:
         - name: audio
           in: query
           schema: { type: string, enum: [missing, linked] }
+        - name: mediaDrafts
+          in: query
+          description: '#83: `pending` lists the items with a picture or recording a token sent that waits for review; `none` the others.'
+          schema: { type: string, enum: [pending, none] }
         - name: usedBy
           in: query
           description: '`any` (used by some app), `none`, or an app id. An id that is not an existing app is `400 VALIDATION_ERROR` on `usedBy`.'
@@ -6521,7 +6525,7 @@ components:
       enum: [grapheme, phoneme, syllable, word, sentence, ui_text]
     LibraryAssetSummary:
       type: object
-      required: [id, key, type, languageCode, text, gloss, pronunciation, tags, audioState, audioUrl, soundsWithAudio, soundsTotal, usedByApps, createdAt, updatedAt]
+      required: [id, key, type, languageCode, text, gloss, pronunciation, tags, audioState, audioUrl, soundsWithAudio, soundsTotal, usedByApps, pendingMediaDrafts, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid, description: The registry id, which is the asset's own id. }
         key: { type: string, description: 'Stable identifier such as `sw.word.kitabu`; never changes when the text is edited.' }
@@ -6547,6 +6551,10 @@ components:
             properties:
               appId: { type: string, format: uuid }
               appName: { type: string }
+        pendingMediaDrafts:
+          type: integer
+          minimum: 0
+          description: '#83: how many pictures or recordings a token sent wait for a person to accept or discard them (a letter counts its sounds'' recordings).'
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time, description: 'Changes with text, gloss, tags, segments, sounds or audio.' }
     LibrarySoundView:
