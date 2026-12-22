@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.42 (Git Issue #152) · **Last updated:** 2026-12-22
-**Trace targets:** PRD v0.26 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.46
+**Status:** v0.43 (Git Issue #119) · **Last updated:** 2026-12-22
+**Trace targets:** PRD v0.27 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.47
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -2636,3 +2636,8 @@ method is routed (404). No MCP tool.
 - 2026-12-22 — Bernhard Cena — Review of the db command failure lines (Git Issue #152): section 33 says an object store's refusal keeps its own message and a network code counts whichever client raised it, so an unreachable GCS bucket still reads "cannot reach Postgres" (33).
 - 2026-12-22 — Bernhard Cena — When a token's upload reaches the apps (Git Issue #152): section 6.3.1 says a new version reaches them only once a language manifest pins it, then at the next Publish, as it has since Git Issue #121 (6.3.1).
 - 2026-12-22 — Bernhard Cena — Database errors in the log (Git Issue #152): section 6.8 states as a rule that the database's own message is left out, as it can quote a value (6.8).
+- 2026-12-22 — George Dzavashvili — Schema from an uploaded game (Git Issue #119): section 8.2 adds `app_schema_proposals`, section 16.2 reads an engine ZIP's `content-schema.json` strictly before extraction and answers what became of it in `schema`, sections 19.1 and 19.3 add reading and dismissing an app's proposal and its rules, and section 33.1 leaves the new table behind (15 tables).
+- 2026-12-22 — George Dzavashvili — Schema from an uploaded game (Git Issue #119): section 33 counts 41 migrations, up to `0040_app-schema-proposals` with its guarded down.
+- 2026-12-22 — George Dzavashvili — Schema from an uploaded game, review (Git Issue #119): section 19.3 answers a failure to keep a proposal with a fixed message and logs the failure without values.
+- 2026-12-22 — George Dzavashvili — Schema from an uploaded game, review (Git Issue #119): sections 19.1 and 19.3 dismiss a proposal only by the upload it came from, answering 409 `SCHEMA_PROPOSAL_REPLACED` and deleting nothing when a newer upload replaced it.
+- 2026-12-22 — George Dzavashvili — Schema from an uploaded game, review (Git Issue #119): section 19.3 ignores a stale proposal, one from an engine the app is no longer linked to, instead of serving it.
