@@ -1,0 +1,1 @@
+- George Dzavashvili — Create a language version from the library (Git Issue #55, R-57): section 13 adds `library.match.service.feature`, section 18 adds `apps.language-version.service.feature` and `apps.language-version.api.feature` and one scenario to `apps.write.mcp.feature` (the tool `app_contents_copy_to_language`), and section 39 maps R-57 to them.

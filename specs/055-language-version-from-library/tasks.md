@@ -32,7 +32,7 @@ writes its scenarios first and sees them fail, then implements. One commit per t
 - [X] T005 PRD: new R-57 in 6.5, R-24, R-38 and R-56 changed, traceability row; fragment `docs/specs/changes/55-prd.md`.
 - [X] T006 DEVSPEC: 19.1 route, 19.3 rules (generation, the match), 28.2 and 28.5 tool counts and the tool, 14.2 the
   match; fragment `docs/specs/changes/55-devspec.md`.
-- [ ] T007 TESTSPEC: rows for the new feature files and the changed MCP feature; fragment
+- [X] T007 TESTSPEC: rows for the new feature files and the changed MCP feature; fragment
   `docs/specs/changes/55-testspec.md`.
 
 UISPEC: unchanged (the API's UISPEC points to the web repo's).
