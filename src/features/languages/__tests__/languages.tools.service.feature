@@ -41,3 +41,8 @@ Feature: languages_create when seeding fails after the language is created (spec
     Then the call should fail with "CONFLICT"
     And the failure message should include "already exists"
     And the seeding port should have been called 0 times
+
+  Scenario: languages_create tells clients an empty or missing native name takes the display name (Git Issue #152)
+    When an editor lists the tools
+    Then the input schema of "languages_create" should give "displayNameNative" no default
+    And the input schema of "languages_create" should describe "displayNameNative" with "the display name is copied into it"

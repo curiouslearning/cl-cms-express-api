@@ -263,7 +263,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `languages.repository.feature` | 10 | test, db | R-06 |
 | `languages.service.feature` | 22 (1 outline) | test | R-06, R-07, R-09, R-52 |
 | `languages.status.mcp.feature` | 6 (1 outline) | test, db | R-07, R-38 |
-| `languages.tools.service.feature` | 5 (1 outline) | test | R-08, R-38 |
+| `languages.tools.service.feature` | 5 (1 outline) | test | R-06, R-08, R-38 |
 | `languages.write.mcp.feature` | 17 (1 outline) | test, db | R-06, R-08, R-09, R-38 |
 | `src/workflows/__tests__/seed-language-from-template.service.feature` | 9 (1 outline) | test | R-08 |
 

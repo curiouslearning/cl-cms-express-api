@@ -18,7 +18,8 @@ export const createLanguageSchema = z
   .object({
     code: languageCodeSchema,
     displayName: z.string().trim().min(1, 'Display name is required').max(100),
-    displayNameNative: z.string().trim().max(100).default(''),
+    // No default: the service copies the display name into an empty or missing native name (Git Issue #152).
+    displayNameNative: z.string().trim().max(100).describe('Trimmed; when empty or missing, the display name is copied into it.').optional(),
     description: z.string().trim().max(1000).default(''),
     script: script.default('Latin'),
     direction: direction.default('ltr'),

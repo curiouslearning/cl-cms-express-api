@@ -76,7 +76,9 @@ TESTSPEC. No route, answer, stored data, table, migration or exit code changes.
   exit codes but not how a failure reads). The TESTSPEC's section 34 says which scenarios show it. PRD and UISPEC are
   unchanged: no requirement or screen changes. DEVSPEC 12.2 (create and update of a language) and 18 (the Activity
   library) already say what the code does. `docs/mcp-tools.md` is unchanged: `languages_create` takes "the REST create
-  body", and `languages_update` already says an empty display name is ignored.
+  body", and `languages_update` already says an empty display name is ignored. The tool's input schema is generated
+  from that body, so it gave `displayNameNative` a default of `""` too: the field is optional and described instead
+  (an empty and a missing value both take the display name, as before).
 - **Out of scope.** The issue's line about `specs/121-manifests-api/spec.md` ("Web app on `main`: No change needed"):
   it is not one of the issue's parts, and a merged feature folder is not edited to follow later changes (constitution,
   "Living Specs (SDAD) and Spec Kit"). The web app's texts are its own repository's.
@@ -176,7 +178,8 @@ that says so is further down the README.
   the exit code it has today; a file-system error such as `EACCES` from `copy-export` is never labelled a database
   error.
 - **FR-003**: The contract MUST say that on create an empty or missing `displayNameNative` takes the display name (no
-  `default: ''`), and that on PATCH an empty `displayNameNative` is ignored, so it cannot be cleared.
+  `default: ''`, in the REST contract or in the MCP tool `languages_create`'s input schema), and that on PATCH an empty
+  `displayNameNative` is ignored, so it cannot be cleared.
 - **FR-004**: The contract MUST say that the Activity library's `newest` is the highest version, and that a Publish
   ships the version each language manifest pins, not `newest`.
 - **FR-005**: The README's "Getting started" MUST run `npm run db:backfill-packs` (a dry run first) after the API's

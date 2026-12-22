@@ -67,7 +67,7 @@ own task and commit.
   Postgres", as before this branch; DEVSPEC 33 and spec.md said an object store's failure never does. Both now say
   what the code does: an object store's refusal (an HTTP status) keeps its own message; a network code counts
   whichever client raised it. A line in the DEVSPEC fragment.
-- [ ] T008 [US2] Review finding 3. The MCP tool `languages_create` published `displayNameNative` with `default: ""`,
+- [X] T008 [US2] Review finding 3. The MCP tool `languages_create` published `displayNameNative` with `default: ""`,
   generated from the create body's `.default('')`. The field is optional and described instead (trimmed; an empty or
   missing value takes the display name); the service already copies the display name for both. A
   `languages.tools.service` scenario reads the tool's input schema, red first. spec.md and a TESTSPEC fragment line.
