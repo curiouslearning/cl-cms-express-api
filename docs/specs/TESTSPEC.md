@@ -290,7 +290,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `library.detail.api.feature` | 5 | test, db | R-13 |
 | `library.image.mcp.feature` | 5 (2 outlines) | test, db | R-11, R-38 |
 | `library.keys.service.feature` | 5 (2 outlines) | test | R-10 |
-| `library.match.service.feature` | 6 (1 outline) | test | R-57 (a reference matched in another language by library key, a sound by its letter and phoneme, missing ones labelled, each language read once; Git Issue #55) |
+| `library.match.service.feature` | 14 (1 outline) | test | R-57 (a reference matched in another language by library key, a sound by its letter and phoneme, missing ones labelled with one pair of slashes around a phoneme, each language's registry and sounds read once; the review: both texts of a pairing, a collision suffix on either side or a slug several target items share needing a choice with its candidates, a choice taken as given; Git Issue #55) |
 | `library.module.service.feature` | 2 | test | R-38 |
 | `library.projection.service.feature` | 6 | test | R-24, R-12 (syllable and sentence projections and the mock lock, Git Issue #114) |
 | `library.public-audio.api.feature` | 6 (2 outlines) | test, db | R-11 (public syllable and sentence audio, Git Issue #114) |
@@ -401,15 +401,15 @@ Promote and demote are the old publish model (R-35).
 | `apps.content-versions.api.feature` | 27 (2 outlines) | test, db | R-24, R-25 |
 | `apps.content-versions.service.feature` | 4 (1 outline) | test | R-24, R-25 |
 | `apps.definition.service.feature` | 20 (4 outlines) | test | R-23 |
-| `apps.drafts.api.feature` | 8 (2 outlines) | test, db | R-05, R-56 (accept and discard: session only, editors; `?draft=true`; a token's delete of a served document; a proposed document through REST; Git Issue #120) |
+| `apps.drafts.api.feature` | 8 (2 outlines) | test, db | R-05, R-56 (accept and discard: session only, editors; `?draft=true`; a token's delete of a served document; a proposed document through REST; Git Issue #120; a draft summary's `source`, Git Issue #55) |
 | `apps.drafts.service.feature` | 20 | test | R-24, R-25, R-56 (a token's writes are pending drafts and adopt nothing; proposed documents; accept checks again; discard; the views; Git Issue #120) |
 | `apps.engine-link.api.feature` | 12 (2 outlines) | test, db | R-22 |
 | `apps.ftm-public-schema.service.feature` | 3 | test | R-23 |
 | `apps.guardrails.service.feature` | 9 | test | R-23 |
 | `apps.import.service.feature` | 10 (3 outlines) | test | R-23 |
 | `apps.json-schema.service.feature` | 13 (2 outlines) | test | R-24 |
-| `apps.language-version.api.feature` | 5 (1 outline) | test, db | R-24, R-56, R-57 (the route: what is missing, 201 with `Location` and a generated pending draft the public URL does not serve, a dry run with choices, editors only, 400 and 404; Git Issue #55) |
-| `apps.language-version.service.feature` | 13 (1 outline) | test | R-56, R-57 (the rules: filled, missing and counted per type, choices, dry run, the target document or a proposed one, a draft for a person too, refusals; Git Issue #55) |
+| `apps.language-version.api.feature` | 5 (1 outline) | test, db | R-24, R-56, R-57 (the route: what is missing, 201 with a proposed document's `Location` asking for its draft (read back, 200) and a generated pending draft the public URL does not serve, a dry run with choices, editors only, 400 and 404; Git Issue #55) |
+| `apps.language-version.service.feature` | 17 (1 outline) | test | R-56, R-57 (the rules: filled, missing and counted per type, choices, dry run, the target document or a proposed one, a draft for a person too, refusals; the review: every pairing listed, a reference needing a choice listed with its candidates and resolved by one, the target's draft waiting for review named and the superseded one given, a generated draft's summary with its source; Git Issue #55) |
 | `apps.large.mcp.feature` | 3 | test, db | R-24, R-38 |
 | `apps.mcp.feature` | 22 (11 outlines) | test, db | R-22, R-24, R-38 |
 | `apps.mirror.api.feature` | 2 | test, db | R-23, R-44 |
@@ -653,7 +653,7 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 | `error-handling.service.feature` | 15 | test | R-41 |
 | `logging.api.feature` | 13 (7 outlines) | test, db | R-45 |
 | `logging.db.feature` | 1 | db | R-45 |
-| `logging.service.feature` | 19 (10 outlines) | test | R-45 |
+| `logging.service.feature` | 20 (11 outlines) | test | R-45 (an MCP tool name kept readable in the `tool` field, Git Issue #55) |
 | `media-types.service.feature` | 2 (2 outlines) | test | R-11 |
 | `multipart.service.feature` | 7 | test | R-11, R-18, R-41 |
 | `nul.api.feature` | 6 | test, db | R-41 |
