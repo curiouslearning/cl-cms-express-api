@@ -28,7 +28,7 @@ import { formatRollback, migrationStatus, rollbackMigrations, type MigrationStat
 import { NO_MIGRATION, type RollbackTarget } from './rollback-plan';
 import { REGISTER_LIBRARY_USAGE, runRegisterLibrary } from './register-library';
 import { seedDatabase } from './seed';
-import { describeDatabaseError } from './startup';
+import { describeDatabaseError, isDatabaseFailure } from './startup';
 
 /** What a db command works with: the database, the configured object store and the environment it was run with. */
 export interface DbCommandContext {
@@ -431,9 +431,10 @@ export interface DbFailure {
 const oneLine = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, ' ').trim();
 
 /**
- * How `node dist/db.js` reports a failure (spec 016): a DbCommandError keeps its message and exit code (2–6, or 1); a
- * database error gets the same one-line hint as the server's start-up, naming the target but never a password; anything
- * else keeps its message, with exit code 1.
+ * How `node dist/db.js` reports a failure (spec 016): a DbCommandError keeps its message and exit code (2–6, or 1); the
+ * database's own failure (`isDatabaseFailure`) gets the same one-line hint as the server's start-up, naming the target
+ * but never a password; anything else, a file-system error included, keeps its message (Git Issue #152), with exit
+ * code 1.
  */
 export function describeFailure(command: string, error: unknown, source: NodeJS.ProcessEnv): DbFailure {
   const exitCode = exitCodeOf(error);
@@ -453,8 +454,7 @@ export function describeFailure(command: string, error: unknown, source: NodeJS.
   } catch {
     target = undefined;
   }
-  const hasCode = typeof error === 'object' && error !== null && ('code' in error || 'cause' in error);
   const message =
-    target && hasCode ? describeDatabaseError(error, target) : error instanceof Error ? error.message : String(error);
+    target && isDatabaseFailure(error) ? describeDatabaseError(error, target) : error instanceof Error ? error.message : String(error);
   return { line: `db:${command}: failed: ${oneLine(message)}`, exitCode };
 }

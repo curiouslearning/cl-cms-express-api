@@ -55,6 +55,25 @@ Feature: A database problem at start-up is explained in one line
     When the start-up fails with the value "boom"
     Then the explanation should contain "database error: boom"
 
+  Scenario Outline: Only the database's own failures get the database hint (Git Issue #152)
+    When a db command fails with <failure>
+    Then the failure should be the database's: <answer>
+
+    Examples:
+      | failure                                                                      | answer |
+      | an error with the code "42P01"                                               | yes    |
+      | an error with the code "XX000"                                               | yes    |
+      | an error with the code "ECONNREFUSED"                                        | yes    |
+      | a query error wrapping the code "23505"                                      | yes    |
+      | a query error wrapping the message "timeout exceeded when trying to connect" | yes    |
+      | an error with the code "EACCES"                                              | no     |
+      | an error with the code "ENOENT"                                              | no     |
+      | an error with the code "EPERM"                                               | no     |
+      | an error with the code "ERR_INVALID_ARG_TYPE"                                | no     |
+      | an error wrapping an error with the code "ENOENT"                            | no     |
+      | an error wrapping an error with no code                                      | no     |
+      | the value "boom"                                                             | no     |
+
   Scenario Outline: On Cloud SQL the explanation names the instance and the IAM user (spec 013)
     When the start-up on Cloud SQL fails with the error code "<code>" and the message "<message>"
     Then the explanation should contain "<hint>"

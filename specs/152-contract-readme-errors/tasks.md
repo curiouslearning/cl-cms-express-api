@@ -18,7 +18,7 @@ lint, the `env-docs`, `developer-spec.service` and `architecture` tests and `npm
 
 ## Phase 1: Behaviour
 
-- [ ] T001 [US1] `src/shared/db/startup.ts`: `isDatabaseFailure(error)`, true when the error or one of its causes
+- [X] T001 [US1] `src/shared/db/startup.ts`: `isDatabaseFailure(error)`, true when the error or one of its causes
   carries a Postgres SQLSTATE (five digits or capital letters, the class starting with a digit or `F`, `H`, `P`, `X`)
   or one of `NETWORK_CODES`, or is pg-pool's connect timeout (`findTimeout`). `src/shared/db/cli.ts`: `describeFailure`
   gives `describeDatabaseError`'s hint only when it is true; anything else keeps its own message. Tests:

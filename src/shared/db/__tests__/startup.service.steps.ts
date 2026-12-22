@@ -1,6 +1,6 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
-import { describeDatabaseError, markDatabaseDeployment } from '../startup';
+import { describeDatabaseError, isDatabaseFailure, markDatabaseDeployment } from '../startup';
 
 const URL = 'postgres://cms:s3cret@db.example.org:6543/cms';
 const CLOUD_SQL = {
@@ -56,6 +56,35 @@ const steps: StepDefinitions = ({ when, then, and }) => {
 
   when(/^the start-up fails with the value "(.*)"$/, (value: string) => {
     explanation = describeDatabaseError(value, URL);
+  });
+
+  // What a db command can fail with, by the outline's words (Git Issue #152): the database's own failures, then others.
+  const failures: Record<string, () => unknown> = {
+    'an error with the code "42P01"': () => coded('42P01', 'relation "manifests" does not exist'),
+    'an error with the code "XX000"': () => coded('XX000', 'internal error'),
+    'an error with the code "ECONNREFUSED"': () => coded('ECONNREFUSED', 'connect ECONNREFUSED 127.0.0.1:5432'),
+    'a query error wrapping the code "23505"': () =>
+      new Error('Failed query: insert into "languages" ...', { cause: coded('23505', 'duplicate key value violates unique constraint') }),
+    'a query error wrapping the message "timeout exceeded when trying to connect"': () => timedOut('timeout exceeded when trying to connect'),
+    'an error with the code "EACCES"': () => coded('EACCES', "EACCES: permission denied, mkdir '/srv/bundles/out'"),
+    'an error with the code "ENOENT"': () => coded('ENOENT', "ENOENT: no such file or directory, open '/srv/bundles/out/bundle.json'"),
+    'an error with the code "EPERM"': () => coded('EPERM', "EPERM: operation not permitted, open '/srv/bundles/out/bundle.json'"),
+    'an error with the code "ERR_INVALID_ARG_TYPE"': () => coded('ERR_INVALID_ARG_TYPE', 'The "path" argument must be of type string'),
+    'an error wrapping an error with the code "ENOENT"': () =>
+      new Error('could not read the bundle', { cause: coded('ENOENT', "ENOENT: no such file or directory, open '/srv/bundles/in/bundle.json'") }),
+    'an error wrapping an error with no code': () => new Error('could not write the bundle', { cause: new Error('the disk is full') }),
+    'the value "boom"': () => 'boom',
+  };
+  let failure: unknown;
+
+  when(/^a db command fails with (.*)$/, (name: string) => {
+    const make = failures[name];
+    if (!make) throw new Error(`No failure "${name}"`);
+    failure = make();
+  });
+
+  then(/^the failure should be the database's: (yes|no)$/, (answer: string) => {
+    expect(isDatabaseFailure(failure)).toBe(answer === 'yes');
   });
 
   let marked: string[] = [];

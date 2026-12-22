@@ -39,6 +39,25 @@ const findTimeout = (error: unknown): string | undefined => {
 };
 
 /**
+ * A Postgres SQLSTATE: five digits or capital letters whose class starts with a digit or with F, H, P or X (the classes
+ * of PostgreSQL's error codes). Node's system error codes start with E, some with five capital letters too (`EPERM`,
+ * `EROFS`), and its own codes with `ERR_`, so neither is taken for one.
+ */
+const SQLSTATE = /^[0-9FHPX][0-9A-Z]{4}$/;
+
+/**
+ * Whether a failure is the database's own, the kind `describeDatabaseError` explains: the error or one of its causes
+ * carries a SQLSTATE `code` or one of the network codes, or is pg-pool's connect timeout (no code, known by its
+ * message). Anything else (a file a db command could not write, an object store's refusal) is not the database's and
+ * keeps its own message (Git Issue #152).
+ */
+export function isDatabaseFailure(error: unknown): boolean {
+  const found = findCode(error);
+  if (found !== undefined && (SQLSTATE.test(found.code) || NETWORK_CODES.has(found.code))) return true;
+  return findTimeout(error) !== undefined;
+}
+
+/**
  * One line that says what went wrong with the database at start-up and what to do, without the password.
  * The server logs it and exits instead of printing a stack trace.
  */
