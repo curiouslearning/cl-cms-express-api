@@ -54,3 +54,5 @@ For each part the first scenario written shows a token changing what is served t
   the asset while it has one; the `library_remove_audio` scenario's title says what it does.
 - [X] T014 (C) `GET /api/library/media-drafts/:draftId/file` serves any signed-in caller (FR-006), as the asset detail
   lists drafts to every role; accept and discard stay an editor's session; OpenAPI `x-roles`, DEVSPEC 14.
+- [X] T015 (D) `spec.md` FR-004 corrected to the code: propose already checks the file as a person's upload is
+  checked, so accept checks only that the asset and the file are still there (404 gone asset, 409 gone file).

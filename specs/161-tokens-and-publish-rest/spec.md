@@ -165,8 +165,10 @@ reads `accepted` with who and when. Discard another: it reads `discarded`, the p
 - **FR-003**: One pending draft per (asset, field, sound): a newer token write marks the earlier one `superseded`,
   atomically with the insert, and removes its file.
 - **FR-004**: `POST /api/library/media-drafts/:draftId/accept` (editor, session) MUST make the draft's file the asset's
-  and mark the draft `accepted`, with the registry entry, in one write; 404 for an unknown draft; 409 when it is not
-  pending or its asset is gone; 415 when its file no longer matches its type.
+  and mark the draft `accepted`, with the registry entry, in one write; 404 for an unknown draft or when its asset (or
+  sound) is gone; 409 when it is not pending or its file is gone. It does not check the type again: propose applies a
+  person's upload rules (type, size, first bytes, FR-002) to the very file accept points at, which nothing rewrites
+  (corrected after review to the code).
 - **FR-005**: `POST /api/library/media-drafts/:draftId/discard` (editor, session) MUST mark a pending draft
   `discarded` and remove its file; 409 otherwise.
 - **FR-006**: The library asset detail (REST and `library_get_asset`) lists the asset's pending media drafts
