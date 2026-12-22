@@ -76,4 +76,4 @@ full run.
   that answers and then throws sends one response and stores one entry.
 - [X] T017 `docs/specs/DEVSPEC.md`: the audit table's data-model row (kinds, change columns, GIN index), 40.3's
   timeout, users and token id, the timing edges; fragment `118-devspec.md`.
-- [ ] T018 `docs/specs/TESTSPEC.md`: the review's scenarios; fragment `118-testspec.md`.
+- [X] T018 `docs/specs/TESTSPEC.md`: the review's scenarios; fragment `118-testspec.md`.

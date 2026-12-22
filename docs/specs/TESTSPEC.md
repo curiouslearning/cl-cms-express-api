@@ -1357,7 +1357,7 @@ change log stays last.
 | `src/features/audit-log/__tests__/audit-log.api.feature` | 9 (4 outlines) | test, db | R-02, R-41, R-54 |
 | `src/features/audit-log/__tests__/audit-log.publish.api.feature` | 11 | test, db | R-05, R-34, R-54 |
 | `src/features/audit-log/__tests__/audit-log.states.api.feature` | 4 | test, db | R-54, R-55 |
-| `src/features/audit-log/__tests__/audit-log.changes.api.feature` | 8 (1 outline) | test, db | R-42, R-54 (every REST change is an entry; Git Issue #118) |
+| `src/features/audit-log/__tests__/audit-log.changes.api.feature` | 11 (1 outline) | test, db | R-42, R-54 (every REST change is an entry; Git Issue #118) |
 | `src/features/audit-log/__tests__/audit-log.coverage.feature` | 2 | test | R-42, R-54 (every documented write and write tool recorded or listed; Git Issue #118) |
 
 Checks: the repository contract on the mock and on Postgres (an entry reads back whole; newest first, ties the
@@ -1391,10 +1391,16 @@ nothing is not in `NOT_RECORDED`, or a listed operation or tool does not exist o
 `mcp.authorization.mcp.feature` (§27) checks that each write tool's sample call leaves one entry naming it and its
 owner, none for the check-only tools; `mcp.errors.service.feature` (§27) two scenarios of the registry's `onWrite`
 (told of a successful write with its ids, before the answer; not told of errors, refusals, invalid input or reads);
-`rollback.db.feature` (§34) one scenario (a change entry makes the rollback of 0042 need the flag). Tests added by #118:
-the two files above (10 scenarios), 2 scenarios in `audit-log.repository`, 4 in `audit-log.service`, 1 in
-`audit-log.api` (and one more row of its malformed-query outline), 2 in `mcp.errors.service`, 1 in `rollback.db`, and
-one step in the every-write-tool scenario; none removed.
+`rollback.db.feature` (§34) one scenario (a change entry makes the rollback of 0042 need the flag). After review: a path
+mounted twice and a real `PUT /api/languages/{code}/apps/order` (three mounts) are one entry each; a store that never
+answers gives up after 2 s a try and the entry reaches the error log; a person created, changed and removed through
+`/api/users` is named by user id, the path as the contract writes it, and no other email is in the log; a bearer
+change and an MCP write name the token's id (and the repository reads a bearer change back whole); a `Location` that
+cannot be decoded is recorded without that id; a handler that answers and then throws, while a slow store holds the
+answer, sends its answer once and leaves one entry. Tests added by #118: the two files above (13 scenarios), 2
+scenarios in `audit-log.repository`, 5 in `audit-log.service`, 3 in `audit-log.api` (and one more row of its
+malformed-query outline), 2 in `mcp.errors.service`, 1 in `rollback.db`, and one step in the every-write-tool
+scenario; none removed.
 
 ## 44. Change log
 
