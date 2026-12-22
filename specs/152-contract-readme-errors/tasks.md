@@ -74,7 +74,7 @@ own task and commit.
 - [X] T009 Review finding 4 (nit). In `activity-library.tree.ts` the comment on `versionsOf` called `pickLiveVersion`'s
   pick the live version, and `summaryOf`'s said only that it "decides": both say it picks the newest. The name and
   comment of `pickLiveVersion` itself (`language-apps`) are left as they are.
-- [ ] T010 Review finding 6 (nit). spec.md names "Connection terminated due to connection timeout" as pg-pool's, not
+- [X] T010 Review finding 6 (nit). spec.md names "Connection terminated due to connection timeout" as pg-pool's, not
   pg's; the outline's timeout row uses pg-pool's shape (the timeout error has no cause of its own).
 
 `PRD.md` and `UISPEC.md` are unchanged: no requirement or screen changes. DEVSPEC 12.2 and 18 already say what create,

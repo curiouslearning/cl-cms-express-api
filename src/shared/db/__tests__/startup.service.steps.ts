@@ -66,7 +66,9 @@ const steps: StepDefinitions = ({ when, then, and }) => {
     'an error with the code "ECONNREFUSED"': () => coded('ECONNREFUSED', 'connect ECONNREFUSED 127.0.0.1:5432'),
     'a query error wrapping the code "23505"': () =>
       new Error('Failed query: insert into "languages" ...', { cause: coded('23505', 'duplicate key value violates unique constraint') }),
-    'a query error wrapping the message "timeout exceeded when trying to connect"': () => timedOut('timeout exceeded when trying to connect'),
+    // As pg-pool throws it when no connection comes free in time (no cause of its own), wrapped in a query error.
+    'a query error wrapping the message "timeout exceeded when trying to connect"': () =>
+      new Error('Failed query: select 1', { cause: new Error('timeout exceeded when trying to connect') }),
     // As drizzle-orm 0.45 throws it when the server closes the connection while connecting: no code anywhere.
     "drizzle's query error around a connection closed without a code": () =>
       new DrizzleQueryError('select 1', [], new Error('Connection terminated unexpectedly')),

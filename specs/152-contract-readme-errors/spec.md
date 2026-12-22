@@ -41,8 +41,8 @@ TESTSPEC. No route, answer, stored data, table, migration or exit code changes.
   with a digit or with `F`, `H`, `P` or `X` (PostgreSQL's list of error codes). Node's system error codes start with
   `E`, and some are five capital letters too (`EPERM`, `EROFS`, `EBUSY`), so the length alone is not enough. Node's
   own codes (`ERR_…`) do not match either.
-- **The pool timeout stays a database error.** Drizzle wraps pg-pool's "timeout exceeded when trying to connect" (and
-  pg's "Connection terminated due to connection timeout") in its query error; neither carries a code. Today they reach
+- **The pool timeout stays a database error.** Drizzle wraps pg-pool's "timeout exceeded when trying to connect" and
+  "Connection terminated due to connection timeout" in its query error; neither carries a code. Today they reach
   the hint through the `cause`; the new rule keeps them by their message, so the hint naming
   `PG_POOL_CONNECT_TIMEOUT_MS` stays.
 - **The Cloud SQL connector's own failures.** `openDatabase` wraps them as "Cloud SQL connector could not open instance
