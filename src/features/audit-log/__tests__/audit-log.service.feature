@@ -73,6 +73,16 @@ Feature: Recording and reading the audit log (Git Issue #63)
     And the store should have been asked 3 times
     And the error log should have "audit entry not recorded" with the change "c-1"
 
+  Scenario: A store that never answers: each try gives up after 2 seconds, then the error log holds the entry (review of #118)
+    Given an audit log service whose next id is "c-1"
+    And the store never answers
+    When the editor's change "PATCH /api/words/{id}" of "w1" through a session is recorded
+    Then recording should have resolved
+    And the store should have been asked 3 times
+    And each try should have been given 2000 ms
+    And the waits between tries should be "200, 1000"
+    And the error log should have "audit entry not recorded" for "c-1" with the error "the audit store did not answer within 2000 ms"
+
   Scenario: An MCP write that stored something is a change entry via mcp, naming the tool and its ids (#118)
     Given an audit log service whose next id is "c-1"
     When the editor's MCP tool "library_update_asset" touching "a1, a2" is recorded

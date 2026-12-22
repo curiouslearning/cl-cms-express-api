@@ -6,8 +6,13 @@ import type { AuditActor, AuditChange, AuditEntry, AuditEntryList, AuditKind, Au
 
 /** How many times `record` tries to store an entry before it writes it to the error log instead. */
 export const RECORD_ATTEMPTS = 3;
-/** The waits after the first and the second failed try; there is none after the last (a slow store delays the answer). */
+/** The waits after the first and the second failed try; there is none after the last. */
 export const RECORD_BACKOFF_MS = [200, 1000] as const;
+/**
+ * How long one try may take before it counts as failed (Git Issue #118 review): a hung store holds a write's answer at
+ * most 3 × 2 s plus the waits, 7.2 s, before the entry goes to the error log.
+ */
+export const RECORD_TRY_TIMEOUT_MS = 2000;
 /** The error log's message for an entry the store refused three times (search the server log for it). */
 export const NOT_RECORDED_MESSAGE = 'audit entry not recorded';
 
@@ -57,6 +62,8 @@ export interface AuditLogServiceDeps {
   newId?: () => string;
   /** Waits between tries; defaults to a timer. Tests pass one that returns at once. */
   delay?: (ms: number) => Promise<void>;
+  /** Resolves when a try's time is up; defaults to a timer that does not keep the process alive. */
+  timeout?: (ms: number) => Promise<void>;
 }
 
 const toEntry = (row: AuditEntryRecord): AuditEntry => ({
@@ -80,14 +87,24 @@ const toEntry = (row: AuditEntryRecord): AuditEntry => ({
 const NO_CHANGE = { via: null, operation: null, path: null, status: null, records: [] } as const satisfies Partial<AuditEntryRecord>;
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const timer = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms).unref());
 
-export function createAuditLogService({ repository, logger, newId = randomUUID, delay = wait }: AuditLogServiceDeps): AuditLogService {
-  /** Tries `append` up to three times; after the third failure the whole entry goes to the error log. Never throws. */
+export function createAuditLogService({ repository, logger, newId = randomUUID, delay = wait, timeout = timer }: AuditLogServiceDeps): AuditLogService {
+  /** One `append`, failed once its time is up; the store may still finish it, and `append` keeps one row per id. */
+  const appendInTime = (row: AuditEntryRecord): Promise<void> =>
+    Promise.race([
+      repository.append(row),
+      timeout(RECORD_TRY_TIMEOUT_MS).then(() => {
+        throw new Error(`the audit store did not answer within ${String(RECORD_TRY_TIMEOUT_MS)} ms`);
+      }),
+    ]);
+
+  /** Tries `append` up to three times, each in time; after the third failure the whole entry goes to the error log. Never throws. */
   const store = async (row: AuditEntryRecord): Promise<void> => {
     let failure: unknown;
     for (let attempt = 0; attempt < RECORD_ATTEMPTS; attempt += 1) {
       try {
-        await repository.append(row);
+        await appendInTime(row);
         return;
       } catch (error: unknown) {
         failure = error;

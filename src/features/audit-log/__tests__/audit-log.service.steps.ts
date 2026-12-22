@@ -28,6 +28,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let service: AuditLogService;
   let resolved: boolean;
   let waits: number[];
+  let hung: boolean;
+  let timeouts: number[];
 
   given(/^an audit log service whose next id is "(.*)"$/, (id: string) => {
     base = createMockAuditLogRepository();
@@ -37,11 +39,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     errors = [];
     resolved = false;
     waits = [];
+    hung = false;
+    timeouts = [];
     service = createAuditLogService({
       repository: {
         ...base,
         append: (entry) => {
           asked += 1;
+          if (hung) return new Promise(() => undefined);
           if (asked <= failures) return Promise.reject(new Error('the database went away'));
           return base.append(entry);
         },
@@ -52,7 +57,25 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         waits.push(ms);
         return Promise.resolve();
       },
+      // A try's time runs out at once while the store hangs, and never otherwise.
+      timeout: (ms) => {
+        timeouts.push(ms);
+        return hung ? Promise.resolve() : new Promise(() => undefined);
+      },
     });
+  });
+
+  and('the store never answers', () => {
+    hung = true;
+  });
+
+  and(/^each try should have been given (\d+) ms$/, (ms: string) => {
+    expect(timeouts).toEqual([Number(ms), Number(ms), Number(ms)]);
+  });
+
+  and(/^the error log should have "(.*)" for "(.*)" with the error "(.*)"$/, (msg: string, id: string, message: string) => {
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ msg, fields: { entry: { id }, err: { message } } });
   });
 
   and(/^the store fails (\d+) times?$/, (times: string) => {

@@ -63,7 +63,7 @@ full run.
   wrapped `res.end` again, so a language-app write stored up to three entries. The first wrap marks the response
   (`res.locals`) and later mounts leave it. Scenarios: a probe path mounted twice records one entry; a real
   `PUT /api/languages/{code}/apps/order` records exactly one. No other path is mounted more than once.
-- [ ] T013 [MEDIUM] A hung store cannot hold an answer for long: each try gives up after `RECORD_TRY_TIMEOUT_MS`
+- [X] T013 [MEDIUM] A hung store cannot hold an answer for long: each try gives up after `RECORD_TRY_TIMEOUT_MS`
   (2 s) and counts as a failed try, so the most a write's answer waits is 3 × 2 s plus the 0.2 s and 1 s waits
   (7.2 s), then the entry goes to the error log. Scenario: a store that never answers.
 - [ ] T014 [MEDIUM] No other person's email is kept. For `POST /api/users`, `PATCH` and `DELETE /api/users/{email}` the
