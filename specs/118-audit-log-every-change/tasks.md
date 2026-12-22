@@ -44,7 +44,7 @@ full run.
 ## Phase 4: Living documents (fragments only)
 
 - [X] T007 `docs/specs/PRD.md`: R-42, R-54, R-56, the traceability rows; fragment `docs/specs/changes/118-prd.md`.
-- [ ] T008 `docs/specs/DEVSPEC.md`: section 40 (change entries, the seams, the coverage list, the filter, limits),
+- [X] T008 `docs/specs/DEVSPEC.md`: section 40 (change entries, the seams, the coverage list, the filter, limits),
   section 19's note, section 35's line, the MCP registry, the migrations list; fragment `118-devspec.md`.
 - [ ] T009 `docs/specs/TESTSPEC.md`: section 47's new feature files and R-42's row; fragment `118-testspec.md`.
 
