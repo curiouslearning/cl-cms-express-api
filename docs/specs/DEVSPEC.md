@@ -949,7 +949,13 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   marks the draft `accepted` with `reviewedBy`/`reviewedAt`, points the asset's row at the draft's file (key, type,
   fingerprint, bytes) and touches its registry row; the file served before is removed afterwards. Discard marks it
   `discarded` and removes its file. Any signed-in caller may read a pending draft's file (the asset detail lists it to
-  every role); accepting and discarding need an editor's session. Deleting the asset (or the sound) deletes its drafts. UI text recordings stay live
+  every role); accepting and discarding need an editor's session. Deleting the asset (or the sound) deletes its drafts
+  and their files; a draft stored while a person deletes its asset is found by propose's check after the insert,
+  forgotten with its file, and answered 404. A file stored for a draft whose row cannot be written is removed. Known
+  race, left as is: accept reads the file served before its unit and removes it afterwards, so a person's upload
+  landing between the two is replaced by the draft (accept wins) and its file stays in the store, unserved, as any
+  file no row points at; taking the asset's write lock in accept would need the target's write to return the key it
+  replaced, which is not contained in this change. UI text recordings stay live
   (they are never served to the apps through Publish). A person's upload is live, as before.
 - **Bulk import** (`library_upsert_assets`, MCP only, R-15): see section 28.5. One type per call, 1 to 500 items. A dry
   run (default) returns `{ created, changed, unchanged, conflicts, planHash }` and takes no locks. Apply needs

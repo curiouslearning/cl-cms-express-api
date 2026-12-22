@@ -56,3 +56,5 @@ For each part the first scenario written shows a token changing what is served t
   lists drafts to every role; accept and discard stay an editor's session; OpenAPI `x-roles`, DEVSPEC 14.
 - [X] T015 (D) `spec.md` FR-004 corrected to the code: propose already checks the file as a person's upload is
   checked, so accept checks only that the asset and the file are still there (404 gone asset, 409 gone file).
+- [X] T016 (F) Leftovers: propose removes its file when the draft's row cannot be written, and forgets a draft whose
+  asset (or sound) a person deleted meanwhile (404); the accept-against-upload race is noted in DEVSPEC 14.

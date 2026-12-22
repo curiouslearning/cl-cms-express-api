@@ -82,3 +82,15 @@ Feature: Media drafts: a token's picture or recording waits for a person (Git Is
     When the drafts of the word "w1" are forgotten
     Then the word "w1" should have 0 pending drafts
     And the draft's file should be removed from the store
+
+  Scenario: A draft that cannot be recorded leaves no file behind
+    Given the drafts table fails to write
+    When "ai@example.org" proposes an "audio/mpeg" recording for the word "w1"
+    Then it should be refused with the drafts table's error
+    And no draft file should be stored
+
+  Scenario: A draft written while a person deletes the asset is not left pending
+    Given the word "w1" is deleted once its draft is checked
+    When "ai@example.org" proposes an "audio/mpeg" recording for the word "w1"
+    Then it should be refused with 404
+    And no draft file should be stored

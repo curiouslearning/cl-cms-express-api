@@ -22,6 +22,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let words: Map<string, string | null>;
   let touches: string[];
   let registryFails: boolean;
+  let insertFails: boolean;
+  let deleteOnInsert: string | undefined;
   let draft: MediaDraft;
   let earlier: MediaDraft | undefined;
   let refused: unknown;
@@ -70,10 +72,22 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^a media drafts service with the word "(.*)" serving "(.*)"$/, async (id: string, key: string) => {
     objects = createMemoryObjectStore();
     await objects.putBytes(key, MP3, 'audio/mpeg');
-    repository = createMockMediaDraftsRepository();
+    const store = createMockMediaDraftsRepository();
+    repository = {
+      ...store,
+      insert: async (row) => {
+        if (insertFails) throw new Error('the drafts table write failed');
+        const result = await store.insert(row);
+        // The person's delete lands between the draft's checks and its insert being seen.
+        if (deleteOnInsert !== undefined) words.delete(deleteOnInsert);
+        return result;
+      },
+    };
     words = new Map([[id, key]]);
     touches = [];
     registryFails = false;
+    insertFails = false;
+    deleteOnInsert = undefined;
     earlier = undefined;
     const unrelated = { servedKey: () => Promise.resolve(undefined), write: () => Promise.reject(new BatchError(0, 'not-found')) };
     service = createMediaDraftsService({ repository, objects, unitOfWork: createMockUnitOfWork(), registry, targets: { word: wordTarget, grapheme: unrelated, syllable: unrelated, sentence: unrelated } });
@@ -129,6 +143,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   given(/^the word "(.*)" is deleted$/, (word: string) => {
     words.delete(word);
+  });
+  given('the drafts table fails to write', () => {
+    insertFails = true;
+  });
+  given(/^the word "(.*)" is deleted once its draft is checked$/, (word: string) => {
+    deleteOnInsert = word;
+  });
+  then("it should be refused with the drafts table's error", () => {
+    expect((refused as Error).message).toBe('the drafts table write failed');
   });
 
   then(/^the draft should be "(.*)", reviewed by "(.*)"$/, async (status: string, by: string) => {

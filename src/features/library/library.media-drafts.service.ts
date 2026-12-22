@@ -134,6 +134,12 @@ export function createMediaDraftsService({ repository, objects, unitOfWork, regi
     }
   };
 
+  const forget = async (assetId: string, soundId?: string): Promise<void> => {
+    const gone = await repository.deleteFor(assetId, soundId);
+    // An accepted draft's file is the asset's file: the asset's own delete removes it.
+    await discardFiles(gone.filter((row) => row.status === 'pending').map((row) => row.objectKey));
+  };
+
   return {
     propose: async (target, file, by) => {
       const type = mediaType(target.field, file.mimeType);
@@ -144,23 +150,36 @@ export function createMediaDraftsService({ repository, objects, unitOfWork, regi
       const id = generateId();
       const key = `${target.dir}/drafts/${id}.${type.extension}`;
       const { size, checksum } = await objects.putFile(key, file.path, type.contentType);
-      const { draft, superseded } = await repository.insert({
-        id,
-        assetId: target.assetId,
-        assetType: target.assetType,
-        field: target.field,
-        soundId: target.soundId,
-        slot: mediaDraftSlot(target.assetId, target.field, target.soundId),
-        languageCode: target.languageCode,
-        objectKey: key,
-        contentType: type.contentType,
-        // The fingerprint the asset's row records once a person accepts it: the file keeps this key.
-        fingerprint: fileFingerprint(target.field, { key, contentType: type.contentType, size, checksum }),
-        bytes: size,
-        createdAt: now(),
-        createdBy: by.email,
-      });
+      let inserted: Awaited<ReturnType<MediaDraftsRepository['insert']>>;
+      try {
+        inserted = await repository.insert({
+          id,
+          assetId: target.assetId,
+          assetType: target.assetType,
+          field: target.field,
+          soundId: target.soundId,
+          slot: mediaDraftSlot(target.assetId, target.field, target.soundId),
+          languageCode: target.languageCode,
+          objectKey: key,
+          contentType: type.contentType,
+          // The fingerprint the asset's row records once a person accepts it: the file keeps this key.
+          fingerprint: fileFingerprint(target.field, { key, contentType: type.contentType, size, checksum }),
+          bytes: size,
+          createdAt: now(),
+          createdBy: by.email,
+        });
+      } catch (error: unknown) {
+        await discardFiles([key]);
+        throw error;
+      }
+      const { draft, superseded } = inserted;
       if (superseded) await discardFiles([superseded.objectKey]);
+      // A person may have deleted the asset (or the sound) since it was checked, and its delete forgot its drafts before
+      // this one was stored: forget it now, so no pending draft is left that nothing can reach.
+      if ((await targets[target.assetType].servedKey(target.assetId, target.field, target.soundId)) === undefined) {
+        await forget(target.assetId, target.soundId ?? undefined);
+        throw new NotFoundError(`The ${target.assetType} of this media draft no longer exists`);
+      }
       return toMediaDraft(draft);
     },
 
@@ -214,10 +233,6 @@ export function createMediaDraftsService({ repository, objects, unitOfWork, regi
 
     pending: async (assetIds) => (await repository.listPending(assetIds)).map(toMediaDraft),
 
-    forget: async (assetId, soundId) => {
-      const gone = await repository.deleteFor(assetId, soundId);
-      // An accepted draft's file is the asset's file: the asset's own delete removes it.
-      await discardFiles(gone.filter((row) => row.status === 'pending').map((row) => row.objectKey));
-    },
+    forget,
   };
 }
