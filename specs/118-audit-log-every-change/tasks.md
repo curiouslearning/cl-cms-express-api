@@ -35,7 +35,7 @@ full run.
   actor, via, operation, path, records, status; `Location` id; 4xx, 5xx and reads not; bearer `via`; a listed
   operation not) and `audit-log.coverage.feature` (every documented write is recorded or listed; every listed
   operation exists). Existing scenarios that count entries narrowed by kind where needed.
-- [ ] T005 [US2] MCP registry port. `McpRegistryDeps.onWrite` (optional), called after a successful write call with the
+- [X] T005 [US2] MCP registry port. `McpRegistryDeps.onWrite` (optional), called after a successful write call with the
   tool, the user and the touched ids; not on errors or reads. Scenarios in `mcp.registry.service.feature`.
 - [ ] T006 [US2, US3] MCP wiring. `toolChangeRecorder(recorder)` (skips `NOT_RECORDED_TOOLS` and calls that touched
   nothing; service scenarios), wired in `buildCms`. The "every write tool" scenario checks one `change` entry per

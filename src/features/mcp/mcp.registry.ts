@@ -138,9 +138,22 @@ export interface McpRegistry {
   tools: () => readonly RegisteredTool[];
 }
 
+/** A write tool call that succeeded (Git Issue #118): the tool, its caller and the ids it reported through `ctx.touched`. */
+export interface McpWrite {
+  tool: string;
+  user: CurrentUser;
+  /** Asset ids first, then each named subject's ids, in the order recorded. */
+  ids: readonly string[];
+}
+
 export interface McpRegistryDeps {
   resolvePrincipal: PrincipalResolver;
   logger: Logger;
+  /**
+   * Git Issue #118: told of each write call that succeeded, and awaited before the tool answers (`buildCms` gives the
+   * audit log's change port, which never throws). Not told of reads, refusals or errors.
+   */
+  onWrite?: (write: McpWrite) => Promise<void>;
 }
 
 const NAME = /^[a-z][a-z0-9_]{0,63}$/;
@@ -205,7 +218,7 @@ function compile(tool: RegisteredTool): Entry {
   return { tool, listed: { name, title, description, inputSchema, outputSchema, annotations } };
 }
 
-export function createMcpRegistry({ resolvePrincipal, logger }: McpRegistryDeps): McpRegistry {
+export function createMcpRegistry({ resolvePrincipal, logger, onWrite }: McpRegistryDeps): McpRegistry {
   const entries = new Map<string, Entry>();
 
   /** One `mcp tool write` line per call of a tool that is not `requires: read`, failure included. Never the input, the email or a token. */
@@ -291,7 +304,13 @@ export function createMcpRegistry({ resolvePrincipal, logger }: McpRegistryDeps)
       }
       const touched: Touched = { assetIds: new Set(), subjects: new Map() };
       const result = await run(entry, ctx, input, touched);
-      if (entry.tool.requires !== 'read') logWrite(entry.tool, ctx, touched, result.isError !== true);
+      if (entry.tool.requires !== 'read') {
+        logWrite(entry.tool, ctx, touched, result.isError !== true);
+        if (result.isError !== true && onWrite) {
+          const ids = [...touched.assetIds, ...[...touched.subjects.values()].flatMap((set) => [...set])];
+          await onWrite({ tool: entry.tool.name, user: ctx.user, ids: [...new Set(ids)] });
+        }
+      }
       return result;
     },
   };
