@@ -383,7 +383,7 @@ Promote and demote are the old publish model (R-35).
 | `content-items.public-files.service.feature` | 5 | test | R-19 |
 | `content-items.repository.feature` | 10 (1 outline) | test, db | R-18, R-19, R-35 |
 | `content-items.service.feature` | 5 | test | R-35 |
-| `content-items.uploads.api.feature` | 50 (5 outlines) | test, db | R-18, R-42, R-05 (only an editor or an admin uploads; a contributor and any `upload` token get 403 before the body is read, Git Issue #83) |
+| `content-items.uploads.api.feature` | 50 (5 outlines) | test, db | R-18, R-42, R-05 (a contributor signed in gets 403 before the body is read; editors, admins and every `upload` token upload, Git Issue #83) |
 | `content-items.uploads.service.feature` | 8 (1 outline) | test | R-18 |
 
 ## 16. Previews (R-20) · 24 scenarios [auto]
@@ -893,7 +893,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-02 | §10 `auth.service`, `access.api` (contributors refused on editor-only operations); per-feature 403 scenarios; `contract.feature` (`x-roles`); `mcp.authorization.mcp.feature` |
 | R-03 | §8 `users.*` |
 | R-04 | §9 `mcp-tokens.*` (90-day end in `.service`, `.principal`, `.api`; unique hash in `.repository`); `mcp.guard.api`, `mcp.authenticate.service`; what `upload` allows: `library.audio.mcp`, `library.image.mcp`; the admin level (Git Issue #113): `mcp-tokens.principal.service`, `mcp.authorization.mcp`, `mcp.registry.service`, `mcp.errors.service`, and the REST 403 to an admin's `edit` token in `apps.admin.mcp`; a deactivated admin's token refused in `mcp.http.api` |
-| R-05 | `revisions.access.api`, `publishing.api` (publish and rebuild requests), `content-items.api` (promote, demote, previews), `content-items.delete.api`, `content-items.cleanup.api`, `mcp-tokens.api` (tokens and users), `auth.service`, `contract.feature`; `library.uitexts.review.api` (approving UI text needs a signed-in session); `library.media-drafts.api` (media draft accept and discard), `apps.activation.api` (activate and reload), `apps.service` and `apps.admin.mcp` (no token activation or first version), `content-items.uploads.api` (uploads need an editor), Git Issue #83 |
+| R-05 | `revisions.access.api`, `publishing.api` (publish and rebuild requests), `content-items.api` (promote, demote, previews), `content-items.delete.api`, `content-items.cleanup.api`, `mcp-tokens.api` (tokens and users), `auth.service`, `contract.feature`; `library.uitexts.review.api` (approving UI text needs a signed-in session); `library.media-drafts.api` (media draft accept and discard), `apps.activation.api` (activate and reload), `apps.service` and `apps.admin.mcp` (no token activation or first version), `content-items.uploads.api` (a contributor signed in cannot upload; tokens can), Git Issue #83 |
 | R-06 | §11 `languages.*` |
 | R-07 | §11 `languages.api`, `languages.service`, `languages.status.mcp`; §37 state machine |
 | R-08 | §11 `languages.api`, `languages.write.mcp`, `languages.tools.service`; `seed-language-from-template.service.feature`; template ports in phonics and library |

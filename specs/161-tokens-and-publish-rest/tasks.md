@@ -44,3 +44,9 @@ For each part the first scenario written shows a token changing what is served t
   fragment `83-prd.md`.
 - [X] T010 TESTSPEC: the new feature files' rows and the changed suites; fragment `83-testspec.md`.
 - [X] T011 Fix found by the branch's `npm run test:db`: `rollback.db.feature`'s failing-migration scenario counts the 43 migrations (0042 added one).
+
+## Phase 5: Review of the branch (CHANGES REQUESTED) and the restated upload decision
+
+- [X] T012 (A) Decision 1 restated: only a contributor's session is refused the upload; every token uploads as before
+  (an `upload` token whoever owns it, with a contributor's upload rules again); OpenAPI, `docs/mcp-tools.md`, PRD
+  (roles, R-04, R-05, R-18), DEVSPEC (6.3.1, 6.4, 16.1), TESTSPEC and `spec.md` follow.

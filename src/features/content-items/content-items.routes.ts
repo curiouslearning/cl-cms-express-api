@@ -1,6 +1,6 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { currentUser, EDITOR_ROLES, requireRole, requireSession } from '@/shared/auth/auth';
-import { ConflictError } from '@/shared/http/errors';
+import { ConflictError, ForbiddenError } from '@/shared/http/errors';
 import { parseMultipart } from '@/shared/http/multipart';
 import type { ContentItemsService } from './content-items.service';
 import type { Channel } from './content-items.types';
@@ -42,11 +42,19 @@ export function createContentItemsRouter(
   const editorOnly = requireRole(EDITOR_ROLES);
   // Promotion and demotion release content to learners: bearer (MCP) tokens get 403 here (spec 024, CLT-182).
   const sessionOnly = requireSession();
+  const noSignedInContributor: RequestHandler = (req, _res, next) => {
+    const user = currentUser(req);
+    if (user.credential === 'session' && user.role === 'contributor') {
+      throw new ForbiddenError('A contributor signed in to the CMS cannot upload: an editor or an admin uploads, or a game developer with an upload token');
+    }
+    next();
+  };
 
-  // Git Issue #83 (decided 22 Dec 2026): only an editor or an admin uploads, with a session or a token (an `upload`
-  // token acts as a contributor, so it is refused), checked before the body is read. Extraction into the public content
-  // store at upload time stays, an accepted risk. The file streams to a temp file.
-  router.post('/', editorOnly, async (req, res) => {
+  // Git Issue #83 (decided 22 Dec 2026): a contributor signed in to the CMS no longer uploads (403, before the body is
+  // read); editors and admins do, and so does any token (an `upload` token, whoever owns it, acting as a contributor, so
+  // game developers' tokens keep working). Extraction into the public content store at upload time stays, an accepted
+  // risk. The file streams to a temp file.
+  router.post('/', noSignedInContributor, async (req, res) => {
     // Claim the Idempotency-Key before reading the body, so a racing retry never stores a second file.
     const header = req.header('idempotency-key');
     const claim = header === undefined ? undefined : await uploads.begin(idempotencyKeySchema.parse(header), currentUser(req).email);

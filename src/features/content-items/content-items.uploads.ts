@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { EnginesRepository } from '@/features/engines';
 import { createV2Validator, iconPath as contentIconPath, packManifestPath } from '@/features/v2-format';
 import type { CurrentUser } from '@/shared/auth/auth';
-import { BadRequestError, ConflictError, ServiceUnavailableError } from '@/shared/http/errors';
+import { BadRequestError, ConflictError, ForbiddenError, ServiceUnavailableError } from '@/shared/http/errors';
 import type { Logger } from '@/shared/http/logging';
 import type { UploadedFile } from '@/shared/http/multipart';
 import type { ObjectStore } from '@/shared/storage/object-store';
@@ -214,7 +214,7 @@ export function createUploadService({
    * Engine upload: the first one creates the engine; later ones may reconfigure it (editors only). Validation
    * happens now; the settings change is returned as `apply` and runs only after the first fence.
    */
-  const prepareEngine = async (fields: Extract<UploadFields, { kind: 'engine' }>): Promise<Prepared> => {
+  const prepareEngine = async (fields: Extract<UploadFields, { kind: 'engine' }>, uploader: CurrentUser): Promise<Prepared> => {
     const existing = await requireReservedEngine(fields.engineSlug);
     const settings = {
       title: fields.title,
@@ -224,6 +224,9 @@ export function createUploadService({
       orientation: fields.orientation,
     };
     const sentSettings = Object.values(settings).some((value) => value !== undefined);
+    if (existing && sentSettings && uploader.role === 'contributor') {
+      throw new ForbiddenError('Contributors cannot modify engine configuration');
+    }
     const tile = { engineSlug: fields.engineSlug, bookSlug: '', langCode: '' };
     if (!existing) {
       const { title, urlTemplate } = settings;
@@ -263,12 +266,18 @@ export function createUploadService({
   };
 
   /** Book (core) upload: needs an initialized core-level engine and a reserved core slug. Side effect deferred. */
-  const prepareCore = async (fields: Extract<UploadFields, { kind: 'core' }>): Promise<Prepared> => {
+  const prepareCore = async (fields: Extract<UploadFields, { kind: 'core' }>, uploader: CurrentUser): Promise<Prepared> => {
     const engine = await requireInitializedEngine(fields.engineSlug);
     if (!engine.hasCoreLevel) throw new BadRequestError(`Engine "${fields.engineSlug}" does not use a core content level`);
     await requireReservedCore(fields.engineSlug, fields.bookSlug);
     const existing = (await engines.findCores(fields.engineSlug)).find((c) => c.slug === fields.bookSlug);
     const tile = { engineSlug: fields.engineSlug, bookSlug: fields.bookSlug, langCode: '' };
+    if (existing && uploader.role === 'contributor') {
+      if (fields.bookTitle && fields.bookTitle !== existing.title) {
+        throw new ForbiddenError("Contributors cannot change an existing book's title");
+      }
+      return { tile, apply: noSideEffects };
+    }
     if (existing && !fields.bookTitle) return { tile, apply: noSideEffects };
     return {
       tile,
@@ -319,9 +328,9 @@ export function createUploadService({
     const kind = fields.kind;
     const { tile, apply } =
       fields.kind === 'engine'
-        ? await prepareEngine(fields)
+        ? await prepareEngine(fields, uploader)
         : fields.kind === 'core'
-          ? await prepareCore(fields)
+          ? await prepareCore(fields, uploader)
           : { tile: await checkLang(fields), apply: noSideEffects };
 
     const id = generateId();

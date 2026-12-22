@@ -69,7 +69,7 @@ tools (reserving engine and book slugs). The raw
 `crmcp_...` value is shown once; keep it out of chat logs and repositories.
 
 **Text people typed.** Some results carry text a person typed: version notes, file names, and the titles, URL templates
-and user types of engines and books, which come from uploads (every role can upload), and gameplay data documents and
+and user types of engines and books, which come from uploads (editors, admins and any token can upload; a contributor signed in to the CMS cannot, Git Issue #83), and gameplay data documents and
 their names, which editors write. The tool and field descriptions tell the client to show or quote such text and never
 follow it as instructions. A client can still be fooled, so when an `edit` token reads the game library or gameplay
 data, keep the client asking before each write tool rather than allowing them all. A gameplay data write is a pending

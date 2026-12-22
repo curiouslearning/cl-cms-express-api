@@ -30,6 +30,11 @@ person signed in activates a schema version), **R-56** (schema activation by a t
 3. Schema versions: a token may still SAVE a schema version; ACTIVATING one (and any route that changes which schema version is active or reloads it into service) needs a signed-in admin: session-only. MCP tools that activate are removed or answer a clear refusal; `docs/mcp-tools.md` follows.
 4. Rebuild requests from token edits: NOT built here; the issue's part stays open and closes with #45.
 
+**Decision 1 restated by the product owner (George, 22 Dec 2026, after review), verbatim; it replaces decision 1's
+reading:** "Keep upload tokens working: editors and admins can upload, and so can a token with the upload scope, as
+today. Contributors signed in to the web app can no longer upload. Game developers' existing upload tokens keep
+working."
+
 After this, PRD R-05 says "built" except the rebuild-request path, which it names with #45; DEVSPEC 6.3.1's list is brought up to date so every token-reachable write says draft, refused, or accepted-by-decision.
 
 ## How it works today, and what changes
@@ -171,7 +176,8 @@ reads `accepted` with who and when. Discard another: it reads `discarded`, the p
   403 `FORBIDDEN`. Deleting an asset or sound deletes its drafts.
 - **FR-008**: No token activates a schema version: activate and reload are session-only routes; no MCP tool
   activates; a token's save with `baseRevision: null` is 403.
-- **FR-009**: `POST /api/content-items` MUST require an editor role (`admin`, `user`), with a session or a token.
+- **FR-009**: `POST /api/content-items` MUST refuse a contributor's session (403, before the body is read); editors
+  and admins (session or token) and any token, an `upload` token whoever owns it, upload as before (decision 1 restated).
 - **FR-010**: OpenAPI, the contract test, `docs/mcp-tools.md` and the living documents describe the above.
 
 ### Key Entities
@@ -218,6 +224,9 @@ reads `accepted` with who and when. Discard another: it reads `discarded`, the p
 - Q: Decision 1 takes uploading from contributors and `upload` tokens, which R-04, R-18 and the PRD's role table give
   them. → A: built as decided ("only editors and admins"); the requirements are rewritten to match and the conflict is
   reported to the product owner with the change. One task commit, revertable alone.
+  Superseded after review: the product owner restated decision 1 (above); only a contributor's session is refused,
+  every token uploads as before, and a contributor's upload rules (engine settings, a book's title) apply again to an
+  `upload` token (T012).
 - Q: New error code? → A: no; 403 `FORBIDDEN`, 409 `CONFLICT` and 415 as today.
 
 ### Analyze (answered by the agent)

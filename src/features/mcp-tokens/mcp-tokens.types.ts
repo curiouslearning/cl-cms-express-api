@@ -1,7 +1,7 @@
 export const TOKEN_PERMISSIONS = ['upload', 'edit'] as const;
 /**
- * `upload` acts as a contributor (never above its owner): on REST, what a contributor may do (reads; since Git Issue
- * #83 an upload needs an editor, so an `upload` token no longer uploads packs); on MCP, the read tools and the `upload` tools (reserving engine and book slugs), and no other write tool:
+ * `upload` acts as a contributor (never above its owner): on REST, what a contributor may do (uploading packs and
+ * content); on MCP, the read tools and the `upload` tools (reserving engine and book slugs), and no other write tool:
  * library pictures, recordings and text stay editor-only, as on REST (spec 070). `edit` acts as an editor (never above
  * its owner) and also gets the write tools its owner's role allows. Neither reaches a session-only operation: publish,
  * rollback, promote or demote, user and token management, deletes and previews (spec 024, CLT-182, Git Issue #83).

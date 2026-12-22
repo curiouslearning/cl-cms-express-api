@@ -1,9 +1,9 @@
 Feature: Content uploads API
-  As a CMS editor or admin (Git Issue #83: a contributor no longer uploads)
+  As a CMS editor or admin, or a game developer with an upload token (Git Issue #83: a contributor signed in no longer uploads)
   I want to upload engine, book and language-pack ZIPs
   So that new content versions reach the inventory in development
 
-  Scenario: A contributor is refused before the body is read: only an editor or an admin uploads (Git Issue #83)
+  Scenario: A contributor signed in is refused before the body is read (Git Issue #83)
     Given I am signed in as a contributor
     And the content store holds "static/ping.txt"
     And the stores record their writes
@@ -18,8 +18,8 @@ Feature: Content uploads API
     And the error code should be "FORBIDDEN"
     And both stores should hold only what they held before
 
-  Scenario Outline: An upload token acts as a contributor, so it is refused whoever owns it (Git Issue #83)
-    Given I use a bearer "upload" token owned by "<owner>"
+  Scenario Outline: An upload token uploads, whoever owns it, and so does an editor's edit token (Git Issue #83, as before)
+    Given I use a bearer "<permission>" token owned by "<owner>"
     When I upload to "/api/content-items" with:
       | field        | value     |
       | kind         | lang      |
@@ -27,13 +27,14 @@ Feature: Content uploads API
       | langCode     | fr        |
       | file         | @zip      |
       | icon         | @png      |
-    Then the response status should be 403
-    And the error code should be "FORBIDDEN"
+    Then the response status should be 201
+    And the response field "item.uploadedBy" should equal "<owner>"
 
     Examples:
-      | owner                           |
-      | contributor@curiouslearning.org |
-      | editor@curiouslearning.org      |
+      | permission | owner                           |
+      | upload     | contributor@curiouslearning.org |
+      | upload     | editor@curiouslearning.org      |
+      | edit       | admin@curiouslearning.org       |
 
   Scenario: Uploading a language pack creates the next development version
     Given I am signed in as an editor
@@ -113,18 +114,6 @@ Feature: Content uploads API
     When I GET the icon of the uploaded item
     Then the response status should be 200
     And the response header "Content-Type" should be "image/png"
-
-  Scenario: An editor's edit token may upload (Git Issue #83: an upload token may not)
-    Given I use a bearer "edit" token owned by "editor@curiouslearning.org"
-    When I upload to "/api/content-items" with:
-      | field      | value |
-      | kind       | lang  |
-      | engineSlug | ftm   |
-      | langCode   | en    |
-      | file       | @zip  |
-      | icon       | @png  |
-    Then the response status should be 201
-    And the response field "item.uploadedBy" should equal "editor@curiouslearning.org"
 
   Scenario Outline: Language uploads follow the reservation rules
     Given I am signed in as an editor
@@ -310,6 +299,23 @@ Feature: Content uploads API
     Then the response status should be 400
     And the error message should mention "Reserve it before uploading"
 
+  Scenario: An upload token cannot change an initialized engine's settings (it acts as a contributor)
+    Given I use a bearer "upload" token owned by "contributor@curiouslearning.org"
+    When I upload to "/api/content-items" with:
+      | field       | value     |
+      | kind        | engine    |
+      | engineSlug  | ftm       |
+      | orientation | portrait  |
+      | file        | @zip      |
+    Then the response status should be 403
+    When I upload to "/api/content-items" with:
+      | field      | value  |
+      | kind       | engine |
+      | engineSlug | ftm    |
+      | file       | @zip   |
+    Then the response status should be 201
+    And the response field "item.version" should equal 3
+
   Scenario: Editors update only the settings they send
     Given I am signed in as an editor
     When I upload to "/api/content-items" with:
@@ -382,6 +388,26 @@ Feature: Content uploads API
       | file       | @zip     |
     Then the response status should be 201
     And the response field "item.bookTitle" should equal "the-bird"
+
+  Scenario: An upload token cannot rename an existing book (it acts as a contributor)
+    Given I use a bearer "upload" token owned by "contributor@curiouslearning.org"
+    When I upload to "/api/content-items" with:
+      | field      | value        |
+      | kind       | core         |
+      | engineSlug | crwp         |
+      | bookSlug   | the-cat      |
+      | bookTitle  | Another Name |
+      | file       | @zip         |
+    Then the response status should be 403
+    When I upload to "/api/content-items" with:
+      | field      | value   |
+      | kind       | core    |
+      | engineSlug | crwp    |
+      | bookSlug   | the-cat |
+      | bookTitle  | The Cat |
+      | file       | @zip    |
+    Then the response status should be 201
+    And the response field "item.version" should equal 2
 
   Scenario: Editors may rename a book with a new version
     Given I am signed in as an editor

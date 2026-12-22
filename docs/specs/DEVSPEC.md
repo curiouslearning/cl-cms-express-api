@@ -331,7 +331,7 @@ write a token can make, and how it is closed:
 
 | Writes a token can make | What changes | Reaches the apps | Closed by |
 |---|---|---|---|
-| Uploads (`POST /api/content-items`, an editor's or admin's `edit` token; an `upload` token is refused) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | The extracted files are public at once under their new item id; the version reaches devices once a language manifest pins it (section 39), at the next Publish | **Accepted by decision** (22 Dec 2026): the extraction at upload time stays; uploads need an editor or an admin (16.1) |
+| Uploads (`POST /api/content-items`, any token: an `upload` token whoever owns it, or an `edit` token) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | The extracted files are public at once under their new item id; the version reaches devices once a language manifest pins it (section 39), at the next Publish | **Accepted by decision** (22 Dec 2026): the extraction at upload time stays, and tokens keep uploading (game developers' `upload` tokens); only a contributor signed in to the CMS is refused (16.1) |
 | Version notes, slugs, engine settings, languages, language app changes (the language manifest, section 21) | CMS rows | At the next Publish (or never) | Publish |
 | Old-model manifests | CMS rows; no files written | Never | Not served |
 | Library text assets, snapshots, UI text import and translations, UI text recordings | CMS rows and UI text files | Never through Publish (UI text never reaches published files); a syllable's or sentence's text reaches a document only when it is saved or re-resolved | Not served |
@@ -358,11 +358,12 @@ One path stays **open**, left for the removal of the old publishing flow (Git Is
 |---|---|---|
 | `admin` | 2 | Everything |
 | `user` | 1 | Everything except user administration, admin-only game setup (schema apps, requirements writes) and other people's tokens |
-| `contributor` | 0 | Slug reservation, previews, reads (uploads need an editor since Git Issue #83) |
+| `contributor` | 0 | Uploads with a token only (signed in to the CMS, refused since Git Issue #83), slug reservation, previews, reads |
 
 A bearer token acts as `lowerRole(owner's current role, cap)`, where an `edit` token is capped at `user` and an
-`upload` token at `contributor` (`TOKEN_ROLE` in `src/features/mcp-tokens/mcp-tokens.principal.ts`), so an `upload`
-token no longer uploads packs (Git Issue #83): it reserves slugs through MCP and reads. An admin's edit
+`upload` token at `contributor` (`TOKEN_ROLE` in `src/features/mcp-tokens/mcp-tokens.principal.ts`). An `upload` token
+still uploads packs, whoever owns it (Git Issue #83, decided 22 Dec 2026: game developers' tokens keep working), with a
+contributor's upload rules; only a contributor signed in to the CMS is refused the upload. An admin's edit
 token therefore acts as `user` on REST and for every MCP tool but the admin ones. The principal also carries the
 owner's own role (`ownerRole`), read again on every request, and only MCP's `admin` level reads it (section 28.2, Git
 Issue #113): an admin's `edit` token may call the admin tools, and loses them as soon as its owner is demoted. A
@@ -1055,7 +1056,7 @@ Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
 
 | Method | Path | Roles | Session-only | Success | Errors |
 |---|---|---|---|---|---|
-| POST | `/` (multipart) | editor (Git Issue #83; an `upload` token acts as a contributor and is refused) | no | 201 new or 200 replay, `Location: /api/content-items/<id>`, `UploadResult` | 403 before the body is read; see 16.2 |
+| POST | `/` (multipart) | any, but a contributor's session (Git Issue #83: a token uploads, an `upload` token acting as a contributor) | no | 201 new or 200 replay, `Location: /api/content-items/<id>`, `UploadResult` | 403 for a contributor's session, before the body is read; see 16.2 |
 | GET | `/?kind&status&engineSlug&langCode` | any | no | 200 `ContentItem[]`, newest first | none |
 | GET | `/superseded` | any | no | 200 `{ scanned, freedBytes, items }` | none |
 | DELETE | `/superseded` | editor | yes | 204 | 403 |

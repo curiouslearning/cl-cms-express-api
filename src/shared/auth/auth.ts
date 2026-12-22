@@ -4,7 +4,7 @@ import { ForbiddenError, UnauthorizedError } from '@/shared/http/errors';
 /**
  * Three-tier permission model carried over from the CMS:
  * `admin` = everything incl. user management; `user` = everything except user management;
- * `contributor` = slug reservation and previews, read-only everywhere else (uploads need an editor since Git Issue #83).
+ * `contributor` = upload content, read-only everywhere else.
  */
 export const ROLES = ['admin', 'user', 'contributor'] as const;
 export type Role = (typeof ROLES)[number];
