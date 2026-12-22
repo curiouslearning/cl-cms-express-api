@@ -55,7 +55,7 @@ Each finding: its scenarios first and seen failing, then the code, one commit.
   in `apps.language-version.api.feature`.
 - [X] T014 [F6, low] `source` in a content's draft summaries; OpenAPI. Scenarios in `apps.drafts.api.feature` and
   `apps.language-version.service.feature`.
-- [ ] T015 DEVSPEC: the review's rules; fragment `docs/specs/changes/55-devspec.md`.
+- [X] T015 DEVSPEC: the review's rules; fragment `docs/specs/changes/55-devspec.md`.
 - [ ] T016 TESTSPEC: the changed rows; fragment `docs/specs/changes/55-testspec.md`.
 - [ ] T017 PRD: R-57's choice rule and pairings; fragment `docs/specs/changes/55-prd.md`.
 

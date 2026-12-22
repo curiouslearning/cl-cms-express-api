@@ -418,7 +418,9 @@ Every limited response carries `RateLimit-Limit`, `RateLimit-Remaining`, `RateLi
 JSON lines `{ time, level, msg, ...fields }` (`src/shared/http/logging.ts`). One `request completed` line per
 response: method, path without query, status, duration, user email, credential kind (5xx at `error`). Headers and
 query strings are never logged. Secrets are redacted: JWTs, `crmcp_` tokens, preview tokens in paths, any 32+
-character base64url run except UUIDs, and the sign-in `idToken` field.
+character base64url run except UUIDs, and the sign-in `idToken` field. The `tool` field keeps an MCP tool name however
+long (a tool name, `^[a-z][a-z0-9_]{0,63}$`; anything else in it is redacted as other text), so `mcp tool write`,
+`denied` and `failed` lines name the tool (Git Issue #55).
 
 An error is logged as `{ name, message }` (`errorFields`), and an `Error` placed in any field of a line the same way:
 the error handler's lines, MCP's `mcp tool failed`, the audit log's, revisions', the Home summary's and the start-up
@@ -934,13 +936,19 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
 - Media limits and types as in section 13.2 (audio only).
 - **Match across languages** (`library.match.ts`, R-57, Git Issue #55): `matchReferencesByKey(repository, sounds)`
   matches references of one language in another for a language version (19.3), reading each language's live registry
-  rows once. A letter, word, syllable or sentence matches the live row of the same type whose key has the source row's
-  slug (`<to>.<type>.<slug>` for `<from>.<type>.<slug>`): the key is assigned once and never rewritten, so a word or
-  sentence seeded from the template (12.2) keeps the template's slug after it is translated. A sound (no key) matches
-  the target letter's sound whose phoneme is the target phoneme, the letter and phoneme each matched by key (the
-  `sounds` port: phonics' `findSound` and `listSounds`, wired in `src/app.ts`). No match: missing, labelled with the
-  source row's text (a sound: `<letter> /<phoneme>/`); no source row of that type in the source language (unknown, of
-  another language, retired): missing with no label.
+  rows once (retired rows dropped in memory, as the read service does) and, when a sound is referenced, each language's
+  sounds once (the `sounds` port: phonics' `listSounds` of the language's live letters, wired in `src/app.ts`). A
+  letter, word, syllable or sentence matches the live row of the same type whose key has the source row's slug
+  (`<to>.<type>.<slug>` for `<from>.<type>.<slug>`): the key is assigned once and never rewritten, so a word or sentence
+  seeded from the template (12.2) keeps the template's slug after it is translated. A sound (no key) matches the target
+  letter's sound whose phoneme is the target phoneme, the letter and phoneme each matched by key. A key with a
+  collision suffix (`-2`, `-3`, …, from creation order) on either side, or a slug several live target rows share (the
+  slug without its suffix), is never matched by itself: the reference needs a choice, with the candidates (the target
+  rows of that type and slug, by key, with their texts; for a sound, the target sounds of the candidate letters and
+  phonemes). A filled reference carries the source and target texts; a caller's choice (`choices`) is taken as given
+  and labelled the same way. No candidate: missing, labelled with the source row's text (a sound: `<letter>
+  /<phoneme>/`, the phoneme without the slashes it may be written between); no source row of that type in the source
+  language (unknown, of another language, retired): missing with no label.
 - **Bulk import** (`library_upsert_assets`, MCP only, R-15): see section 28.5. One type per call, 1 to 500 items. A dry
   run (default) returns `{ created, changed, unchanged, conflicts, planHash }` and takes no locks. Apply needs
   `dryRun: false` and `expectedPlanHash`; it waits for the process gate (`MCP_UPSERT_CONCURRENCY` slots, FIFO, 15 s,
@@ -1225,7 +1233,7 @@ origin).
 | GET | `/:id/contents/:contentId/versions/:versionId` | any | 200 | 404 |
 | POST | `/:id/contents/:contentId/versions/prepare` `{schemaRevision, fromVersionId?}` | editor | 200 `{ok, issues, data, basedOnVersionId}` (stores nothing) | 404; 422 `SCHEMA_REVISION_UNKNOWN`, `CONTENT_VERSION_UNKNOWN` |
 | POST | `/:id/contents/:contentId/resolve` `{schemaRevision?}` | editor | 200 | 404; 422; 409 `CONTENT_VERSION_MISSING` |
-| POST | `/:id/contents/:contentId/language-version` `{langCode, name?, schemaRevision?, dryRun?, choices?}` (Git Issue #55) | editor (session or bearer) | 201 + `Location` the draft was stored; 200 nothing stored (something missing, or a dry run) | 400 same or unknown language, bad body; 404 unknown app or document, a proposed document; 409 `CONTENT_VERSION_MISSING`; 422 `CONTENT_INVALID` |
+| POST | `/:id/contents/:contentId/language-version` `{langCode, name?, schemaRevision?, dryRun?, choices?}` (Git Issue #55) | editor (session or bearer) | 201 + `Location` the draft was stored (a proposed document's: `?draft=true&schemaRevision=<n>`); 200 nothing stored (something missing or needing a choice, or a dry run) | 400 same or unknown language, bad body; 404 unknown app or document, a proposed document; 409 `CONTENT_VERSION_MISSING`; 422 `CONTENT_INVALID` |
 | PATCH | `/:id/contents/:contentId` `{name?, langCode?, data?, schemaRevision?, basedOnVersionId?}` | editor | 200 | 404; 400; 422; 409 |
 | DELETE | `/:id/contents/:contentId` | editor | 204 | 404; 403 a bearer token and a document that is not a proposed one |
 | POST | `/:id/contents/:contentId/versions/:versionId/accept` | editor, session only | 200 the content, showing its new live version | 400; 403 bearer token; 404; 409 `CONFLICT` not a pending draft; 422 `CONTENT_INVALID` |
@@ -1320,7 +1328,8 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   copies its draft; anyone with edit rights may delete it. Accepting its draft creates the content row (same id) and
   its first live version in one write. A proposal never blocks a person: a person's document may take its name, and
   accepting it is then 409 (the name is taken, nothing changes; the editor discards it); deleting its app deletes it
-  and its drafts in the same transaction. The views add `drafts` (the pending ones, by revision) and `proposed` to a
+  and its drafts in the same transaction. The views add `drafts` (the pending ones, by revision, each with its `source`
+  since Git Issue #55, so a client can say who wrote it) and `proposed` to a
   document and `draftStatus`, `reviewedBy`, `reviewedAt` to a version; `?draft=true` reads the pending draft. Not
   recorded in the audit log yet (section 40, Git Issue #118): `acceptDraft`, `discardDraft` and the draft-mode writes
   are where it would plug in.
@@ -1330,14 +1339,20 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   reference (`collectReferences`) is filled with `choices`' target for its `type:sourceId` (up to 1000, each for every
   reference to that item; a choice naming no reference is ignored), else the `matchReferences` port's match (14.2).
   The answer `LanguageVersionResult`: source content and version, `langCode`, `name` (default the source's),
-  `schemaRevision`, `schemaVersion`, `references`, `filled`, `missing` (`path`, `type`, `sourceId`, `label`, in
-  document order), `missingByType` (every kind), `ready`, `dryRun`, `content`. With anything missing nothing is stored
-  (200, `content` null). Otherwise the filled document is validated and resolved in the target language as a save is
-  (422), a dry run stops there (200), and a pending draft is stored, `source: "generated"`, by the caller, for every
-  credential (a session too): of the app's document with that name in the target language (`basedOnVersionId` its
-  live version for the revision, or null; it supersedes that document's pending draft), else of the proposed
-  document with that name there (the same id), else of a new proposed document (201, `content` the document showing
-  the draft). The draft follows the draft rules above. No migration: `app_content_drafts.source` is text.
+  `schemaRevision`, `schemaVersion`, `references`, `filled`, `matched` (`path`, `type`, `sourceId`, `targetId`,
+  `label`, `targetLabel`, `chosen`, in document order: every pairing, for the reviewer), `missing` (`path`, `type`,
+  `sourceId`, `label`, in document order), `missingByType` (every kind), `needsChoice` (`path`, `type`, `sourceId`,
+  `label`, `candidates`, in document order), `ready` (nothing missing and nothing needing a choice), `dryRun`,
+  `pendingDraft` (the target document's draft waiting for review for the revision: `id`, `createdBy`, `createdAt`,
+  `source`; null when none, on every answer), `supersededDraftId` (the pending draft a stored draft replaced, else
+  null) and `content`. With anything missing or needing a choice nothing is stored (200, `content` null). Otherwise the
+  filled document is validated and resolved in the target language as a save is (422), a dry run stops there (200), and
+  a pending draft is stored, `source: "generated"`, by the caller, for every credential (a session too): of the app's
+  document with that name in the target language (`basedOnVersionId` its live version for the revision, or null; it
+  supersedes that document's pending draft), else of the proposed document with that name there (the same id), else of
+  a new proposed document (201, `content` the document showing the draft; `Location` the document, or for a proposed
+  one its draft's address `…?draft=true&schemaRevision=<n>`). The draft follows the draft rules above. No migration:
+  `app_content_drafts.source` is text.
 - **References**: `{type, id}` values at reference nodes. Each is projected in the document's language through the
   `projectReferences` port, which `src/app.ts` composes by kind: phonics for graphemes, words and sounds, the library
   for syllables and sentences (section 14.2); a kind outside `REFERENCE_KINDS` is an error naming it, before either
