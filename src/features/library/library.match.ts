@@ -14,9 +14,8 @@ export interface SoundRow {
   phonemeId: string;
 }
 
-/** What the match needs of phonics' sounds (wired in src/app.ts from phonics' repository). */
+/** What the match needs of phonics' sounds (wired in src/app.ts from phonics' repository): the sounds of letters. */
 export interface SoundsPort {
-  find: (id: string) => Promise<SoundRow | undefined>;
   ofGraphemes: (graphemeIds: readonly string[]) => Promise<SoundRow[]>;
 }
 
@@ -29,14 +28,18 @@ interface Registry {
   byKey: Map<string, LibraryAssetRecord>;
 }
 
+// Retired rows are dropped in memory, as the library's read service does (a live-only query is a follow-up).
 const registryOf = async (repository: Pick<LibraryRepository, 'listAssets'>, languageCode: string): Promise<Registry> => {
   const live = (await repository.listAssets(languageCode)).filter((row) => row.retiredAt === null);
   return { byId: new Map(live.map((row) => [row.id, row])), byKey: new Map(live.map((row) => [row.key, row])) };
 };
 
+/** The live letters of a registry. */
+const lettersOf = (registry: Registry): string[] => [...registry.byId.values()].filter((row) => row.assetType === 'grapheme').map((row) => row.id);
+
 /**
- * Matches references of language `from` in language `to`, keyed `type:id`: each language's live registry is read
- * once. A sound reads its row and its target letter's sounds through the port.
+ * Matches references of language `from` in language `to`, keyed `type:id`. Each language's live registry is read
+ * once and, when a sound is referenced, each language's sounds once (by its live letters).
  */
 export const matchReferencesByKey =
   (repository: Pick<LibraryRepository, 'listAssets'>, sounds: SoundsPort) =>
@@ -44,6 +47,10 @@ export const matchReferencesByKey =
     const out = new Map<string, ReferenceMatch>();
     if (refs.length === 0) return out;
     const [source, target] = await Promise.all([registryOf(repository, from), registryOf(repository, to)]);
+    const [sourceSounds, targetSounds] = refs.some((ref) => ref.type === 'sound')
+      ? await Promise.all([sounds.ofGraphemes(lettersOf(source)), sounds.ofGraphemes(lettersOf(target))])
+      : [[], []];
+    const soundById = new Map(sourceSounds.map((s) => [s.id, s]));
 
     /** The source row of a type and its target row of the same slug (undefined when there is none). */
     const pair = (type: string, id: string): { from?: LibraryAssetRecord; to?: LibraryAssetRecord | undefined } => {
@@ -54,8 +61,8 @@ export const matchReferencesByKey =
       return { from: row, to: target.byKey.get(`${to}.${type}.${row.key.slice(prefix.length)}`) };
     };
 
-    const matchSound = async (id: string): Promise<ReferenceMatch> => {
-      const sound = await sounds.find(id);
+    const matchSound = (id: string): ReferenceMatch => {
+      const sound = soundById.get(id);
       const letter = sound && pair('grapheme', sound.graphemeId);
       const phoneme = sound && pair('phoneme', sound.phonemeId);
       if (!letter?.from || !phoneme?.from) return { missing: true, label: null };
@@ -63,7 +70,7 @@ export const matchReferencesByKey =
       const targetLetter = letter.to;
       const targetPhoneme = phoneme.to;
       if (!targetLetter || !targetPhoneme) return { missing: true, label };
-      const found = (await sounds.ofGraphemes([targetLetter.id])).find((s) => s.phonemeId === targetPhoneme.id);
+      const found = targetSounds.find((s) => s.graphemeId === targetLetter.id && s.phonemeId === targetPhoneme.id);
       return found ? { id: found.id } : { missing: true, label };
     };
 
@@ -71,7 +78,7 @@ export const matchReferencesByKey =
       const key = `${type}:${id}`;
       if (out.has(key)) continue;
       if (type === 'sound') {
-        out.set(key, await matchSound(id));
+        out.set(key, matchSound(id));
         continue;
       }
       const { from: row, to: match } = pair(type, id);

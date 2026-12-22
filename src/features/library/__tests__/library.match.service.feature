@@ -60,3 +60,21 @@ Feature: Match a library reference in another language by its library key (Git I
     When I match "sound a-a, sound unknown" from "en" to "fr"
     Then "sound a-a" should be missing with the label "a /a/"
     And "sound unknown" should be missing with no label
+
+  Scenario: Several sounds are matched with one read of each language's sounds
+    Given the grapheme "a" in "en" as "a"
+    And the grapheme "b" in "en" as "b"
+    And the phoneme "a" in "en" as "/a/"
+    And the phoneme "b" in "en" as "/b/"
+    And the sound "a-a" of "a" with "/a/"
+    And the sound "b-b" of "b" with "/b/"
+    And the grapheme "a" in "fr" as "fr-a"
+    And the grapheme "b" in "fr" as "fr-b"
+    And the phoneme "a" in "fr" as "fr-/a/"
+    And the phoneme "b" in "fr" as "fr-/b/"
+    And the sound "fr-a-a" of "fr-a" with "fr-/a/"
+    And the sound "fr-b-b" of "fr-b" with "fr-/b/"
+    When I match "sound a-a, sound b-b, sound a-a" from "en" to "fr"
+    Then "sound a-a" should match "fr-a-a"
+    And "sound b-b" should match "fr-b-b"
+    And the sounds should have been read 2 times

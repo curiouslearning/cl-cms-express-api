@@ -13,12 +13,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let ids: Map<string, string>;
   let matched: Map<string, ReferenceMatch>;
   let n = 0;
+  let soundReads = 0;
 
   beforeEach(() => {
     registry = createMockRegistry();
     sounds = [];
     ids = new Map([['unknown', UNKNOWN]]);
     n = 0;
+    soundReads = 0;
   });
 
   const nextId = (): string => {
@@ -61,8 +63,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I match "(.*)" from "(.*)" to "(.*)"$/, async (list: string, from: string, to: string) => {
     const match = matchReferencesByKey(registry.repository, {
-      find: (id) => Promise.resolve(sounds.find((s) => s.id === id)),
-      ofGraphemes: (graphemeIds) => Promise.resolve(sounds.filter((s) => graphemeIds.includes(s.graphemeId))),
+      ofGraphemes: (graphemeIds) => {
+        soundReads += 1;
+        return Promise.resolve(sounds.filter((s) => graphemeIds.includes(s.graphemeId)));
+      },
     });
     matched = await match(from, to, refsOf(list) as Parameters<typeof match>[2]);
   });
@@ -73,6 +77,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^"(.*)" should be missing with the label "(.*)"$/, (item: string, label: string) => {
     expect(matchOf(item)).toEqual({ missing: true, label });
+  });
+
+  then(/^the sounds should have been read (\d+) times$/, (times: string) => {
+    expect(soundReads).toBe(Number(times));
   });
 
   then(/^"(.*)" should be missing with no label$/, (item: string) => {
