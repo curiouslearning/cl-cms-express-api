@@ -1,5 +1,5 @@
 Feature: Reading the audit log through the API (Git Issue #63)
-  Signed-in admins (a session; a bearer token is refused) read the audit log a page at a time, newest first, narrowed by kind and time. Nothing edits or deletes an
+  Signed-in admins (a session; a bearer token is refused) read the audit log a page at a time, newest first, narrowed by kind, time and record (#118). Nothing edits or deletes an
   entry: the log has no write route.
 
   Background:
@@ -18,7 +18,7 @@ Feature: Reading the audit log through the API (Git Issue #63)
       """
       { "total": 3, "limit": 50, "offset": 0 }
       """
-    And the response field "items.0" should equal { "id": "e3", "kind": "rollback", "outcome": "succeeded", "at": "2026-12-19T10:00:00.000Z", "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" }, "revision": 3, "rollbackOf": 1, "languages": ["es"], "manifests": [], "reason": null }
+    And the response field "items.0" should equal { "id": "e3", "kind": "rollback", "outcome": "succeeded", "at": "2026-12-19T10:00:00.000Z", "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" }, "revision": 3, "rollbackOf": 1, "languages": ["es"], "manifests": [], "reason": null, "change": null }
 
   Scenario: A page of the log
     Given I am signed in as an admin
@@ -53,7 +53,21 @@ Feature: Reading the audit log through the API (Git Issue #63)
       | not a date-time    | from=yesterday                                        |
       | from after to      | from=2026-12-20T00:00:00.000Z&to=2026-12-19T00:00:00Z |
       | limit too large    | limit=201                                             |
+      | empty record       | record=                                               |
       | negative offset    | offset=-1                                             |
+
+  Scenario: Narrowed to one record: the entries whose records include it, change entries with what they changed (#118)
+    Given the audit log holds:
+      | id | kind   | outcome   | at                       | operation               | records |
+      | c1 | change | succeeded | 2026-12-20T09:00:00.000Z | PATCH /api/words/{id}   | w1      |
+      | c2 | change | succeeded | 2026-12-20T10:00:00.000Z | DELETE /api/words/{id}  | w2      |
+    And I am signed in as an admin
+    When I GET "/api/audit-log?record=w1"
+    Then the response status should be 200
+    And the response field "items" should be a list whose "id" values are "c1"
+    And the response field "items.0.change" should equal { "via": "session", "operation": "PATCH /api/words/{id}", "path": "/api/words/w1", "records": ["w1"], "status": 200 }
+    When I GET "/api/audit-log?kind=change"
+    Then the response field "items" should be a list whose "id" values are "c2, c1"
 
   Scenario Outline: Only admins read the log (<role>)
     Given I am signed in as <role>

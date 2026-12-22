@@ -40,12 +40,35 @@ Feature: Recording and reading the audit log (Git Issue #63)
           { "id": "e-2", "kind": "rollback", "outcome": "failed", "at": "2026-12-19T10:05:00.000Z",
             "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" },
             "revision": null, "rollbackOf": 1, "languages": [], "manifests": [],
-            "reason": { "code": "ROLLBACK_TARGET_LIVE", "message": "Revision 1 is already live" } },
+            "reason": { "code": "ROLLBACK_TARGET_LIVE", "message": "Revision 1 is already live" }, "change": null },
           { "id": "e-1", "kind": "publish", "outcome": "succeeded", "at": "2026-12-19T10:00:00.000Z",
             "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" },
             "revision": 4, "rollbackOf": null, "languages": ["en", "es"],
-            "manifests": [{ "langCode": "es", "manifestId": "m-es", "version": 7 }], "reason": null }
+            "manifests": [{ "langCode": "es", "manifestId": "m-es", "version": 7 }], "reason": null, "change": null }
         ],
         "total": 2, "limit": 50, "offset": 0 }
       """
     And the "rollback" list of 50 from 0 should hold "e-2" of 1
+
+  Scenario: A change is stored as a succeeded change entry and listed with what it changed (#118)
+    Given an audit log service whose next id is "c-1"
+    When the editor's change "PATCH /api/words/{id}" of "w1" through a session is recorded
+    Then the list of 50 from 0 should be:
+      """
+      { "items": [
+          { "id": "c-1", "kind": "change", "outcome": "succeeded", "at": "2026-12-22T09:00:00.000Z",
+            "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" },
+            "revision": null, "rollbackOf": null, "languages": [], "manifests": [], "reason": null,
+            "change": { "via": "session", "operation": "PATCH /api/words/{id}", "path": "/api/words/w1", "records": ["w1"], "status": 200 } }
+        ],
+        "total": 1, "limit": 50, "offset": 0 }
+      """
+    And the waits between tries should be "none"
+
+  Scenario: A change the store keeps refusing goes whole to the error log after three tries (#118)
+    Given an audit log service whose next id is "c-1"
+    And the store fails 3 times
+    When the editor's change "PATCH /api/words/{id}" of "w1" through a session is recorded
+    Then recording should have resolved
+    And the store should have been asked 3 times
+    And the error log should have "audit entry not recorded" with the change "c-1"

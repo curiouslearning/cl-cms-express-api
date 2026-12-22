@@ -459,11 +459,16 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
         languages: ['es'],
         manifests: [],
         reason: row['outcome'] === 'failed' ? { code: 'MISSING_FILES', message: 'A file is missing' } : null,
-        via: null,
-        operation: null,
-        path: null,
-        status: null,
-        records: [],
+        // #118: a `change` row names its operation and records (a session's change of `/api/words/<first record>`).
+        ...(row['kind'] === 'change'
+          ? {
+              via: 'session' as const,
+              operation: row['operation'] ?? '',
+              path: `/api/words/${(row['records'] ?? '').split(', ')[0] ?? ''}`,
+              status: 200,
+              records: (row['records'] ?? '').split(', '),
+            }
+          : { via: null, operation: null, path: null, status: null, records: [] }),
       });
     }
   });

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { errorFields, type Logger } from '@/shared/http/logging';
 import type { AuditEntryFilter, AuditEntryRecord, AuditLogRepository } from './audit-log.repository';
-import type { AuditActor, AuditEntry, AuditEntryList, AuditKind, AuditManifestRef, AuditOutcome, AuditReason } from './audit-log.types';
+import type { AuditActor, AuditChange, AuditEntry, AuditEntryList, AuditKind, AuditManifestRef, AuditOutcome, AuditReason } from './audit-log.types';
 
 /** How many times `record` tries to store an entry before it writes it to the error log instead. */
 export const RECORD_ATTEMPTS = 3;
@@ -24,6 +24,13 @@ export interface AuditEntryInput {
   reason: AuditReason | null;
 }
 
+/** A change through REST or MCP (#118): stored as a `change` entry, outcome `succeeded`. */
+export interface AuditChangeInput extends AuditChange {
+  /** When the change answered. */
+  at: Date;
+  actor: AuditActor;
+}
+
 /**
  * The port other features call (revisions; promote and demote through `buildCms`, #122). It never throws: an entry the store
  * refuses three times goes to the error log whole, so the action that called it is never undone or half done by it.
@@ -32,7 +39,12 @@ export interface AuditRecorder {
   record: (input: AuditEntryInput) => Promise<void>;
 }
 
-export interface AuditLogService extends AuditRecorder {
+/** #118: the port the REST mounts and the MCP registry's `onWrite` are given; the same tries and error-log fallback. */
+export interface AuditChangeRecorder {
+  recordChange: (input: AuditChangeInput) => Promise<void>;
+}
+
+export interface AuditLogService extends AuditRecorder, AuditChangeRecorder {
   /** One page of entries, newest first. */
   list: (query: AuditEntryFilter & { limit: number; offset: number }) => Promise<AuditEntryList>;
 }
@@ -57,6 +69,10 @@ const toEntry = (row: AuditEntryRecord): AuditEntry => ({
   languages: row.languages,
   manifests: row.manifests,
   reason: row.reason,
+  change:
+    row.kind === 'change' && row.via !== null && row.operation !== null
+      ? { via: row.via, operation: row.operation, path: row.path, records: row.records, status: row.status }
+      : null,
 });
 
 /** The `change` columns of an entry of another kind (#118). */
@@ -65,22 +81,44 @@ const NO_CHANGE = { via: null, operation: null, path: null, status: null, record
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createAuditLogService({ repository, logger, newId = randomUUID, delay = wait }: AuditLogServiceDeps): AuditLogService {
-  return {
-    record: async ({ actor, ...input }) => {
-      const row: AuditEntryRecord = { id: newId(), ...input, actorUserId: actor.userId, actorEmail: actor.email, ...NO_CHANGE };
-      let failure: unknown;
-      for (let attempt = 0; attempt < RECORD_ATTEMPTS; attempt += 1) {
-        try {
-          await repository.append(row);
-          return;
-        } catch (error: unknown) {
-          failure = error;
-        }
-        const backoff = RECORD_BACKOFF_MS[attempt];
-        if (backoff !== undefined) await delay(backoff);
+  /** Tries `append` up to three times; after the third failure the whole entry goes to the error log. Never throws. */
+  const store = async (row: AuditEntryRecord): Promise<void> => {
+    let failure: unknown;
+    for (let attempt = 0; attempt < RECORD_ATTEMPTS; attempt += 1) {
+      try {
+        await repository.append(row);
+        return;
+      } catch (error: unknown) {
+        failure = error;
       }
-      logger.error(NOT_RECORDED_MESSAGE, { entry: { ...row, at: row.at.toISOString() }, ...errorFields(failure, false) });
-    },
+      const backoff = RECORD_BACKOFF_MS[attempt];
+      if (backoff !== undefined) await delay(backoff);
+    }
+    logger.error(NOT_RECORDED_MESSAGE, { entry: { ...row, at: row.at.toISOString() }, ...errorFields(failure, false) });
+  };
+
+  return {
+    record: ({ actor, ...input }) => store({ id: newId(), ...input, actorUserId: actor.userId, actorEmail: actor.email, ...NO_CHANGE }),
+
+    recordChange: ({ at, actor, via, operation, path, records, status }) =>
+      store({
+        id: newId(),
+        kind: 'change',
+        outcome: 'succeeded',
+        at,
+        actorUserId: actor.userId,
+        actorEmail: actor.email,
+        revision: null,
+        rollbackOf: null,
+        languages: [],
+        manifests: [],
+        reason: null,
+        via,
+        operation,
+        path,
+        status,
+        records,
+      }),
 
     list: async ({ limit, offset, ...filter }) => {
       const page = await repository.findPage({ limit, offset, ...filter });

@@ -82,6 +82,48 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     });
   });
 
+  when(/^the editor's change "(.*)" of "(.*)" through a session is recorded$/, async (operation: string, record: string) => {
+    await service.recordChange({
+      at: new Date('2026-12-22T09:00:00.000Z'),
+      actor: EDITOR,
+      via: 'session',
+      operation,
+      path: `/api/words/${record}`,
+      records: [record],
+      status: 200,
+    });
+    resolved = true;
+  });
+
+  and(/^the error log should have "(.*)" with the change "(.*)"$/, (msg: string, id: string) => {
+    expect(errors).toEqual([
+      {
+        msg,
+        fields: {
+          entry: {
+            id,
+            kind: 'change',
+            outcome: 'succeeded',
+            at: '2026-12-22T09:00:00.000Z',
+            actorUserId: EDITOR.userId,
+            actorEmail: EDITOR.email,
+            revision: null,
+            rollbackOf: null,
+            languages: [],
+            manifests: [],
+            reason: null,
+            via: 'session',
+            operation: 'PATCH /api/words/{id}',
+            path: '/api/words/w1',
+            status: 200,
+            records: ['w1'],
+          },
+          err: { name: 'Error', message: 'the database went away' },
+        },
+      },
+    ]);
+  });
+
   then('recording should have resolved', () => {
     expect(resolved).toBe(true);
   });

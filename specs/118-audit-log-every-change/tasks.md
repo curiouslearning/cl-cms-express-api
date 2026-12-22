@@ -24,7 +24,7 @@ full run.
 
 ## Phase 2: Service and route
 
-- [ ] T003 [US1, US4] `recordChange` in the service (tries and error log like `record`), `change` in the answer,
+- [X] T003 [US1, US4] `recordChange` in the service (tries and error log like `record`), `change` in the answer,
   `record` in the query, `docs/openapi.yaml` (`record` parameter, `change` kind, `AuditChange`). Scenarios in
   `audit-log.service.feature` and `audit-log.api.feature`.
 

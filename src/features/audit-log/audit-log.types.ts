@@ -58,6 +58,8 @@ export interface AuditEntry {
   languages: string[];
   manifests: AuditManifestRef[];
   reason: AuditReason | null;
+  /** `change` entries only (#118); null for the other kinds. */
+  change: AuditChange | null;
 }
 
 /** One page of the audit log, newest first; `total` counts every entry the filter matches. */
