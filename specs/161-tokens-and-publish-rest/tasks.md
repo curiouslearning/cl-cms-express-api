@@ -39,7 +39,7 @@ For each part the first scenario written shows a token changing what is served t
 
 ## Phase 4: Living documents (fragments in `docs/specs/changes/`)
 
-- [ ] T008 DEVSPEC: 6.3, 6.3.1, 6.4, 8.2, 13, 14, 16.1, 19, 28.5, 33; fragment `83-devspec.md`.
+- [X] T008 DEVSPEC: 6.3, 6.3.1, 6.4, 8.2, 13, 14, 16.1, 19, 28.5, 33; fragment `83-devspec.md`.
 - [ ] T009 PRD: R-04, R-05, R-15, R-18, R-22, R-23, R-38, R-56, new R-57, the roles table and the traceability rows;
   fragment `83-prd.md`.
 - [ ] T010 TESTSPEC: the new feature files' rows and the changed suites; fragment `83-testspec.md`.
