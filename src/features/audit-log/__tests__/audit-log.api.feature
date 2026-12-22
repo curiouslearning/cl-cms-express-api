@@ -79,6 +79,21 @@ Feature: Reading the audit log through the API (Git Issue #63)
     Then the response field "total" should equal 1
     And the response field "items.0.change.operation" should equal "PUT /api/languages/{code}/apps/order"
 
+  Scenario: A change to a person keeps their user id, never their email (review of #118)
+    Given I am signed in as an admin
+    When I send POST "/api/users" with the body { "email": "new.person@curiouslearning.org", "role": "contributor" }
+    Then the response status should be 201
+    When I send PATCH "/api/users/new.person@curiouslearning.org" with the body { "role": "user" }
+    Then the response status should be 200
+    When I send DELETE "/api/users/new.person@curiouslearning.org" with the body {}
+    Then the response status should be 204
+    And every change entry should name "new.person@curiouslearning.org" by their user id
+    When I GET "/api/audit-log?kind=change"
+    Then the response field "total" should equal 3
+    And the response field "items.0.change.path" should equal "/api/users/{email}"
+    And the response field "items.2.change.path" should equal "/api/users"
+    And the response body should not contain "new.person"
+
   Scenario Outline: Only admins read the log (<role>)
     Given I am signed in as <role>
     When I GET "/api/audit-log"

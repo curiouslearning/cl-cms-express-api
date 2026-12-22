@@ -66,7 +66,7 @@ full run.
 - [X] T013 [MEDIUM] A hung store cannot hold an answer for long: each try gives up after `RECORD_TRY_TIMEOUT_MS`
   (2 s) and counts as a failed try, so the most a write's answer waits is 3 × 2 s plus the 0.2 s and 1 s waits
   (7.2 s), then the entry goes to the error log. Scenario: a store that never answers.
-- [ ] T014 [MEDIUM] No other person's email is kept. For `POST /api/users`, `PATCH` and `DELETE /api/users/{email}` the
+- [X] T014 [MEDIUM] No other person's email is kept. For `POST /api/users`, `PATCH` and `DELETE /api/users/{email}` the
   entry's path is the contract's (`/api/users/{email}`) and its records are the person's user id (users keep their id,
   spec 037), never the email. Scenario: the entry holds no email but the actor's.
 - [ ] T015 [LOW] Which token: `change.tokenId`, the token's id (never its value), for a bearer change on REST and an
