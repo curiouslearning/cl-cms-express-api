@@ -1,0 +1,44 @@
+# Tasks: Tokens can't change app-facing content without a person, the rest of #83 (API)
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md). Issue #83. Tests are not optional (constitution III): each task
+writes its scenarios first and sees them fail, then implements. One commit per task (constitution VIII), fast mode.
+For each part the first scenario written shows a token changing what is served today.
+
+## Phase 1: Schema activation is a person's act (decision 3)
+
+- [ ] T001 [US4] No MCP tool activates a schema version: `apps_activate_schema_version` removed, `apps_create` takes
+  no `definition`, and a token's save of an app's first version (`baseRevision` null) is 403 in the schema versions
+  service. Scenarios: the admin tools' MCP feature (first: an admin's token activates a version today) and the
+  schema versions service feature; the tool counts and `docs/mcp-tools.md` follow.
+- [ ] T002 [US4] `POST /api/apps/:id/schema/versions/:revision/activate` and `POST /api/apps/:id/schema/reload` are
+  session-only (before the role); `docs/openapi.yaml` `cookieAuth` only. API scenarios (a bearer is refused with the
+  session message).
+
+## Phase 2: Library media drafts (decision 2)
+
+- [ ] T003 [US1] [US2] Storage: `library_media_drafts` (`library.schema.ts`), migration `0042_library-media-drafts`
+  with its guarded down and its `docs/migrations.md` row; the rollback and script database scenarios name the new
+  head; content copy leaves the table behind; repository interface, mock and Postgres under one contract
+  (`library.media-drafts.repository.feature`).
+- [ ] T004 [US1] [US2] [US3] Rules: the media drafts service (propose, supersede, accept in one unit with the
+  registry, discard, file, pending, forget), the phonics targets on the batch writer (new `updateGraphemeSounds`,
+  repository contract scenario) and the text asset targets. Scenarios in `library.media-drafts.service.feature`.
+- [ ] T005 [US1] [US2] [US3] REST: a bearer's PUT of a picture or recording is a draft (202); a bearer's remove of a
+  served file and delete of an asset or sound with one are 403; drafts go with their asset; accept, discard and the
+  draft's file under `/api/library/media-drafts`; `mediaDrafts` in the asset detail; `docs/openapi.yaml`. Scenarios
+  in `library.media-drafts.api.feature` (first: a bearer's new word recording is served at once today).
+- [ ] T006 [US1] [US3] MCP: the set tools write drafts and say so, the remove and delete tools never remove a served
+  file, `library_get_asset` lists `mediaDrafts`; the MCP features whose token writes were live are updated;
+  `docs/mcp-tools.md`.
+
+## Phase 3: Uploads need an editor role (decision 1)
+
+- [ ] T007 [US5] `POST /api/content-items` needs `admin` or `user` (session or token), refused before the body is
+  read; `docs/openapi.yaml` `x-roles`. Scenario first: a contributor's `upload` token uploads today.
+
+## Phase 4: Living documents (fragments in `docs/specs/changes/`)
+
+- [ ] T008 DEVSPEC: 6.3, 6.3.1, 6.4, 8.2, 13, 14, 16.1, 19, 28.5, 33; fragment `83-devspec.md`.
+- [ ] T009 PRD: R-04, R-05, R-15, R-18, R-22, R-23, R-38, R-56, new R-57, the roles table and the traceability rows;
+  fragment `83-prd.md`.
+- [ ] T010 TESTSPEC: the new feature files' rows and the changed suites; fragment `83-testspec.md`.
