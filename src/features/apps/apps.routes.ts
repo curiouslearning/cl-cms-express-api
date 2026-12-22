@@ -12,6 +12,7 @@ import {
   contentVersionParamsSchema,
   createAppSchema,
   createContentSchema,
+  createLanguageVersionSchema,
   dismissProposalQuerySchema,
   idParamsSchema,
   importSchemaSchema,
@@ -163,6 +164,18 @@ export function createAppsRouter(
     const { id, contentId } = contentParamsSchema.parse(req.params);
     const { schemaRevision, draft } = contentDetailQuerySchema.parse(req.query);
     res.json(await service.getContent(id, contentId, base(req), schemaRevision, { draft }));
+  });
+
+  // Git Issue #55: another language's version, filled from its library; stored as a draft only when nothing is missing.
+  router.post('/:id/contents/:contentId/language-version', editorOnly, async (req, res) => {
+    const { id, contentId } = contentParamsSchema.parse(req.params);
+    const input = createLanguageVersionSchema.parse(req.body);
+    const result = await service.createLanguageVersion(id, contentId, input, currentUser(req), base(req));
+    if (result.content === null) {
+      res.json(result);
+      return;
+    }
+    res.status(201).location(`${req.baseUrl}/${id}/contents/${result.content.id}`).json(result);
   });
 
   router.get('/:id/contents/:contentId/versions', async (req, res) => {

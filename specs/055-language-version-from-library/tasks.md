@@ -20,7 +20,7 @@ writes its scenarios first and sees them fail, then implements. One commit per t
 
 ## Phase 2: Wiring
 
-- [ ] T003 [US1] [US2] Route `POST /api/apps/:id/contents/:contentId/language-version` (editors, session or bearer)
+- [X] T003 [US1] [US2] Route `POST /api/apps/:id/contents/:contentId/language-version` (editors, session or bearer)
   and `docs/openapi.yaml`. Scenarios in `apps.language-version.api.feature` (201 with `Location` and a proposed
   document's pending draft through the real ports on the seed, the public document not served; a dry run 200; a
   contributor 403; a bad body 400; an unknown app 404).
