@@ -35,4 +35,28 @@ writes its scenarios first and sees them fail, then implements. One commit per t
 - [X] T007 TESTSPEC: rows for the new feature files and the changed MCP feature; fragment
   `docs/specs/changes/55-testspec.md`.
 
+## Phase 4: Review findings (APPROVE WITH NITS)
+
+Each finding: its scenarios first and seen failing, then the code, one commit.
+
+- [ ] T008 [F7, low] Logging: an MCP tool name in the `tool` field stays readable however long (`FIELD_RULES`), a
+  secret in it still hidden. Scenario outline in `logging.service.feature` (the 33-character
+  `library_list_ui_text_to_translate`).
+- [ ] T009 [F5, low] The match reads each language's sounds once (by its live letters) instead of two reads per
+  sound; the sounds port is `ofGraphemes` only. Scenario in `library.match.service.feature`.
+- [ ] T010 [F4, low] A sound's text strips the slashes its phoneme may have (`c /k/`, never `c //k//`). Scenario in
+  `library.match.service.feature`.
+- [ ] T011 [F1, medium] `matched[]` (both texts) and `needsChoice[]` (a collision suffix on either side, or a slug
+  several target items share, with the candidates) in the match, the service, OpenAPI, the MCP tool and
+  `docs/mcp-tools.md`. Scenarios in `library.match.service.feature` and `apps.language-version.service.feature`.
+- [ ] T012 [F2, medium] `pendingDraft` on every answer and `supersededDraftId` on a stored one; OpenAPI and the MCP
+  output. Scenarios in `apps.language-version.service.feature`.
+- [ ] T013 [F3, low] A proposed document's `Location` asks for its draft (`?draft=true&schemaRevision=<n>`). Scenario
+  in `apps.language-version.api.feature`.
+- [ ] T014 [F6, low] `source` in a content's draft summaries; OpenAPI. Scenarios in `apps.drafts.api.feature` and
+  `apps.language-version.service.feature`.
+- [ ] T015 DEVSPEC: the review's rules; fragment `docs/specs/changes/55-devspec.md`.
+- [ ] T016 TESTSPEC: the changed rows; fragment `docs/specs/changes/55-testspec.md`.
+- [ ] T017 PRD: R-57's choice rule and pairings; fragment `docs/specs/changes/55-prd.md`.
+
 UISPEC: unchanged (the API's UISPEC points to the web repo's).

@@ -151,6 +151,21 @@ waits for a person.
   answer.
 - **FR-007**: No external AI service and no new dependency; the fill is deterministic from the library.
 - **FR-008**: The OpenAPI document, `docs/mcp-tools.md` and the living documents MUST describe the above.
+- **FR-009** (review): A key with a collision suffix (`-2`, `-3`, … given by creation order) on either side, or a slug
+  several live target items share, MUST NOT be matched by itself: the reference is listed in `needsChoice` with the
+  candidates (target items of the type whose slug without its suffix is the same, by key, with their texts), and only a
+  choice fills it. `ready` means nothing is missing and nothing needs a choice.
+- **FR-010** (review): The answer MUST list every filled reference in `matched` (path, type, source and target ids,
+  source and target texts, whether it was chosen), so a reviewer can check each pairing.
+- **FR-011** (review): The answer MUST name the target document's draft waiting for review for the revision in
+  `pendingDraft` (id, who wrote it, when, its source), dry run included, and a stored draft's answer MUST give the draft
+  it superseded in `supersededDraftId`.
+- **FR-012** (review): A 201 for a proposed document MUST set `Location` to its draft's address
+  (`…?draft=true&schemaRevision=<n>`).
+- **FR-013** (review): A sound's text MUST hold one pair of slashes around its phoneme, whatever the phoneme's text; a
+  retired item MUST NOT be matched; the registry is read once per language and the sounds once per language.
+- **FR-014** (review): A content's draft summaries (`drafts[]`) MUST carry their `source`.
+- **FR-015** (review): An MCP tool name MUST stay readable in the log lines however long it is.
 
 ### Key Entities
 
@@ -210,7 +225,17 @@ waits for a person.
   (`matchReferences`), implemented in the library feature (it owns the registry and its keys) with a phonics port for
   sounds, wired in `src/app.ts`.
 
+### Review (APPROVE WITH NITS, 2026-12-22)
+
+Two medium and six low findings, each its own task (T008 to T014), then the living documents (T015 to T017). The
+draft source in the summaries is added to the API (T014) so the web can say truthfully who wrote a draft. Retired
+registry rows are still dropped in memory, as the library's read service does; a live-only query is a follow-up.
+
 ## Open for the product owner
 
 - The mapping rule (same library key, plus the caller's choices) is the agent's answer to the issue's first "To
   decide". If the owner wants the CMS itself to map letters by closest sound, that replaces `matchReferences` only.
+- Matching by key slug can still pair look-alike words whose texts were changed after the keys were made. The answer
+  now lists every pairing (`matched`) for the reviewer, and a key with a collision suffix (or a slug several target
+  items share) is never matched by itself (`needsChoice`): is that the rule the owner wants?
+- A picker for choices on the web page, and a "create anyway" that stores a partial version, are not built.
