@@ -221,3 +221,21 @@ export const appContentReferencesTable = pgTable(
     index('app_content_references_content_idx').on(table.contentId, table.schemaId),
   ],
 );
+
+/**
+ * The schema the newest engine upload of an app's engine carried, converted, waiting for an admin to save it as a version
+ * (Git Issue #119). One per app; a newer upload's replaces it. No upload writes a schema version.
+ */
+export const appSchemaProposalsTable = pgTable('app_schema_proposals', {
+  appId: text('app_id').primaryKey(),
+  /** The engine upload (content item) that carried it. */
+  contentItemId: text('content_item_id').notNull(),
+  /** The engine the app was linked to when it was stored. */
+  engineSlug: text('engine_slug').notNull(),
+  definition: json('definition').$type<Definition>().notNull(),
+  /** The import's warnings. */
+  warnings: json('warnings').$type<Problem[]>().notNull(),
+  /** The uploader's email. */
+  uploadedBy: text('uploaded_by').notNull(),
+  createdAt: instant('created_at').notNull(),
+});

@@ -1,13 +1,13 @@
 ---
 id: game-developer-spec
 title: Curious Learning game developer specification
-version: 2.3
-updated: 2026-12-18
+version: 2.4
+updated: 2026-12-21
 ---
 
 # Curious Learning game developer specification
 
-**Version 2.3 · 2026-12-18** · Owner: Curious Learning engineering · Source: `docs/game-developer-spec/` in the CMS API
+**Version 2.4 · 2026-12-21** · Owner: Curious Learning engineering · Source: `docs/game-developer-spec/` in the CMS API
 repository · Public copy: `GET /api/public/developer-spec/game-developer-spec` on the CMS API · MCP tool:
 `developer_spec_get`
 
@@ -600,6 +600,11 @@ language ("app contents"), checked against the game's JSON Schema. Such a game i
 
 - Publish your schema as `content-schema.json` next to your game's web URL (`https://x.org/game/?…` →
   `https://x.org/game/content-schema.json`); a CMS admin imports it (at most 5 MB, fetched within 10 s).
+- Or ship it inside your engine ZIP as `content-schema.json`, at the ZIP's root or one folder down (at most 5 MB, UTF-8
+  JSON, a JSON Schema 2020-12 object). The upload reads it and keeps it as a **proposal** for the schema app linked to
+  your engine; a CMS admin saves it as a schema version. An upload never changes the schema by itself, and a bad file
+  never fails the upload: the upload's answer says what became of it (`schema`: `proposed`, `unchanged`, `unlinked`
+  when no app is linked to the engine yet, `invalid` with the reason, or `none`).
 - Editors then write documents in the CMS; AI agents can read and edit them with the `apps_*` and `app_contents_*`
   MCP tools (an `edit` token).
 - Whether a schema app suits your game is decided with Curious Learning.
@@ -1098,6 +1103,8 @@ Statements Curious Learning has not verified against the current CMS and parent 
 
 ## Changelog
 
+- **2.4 — 2026-12-21** — An engine ZIP may carry the game's `content-schema.json` (Git Issue #119): 9.1 says where, the
+  limits, that the upload keeps it as a proposal an admin saves, and what the upload's `schema` answer means.
 - **2.3 — 2026-12-18** — Uploads ship through the language manifests (Git Issue #121): each language's manifest pins
   the version of each part of every game, and Publish ships the pins. 11.1 and 13 item 13 drop "the newest upload
   ships on the next Publish"; 11.6 says a game cannot ship before its core; 11.7 explains `newest` (no longer what

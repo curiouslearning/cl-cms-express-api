@@ -1,32 +1,33 @@
 Feature: Language app list write tools: set state, title and order, reset (spec 039, CLT-236)
   The writes call the spec 035 overrides service, as PUT/DELETE /api/languages/{code}/apps/... do, and answer the
-  language's app list. In the mock data English has "ftm" (saved title "Feed The Monster (English)", order 1, by
-  editor@curiouslearning.org) and "crwp:the-cat" (order 2); Spanish has a removed "crwp:old-book" whose packs are gone.
-  The Background stores those overrides, so the scenarios run the same on Postgres (`db:seed` loads none).
+  language's app list; each changes the language manifest and nothing else (#121, #124). The Background stores the mock
+  data's old override rows and makes the language manifests from them, as the change-over does, so the scenarios run
+  the same on Postgres (`db:seed` loads none): English's manifest lists "ftm" (titled "Feed The Monster (English)")
+  then "crwp:the-cat", by "system".
   Every write logs one "mcp tool write" line naming the language (languageCode) and the app (appKey), success or not.
 
   Background:
     Given the language app overrides of the mock data are stored
 
   @tool:language_apps_set_state
-  Scenario: An app is switched off; the row records the token's owner (AC3)
+  Scenario: An app is switched off; the language manifest records the token's owner (AC3)
     Given an "edit" token owned by a "user"
     When I call the tool "language_apps_set_state" with {"language":"en","appKey":"crwp:the-cat","state":"off"}
     Then the result equals the REST response of GET "/api/languages/en/apps"
     And the result "apps.1.state" equals "off"
     And the result "apps.1.visible" equals false
-    And the stored override "en/crwp:the-cat" is state "off", no title, order 2, by "editor@curiouslearning.org"
+    And the stored language manifest of "en" lists "ftm (Feed The Monster (English)), crwp:the-cat (off)", by "editor@curiouslearning.org"
     And the app should have logged 1 "mcp tool write" line for "language_apps_set_state" with "appKey" equal to "crwp:the-cat" and ok true
     And the app should have logged 1 "mcp tool write" line for "language_apps_set_state" with "languageCode" equal to "en" and ok true
 
   @tool:language_apps_set_state
-  Scenario: Removed and back: a removed app whose packs are gone is set on again, and the row goes (AC3)
+  Scenario: Removed and back: the game leaves the language manifest and comes back at the end with its default title (AC3; #124)
     Given an "edit" token owned by an "admin"
     When I call the tool "language_apps_set_state" with {"language":"en","appKey":"ftm","state":"removed"}
-    Then the stored override "en/ftm" is state "removed", title "Feed The Monster (English)", order 1, by "admin@curiouslearning.org"
-    When I call the tool "language_apps_set_state" with {"language":"es","appKey":"crwp:old-book","state":"on"}
+    Then the stored language manifest of "en" lists "crwp:the-cat", by "admin@curiouslearning.org"
+    When I call the tool "language_apps_set_state" with {"language":"en","appKey":"ftm","state":"on"}
     Then the result is not an error
-    And there is no stored override "es/crwp:old-book"
+    And the stored language manifest of "en" lists "crwp:the-cat, ftm", by "admin@curiouslearning.org"
 
   @tool:language_apps_set_state
   Scenario: A state REST refuses is VALIDATION with REST's messages; an unknown language or app is NOT_FOUND (AC7)
@@ -43,7 +44,7 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     When I call the tool "language_apps_set_state" with {"language":"en","appKey":"letter-trace","state":"off"}
     Then the result is an error "NOT_FOUND"
     And the error message should include "Language en has no app letter-trace"
-    And there is no stored override "en/letter-trace"
+    And the stored language manifest of "en" lists "ftm (Feed The Monster (English)), crwp:the-cat", by "system"
     And the app should have logged 1 "mcp tool write" line for "language_apps_set_state" with "appKey" equal to "letter-trace" and ok false
 
   @tool:language_apps_set_state
@@ -56,7 +57,7 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     And the listed tool "language_apps_set_state" should be annotated idempotent
     And the listed tool "language_apps_set_state" description should include "next Publish"
     And the listed tool "language_apps_set_state" description should include "stays in the list"
-    And the listed tool "language_apps_set_state" description should include "keeps its saved title"
+    And the listed tool "language_apps_set_state" description should include "with its default title"
     And the listed tool "language_apps_set_state" input field "state" should be described with "stays in the list"
 
   @tool:language_apps_set_title
@@ -70,7 +71,7 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     When I call the tool "language_apps_set_title" with {"language":"en","appKey":"crwp:the-cat","title":""}
     Then the result "apps.1.title" equals "The Cat"
     And the result "apps.1.isDefaultTitle" equals true
-    And the stored override "en/crwp:the-cat" is state "on", no title, order 2, by "editor@curiouslearning.org"
+    And the stored language manifest of "en" lists "ftm (Feed The Monster (English)), crwp:the-cat", by "editor@curiouslearning.org"
     When I call the tool "language_apps_set_title" with {"language":"en","appKey":"ftm","title":null}
     Then the result "apps.0.isDefaultTitle" equals true
 
@@ -85,7 +86,7 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     And the error's issue messages are those of the REST answer to PUT "/api/languages/en/apps/ftm/title" with {}
     When I call the tool "language_apps_set_title" with {"language":"en","appKey":"letter-trace","title":"X"}
     Then the result is an error "NOT_FOUND"
-    And the stored override "en/ftm" is state "on", title "Feed The Monster (English)", order 1, by "editor@curiouslearning.org"
+    And the stored language manifest of "en" lists "ftm (Feed The Monster (English)), crwp:the-cat", by "system"
 
   @tool:language_apps_set_title
   Scenario: The listing says titles are text a person typed
@@ -105,7 +106,7 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     Then the result is an error "FORBIDDEN"
     When I call the tool "language_apps_set_title" with {"language":"en","appKey":"ftm","title":"X"}
     Then the result is an error "FORBIDDEN"
-    And the stored override "en/ftm" is state "on", title "Feed The Monster (English)", order 1, by "editor@curiouslearning.org"
+    And the stored language manifest of "en" lists "ftm (Feed The Monster (English)), crwp:the-cat", by "system"
 
   @tool:language_apps_set_state @tool:language_apps_set_title @tool:language_apps_set_order @tool:language_apps_reset
   Scenario: A contributor's edit token sees none of the four writes and is refused each (SC-003)
@@ -124,7 +125,7 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     Then the result is an error "FORBIDDEN"
     When I call the tool "language_apps_reset" with {"language":"en","appKey":"ftm"}
     Then the result is an error "FORBIDDEN"
-    And the stored override "en/ftm" is state "on", title "Feed The Monster (English)", order 1, by "editor@curiouslearning.org"
+    And the stored language manifest of "en" lists "ftm (Feed The Monster (English)), crwp:the-cat", by "system"
 
   @tool:language_apps_set_order
   Scenario: A new order of every app that is not removed is saved (AC5)
@@ -133,8 +134,7 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     Then the result equals the REST response of GET "/api/languages/en/apps"
     And the result "apps.0.appKey" equals "crwp:the-cat"
     And the result "apps.1.appKey" equals "ftm"
-    And the stored override "en/crwp:the-cat" is state "on", no title, order 1, by "editor@curiouslearning.org"
-    And the stored override "en/ftm" is state "on", title "Feed The Monster (English)", order 2, by "editor@curiouslearning.org"
+    And the stored language manifest of "en" lists "crwp:the-cat, ftm (Feed The Monster (English))", by "editor@curiouslearning.org"
     And the app should have logged 1 "mcp tool write" line for "language_apps_set_order" with "languageCode" equal to "en" and ok true
     And the app should have logged 1 "mcp tool write" line for "language_apps_set_order" with "appKey" equal to "crwp:the-cat" and ok true
     And the app should have logged 1 "mcp tool write" line for "language_apps_set_order" with "appKey" equal to "ftm" and ok true
@@ -146,7 +146,7 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     Then the result is an error "VALIDATION"
     And the error message should include "exactly once"
     And the REST answer to PUT "/api/languages/en/apps/order" with {"appKeys":<keys>} is a 400 with the error's message and details
-    And the stored override "en/ftm" is state "on", title "Feed The Monster (English)", order 1, by "editor@curiouslearning.org"
+    And the stored language manifest of "en" lists "ftm (Feed The Monster (English)), crwp:the-cat", by "system"
     And the app should have logged 1 "mcp tool write" line for "language_apps_set_order" with "languageCode" equal to "en" and ok false
 
     Examples:
@@ -175,7 +175,7 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     Given an "edit" token owned by a "user"
     When I call the tool "language_apps_reset" with {"language":"en","appKey":"ftm"}
     Then the result equals the REST response of GET "/api/languages/en/apps"
-    And the stored override "en/ftm" is state "on", no title, order 1, by "editor@curiouslearning.org"
+    And the stored language manifest of "en" lists "ftm, crwp:the-cat", by "editor@curiouslearning.org"
     And the result "apps.0.appKey" equals "ftm"
     And the result "apps.0.isDefaultTitle" equals true
     And the result "apps.0.order" equals 1
@@ -196,7 +196,7 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     Given an "upload" token owned by an "admin"
     When I call the tool "language_apps_reset" with {"language":"en","appKey":"ftm"}
     Then the result is an error "FORBIDDEN"
-    And the stored override "en/ftm" is state "on", title "Feed The Monster (English)", order 1, by "editor@curiouslearning.org"
+    And the stored language manifest of "en" lists "ftm (Feed The Monster (English)), crwp:the-cat", by "system"
 
   @tool:language_apps_reset
   Scenario: A title saved through the Apps tab's route is reset by the tool, and both agree on the result
@@ -207,7 +207,7 @@ Feature: Language app list write tools: set state, title and order, reset (spec 
     When I call the tool "language_apps_reset" with {"language":"en","appKey":"crwp:the-cat"}
     Then the result equals the REST response of GET "/api/languages/en/apps"
     And the result "apps.1.title" equals "The Cat"
-    And there is no stored override "en/crwp:the-cat"
+    And the stored language manifest of "en" lists "ftm (Feed The Monster (English)), crwp:the-cat", by "editor@curiouslearning.org"
 
   @tool:language_apps_set_state
   Scenario: A tool's changes go to the language manifest; nothing reaches learners until a person publishes (#121 Story 8, scenarios 2 and 5)

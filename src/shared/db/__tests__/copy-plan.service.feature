@@ -14,6 +14,7 @@ Feature: The content copy plan and its table port (spec 084, Git Issue #84)
       | mcp_oauth_grants            |
       | upload_claims               |
       | pending_pack_deletions      |
+      | app_schema_proposals        |
       | previews                    |
       | revisions                   |
       | game_manifest_steps         |

@@ -403,6 +403,13 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
+  // Git Issue #119: one schema an upload proposed.
+  and('a schema proposal is stored', async () => {
+    await db().execute(
+      sql`insert into app_schema_proposals (app_id, content_item_id, engine_slug, definition, warnings, uploaded_by, created_at) values ('ftm', 'item-1', 'ftm', '{}', '[]', 'admin@curiouslearning.org', now())`,
+    );
+  });
+
   and(/^an OAuth client "(.*)" is registered$/, async (id: string) => {
     await db().execute(sql`insert into mcp_oauth_clients (id, client_name, redirect_uris, created_at) values (${id}, 'Claude', '[]', now())`);
   });

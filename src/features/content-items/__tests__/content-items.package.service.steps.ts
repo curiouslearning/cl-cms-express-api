@@ -23,6 +23,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let scratch: string;
   let uploads: UploadService;
   let readWhileThere: boolean | undefined;
+  let schemaRead: { there: boolean; itemId: string } | undefined;
   let result: UploadResult;
 
   beforeEach(() => {
@@ -51,6 +52,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   given('an upload service whose object store moves the uploaded file', () => {
     readWhileThere = undefined;
+    schemaRead = undefined;
     const repository = createMockContentItemsRepository();
     const engines = createMockEnginesRepository();
     const store = createMemoryObjectStore();
@@ -83,6 +85,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         readWhileThere = existsSync(zipPath);
         return Promise.resolve(() => Promise.resolve({ outcome: 'saved', revision: 7 }));
       },
+      readSchema: ({ zipPath, itemId }) => {
+        schemaRead = { there: existsSync(zipPath), itemId };
+        return Promise.resolve(() => Promise.resolve({ outcome: 'proposed', appId: 'app-1' }));
+      },
     });
   });
 
@@ -92,6 +98,23 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^an editor uploads a language pack for "(.*)" in "(.*)"$/, async (engine: string, lang: string) => {
     result = await uploads.upload({ kind: 'lang', engineSlug: engine, langCode: lang, versionNotes: '' }, { file: fileFor('lang'), icon: iconFor() }, EDITOR);
+  });
+
+  when(/^an editor uploads a book ZIP for "(.*)" book "(.*)"$/, async (engine: string, book: string) => {
+    result = await uploads.upload({ kind: 'core', engineSlug: engine, bookSlug: book, versionNotes: '' }, { file: fileFor('core') }, EDITOR);
+  });
+
+  then("the schema file should have been read while the upload was still there, for the new version's id", () => {
+    expect(schemaRead).toEqual({ there: true, itemId: result.item.id });
+  });
+
+  then(/^the upload's answer should say the schema was "(\w+)" for app "(.*)"$/, (outcome: string, appId: string) => {
+    expect(result.schema).toEqual({ outcome, appId });
+  });
+
+  then("the upload's answer should say nothing about a schema", () => {
+    expect(result.schema).toBeNull();
+    expect(schemaRead).toBeUndefined();
   });
 
   then('the requirements file should have been read while the upload was still there', () => {

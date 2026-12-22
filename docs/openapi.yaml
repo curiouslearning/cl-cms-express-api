@@ -332,8 +332,8 @@ paths:
       summary: 'CLT-132 (F6): every engine, book and language tier as a three-tier tree'
       description: >-
         Engines (records, reserved slugs and uploads) by title; a book player's books by title; each language tier by
-        language name. Each tier gives its version count and newest version (the one the next Publish uses). Reads
-        only; every signed-in role.
+        language name. Each tier gives its version count and newest version (the highest; a Publish ships the version
+        each language manifest pins, which can be older, #121). Reads only; every signed-in role.
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -555,7 +555,10 @@ paths:
               properties:
                 code: { $ref: '#/components/schemas/LanguageCode' }
                 displayName: { type: string, minLength: 1, maxLength: 100 }
-                displayNameNative: { type: string, maxLength: 100, default: '' }
+                displayNameNative:
+                  type: string
+                  maxLength: 100
+                  description: Trimmed; when empty or missing, the display name is copied into it.
                 description: { type: string, maxLength: 1000, default: '' }
                 script: { $ref: '#/components/schemas/LanguageScript' }
                 direction: { $ref: '#/components/schemas/LanguageDirection' }
@@ -716,7 +719,9 @@ paths:
       description: >-
         Since #121 the list is the language manifest: its games in their order, with the versions it pins (each pack
         with the newest version of its part), then the games that have a language pack in the language but are not in
-        the manifest, as `removed`. A language with no manifest gets its empty one. An unknown language is 404.
+        the manifest, as `removed` (#124: with their default title and no saved order). A language with no manifest
+        gets its empty one. An unknown language is 404. Every write below changes the language manifest and nothing
+        else (#124).
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -738,10 +743,10 @@ paths:
       operationId: setLanguageAppOrder
       summary: "CLT-213: save the order of the language's apps that are not removed"
       description: >-
-        `appKeys` names each of the language's apps that are not removed exactly once; they get the saved orders 1, 2,
-        3 … (only rows whose order changes are written). A missing, unknown, removed or repeated key is a 400
-        `VALIDATION_ERROR` and nothing changes. Removed apps keep their saved order. #121: the language manifest's
-        games take this order (a new manifest version). Answers the app list.
+        `appKeys` names each of the language's apps that are not removed exactly once. A missing, unknown, removed or
+        repeated key is a 400 `VALIDATION_ERROR` and nothing changes. #121: the language manifest's games take this
+        order (a new manifest version); a game the order does not name keeps its place after them. Answers the app
+        list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -780,12 +785,10 @@ paths:
       operationId: setLanguageAppState
       summary: "CLT-213: turn an app on or off, or remove it, in one language"
       description: >-
-        Overrides are kept by language and app key, so new pack versions keep them. Setting `on` on an app with no
-        title and no saved order deletes its override. A key that is neither in the list nor has an override is 404;
-        a removed app can always be set back to `on`. #121: the change goes to the language manifest (a new version):
+        A key that is not in the list is 404. #121: the change goes to the language manifest (a new version):
         `on`/`off` sets the game's `enabled`, and a game not in the manifest is added at the end, pinned to the newest
-        stored version of each part (else the newest), with the title its override kept; `removed` takes it out. An
-        app with no language pack changes only its override. Answers the app list.
+        ready version of each part (else the newest), with its default title (#124); `removed` takes it out, its title
+        with it. New pack versions change no pin. Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -826,8 +829,7 @@ paths:
       description: >-
         The title is trimmed; null, empty or whitespace only clears it and the default title (the book's or engine's)
         applies. #121: the language manifest's game takes the title (a new version); an app that is not a game of the
-        manifest (shown as removed) is 404: switch it on first (before #121 the title was saved on the app's override;
-        the web app offers no title edit on a removed app). Answers the app list.
+        manifest (shown as removed) is 404: switch it on first. Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -864,13 +866,14 @@ paths:
     delete:
       tags: [languages]
       operationId: resetLanguageApp
-      summary: "CLT-213: reset an app to automatic in one language (deletes its override)"
+      summary: "CLT-213: reset an app in one language: on, with its default title"
       description: >-
         #121: in the language manifest the game is switched on with its default title and keeps its place (a new
-        version); a game not in it is added at the end. The override row keeps the place as its saved order.
+        version); a game not in it is added at the end. Nothing else is written (#124). A key that is not in the list
+        is 404.
       x-roles: [admin, user]
       responses:
-        '204': { description: The app is automatic. }
+        '204': { description: The app is back on with its default title and keeps its place. }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -913,7 +916,7 @@ paths:
               additionalProperties: false
               properties:
                 displayName: { type: string, maxLength: 100, description: Empty is ignored. }
-                displayNameNative: { type: string, maxLength: 100 }
+                displayNameNative: { type: string, maxLength: 100, description: Empty is ignored (it cannot be cleared). }
                 description: { type: string, maxLength: 1000 }
                 script: { $ref: '#/components/schemas/LanguageScript' }
                 direction: { $ref: '#/components/schemas/LanguageDirection' }
@@ -4464,6 +4467,55 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+  /api/apps/{id}/schema/proposal:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [apps]
+      operationId: getAppSchemaProposal
+      summary: The schema the newest engine upload proposed for this app, as an import result
+      description: >-
+        Git Issue #119: an engine upload whose ZIP carries `content-schema.json` (root or one folder down) keeps it,
+        converted, as the proposal of the app linked to the engine; a newer upload's replaces it. No upload saves a
+        schema version: an admin saves the proposal's `definition` with `POST …/schema/versions` (`importedFrom`
+        `import-upload`), then dismisses it, naming its `contentItemId`. The check runs when it is read. 404 for an
+        unknown app or no proposal; a proposal from an engine the app is no longer linked to is ignored (404).
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The proposal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaProposal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [apps]
+      operationId: dismissAppSchemaProposal
+      summary: Dismiss the app's schema proposal
+      description: >-
+        `contentItemId` names the proposal being dismissed: the `contentItemId` of the proposal the admin read. When a
+        newer upload has replaced it since, nothing is deleted and the answer is 409 `SCHEMA_PROPOSAL_REPLACED`; read
+        the proposal again. 400 when `contentItemId` is missing or not a UUID; 404 for an unknown app or no proposal.
+      x-roles: [admin]
+      parameters:
+        - name: contentItemId
+          in: query
+          required: true
+          description: The `contentItemId` of the proposal the admin read.
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Dismissed. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`SCHEMA_PROPOSAL_REPLACED` (`details.contentItemId`, the stored proposal''s upload): a newer upload replaced the proposal named; nothing was deleted.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/apps/{id}/schema/import:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -6064,6 +6116,17 @@ components:
             definition: { $ref: '#/components/schemas/Definition' }
             source: { type: string, enum: [import-upload, import-app-url] }
             sourceUrl: { type: [string, 'null'] }
+    SchemaProposal:
+      allOf:
+        - $ref: '#/components/schemas/ImportResult'
+        - type: object
+          required: [appId, contentItemId, engineSlug, uploadedBy, createdAt]
+          properties:
+            appId: { type: string, format: uuid }
+            contentItemId: { type: string, description: The engine upload that carried it. }
+            engineSlug: { type: string }
+            uploadedBy: { type: string, description: The uploader's email. }
+            createdAt: { type: string, format: date-time }
     MediaUpload:
       type: object
       required: [file]
@@ -6562,7 +6625,7 @@ components:
                      ROLLBACK_TARGET_NOT_PUBLISHED, ENGINE_ALREADY_LINKED,
                      CONTENT_INVALID, CONTENT_NOT_RESOLVED, CONTENT_VERSION_MISSING, CONTENT_VERSION_UNKNOWN, IMPORT_FAILED,
                      SCHEMA_FETCH_FAILED, SCHEMA_DEFINITION_INVALID, SCHEMA_REVISION_UNKNOWN, SCHEMA_REVISION_CONFLICT,
-                     SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT,
+                     SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, SCHEMA_PROPOSAL_REPLACED, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT,
                      LANGUAGE_RETIRED, LANGUAGE_PURPOSE, LANGUAGE_MANIFEST, MANIFEST_CHANGED, ENTRY_EXISTS, MANIFEST_FULL,
                      NO_LANGUAGE_PACK, NO_ENGINE_PACK, NO_BOOK_PACK, PACK_NOT_READY, UNKNOWN_VERSION, PIN_WRONG_SLOT,
                      MANIFEST_NOT_IN_DEVELOPMENT, MANIFEST_NOT_IN_QA, CROSS_CHECK_FAILED, NOTHING_TO_PROMOTE, MANIFEST_IN_QA]
@@ -7060,7 +7123,7 @@ components:
       type: object
       description: >-
         Spec 029, since #121 built from the language manifest: its games in position order, then the games with a
-        language pack that are not in it (`removed`, in the automatic list's order).
+        language pack that are not in it (`removed`, by title then key, with their default title).
       required: [langCode, apps, visibleCount]
       properties:
         langCode: { $ref: '#/components/schemas/LanguageCode' }
@@ -7352,7 +7415,9 @@ components:
       properties:
         count: { type: integer, minimum: 0 }
         newest:
-          description: The highest version (what the next Publish uses); null when the tier has none.
+          description: >-
+            The highest version, whatever its status; null when the tier has none. #121: a Publish ships the version
+            each language manifest pins, not this one; a newer upload ships only once someone moves the pin.
           oneOf:
             - $ref: '#/components/schemas/TierVersion'
             - type: 'null'
@@ -8017,6 +8082,20 @@ components:
         requirements:
           type: [object, 'null']
           description: 'POC (CLT-129): what became of an engine or book ZIP asset-requirements.json. `outcome` is none, saved or unchanged (with `revision`), or invalid or error (with `message`); null for language packs and replays.'
+        schema:
+          description: 'Git Issue #119: what became of an engine ZIP content-schema.json (root or one folder down, at most 5 MB). Never saved as a schema version; null for book and language packs and replays.'
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [outcome]
+              properties:
+                outcome:
+                  type: string
+                  enum: [none, proposed, unchanged, unlinked, invalid, error]
+                  description: none (no file), proposed (kept as the linked app's proposal), unchanged (equals the app's latest version; nothing kept), unlinked (no app is linked to the engine), invalid or error (refused, or keeping it failed; nothing kept).
+                appId: { type: string, format: uuid, description: With proposed and unchanged. }
+                revision: { type: integer, description: With unchanged, the app's latest schema revision. }
+                message: { type: string, description: With invalid and error. }
     Preview:
       type: object
       required: [token, title, engineTitle, bookSlug, langCode, channel, orientation, entryQuery, entryUrl, expiresAt, zips]

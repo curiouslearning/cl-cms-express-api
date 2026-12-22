@@ -19,7 +19,7 @@ import {
 } from './content-items.packs';
 import type { ClaimResult, UploadClaimsRepository } from './content-items.claims.repository';
 import type { ContentItemRecord, ContentItemsRepository } from './content-items.repository';
-import type { ContentItem, RequirementsNotice, UploadResult } from './content-items.types';
+import type { ContentItem, RequirementsNotice, SchemaNotice, UploadResult } from './content-items.types';
 import type { UploadFields } from './content-items.validation';
 
 const ZIP_MAGIC = [0x50, 0x4b];
@@ -70,6 +70,11 @@ export interface UploadServiceDeps {
    * upload's answer carries what became of it (finding 9). Neither step throws (wired in app.ts).
    */
   readPackage?: (pkg: PackageUpload) => Promise<() => Promise<RequirementsNotice>>;
+  /**
+   * Git Issue #119: reads an engine ZIP's content-schema.json at the same moment, and returns what to do once the upload
+   * is recorded: keep it as the linked app's proposal. Neither step throws (wired in app.ts).
+   */
+  readSchema?: (pkg: PackageUpload) => Promise<() => Promise<SchemaNotice>>;
   now?: () => Date;
   generateId?: () => string;
 }
@@ -79,6 +84,8 @@ export interface PackageUpload {
   kind: 'engine' | 'core';
   engineSlug: string;
   bookSlug: string;
+  /** The id the upload's version will have (Git Issue #119: a schema proposal names it). */
+  itemId: string;
   zipPath: string;
   uploadedBy: string;
 }
@@ -147,6 +154,7 @@ export function createUploadService({
   shutdownSignal,
   present,
   readPackage,
+  readSchema,
   now = () => new Date(),
   generateId = randomUUID,
 }: UploadServiceDeps): UploadService {
@@ -325,14 +333,13 @@ export function createUploadService({
           ? await prepareCore(fields, uploader)
           : { tile: await checkLang(fields), apply: noSideEffects };
 
-    // POC (CLT-129): read the ZIP's requirements file now, while the upload is still in its temporary file (the store
-    // may move it); it is saved once the upload is recorded.
-    const saveRequirements =
-      kind === 'lang' || readPackage === undefined
-        ? undefined
-        : await readPackage({ kind, engineSlug: tile.engineSlug, bookSlug: tile.bookSlug, zipPath: file.path, uploadedBy: uploader.email });
-
     const id = generateId();
+    // POC (CLT-129): read the ZIP's requirements file now, while the upload is still in its temporary file (the store
+    // may move it); it is saved once the upload is recorded. Git Issue #119: an engine ZIP's schema file likewise.
+    const pkg = kind === 'lang' ? undefined : { kind, engineSlug: tile.engineSlug, bookSlug: tile.bookSlug, itemId: id, zipPath: file.path, uploadedBy: uploader.email };
+    const saveRequirements = pkg === undefined || readPackage === undefined ? undefined : await readPackage(pkg);
+    const saveSchema = pkg?.kind !== 'engine' || readSchema === undefined ? undefined : await readSchema(pkg);
+
     // First fence: before allocating a version, so a taken-over upload leaves no gap in the version numbers.
     await fence();
     const version = await repository.nextVersion({ kind, ...tile });
@@ -420,7 +427,8 @@ export function createUploadService({
     // auto-add); new uploads reach devices through Publish (CLT-209). `autoAddedTo` stays in the answer, always null.
     // CLT-129: the ZIP's requirements file, read before the pack was extracted and the ZIP stored, is saved now.
     const requirements = saveRequirements === undefined ? null : await saveRequirements();
-    return { item: await present(row), autoAddedTo: null, deduped: false, requirements };
+    const schema = saveSchema === undefined ? null : await saveSchema();
+    return { item: await present(row), autoAddedTo: null, deduped: false, requirements, schema };
   };
 
   const replay = async (done: Extract<ClaimResult, { status: 'done' }>, fields: UploadFields): Promise<UploadResult> => {
@@ -429,7 +437,7 @@ export function createUploadService({
     }
     const row = await repository.findById(done.itemId);
     if (!row) throw new ConflictError('The upload recorded for this Idempotency-Key no longer exists');
-    return { item: await present(row), autoAddedTo: null, deduped: true, requirements: null };
+    return { item: await present(row), autoAddedTo: null, deduped: true, requirements: null, schema: null };
   };
 
   return {

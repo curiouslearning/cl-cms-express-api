@@ -89,6 +89,26 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       expect.objectContaining({ tool: 'languages_create', tokenId: 'token-1', languageCode: code, ok: ok === 'true' }),
     ]);
   });
+  let listed: readonly { name: string; inputSchema: unknown }[] = [];
+
+  when('an editor lists the tools', () => {
+    const tools = createMcpRegistry({ resolvePrincipal: () => Promise.resolve(null), logger: createLogger({ level: 'error', write: () => undefined }) });
+    tools.register(languagesTools({ repository, listLangContent: () => Promise.resolve([]), seedFromTemplate: () => seed() }));
+    listed = tools.listTools(editor);
+  });
+
+  /** One property of a listed tool's input schema, as an MCP client reads it. */
+  const inputProperty = (tool: string, field: string): Record<string, unknown> | undefined =>
+    (listed.find((entry) => entry.name === tool)?.inputSchema as { properties?: Record<string, Record<string, unknown>> } | undefined)?.properties?.[field];
+
+  then(/^the input schema of "(.*)" should give "(.*)" no default$/, (tool: string, field: string) => {
+    const property = inputProperty(tool, field);
+    expect(property).toBeDefined();
+    expect(property).not.toHaveProperty('default');
+  });
+  then(/^the input schema of "(.*)" should describe "(.*)" with "(.*)"$/, (tool: string, field: string, text: string) => {
+    expect(String(inputProperty(tool, field)?.['description'])).toContain(text);
+  });
   then('the call should succeed with seeded null', () => {
     expect(result?.isError).not.toBe(true);
     expect((result as { structuredContent?: { seeded?: unknown } }).structuredContent?.seeded).toBeNull();

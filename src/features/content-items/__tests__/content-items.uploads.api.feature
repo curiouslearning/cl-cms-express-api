@@ -788,3 +788,34 @@ Feature: Content uploads API
     Then only 2 uploads should have started writing to the content store
     When the content store writes are released
     Then all three uploads should answer 201
+
+  Scenario: An engine ZIP's schema becomes the linked app's proposal, never a version (Git Issue #119)
+    Given I am signed in as an admin
+    When I POST "/api/apps" with:
+      """
+      { "name": "Orchard", "url": "https://orchard.example.org/", "engineSlug": "ftm",
+        "schema": { "x-schema-version": "1.0.0", "type": "object", "additionalProperties": false, "properties": { "title": { "type": "string" } } } }
+      """
+    Then the response status should be 201
+    And I remember the response field "id" as "orchard"
+    Given I am signed in as a contributor
+    When I upload to "/api/content-items" with:
+      | field      | value               |
+      | kind       | engine              |
+      | engineSlug | ftm                 |
+      | file       | @engine-with-schema |
+    Then the response status should be 201
+    And the response should match:
+      """
+      { "schema": { "outcome": "proposed" }, "requirements": { "outcome": "none" } }
+      """
+    And the response field "schema.appId" should be the remembered "orchard"
+    And I remember the response field "item.id" as "upload"
+    When I GET "/api/apps/{{orchard}}/schema/proposal"
+    Then the response should match:
+      """
+      { "engineSlug": "ftm", "ok": true, "definition": { "schemaVersion": "9.0.0" } }
+      """
+    And the response field "contentItemId" should be the remembered "upload"
+    When I GET "/api/apps/{{orchard}}/schema/versions"
+    Then the response list should have "revision" values "1"

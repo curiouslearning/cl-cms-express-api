@@ -352,6 +352,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     'an error over two lines': () => new Error('relation "x" does not exist\n  LINE 1: DROP TABLE x'),
     'a refusal over two lines': () => new DbCommandError('first\nsecond', DB_EXIT.dataLoss),
     'the string "boom"': () => 'boom',
+    // As node:fs/promises throws it when copy-export cannot write its bundle folder (Git Issue #152).
+    'a file-system error': () =>
+      Object.assign(new Error("EACCES: permission denied, mkdir '/srv/bundles/out'"), { code: 'EACCES', errno: -13, syscall: 'mkdir', path: '/srv/bundles/out' }),
   };
 
   when(/^"(.*)" fails with (.*)$/, (command: string, name: string) => {

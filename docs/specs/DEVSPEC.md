@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.40 (Git Issue #122) · **Last updated:** 2026-12-21
-**Trace targets:** PRD v0.25 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.44
+**Status:** v0.43 (Git Issue #119) · **Last updated:** 2026-12-22
+**Trace targets:** PRD v0.27 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.47
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -329,8 +329,8 @@ can make, and when they reach the apps:
 
 | Writes a token can make | What changes | Reaches the apps |
 |---|---|---|
-| Uploads (`POST /api/content-items`, upload or edit) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | At the next Publish |
-| Version notes, slugs, engine settings, languages, language app overrides | CMS rows | At the next Publish (or never) |
+| Uploads (`POST /api/content-items`, upload or edit) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | Once a language manifest pins the new version (section 39), at the next Publish; engine settings as in the next row |
+| Version notes, slugs, engine settings, languages, language app changes (the language manifest, section 21) | CMS rows | At the next Publish (or never) |
 | Old-model manifests | CMS rows; no files written | Never |
 | Library text assets, snapshots, UI text import and translations | CMS rows | Never through Publish (UI text never reaches published files); a syllable's or sentence's text reaches a document only when it is saved or re-resolved |
 | Gameplay documents (`/api/apps/:id/contents…` writes, `app_contents_*` tools) | Pending drafts (in `app_content_drafts`, never a version); a rename | When a person signed in with a session accepts the draft (section 19, Git Issue #120); a rename is a CMS row |
@@ -427,9 +427,9 @@ check (`select 1`), the deployment mark, the object store's deletes and writes, 
 database error (the pg driver's own, drizzle's `DrizzleQueryError` around it, or any error whose `cause` is a driver
 error) is logged only by its name, SQLSTATE `code`, `routine`, `table`, `column` and `constraint`, those it has: never
 its message, `detail` or hint, nor the query's parameters, which can quote request values and emails (Git Issue #149).
-The issue asked to keep the database's own message; the project owner decided to leave it out, as a driver message can
-quote a value too. A stack, at debug level, keeps only its frames. drizzle-orm 0.45 does not set `DrizzleQueryError`'s
-name, so it is recognised by its class and by its cause, not by its name.
+The database's own message (Postgres's text for the error) is left out as well, as it can quote a value too. A stack, at
+debug level, keeps only its frames. drizzle-orm 0.45 does not set `DrizzleQueryError`'s name, so it is recognised by
+its class and by its cause, not by its name.
 
 ## 7. Error handling (R-41)
 
@@ -548,6 +548,7 @@ variable.
 | `apps` | `id`, `name`, `url`, `schema` (json mirror of the active compiled schema), `schema_version`, `schema_fetched_at?`, `active_schema_id?`, `engine_slug?`, `created_at`, `updated_at`, `created_by` | Unique `name`; unique `engine_slug` (one app per engine); `schema_fetched_at` belongs to the active version, like `schema` (section 19) |
 | `app_schema_versions` | `id`, `app_id`, `revision`, `schema_version` (semver), `definition`, `compiled`, `public_schema`, `warnings`, `version_suggestion` (json), `source`, `source_url?`, `created_at`, `created_by` | Unique (`app_id`, `revision`) and (`app_id`, `schema_version`). Immutable |
 | `app_schema_activations` | `id`, `app_id`, `schema_id`, `revision`, `previous_schema_id?`, `activated_at`, `activated_by`, `seq` | Insert-only activation log |
+| `app_schema_proposals` | `app_id` (PK), `content_item_id`, `engine_slug`, `definition`, `warnings` (json), `uploaded_by`, `created_at` | One per app: the schema its engine's newest upload carried (Git Issue #119); replaced by a newer one, deleted with the app or by an admin |
 | `app_contents` | `id`, `app_id`, `name`, `lang_code`, `schema_version`, `data` (json mirror), `created_at`, `updated_at`, `created_by`, `updated_by`, `synced_at?` | Unique (`app_id`, `lang_code`, `name`): gameplay documents |
 | `app_content_versions` | `id`, `content_id`, `app_id`, `schema_id`, `schema_version`, `data`, `resolved?`, `has_references`, `source` (`editor`/`re-resolve`/`adopted`/`accepted`), `based_on_version_id?`, `created_at`, `created_by`, `seq` | Immutable content versions, every one live in its turn (a draft is never one) |
 | `app_content_drafts` | `id`, `content_id`, `app_id`, `schema_id`, `schema_version`, `data`, `has_references`, `source`, `based_on_version_id?`, `name?`, `lang_code?`, `status` (`pending`/`superseded`/`discarded`/`accepted`), `created_at`, `created_by`, `reviewed_by?`, `reviewed_at?`, `seq` | Drafts (0040, Git Issue #120): unique partial index, one `pending` per (`content_id`, `schema_id`); `name`/`lang_code` set for a proposed document (no `app_contents` row yet); only `status` and the review change. The previous image does not know the table |
@@ -559,7 +560,7 @@ variable.
 |---|---|---|
 | `engine_requirement_versions` | `id`, `engine_slug`, `core_slug` default `''` (engine list), `revision`, `note`, `rules` (json), `source` (`admin`/`import`/`package`), `created_at`, `created_by` | Unique (`engine_slug`, `core_slug`, `revision`). Never updated |
 | `requirement_activations` | `id`, `engine_slug`, `core_slug`, `version_id`, `revision`, `previous_revision?`, `activated_at`, `activated_by`, `seq` | Insert-only; the latest row is the active version |
-| `language_app_overrides` | `lang_code`, `app_key`, `state` default `on` (check `on`/`off`/`removed`), `title?`, `sort_order?`, `updated_by?`, `updated_at` | PK (`lang_code`, `app_key`). Rows equal to the default are deleted |
+| `language_app_overrides` | `lang_code`, `app_key`, `state` default `on` (check `on`/`off`/`removed`), `title?`, `sort_order?`, `updated_by?`, `updated_at` | PK (`lang_code`, `app_key`). Git Issue #124: no longer written by the Apps tab or the tools; read only by the start-up change-over (39.4), not by the list builder; deleted with the language; dropped in a later release (the previous image reads it). Until the issue that drops the table the repository keeps `find`, `put`, `remove` and `putMany`, which nothing in `src/` calls any more (the tests use `put` to give the change-over its rows) |
 | `game_manifests` | `id`, `purpose` (check `language`/`study`/`pilot`/`other`), `lang_code`, `name`, `description` default `''`, `version` default 1, `state` (check `development`/`qa`/`production`, default `production`, Git Issue #122), `created_at`, `created_by`, `updated_at`, `updated_by`, `seq` | Partial unique index on `lang_code` where `purpose = 'language'` (one language manifest per language); index on `lang_code`. No foreign keys (Git Issue #121, section 39) |
 | `game_manifest_entries` | `manifest_id`, `app_key`, `engine_slug`, `book_slug` default `''`, `position`, `engine_item_id?`, `core_item_id?`, `lang_item_id`, `title?`, `enabled` default true, `updated_at`, `updated_by` | PK (`manifest_id`, `app_key`); indexes on the three item columns (which manifests pin a version) |
 | `game_manifest_steps` | `name`, `done_at` | PK `name`. One row per one-time start-up step of the manifests that is done (39.4) |
@@ -1092,6 +1093,16 @@ Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
   is read before extraction and saved after the insert as a version waiting for an admin (section 20). The answer's
   `requirements` is `{outcome:'none'}`, `{outcome:'saved'|'unchanged', revision}` or
   `{outcome:'invalid'|'error', message}`; null for language packs and replays. It never fails the upload.
+- **Schema file** (engine uploads only, Git Issue #119): `content-schema.json` at the ZIP root or one folder down (the
+  shallowest; two at that depth are refused) is read before extraction, through the ZIP's index (`apps.package.ts`):
+  at most 5 MB, checked against the declared size before any byte is read and while reading, CRC32-checked, not
+  encrypted or a link, UTF-8 (one leading BOM dropped), JSON whose root is an object, no U+0000 in a string or key. It
+  is converted by the import (19.3) and, after the insert, checked against the latest version of the app linked to the
+  engine then, and kept as that app's proposal (`app_schema_proposals`, replacing an earlier one). The answer's `schema`
+  is `{outcome:'none'}`, `{outcome:'proposed', appId}`, `{outcome:'unchanged', appId, revision}` (equal to the app's
+  latest version; nothing kept), `{outcome:'unlinked'}` (no linked app; nothing kept) or
+  `{outcome:'invalid'|'error', message}`; null for book and language packs and replays. It never fails the upload and
+  never writes a schema version. The version's id is generated before both package reads, which receive it.
 - `autoAddedTo` is always null (uploads no longer touch manifests).
 
 ### 16.3 Version rules
@@ -1123,7 +1134,7 @@ Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
 - Ports: `packReferences()` (from revisions: live revision, live set, recent set, `publishRunning`),
   `pendingDeletions`, `engines`, `languages`, `objects`, `contentObjects`, `languageExists`, `readPackage`,
   `createPreview`, `claims`, `packLimits`, `shutdownSignal`, `onChange`, `logger`, `pinnedBy(itemIds)` (game-manifests,
-  two reads; empty when not wired).
+  two reads; empty when not wired), `readSchema` (apps' `openPackage`, Git Issue #119).
 - `db backfill-packs` (`src/shared/db/backfill-packs.ts`, CLI only) extracts packs and copies icons for older rows
   that lack them.
 - MCP tools: section 28.5 (no upload tool; uploads are REST only).
@@ -1196,6 +1207,8 @@ origin).
 | GET | `/:id/schema/activations` | any | 200 log, newest first | 404 |
 | POST | `/:id/schema/check` `{definition}` | admin | 200 check result (never 422) | 404 |
 | POST | `/:id/schema/import` `{from:'upload', schema} \| {from:'app-url'}` | admin | 200 import result (saves nothing) | 404; 422 `SCHEMA_FETCH_FAILED`, `IMPORT_FAILED` |
+| GET | `/:id/schema/proposal` | any | 200 `SchemaProposal` (Git Issue #119) | 404 unknown app, no proposal, or a stale one (19.3) |
+| DELETE | `/:id/schema/proposal?contentItemId=` | admin | 204 | 400 `contentItemId` missing or not a UUID; 404 unknown app or no proposal; 409 `SCHEMA_PROPOSAL_REPLACED` |
 | GET | `/:id/contents?lang=&proposed=` | any | 200 summaries by name, language, id; `proposed=true` adds the proposed documents | 404 |
 | POST | `/:id/contents` `{name, langCode, data, schemaRevision?}` | editor | 201, `Location` | 404; 400 unknown language; 422 `SCHEMA_REVISION_UNKNOWN`, `CONTENT_INVALID`; 409 name taken |
 | GET | `/:id/contents/:contentId?schemaRevision=&draft=` | any | 200 | 404 (with `draft=true`: no pending draft for the revision) |
@@ -1247,6 +1260,20 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   `none` (`initial`, 1.0.0, for the first). A version that bumps less than suggested gets a non-blocking warning.
 - **Import** (`apps.import.ts`): JSON Schema 2020-12; the root must be an object or map; unmodelled constructs become
   `raw` fragments with warnings. Import never saves.
+- **Proposals** (`apps.proposals.service.ts`, Git Issue #119): an engine upload's schema file (16.2) is converted by the
+  import and refused (`invalid`) when the import refuses it or the check against the linked app's latest version has
+  errors. A file equal to that version keeps nothing (`unchanged`); otherwise it becomes the app's one proposal, with
+  the upload's item id, the engine, the import's warnings, the uploader and the time. A failure to keep it answers
+  `error` with the fixed message "the proposal could not be stored"; the failure itself is logged with the engine and
+  the upload's id, as `errorFields` gives it (no values, Git Issue #149), never answered. Reading it answers an import
+  result (`source` `import-upload`, `sourceUrl` null; the check run at the read, its warnings after the import's) plus
+  `appId`, `contentItemId`, `engineSlug`, `uploadedBy`, `createdAt`. A proposal whose `engineSlug` is no longer
+  the app's engine (the app was re-linked to another engine, or unlinked) is stale: it is ignored, not served (404
+  as no proposal), and the next upload of the app's engine replaces it. An admin saves its `definition` with the versions
+  route (`importedFrom` `import-upload`) and dismisses it, naming the `contentItemId` read: when a newer upload has
+  replaced it since, nothing is deleted and the answer is 409 `SCHEMA_PROPOSAL_REPLACED` (`details.contentItemId`, the
+  stored one's; the repository removes only the named upload's proposal, in one statement); deleting an app (REST or MCP) deletes its proposal. No tool
+  reads or dismisses proposals.
 - **Activation**: locks the app; activating the active version records nothing; refused (409 `ACTIVATION_BLOCKED`)
   while any document lacks a live version for the target or has an unadopted edit from the previous release. On
   success it updates the app's mirror columns and each document's mirror, and appends to the activation log.
@@ -1305,7 +1332,8 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   someone else makes in the same instant, come after the adoption (Git Issue #71).
 - Deleting an app requires no documents (proposed documents do not count, and go with it); deleting a document removes
   its versions and reference rows. No soft delete.
-- Ports: `languageExists`, `engineExists`, `projectReferences` (phonics), `fetchSchema`. Exposes
+- Ports: `languageExists`, `engineExists`, `projectReferences` (phonics), `fetchSchema`, `proposals` (repository). Exposes
+  `openPackage` (Git Issue #119, wired to the upload's `readSchema`),
   `references.usages`, `references.targetApps`, `references.appExists`, `references.count`, `service.engineSchema`,
   and `countReferencesIn(tx, ...)`, `countAppContentRows(tx, lang)` for other features' transactions.
 - Ids: UUID v4. MCP: the editors' tools (`apps_list`, `apps_get_schema`, `app_contents_*`) and, for an admin's `edit`
@@ -1384,8 +1412,9 @@ Folder `src/features/language-apps`. Mount `/api/languages` (signed-in, third ro
 | PUT | `/:code/apps/:appKey/title` `{title (<=200) \| null}` | editor | 200 list | 404 |
 | DELETE | `/:code/apps/:appKey/override` | editor | 204 | 404 |
 
-Since Git Issue #121 the list is the language manifest (section 39) and every write above changes it as well as the
-overrides (21.2).
+Since Git Issue #121 the list is the language manifest (section 39) and every write above changes it; since Git Issue
+#124 nothing else (21.2). The routes and the `language_apps_*` tools stay editable views of the language manifest (the
+Manifests page, section 39, edits the same list and moves pins).
 
 `appKey` is `<engine>` or `<engine>:<book>` (max 200).
 
@@ -1396,9 +1425,11 @@ overrides (21.2).
   `assemblePublishedApps` gives the manifest's games in position order with the versions they pin (state `on`/`off`
   from `enabled`, its title, `order` = position), each pack with `newest { id, version }` (the newest version of that
   part, `pickLiveVersion`), then every app of the automatic list that the manifest does not list, as `removed`,
-  not visible, in the automatic order. The list carries `manifest { id, version }` (null when the language has none).
-- The automatic list (`assembleLanguageApps`; the builder without the port, kept for the previous image's rule, the
-  start-up change-over and T024's comparison): one app per (engine, book) group of language packs. The live version
+  not visible, described with no override row (their default title, `order` null; by title then key; Git Issue
+  #124). The list carries `manifest { id, version, state }` (null when the language has none). The builder always has
+  the port (Git Issue #124).
+- The automatic list (`assembleLanguageApps`; used by the start-up change-over, 39.4, and for the games not in the
+  manifest): one app per (engine, book) group of language packs. The live version
   of each pack (language, engine, book) is the highest version whatever its channel, ties by id (`pickLiveVersion`).
   An override with no language pack shows no app.
 - App fields: `appKey`, `appId` (`<engine>[:<book>]::<lang>`), `engine`, `book`, `packs` (only existing slots, with
@@ -1413,29 +1444,20 @@ overrides (21.2).
   `pinned-version-missing` (`kind`, `itemId`: the pinned version no longer exists), in each part's place of the order.
 - Sort (automatic list): apps with a saved order first (ascending), then title (shared collation), then key. Removed
   apps stay listed, not visible.
-- Overrides: a change is merged into the stored row; a blank title becomes null; a row equal to the default (on, no
-  title, no order) is deleted; otherwise it is upserted with `updatedBy` (email) and `updatedAt`. Reorder must name
-  every app that is not removed exactly once; positions become 1, 2, ...; only changed rows are written, in one
-  transaction. Reset deletes the row. `updatedBy` and `updatedAt` are not returned by the API.
-- Manifest writes (Git Issue #121, `LanguageManifestPort { change, previousList }`, game-manifests
-  `changeLanguageEntries`, no version check; a missing language manifest is made first): `on`/`off` sets the game's
-  `enabled`; an app turned on (or reset) that the manifest does not list is added at the end, pinned to the newest
-  ready version of each part (else the newest, which then shows its problem), with the title its override kept; a
+- Writes (Git Issue #121, `LanguageManifestPort { change }`, game-manifests `changeLanguageEntries`, no version
+  check; a missing language manifest is made first). Every write first needs the language (404) and, except reorder,
+  the app in the list (404 `Language <code> has no app <key>`). Since Git Issue #124 they write the language manifest
+  and nothing else (the old override rows are not touched). Reorder must name every app that is not removed exactly
+  once (400, nothing changes). `on`/`off` sets the game's
+  `enabled`; an app turned on (or off, or reset) that the manifest does not list is added at the end, pinned to the newest
+  ready version of each part (else the newest, which then shows its problem), with its default title (Git Issue #124); a
   part with no version at all (a Layout B game's core, when its language pack came first) is left unpinned, no later
   upload fills that pin, and the game stays out of Publish (its problem shows) until an editor pins the core;
-  `removed` takes the game out; a title on an app that is not a game of the manifest (shown as removed) is 404 (before
-  #121 it was saved on the override; the web app offers "Edit title" only on apps that are not removed, so it never
-  sends one); reorder sets the
-  positions; reset switches the game on with its default title and keeps its place. An app with no language pack
-  changes only its override. The overrides are written right after the manifest (two features, not one transaction),
-  and when the previous image's automatic list would order the games differently every game gets its position as its
-  saved order (`keepOrder`), so the previous image publishes the same list. These are separate writes (the
-  manifest's transaction, then the override, then `keepOrder`'s overrides in one transaction): when a later one fails,
-  the request answers the error and the manifest keeps its change, so this image (and Publish) already shows it while
-  the previous image's overrides lag behind. Sending the same request again is safe: the manifest's side changes
-  nothing the second time (same version), and the overrides are written as they should have been.
-- Ports: builder (`contentItems.findAll`, `engines.findAll`, `engines.findCores`, `overrides.findByLanguages`);
-  overrides (`repository`, `builder.build`, `languageExists`, `now`, `manifest`). The builder's `buildAll` is used by publish and
+  `removed` takes the game out, its title with it; a title on an app that is not a game of the manifest (shown as
+  removed) is 404; reorder sets the positions (a game the order does not name keeps its place after them); reset
+  switches the game on with its default title and keeps its place. Each write is one locked change of the manifest.
+- Ports: builder (`contentItems.findAll`, `engines.findAll`, `engines.findCores`, `overrides.findByLanguages`,
+  `manifests`); the service (`builder.build`, `languageExists`, `manifest`). The builder's `buildAll` is used by publish and
   `build` by language assets and the activity library.
 
 ## 22. Language assets (R-28)
@@ -1981,14 +2003,15 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
   <change>`; never edited once applied; never `drizzle-kit push`). 41 migrations exist, `0000_engines` to
-  `0040_content-drafts` (Git Issue #120: the new table `app_content_drafts`; `app_content_versions` is unchanged; its
-  down is guarded by `-- guard: table app_content_drafts`, so a rollback is refused once any draft was written, and with
-  `--allow-data-loss` the drafts and their review history are lost; content copy leaves the table behind). `0039_game-manifest-state` (Git Issue #122)
-  added `game_manifests.state` with its check, default `production`, so the previous image's inserts and every
-  manifest that existed are Production; its down is guarded by `-- guard: column game_manifests.state default
-  'production'`. The previous image on 0040 ignores the drafts table, so it never
-  sees or serves a draft, and a proposed document (no `app_contents` row) is unknown to it: the image can be rolled
-  back without the schema.
+  `0040_app-schema-proposals` (Git Issue #119: the table `app_schema_proposals`; its down is guarded by `-- guard:
+  table app_schema_proposals`). `0039_game-manifest-state` (Git Issue #122) adds `game_manifests.state` with its check,
+  default `production`, so the previous image's inserts and every manifest that existed are Production; its down is
+  guarded by `-- guard: column game_manifests.state default 'production'`. `0040_content-drafts` (Git Issue #120: the
+  new table `app_content_drafts`; `app_content_versions` is unchanged; its down is guarded by `-- guard: table
+  app_content_drafts`, so a rollback is refused once any draft was written, and with `--allow-data-loss` the drafts and
+  their review history are lost; content copy leaves the table behind). The previous image on 0040 ignores the drafts
+  table, so it never sees or serves a draft, and a proposed document (no `app_contents` row) is unknown to it: the image
+  can be rolled back without the schema.
 - Every migration has a hand-written down `drizzle/down/<tag>.sql`. Downs reverse the up in reverse order, separated by
   `--> statement-breakpoint`. Directives: `-- guard: table <t>`, `-- guard: column <t>.<c> [default '<literal>']`
   (refuse when the object holds data), `-- irreversible: <reason>` plus manual steps. `CASCADE` and `DROP SCHEMA` are
@@ -2018,6 +2041,17 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
   deployment, stores not meant for the target, the source's API base given for the target, or an `--api-base` that is
   not the target's `PUBLIC_API_BASE`; also `copy-verify`); 6 the database has a migration this image does not know; 7 schema not at head (`register-library`,
   `backfill-packs` and the copy commands); 8 the target of `copy-load` already holds content or a different file.
+- A failure is one line on stderr, `db:<command>: failed|usage|refused: <reason>`, never with a password
+  (`describeFailure`). Only the database's own failure gets the start-up's description (section 5.1, step 3;
+  `describeDatabaseError`): the error or one of its causes carries a Postgres SQLSTATE `code` (its class starts with a
+  digit or with `F`, `H`, `P` or `X`) or a network code (`ECONNREFUSED`, `ENOTFOUND`, `ETIMEDOUT`, `EHOSTUNREACH`,
+  `ECONNRESET`), is pg-pool's connect timeout, or is drizzle's `DrizzleQueryError` around a failed query, as section
+  6.8 counts it (a connection closed while connecting carries no code) (`isDatabaseFailure` in
+  `src/shared/db/startup.ts`). Any other failure keeps its own message and is not labelled a database error: a file
+  the command cannot read or write (`EACCES` when `copy-export` cannot create its bundle), an object store's refusal
+  (an HTTP status), the Cloud SQL connector's own failure (its message names the connector) (Git Issue #152). A
+  network code counts whichever client raised it, so a GCS bucket that cannot be reached also reads "cannot reach
+  Postgres".
 - "Local" means `localhost`, `127.0.0.1` or `::1` (`src/shared/db/local.ts`).
 
 ### 33.1 Content copy (R-50)
@@ -2029,8 +2063,9 @@ pass a trial into throwaway databases and buckets and that review accepts them.
 
 - **Plan** (`copy-plan.ts`): 29 moved tables in load order, each with how a row belongs to a language (its column, or
   its parent row: `grapheme_sounds`, `word_segments`, `library_snapshot_items`, `app_content_versions`,
-  `app_content_references`, `game_manifest_entries`) and its uploads-store key columns; 14 tables left behind with
-  their reasons (users, sessions, MCP tokens and OAuth, upload claims, pending pack deletions, previews, revisions,
+  `app_content_references`, `game_manifest_entries`) and its uploads-store key columns; 15 tables left behind with
+  their reasons (users, sessions, MCP tokens and OAuth, upload claims, pending pack deletions, schema proposals (Git
+  Issue #119), previews, revisions,
   publishing state, manifests (old model), `game_manifest_steps`, `audit_entries`). `game_manifests` (every purpose, by `lang_code`)
   and `game_manifest_entries` (through their manifest) move last, after the content items they pin and the overrides
   (Git Issue #121); on the target the start-up step finds each copied language's manifest and makes none. The requirement lists (`engine_requirement_versions`, `requirement_activations`) move after the engines
@@ -2309,11 +2344,9 @@ Folder `src/features/game-manifests` (Git Issue #121, `specs/121-manifests-api`)
 #121, Publish, the preview, the language assets and the Apps tab read each language's **language manifest** (21.2,
 24, 25): a pinned version ships, and a new upload ships only once a pin moves to it. Study, pilot and other manifests
 are not published. The Apps tab and the `language_apps_*` tools write the language manifest (21.2); a pinned version
-cannot be deleted (16.3). The previous image still publishes from the overrides. The Apps tab and the
-`language_apps_*` tools keep them in step, so for their edits the previous image publishes the same lists (T024
-proves the two lists agree); the manifest REST writes of 39.1 (`POST /:id/entries`, `PATCH` and `DELETE
-/:id/entries/:appKey`, `PUT /:id/entries/:appKey/pins/:kind`, `PUT /:id/order`) change only the manifest, so the
-previous image does not publish what they change. Game teams and the parent app team read this model in the developer
+cannot be deleted (16.3). Since Git Issue #124 the Apps tab and the `language_apps_*` tools no longer keep the old
+overrides in step: the previous image (the release of 15 to 18 December, `b6cab01`) publishes from the language
+manifests too, so every write here and in 39.1 reaches it. Game teams and the parent app team read this model in the developer
 documents (section 30: `game-developer-spec` 2.3, `parent-app-contract` 1.3) and `docs/mcp-tools.md` ("Manifests").
 Since Git Issue #122 each manifest has a state (39.6): only language manifests in QA or Production are published.
 
@@ -2411,7 +2444,8 @@ session-only is an open question for the product owner (review of pull request #
 - `ensureLanguageManifests` (`game-manifests.adopt.ts`) runs in `startCms` before anything is served. It reads the
   existing language manifests in one query (`findAll({ purpose: 'language' })`); each language
   without a language manifest gets one at version 1, by `system`, named after the language, with one game per app of
-  its app list (section 21) that is not removed, in the list's order, with the override title (null when default),
+  its automatic app list (section 21, `assembleLanguageApps`, the one reader of the override rows left) that is not
+  removed, in the list's order, with the override title (null when default),
   `enabled` = state `on`, and each part pinned to the version the list sends today (a missing part pinned to nothing,
   a pack not ready pinned as it is). It logs `game manifest made` (`langCode`, `manifestId`, `games`) per manifest;
   a language that has one is left alone, so later starts make nothing; a failure stops the start-up. A language
@@ -2423,8 +2457,9 @@ session-only is an open question for the product owner (review of pull request #
   games again from the app list of that moment, as above, and the step is recorded; later starts skip it. A manifest
   someone edited is left alone. This brings the manifests made by the first pull request's image, which nothing kept
   in step, up to date before Publish reads them. After a forced down of 0037 the next start refreshes once more.
-- Rolling forward after running the previous image (review of pull request 2): the previous image's Apps tab writes
-  only `language_app_overrides`, and the manifests, which this image publishes, never take those edits in. After the
+- Rolling forward after running an image older than #121's second pull request (review of pull request 2): that
+  image's Apps tab writes only `language_app_overrides`, and the manifests, which this image publishes, never take
+  those edits in (Git Issue #124: the rows also no longer describe anything here). After the
   roll forward, re-apply by hand every Apps-tab edit made on the previous image. Deleting the
   `121-refresh-untouched-language-manifests` row of `game_manifest_steps` rebuilds only the manifests nobody edited
   (version 1, by `system`); an edited manifest keeps its own list (`docs/migrations.md`, the 0036 and 0037 rows).
@@ -2636,3 +2671,15 @@ method is routed (404). No MCP tool.
 - 2026-12-21 — Bernhard Cena — Review of the input hardening (Git Issue #149): the start-up sync's warnings log an error as `errorFields` gives it, and section 6.8 names the lines that still log an error's message, none of which can quote a request value.
 - 2026-12-21 — George Dzavashvili — Manifest states (Git Issue #122): new 39.6 (Development, QA and Production, promote with its cross-check, move back, the frozen QA state, Publish to Production, the QA location and its root, publicly readable and to be confirmed, the state-change port with the actor, the outcome and refused or failed moves, and its mapping to the audit log; Publish makes Production only the version it wrote and ships every QA language manifest; move back removes the QA file after its commit; a manifest in Production stays editable); 39.4 makes a language manifest a later start makes in Development; 39.1 adds the promotion and demotion routes and the state filter, 39.2 the ports, 39.3 six error codes, 39.5 the state on the MCP read tools; 24 and 25 publish only language manifests in QA or Production, add the drop reason `manifest-in-development` and the `onPublished` port; 6.3 makes promote and move back session-only; 8.2 and 33 add `game_manifests.state` and migration 0039.
 - 2026-12-21 — George Dzavashvili — Manifest states with the audit log (Git Issue #122 after #63): 39.6's `onStateChange` is wired in `buildCms` to the audit log's recorder (promote as `promote`, move back as `demote`, `publish` skipped; a bearer token refused on them is not recorded, left for later); section 40 records promote and demote, gives the recorder to the manifests service and says what `refused` means for them; the out-of-scope list follows.
+- 2026-12-21 — George Dzavashvili — The Apps tab and the language app tools write the language manifest and nothing else (Git Issue #124): the dual write and keepOrder are gone, an app added back takes its default title, the games not in the manifest show their default title, the builder always reads the manifests (21.1, 21.2, 39, 39.4), and language_app_overrides is read only by the change-over until a later release drops it (8.2).
+- 2026-12-21 — George Dzavashvili — The list builder no longer reads the override rows, the change-over alone does, and the repository's `find`, `put`, `remove` and `putMany` are kept only until the issue that drops `language_app_overrides` (8.2).
+- 2026-12-22 — Bernhard Cena — Db command failure lines (Git Issue #152): only the database's own failure (a SQLSTATE, a network code or pg-pool's connect timeout, on the error or one of its causes) gets the start-up's description; any other failure, a file-system error from `copy-export` included, keeps its own message instead of "database error" (33).
+- 2026-12-22 — Bernhard Cena — Review of the db command failure lines (Git Issue #152): drizzle's query error around a failed query is the database's own failure too, as section 6.8 counts it, so a connection closed while connecting keeps its "database error" label (33).
+- 2026-12-22 — Bernhard Cena — Review of the db command failure lines (Git Issue #152): section 33 says an object store's refusal keeps its own message and a network code counts whichever client raised it, so an unreachable GCS bucket still reads "cannot reach Postgres" (33).
+- 2026-12-22 — Bernhard Cena — When a token's upload reaches the apps (Git Issue #152): section 6.3.1 says a new version reaches them only once a language manifest pins it, then at the next Publish, as it has since Git Issue #121 (6.3.1).
+- 2026-12-22 — Bernhard Cena — Database errors in the log (Git Issue #152): section 6.8 states as a rule that the database's own message is left out, as it can quote a value (6.8).
+- 2026-12-22 — George Dzavashvili — Schema from an uploaded game (Git Issue #119): section 8.2 adds `app_schema_proposals`, section 16.2 reads an engine ZIP's `content-schema.json` strictly before extraction and answers what became of it in `schema`, sections 19.1 and 19.3 add reading and dismissing an app's proposal and its rules, and section 33.1 leaves the new table behind (15 tables).
+- 2026-12-22 — George Dzavashvili — Schema from an uploaded game (Git Issue #119): section 33 counts 41 migrations, up to `0040_app-schema-proposals` with its guarded down.
+- 2026-12-22 — George Dzavashvili — Schema from an uploaded game, review (Git Issue #119): section 19.3 answers a failure to keep a proposal with a fixed message and logs the failure without values.
+- 2026-12-22 — George Dzavashvili — Schema from an uploaded game, review (Git Issue #119): sections 19.1 and 19.3 dismiss a proposal only by the upload it came from, answering 409 `SCHEMA_PROPOSAL_REPLACED` and deleting nothing when a newer upload replaced it.
+- 2026-12-22 — George Dzavashvili — Schema from an uploaded game, review (Git Issue #119): section 19.3 ignores a stale proposal, one from an engine the app is no longer linked to, instead of serving it.

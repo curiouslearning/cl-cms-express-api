@@ -1,4 +1,4 @@
-import { assembleLanguageApps, assemblePublishedApps } from './language-apps.assemble';
+import { assemblePublishedApps } from './language-apps.assemble';
 import { loadLanguageAppsInputs, type LanguageAppsDeps } from './language-apps.inputs';
 import type { LanguageAppList, PublishedManifest } from './language-apps.types';
 
@@ -9,24 +9,20 @@ export interface LanguageAppsBuilder {
   buildAll: (langCodes: readonly string[]) => Promise<LanguageAppList[]>;
 }
 
-export interface LanguageAppsBuilderDeps extends LanguageAppsDeps {
+export interface LanguageAppsBuilderDeps extends Omit<LanguageAppsDeps, 'overrides'> {
   /**
    * #121 T018: the published manifest of each of the given languages (the game-manifests feature's
-   * `publishedManifests`, wired in src/app.ts). With it the lists are the manifests' games with their pinned versions;
-   * without it they are the automatic lists of spec 029 (the previous image's rule, kept for the change-over).
+   * `publishedManifests`, wired in src/app.ts): the lists are the manifests' games with their pinned versions. #124:
+   * required; the automatic list of spec 029 (`assembleLanguageApps`) is left to the start-up change-over.
    */
-  manifests?: (langCodes: readonly string[]) => Promise<readonly PublishedManifest[]>;
+  manifests: (langCodes: readonly string[]) => Promise<readonly PublishedManifest[]>;
 }
 
 /** Composition function of the feature (spec 029): the builder the generator, the Apps tab and the preview call. */
 export function createLanguageAppsBuilder(deps: LanguageAppsBuilderDeps): LanguageAppsBuilder {
   const { manifests } = deps;
   const buildAll = async (langCodes: readonly string[]): Promise<LanguageAppList[]> => {
-    if (manifests === undefined) {
-      const inputs = await loadLanguageAppsInputs(deps, langCodes);
-      return langCodes.map((code) => assembleLanguageApps(inputs, code));
-    }
-    const [inputs, published] = await Promise.all([loadLanguageAppsInputs(deps, langCodes), manifests(langCodes)]);
+    const [inputs, published] = await Promise.all([loadLanguageAppsInputs({ contentItems: deps.contentItems, engines: deps.engines }, langCodes), manifests(langCodes)]);
     const byLanguage = new Map(published.map((manifest) => [manifest.langCode, manifest]));
     return langCodes.map((code) => assemblePublishedApps(inputs, code, byLanguage.get(code)));
   };

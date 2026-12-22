@@ -265,6 +265,20 @@ export interface ImportResult extends CheckResult {
   sourceUrl: string | null;
 }
 
+/**
+ * An app's schema proposal (Git Issue #119): the schema its engine's newest upload carried, as an import result checked
+ * against the app's latest version when it is read, with where it came from. An admin saves its definition as a version.
+ */
+export interface SchemaProposal extends ImportResult {
+  appId: string;
+  /** The engine upload (content item) that carried it. */
+  contentItemId: string;
+  engineSlug: string;
+  /** The uploader's email. */
+  uploadedBy: string;
+  createdAt: string;
+}
+
 /** The app linked to an engine, as an engine's gameplay data schema names it (spec 040). */
 export interface EngineSchemaApp {
   id: string;

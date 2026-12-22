@@ -6,7 +6,7 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { featurePath } from '@test/support/test-app';
 import { buildZip, createZipScratch, type ZipFixtureEntry } from '@test/support/zip-fixtures';
 import { createMockEnginesRepository } from '@/features/engines';
-import { createLanguageAppsBuilder, createMockLanguageAppOverridesRepository } from '@/features/language-apps';
+import { assembleLanguageApps, createMockLanguageAppOverridesRepository, loadLanguageAppsInputs } from '@/features/language-apps';
 import { createMockLanguagesRepository } from '@/features/languages';
 import { assertContentKey } from '@/features/v2-format';
 import { AppError } from '@/shared/http/errors';
@@ -266,11 +266,12 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the "(.*)" app list should show "(.*)" visible on the uploaded language pack$/, async (langCode: string, key: string) => {
-    const list = await createLanguageAppsBuilder({
-      contentItems: repository,
-      engines: createMockEnginesRepository(),
-      overrides: createMockLanguageAppOverridesRepository([]),
-    }).build(langCode);
+    // The app the pack makes before anyone adds it to the language manifest (#124: the builder lists manifests only).
+    const inputs = await loadLanguageAppsInputs(
+      { contentItems: repository, engines: createMockEnginesRepository(), overrides: createMockLanguageAppOverridesRepository([]) },
+      [langCode],
+    );
+    const list = assembleLanguageApps(inputs, langCode);
     const app = list.apps.find((candidate) => candidate.appKey === key);
     expect(app?.problems).toEqual([]);
     expect(app?.visible).toBe(true);

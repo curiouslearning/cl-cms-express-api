@@ -28,6 +28,7 @@ import { languageAppOverridesFixtures, pickLiveVersion } from '@/features/langua
 import { buildZip } from './zip-fixtures';
 import { eventually, hasTestDatabase, testDatabase } from './database';
 import { decodeEverything, encodedPath } from './encoding';
+import { storedLanguageManifest } from './language-manifest';
 import { createTestContext, featurePath, REVISIONS_TEST_NOW, roleFromPhrase, type TestContext, type TestObjectStore } from './test-app';
 
 /** Language pack uploads need an icon (spec 029 T008). */
@@ -236,6 +237,32 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     bearer = raw;
   };
 
+  // Git Issue #119: an app's schema proposal, as an engine upload would leave it: the ftm definition at another version.
+  // "the app at the returned location" is the app a POST just created.
+  let proposalAppId: string | undefined;
+  given(
+    /^the app (?:"(.*)"|at the returned location) has a schema proposal at version "(.*)" from upload "(.*)" of the engine "(.*)" by "(.*)"$/,
+    async (named: string | undefined, version: string, itemId: string, engineSlug: string, by: string) => {
+      const location: unknown = named === undefined ? last().headers['location'] : undefined;
+      const appId = named ?? (typeof location === 'string' ? location.split('/').pop() : undefined) ?? '';
+      proposalAppId = appId;
+      await ctx.repositories.schemaProposals.put({
+        appId,
+        contentItemId: itemId,
+        engineSlug,
+        definition: { ...ftmDefinitionFixture(), schemaVersion: version },
+        warnings: [],
+        uploadedBy: by,
+        createdAt: new Date('2026-12-21T09:00:00.000Z'),
+      });
+    },
+  );
+
+  then('the schema proposal of that app should be gone', async () => {
+    expect(proposalAppId).toBeDefined();
+    expect(await ctx.repositories.schemaProposals.find(proposalAppId ?? '')).toBeUndefined();
+  });
+
   given(/^I use a bearer "(.*)" token owned by "(.*)"$/, (permission: string, owner: string) => useBearerToken(permission, owner));
   given(/^I use a bearer "(.*)" token owned by "(.*)" that ended (\d+) minutes? ago$/, useBearerToken);
 
@@ -356,25 +383,9 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     else expect(row).toMatchObject({ itemId: id, ...(by === undefined ? {} : { deletedBy: by }) });
   });
 
-  const storedOverride = (key: string) => {
-    const slash = key.indexOf('/');
-    return ctx.repositories.languageAppOverrides.find(key.slice(0, slash), key.slice(slash + 1));
-  };
-
-  then(
-    /^the stored override "(.*)" should be state "(.*)", (?:title "(.*)"|no title), (?:order (\d+)|no order), by "(.*)"$/,
-    async (key: string, state: string, title: string | undefined, order: string | undefined, by: string) => {
-      expect(await storedOverride(key)).toMatchObject({
-        state,
-        title: title ?? null,
-        sortOrder: order === undefined ? null : Number(order),
-        updatedBy: by,
-      });
-    },
-  );
-
-  then(/^there should be no stored override "(.*)"$/, async (key: string) => {
-    expect(await storedOverride(key)).toBeUndefined();
+  // #124: an Apps tab change writes the language manifest and nothing else.
+  then(/^the stored language manifest of "(.*)" should list "(.*)", by "(.*)"$/, async (code: string, games: string, by: string) => {
+    expect(await storedLanguageManifest(ctx.repositories.gameManifests, code)).toEqual({ games: games.split(', '), by });
   });
 
   /** `ftm`, or a book app `crwp:the-cat` (spec 036 adds books: its core pack is made ready too). */
@@ -1056,6 +1067,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       bytes: Buffer.from(buildZip([{ name: 'Img/A.png', data: 'one' }, { name: 'img/a.png', data: 'two' }])),
       filename: 'clash.zip',
     },
+    // Git Issue #119: an engine ZIP carrying content-schema.json (a closed object schema at 9.0.0).
+    '@engine-with-schema': {
+      bytes: Buffer.from(
+        buildZip([
+          { name: 'index.html', data: '<p>game</p>' },
+          {
+            name: 'game/content-schema.json',
+            data: JSON.stringify({ 'x-schema-version': '9.0.0', type: 'object', additionalProperties: false, properties: { title: { type: 'string' } } }),
+          },
+        ]),
+      ),
+      filename: 'engine.zip',
+    },
     '@override': {
       bytes: Buffer.from(zipSync({ 'index.html': strToU8('<html><body>Overridden by the language pack</body></html>') })),
       filename: 'override.zip',
@@ -1581,10 +1605,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       .set('Access-Control-Request-Method', method);
   });
 
-  when('I GET the returned location', async () => {
+  when(/^I (GET|DELETE) the returned location$/, async (method: string) => {
     const location = last().headers['location'];
     if (typeof location !== 'string') throw new Error('The last response had no Location header');
-    await send('GET', location);
+    await send(method, location);
   });
 
   // Assertions ----------------------------------------------------------------
