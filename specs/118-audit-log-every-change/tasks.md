@@ -74,6 +74,6 @@ full run.
   with its down and rollback scenarios; `docs/openapi.yaml` follows.
 - [X] T016 [LOW] Timing edges: a malformed `Location` is recorded without that id (the answer is still sent); a handler
   that answers and then throws sends one response and stores one entry.
-- [ ] T017 `docs/specs/DEVSPEC.md`: the audit table's data-model row (kinds, change columns, GIN index), 40.3's
+- [X] T017 `docs/specs/DEVSPEC.md`: the audit table's data-model row (kinds, change columns, GIN index), 40.3's
   timeout, users and token id, the timing edges; fragment `118-devspec.md`.
 - [ ] T018 `docs/specs/TESTSPEC.md`: the review's scenarios; fragment `118-testspec.md`.
