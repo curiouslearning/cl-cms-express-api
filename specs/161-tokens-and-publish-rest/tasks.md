@@ -10,7 +10,7 @@ For each part the first scenario written shows a token changing what is served t
   no `definition`, and a token's save of an app's first version (`baseRevision` null) is 403 in the schema versions
   service. Scenarios: the admin tools' MCP feature (first: an admin's token activates a version today) and the
   schema versions service feature; the tool counts and `docs/mcp-tools.md` follow.
-- [ ] T002 [US4] `POST /api/apps/:id/schema/versions/:revision/activate` and `POST /api/apps/:id/schema/reload` are
+- [X] T002 [US4] `POST /api/apps/:id/schema/versions/:revision/activate` and `POST /api/apps/:id/schema/reload` are
   session-only (before the role); `docs/openapi.yaml` `cookieAuth` only. API scenarios (a bearer is refused with the
   session message).
 

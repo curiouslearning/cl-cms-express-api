@@ -4251,7 +4251,11 @@ paths:
         version. An unchanged schema saves nothing. `schemaFetchedAt` follows the version in force: this version's
         save time once it is active, null while an uploaded or built version is. Answers carry
         `Deprecation: @1792627200` and `Link: </api/apps/{id}/schema/versions>; rel="successor-version"`; use
-        `POST …/schema/import` with `{ "from": "app-url" }` and `POST …/schema/versions`.
+        `POST …/schema/import` with `{ "from": "app-url" }` and `POST …/schema/versions`. Session only (Git Issue #83:
+        it activates an app's first version, and only a person changes the active version): a bearer token gets 403
+        `FORBIDDEN`, checked before the role.
+      security:
+        - cookieAuth: []
       x-roles: [admin]
       responses:
         '200':
@@ -4386,7 +4390,11 @@ paths:
         Contract §8.1a: refused (409 `ACTIVATION_BLOCKED`, `details: { revision, blocking: [BlockingContent] }`, nothing
         changes) while a content has no live content version for it or an unadopted previous-release edit. Otherwise,
         atomically: the active version, `apps.schema`/`schemaVersion` and every content's mirror move to it and an
-        activation is recorded; no content version is written. Already active: 200, nothing recorded.
+        activation is recorded; no content version is written. Already active: 200, nothing recorded. Session only (Git
+        Issue #83: it changes what the apps are served at once, so only a person does it): a bearer token gets 403
+        `FORBIDDEN`, checked before the role.
+      security:
+        - cookieAuth: []
       x-roles: [admin]
       responses:
         '200':

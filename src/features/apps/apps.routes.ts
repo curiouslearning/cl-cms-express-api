@@ -47,7 +47,8 @@ export function createAppsRouter(
   const base = (req: Request): string => publicBaseOf(req, publicApiBase);
   const adminOnly = requireRole(ADMIN_ROLES);
   const editorOnly = requireRole(EDITOR_ROLES);
-  // Git Issue #120: accepting or discarding a token's draft is a person's act, so a bearer token is refused first.
+  // Git Issue #120: accepting or discarding a token's draft is a person's act, so a bearer token is refused first. So
+  // is changing which schema version is active (Git Issue #83): activating one, or the deprecated reload.
   const sessionOnly = requireSession();
 
   router.get('/', async (_req, res) => {
@@ -73,7 +74,7 @@ export function createAppsRouter(
     res.json(updated);
   });
 
-  router.post('/:id/schema/reload', adminOnly, async (req, res) => {
+  router.post('/:id/schema/reload', sessionOnly, adminOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
     const reloaded = await service.reloadSchema(id, currentUser(req).email);
     deprecated(res, `${req.baseUrl}/${id}`);
@@ -111,7 +112,7 @@ export function createAppsRouter(
     res.status(201).location(`${req.baseUrl}/${id}/schema/versions/${String(saved.version.revision)}`).json(saved.version);
   });
 
-  router.post('/:id/schema/versions/:revision/activate', adminOnly, async (req, res) => {
+  router.post('/:id/schema/versions/:revision/activate', sessionOnly, adminOnly, async (req, res) => {
     const { id, revision } = revisionParamsSchema.parse(req.params);
     res.json(await versions.activate(id, revision, currentUser(req).email));
   });
