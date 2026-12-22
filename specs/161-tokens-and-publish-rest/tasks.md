@@ -52,3 +52,5 @@ For each part the first scenario written shows a token changing what is served t
   (roles, R-04, R-05, R-18), DEVSPEC (6.3.1, 6.4, 16.1), TESTSPEC and `spec.md` follow.
 - [X] T013 (B) Scenarios: a token gets 403 removing a word's, syllable's or sentence's served recording and deleting
   the asset while it has one; the `library_remove_audio` scenario's title says what it does.
+- [X] T014 (C) `GET /api/library/media-drafts/:draftId/file` serves any signed-in caller (FR-006), as the asset detail
+  lists drafts to every role; accept and discard stay an editor's session; OpenAPI `x-roles`, DEVSPEC 14.

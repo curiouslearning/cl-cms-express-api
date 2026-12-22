@@ -883,7 +883,7 @@ UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (publ
 | GET | `/api/library/summary?language=` | any | 200 `{ languageCode, counts{grapheme,phoneme,syllable,word,sentence,ui_text:{total,missingAudio}}, latestSnapshotId }` | none (unknown language gives zeros) |
 | GET | `/api/library/assets` | any | 200 `{ items, total, limit, offset }` | 400 unknown `usedBy` app |
 | GET | `/api/library/assets/:id` | any | 200 summary, detail, `usedBy` (by app, content, path) and `mediaDrafts` (pending, newest first) | 404 |
-| GET | `/api/library/media-drafts/:draftId/file` | editor | 200 bytes, `Cache-Control: private, no-cache` | 400; 404 unknown or not pending |
+| GET | `/api/library/media-drafts/:draftId/file` | any signed-in | 200 bytes, `Cache-Control: private, no-cache` | 400; 404 unknown or not pending |
 | POST | `/api/library/media-drafts/:draftId/accept` | editor, session only | 200 `MediaDraft` (`accepted`) | 400; 403 bearer; 404 unknown draft or asset gone; 409 not pending or file gone |
 | POST | `/api/library/media-drafts/:draftId/discard` | editor, session only | 200 `MediaDraft` (`discarded`) | 400; 403 bearer; 404; 409 not pending |
 | GET | `/api/library/assets/:id/usages` | any | 200 | 404 unknown or retired |
@@ -948,7 +948,8 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   file is removed. Accept (session, editor): the asset and the draft's file are checked again (404, 409), then one unit
   marks the draft `accepted` with `reviewedBy`/`reviewedAt`, points the asset's row at the draft's file (key, type,
   fingerprint, bytes) and touches its registry row; the file served before is removed afterwards. Discard marks it
-  `discarded` and removes its file. Deleting the asset (or the sound) deletes its drafts. UI text recordings stay live
+  `discarded` and removes its file. Any signed-in caller may read a pending draft's file (the asset detail lists it to
+  every role); accepting and discarding need an editor's session. Deleting the asset (or the sound) deletes its drafts. UI text recordings stay live
   (they are never served to the apps through Publish). A person's upload is live, as before.
 - **Bulk import** (`library_upsert_assets`, MCP only, R-15): see section 28.5. One type per call, 1 to 500 items. A dry
   run (default) returns `{ created, changed, unchanged, conflicts, planHash }` and takes no locks. Apply needs

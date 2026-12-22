@@ -90,7 +90,7 @@ Feature: A token's picture or recording is a draft, through the API (Git Issue #
     When I GET the file "/api/public/syllables/{{syllable}}/audio" without credentials
     Then the response status should be 404
 
-  Scenario Outline: A bearer token may not <action> a media draft, whoever owns it; a contributor may not either
+  Scenario Outline: A bearer token may not <action> a media draft, whoever owns it; a contributor may not either, but sees its file (FR-006)
     Given I use a bearer "edit" token owned by "editor@curiouslearning.org"
     When I PUT a "image/png" file of 500 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
     And I remember the response field "id" as "draft"
@@ -102,6 +102,8 @@ Feature: A token's picture or recording is a draft, through the API (Git Issue #
     And I am signed in as a contributor
     When I POST "/api/library/media-drafts/{{draft}}/<action>"
     Then the response status should be 403
+    When I GET the file "/api/library/media-drafts/{{draft}}/file"
+    Then the response status should be 200
 
     Examples:
       | action  |

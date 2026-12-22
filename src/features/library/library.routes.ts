@@ -14,7 +14,8 @@ export function createLibraryRouter(read: LibraryReadService, snapshots: Snapsho
   // bearer token is refused before the role.
   const sessionOnly = requireSession();
 
-  router.get('/media-drafts/:draftId/file', editorOnly, async (req, res) => {
+  // FR-006: any signed-in caller may see a pending draft's file, as the asset detail lists the draft to every role.
+  router.get('/media-drafts/:draftId/file', async (req, res) => {
     sendFile(res, await mediaDrafts.file(draftParamsSchema.parse(req.params).draftId));
   });
 

@@ -3037,8 +3037,9 @@ paths:
       summary: "#83: a pending media draft's file, for review (never public)"
       description: >-
         The bytes of a picture or recording a token wrote, with its type; 404 once the draft is no longer pending (an
-        accepted draft's file is the asset's, served by its own routes).
-      x-roles: [admin, user]
+        accepted draft's file is the asset's, served by its own routes). Any signed-in caller may read it, as the asset
+        detail lists the draft to every role; accepting and discarding stay with an editor's session.
+      x-roles: [admin, user, contributor]
       responses:
         '200':
           description: The file, with its stored content type.
