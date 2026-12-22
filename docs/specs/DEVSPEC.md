@@ -329,7 +329,7 @@ can make, and when they reach the apps:
 
 | Writes a token can make | What changes | Reaches the apps |
 |---|---|---|
-| Uploads (`POST /api/content-items`, upload or edit) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | At the next Publish |
+| Uploads (`POST /api/content-items`, upload or edit) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | Once a language manifest pins the new version (section 39), at the next Publish; engine settings as in the next row |
 | Version notes, slugs, engine settings, languages, language app changes (the language manifest, section 21) | CMS rows | At the next Publish (or never) |
 | Old-model manifests | CMS rows; no files written | Never |
 | Library text assets, snapshots, UI text import and translations | CMS rows | Never through Publish (UI text never reaches published files); a syllable's or sentence's text reaches a document only when it is saved or re-resolved |

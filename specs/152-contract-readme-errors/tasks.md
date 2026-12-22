@@ -78,6 +78,9 @@ own task and commit.
   pg's; the outline's timeout row uses pg-pool's shape (the timeout error has no cause of its own).
 - [X] T011 TESTSPEC section 42: the full test of the branch, with its counts (fragment `152-testspec-42.md`), written
   before the run.
+- [X] T012 Review finding 5 (nit). DEVSPEC 6.3.1's table said a token's upload reaches the apps "At the next Publish";
+  since #121 a new version ships only once a language manifest pins it. The row says so; a line in the DEVSPEC
+  fragment.
 
 `PRD.md` and `UISPEC.md` are unchanged: no requirement or screen changes. DEVSPEC 12.2 and 18 already say what create,
 update and the Activity library do.
