@@ -1,10 +1,30 @@
-/** What an audit entry records (Git Issue #63): publish and rollback; promote and demote (#122). */
-export const AUDIT_KINDS = ['publish', 'rollback', 'promote', 'demote'] as const;
+/**
+ * What an audit entry records (Git Issue #63): publish and rollback; promote and demote (#122); `change`, any other
+ * write through REST or MCP (#118).
+ */
+export const AUDIT_KINDS = ['publish', 'rollback', 'promote', 'demote', 'change'] as const;
 export type AuditKind = (typeof AUDIT_KINDS)[number];
 
 /** `refused`: stopped by a guard before the action began (a bearer token on a session-only route), nothing was tried. */
 export const AUDIT_OUTCOMES = ['succeeded', 'failed', 'refused'] as const;
 export type AuditOutcome = (typeof AUDIT_OUTCOMES)[number];
+
+/** How a change was made (#118): a signed-in session, a bearer token on REST, or an MCP tool call. */
+export const AUDIT_VIA = ['session', 'bearer', 'mcp'] as const;
+export type AuditVia = (typeof AUDIT_VIA)[number];
+
+/** What a `change` entry adds (#118): never a request body, a token or a file. */
+export interface AuditChange {
+  via: AuditVia;
+  /** `<METHOD> <contract path>` (`PATCH /api/words/{id}`), or the MCP tool's name. */
+  operation: string;
+  /** The request path (REST); null for MCP. */
+  path: string | null;
+  /** The ids the change touched: the path's parameters and a created record's id (REST), or what the tool reported (MCP). */
+  records: string[];
+  /** The HTTP status (REST); null for MCP. */
+  status: number | null;
+}
 
 /** The manifest and manifest version a language's file came from. */
 export interface AuditManifestRef {

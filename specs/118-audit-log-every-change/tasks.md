@@ -15,7 +15,7 @@ full run.
 
 ## Phase 1: Storage
 
-- [ ] T001 [US1, US4] Schema and migration. `audit-log.schema.ts`: `via`, `operation`, `path`, `status`, `records`
+- [X] T001 [US1, US4] Schema and migration. `audit-log.schema.ts`: `via`, `operation`, `path`, `status`, `records`
   (default `{}`), GIN index, the kind check with `change`; `audit-log.types.ts`: `change` kind, `AUDIT_VIA`,
   `AuditChange`. `drizzle/0042_audit-log-changes.sql` (generated) and `drizzle/down/0042_audit-log-changes.sql`;
   `docs/migrations.md` row. Red: the migrations scenarios comparing schema and migrations.

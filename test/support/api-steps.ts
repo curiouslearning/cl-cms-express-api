@@ -459,6 +459,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
         languages: ['es'],
         manifests: [],
         reason: row['outcome'] === 'failed' ? { code: 'MISSING_FILES', message: 'A file is missing' } : null,
+        via: null,
+        operation: null,
+        path: null,
+        status: null,
+        records: [],
       });
     }
   });

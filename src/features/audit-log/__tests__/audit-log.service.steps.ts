@@ -108,6 +108,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       languages: ['en', 'es'],
       manifests: publishOf4.manifests,
       reason: null,
+      via: null,
+      operation: null,
+      path: null,
+      status: null,
+      records: [],
     });
   });
 
@@ -136,6 +141,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
             languages: ['en', 'es'],
             manifests: publishOf4.manifests,
             reason: null,
+            via: null,
+            operation: null,
+            path: null,
+            status: null,
+            records: [],
           },
           err: { name: 'Error', message: 'the database went away' },
         },

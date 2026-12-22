@@ -28,6 +28,11 @@ export const auditLogRepositoryContract =
       languages: ['en', 'es'],
       manifests: [{ langCode: 'es', manifestId: 'm-es', version: 4 }],
       reason: outcome === 'failed' ? { code: 'MISSING_FILES', message: '1 file(s) are missing' } : null,
+      via: null,
+      operation: null,
+      path: null,
+      status: null,
+      records: [],
     });
 
     when(/^the entry "(.*)" is appended: a "(.*)" that "(.*)" at "(.*)"$/, async (id: string, kind: string, outcome: string, at: string) => {

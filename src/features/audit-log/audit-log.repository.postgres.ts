@@ -16,6 +16,11 @@ const columns = {
   languages: entries.languages,
   manifests: entries.manifests,
   reason: entries.reason,
+  via: entries.via,
+  operation: entries.operation,
+  path: entries.path,
+  status: entries.status,
+  records: entries.records,
 };
 
 const where = ({ kind, from, to }: AuditEntryFilter): SQL | undefined =>

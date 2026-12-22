@@ -403,6 +403,13 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
+  // Git Issue #118: one change through REST.
+  and('a change entry is stored', async () => {
+    await db().execute(
+      sql`insert into audit_entries (id, kind, outcome, at, actor_user_id, actor_email, languages, manifests, via, operation, path, status, records) values ('c1', 'change', 'succeeded', now(), 'u1', 'editor@curiouslearning.org', '[]', '[]', 'session', 'PATCH /api/words/{id}', '/api/words/w1', 200, array['w1'])`,
+    );
+  });
+
   // Git Issue #119: one schema an upload proposed.
   and('a schema proposal is stored', async () => {
     await db().execute(

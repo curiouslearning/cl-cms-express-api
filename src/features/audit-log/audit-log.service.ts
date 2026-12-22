@@ -59,12 +59,15 @@ const toEntry = (row: AuditEntryRecord): AuditEntry => ({
   reason: row.reason,
 });
 
+/** The `change` columns of an entry of another kind (#118). */
+const NO_CHANGE = { via: null, operation: null, path: null, status: null, records: [] } as const satisfies Partial<AuditEntryRecord>;
+
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createAuditLogService({ repository, logger, newId = randomUUID, delay = wait }: AuditLogServiceDeps): AuditLogService {
   return {
     record: async ({ actor, ...input }) => {
-      const row: AuditEntryRecord = { id: newId(), ...input, actorUserId: actor.userId, actorEmail: actor.email };
+      const row: AuditEntryRecord = { id: newId(), ...input, actorUserId: actor.userId, actorEmail: actor.email, ...NO_CHANGE };
       let failure: unknown;
       for (let attempt = 0; attempt < RECORD_ATTEMPTS; attempt += 1) {
         try {
