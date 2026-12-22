@@ -120,6 +120,31 @@ Feature: A token's picture or recording is a draft, through the API (Git Issue #
     When I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials
     Then the response header "ETag" should be the remembered "served"
 
+  Scenario Outline: A token may not remove a <kind>'s served recording, nor delete the <kind> while it has one
+    Given I am signed in as an editor
+    When I POST "/api/<path>" with:
+      """
+      <body>
+      """
+    And I remember the response field "id" as "asset"
+    And I PUT a "audio/ogg" file of 1500 bytes to "/api/<path>/{{asset}}/audio"
+    Then the response status should be 200
+    Given I am not signed in
+    And I use a bearer "edit" token owned by "admin@curiouslearning.org"
+    When I DELETE "/api/<path>/{{asset}}/audio"
+    Then the response status should be 403
+    And the error message should mention "a person signed in to the CMS removes it"
+    When I DELETE "/api/<path>/{{asset}}"
+    Then the response status should be 403
+    When I GET the file "/api/public/<path>/{{asset}}/audio" without credentials
+    Then the response status should be 200
+
+    Examples:
+      | kind     | path      | body                                                                                                                     |
+      | word     | words     | { "languageCode": "en", "text": "ab", "segments": ["30000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000002"] } |
+      | syllable | syllables | { "languageCode": "en", "text": "ba" }                                                                                   |
+      | sentence | sentences | { "languageCode": "en", "text": "The cat sat." }                                                                         |
+
   Scenario: Unknown and malformed draft ids
     Given I am signed in as an editor
     When I POST "/api/library/media-drafts/00000000-0000-4000-8000-0000000000ff/accept"

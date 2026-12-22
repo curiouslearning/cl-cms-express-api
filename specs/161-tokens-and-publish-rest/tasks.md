@@ -50,3 +50,5 @@ For each part the first scenario written shows a token changing what is served t
 - [X] T012 (A) Decision 1 restated: only a contributor's session is refused the upload; every token uploads as before
   (an `upload` token whoever owns it, with a contributor's upload rules again); OpenAPI, `docs/mcp-tools.md`, PRD
   (roles, R-04, R-05, R-18), DEVSPEC (6.3.1, 6.4, 16.1), TESTSPEC and `spec.md` follow.
+- [X] T013 (B) Scenarios: a token gets 403 removing a word's, syllable's or sentence's served recording and deleting
+  the asset while it has one; the `library_remove_audio` scenario's title says what it does.

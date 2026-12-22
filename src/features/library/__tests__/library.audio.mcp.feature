@@ -136,7 +136,7 @@ Feature: library_set_audio and library_remove_audio (spec 021, T022)
     And the upload temp folder is empty
 
   @tool:library_remove_audio
-  Scenario: Audio is removed from a word, a syllable and a sentence; removing none is harmless
+  Scenario: Removing a word's recording when only a token's draft exists is harmless; other types and unknown keys are refused
     Given an "edit" token owned by a "user"
     And I call the tool "library_create_asset" with {"type":"word","language":"en","text":"cat","segments":["c","a","t"]}
     And I call the tool "library_set_audio" with {"key":"en.word.cat","mimeType":"audio/mpeg","dataBase64":"{{mp3}}"}
