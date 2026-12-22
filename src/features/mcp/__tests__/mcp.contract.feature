@@ -53,8 +53,8 @@ Feature: The tool catalogue and the scenarios cover every registered tool
   # apps.tools.guard.service.feature checks the services the editors' tools call.
   Scenario: Schema apps and their schemas are managed only by admin tools (CLT-158, Git Issue #113)
     Given the app is built with its real tool modules
-    Then the registered write tools whose names start with any of "apps_" should be "apps_activate_schema_version,apps_check_schema,apps_create,apps_delete,apps_import_schema,apps_save_schema_version,apps_update"
-    And the registered tools that require "admin" and whose names start with any of "apps_" should be "apps_activate_schema_version,apps_check_schema,apps_create,apps_delete,apps_import_schema,apps_save_schema_version,apps_update"
+    Then the registered write tools whose names start with any of "apps_" should be "apps_check_schema,apps_create,apps_delete,apps_import_schema,apps_save_schema_version,apps_update"
+    And the registered tools that require "admin" and whose names start with any of "apps_" should be "apps_check_schema,apps_create,apps_delete,apps_import_schema,apps_save_schema_version,apps_update"
     And the registered tool names containing any of "reload" should be ""
     And the registered write tools whose names start with any of "app_contents_" should be "app_contents_create,app_contents_delete,app_contents_prepare_version,app_contents_resolve,app_contents_update"
 

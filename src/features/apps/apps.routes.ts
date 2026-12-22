@@ -102,7 +102,8 @@ export function createAppsRouter(
 
   router.post('/:id/schema/versions', adminOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    const saved = await versions.save(id, saveSchemaVersionSchema.parse(req.body), currentUser(req).email);
+    const user = currentUser(req);
+    const saved = await versions.save(id, saveSchemaVersionSchema.parse(req.body), user.email, user.credential);
     if (!saved.created) {
       res.json(saved.version);
       return;

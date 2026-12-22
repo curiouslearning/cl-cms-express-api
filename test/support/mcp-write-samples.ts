@@ -66,8 +66,8 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   { tool: 'apps_update', input: { appId: '$adminApp', engineSlug: 'crwp' } },
   { tool: 'apps_check_schema', input: { appId: '$adminApp', definition: ftmDefinitionFixture() } },
   { tool: 'apps_import_schema', input: { appId: '$adminApp', from: 'upload', schema: ftmSchemaFixture() } },
-  { tool: 'apps_save_schema_version', input: { appId: '$adminApp', definition: ftmDefinitionFixture(), baseRevision: null } },
-  { tool: 'apps_activate_schema_version', input: { appId: '$adminApp', revision: 1 } },
+  // A token saves no first version, which is active at once (Git Issue #83): FTM's own definition again saves nothing.
+  { tool: 'apps_save_schema_version', input: { appId: FTM_APP_ID, definition: ftmDefinitionFixture(), baseRevision: 1 } },
   { tool: 'apps_delete', input: { appId: '$adminApp' } },
   // A book's lists, so the engines' own lists (ftm's draft, crwp's none) are not changed.
   { tool: 'requirements_dry_run', input: { engineSlug: 'crwp', coreSlug: 'the-cat', language: 'en', rules: [] } },

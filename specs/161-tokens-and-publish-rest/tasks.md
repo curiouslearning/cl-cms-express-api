@@ -6,7 +6,7 @@ For each part the first scenario written shows a token changing what is served t
 
 ## Phase 1: Schema activation is a person's act (decision 3)
 
-- [ ] T001 [US4] No MCP tool activates a schema version: `apps_activate_schema_version` removed, `apps_create` takes
+- [X] T001 [US4] No MCP tool activates a schema version: `apps_activate_schema_version` removed, `apps_create` takes
   no `definition`, and a token's save of an app's first version (`baseRevision` null) is 403 in the schema versions
   service. Scenarios: the admin tools' MCP feature (first: an admin's token activates a version today) and the
   schema versions service feature; the tool counts and `docs/mcp-tools.md` follow.

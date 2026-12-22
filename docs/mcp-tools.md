@@ -217,9 +217,9 @@ the read tool `developer_spec_get` (below); MCP resources are not built yet (a r
 
 ## Tools
 
-There are 69 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
+There are 68 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
 30 of them (28 `read`, 2 `upload`); an `edit` token of a user adds the 28 `edit` tools (58); an admin's `edit` token
-adds the 11 `admin` tools (all 69). How a game reaches learners since #121: an upload stores a version; a language's
+adds the 10 `admin` tools (all 68). How a game reaches learners since #121: an upload stores a version; a language's
 **language manifest** pins one version of each part of each of its games; the next Publish, which a person starts in
 the CMS, ships what the language manifests pin. So an upload ships only once a pin moves to it (see "Manifests").
 
@@ -932,18 +932,20 @@ Git Issue #113: REST's admin-only `/api/apps` writes, for an `edit` token whose 
 routes. They call the services the routes use, so every rule is REST's: a name unique among the apps, an absolute http
 or https URL without credentials, an engine linked to at most one app (`CONFLICT` naming the other app). A service 422
 is `VALIDATION` with REST's message and details; an unknown app is `NOT_FOUND`, pointing to `apps_list` for the app
-ids, and an unknown revision of an app is `NOT_FOUND`, pointing to `apps_list`'s `latestSchemaRevision` (no tool lists
-an app's schema versions). The deprecated `schema` field of a create or update body is not offered. Each call logs its `appId`.
+ids. The deprecated `schema` field of a create or update body is not offered. Each call logs its `appId`.
+
+No tool activates a schema version (Git Issue #83): activating one changes what the apps are served at once, so only an
+admin signed in to the CMS does it (`POST /api/apps/:id/schema/versions/:revision/activate` is session-only). For the
+same reason a token saves no first version of an app, which is active at once: `apps_create` takes no definition, and
+`apps_save_schema_version` with `baseRevision: null` is `FORBIDDEN`, its next step naming the CMS.
 
 ### `apps_create`
 
 - **Requires**: `admin`
 - **Annotations**: readOnly=false, destructive=false, idempotent=false
 
-Input `{ name, url, engineSlug?, definition? }`: the `POST /api/apps` body. `definition` (the CMS's own form of a
-schema, as `apps_get_schema` shows it) becomes revision 1, active; without it the app has no schema until one is saved
-with `apps_save_schema_version`. A definition above 5 MB as compact JSON is `VALIDATION`. Returns the app as
-`GET /api/apps/:id` does.
+Input `{ name, url, engineSlug? }`: the `POST /api/apps` body without `definition` (Git Issue #83). The app has no
+schema until an admin signed in to the CMS saves its first version. Returns the app as `GET /api/apps/:id` does.
 
 ### `apps_update`
 
@@ -986,17 +988,9 @@ converted is `VALIDATION` with REST's message and details; an uploaded schema ab
 
 Input `{ appId, definition, baseRevision, importedFrom? }`, as `POST /api/apps/:id/schema/versions` takes. Returns the
 version with `created` (false when the definition equals the latest version's: nothing is saved). A stale
-`baseRevision` is `CONFLICT`; a definition that fails the check is `VALIDATION`. An app's first version is active at
-once; later ones wait for `apps_activate_schema_version`.
-
-### `apps_activate_schema_version`
-
-- **Requires**: `admin`
-- **Annotations**: readOnly=false, destructive=true, idempotent=true
-
-Input `{ appId, revision }`, as `POST /api/apps/:id/schema/versions/:revision/activate`. Returns the version. The game
-is served each document's live version for the new schema at once: there is no separate publish step for gameplay
-data. A version some document has no version for is `CONFLICT` listing them; the active version again records nothing.
+`baseRevision` is `CONFLICT`; a definition that fails the check is `VALIDATION`; a definition above 5 MB as compact JSON
+is `VALIDATION`. The version stays inactive until an admin signed in to the CMS activates it. `baseRevision: null` (an
+app's first version, active at once) is `FORBIDDEN` (Git Issue #83).
 
 ### Language apps
 
