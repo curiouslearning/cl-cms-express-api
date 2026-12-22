@@ -423,9 +423,9 @@ check (`select 1`), the deployment mark, the object store's deletes and writes, 
 database error (the pg driver's own, drizzle's `DrizzleQueryError` around it, or any error whose `cause` is a driver
 error) is logged only by its name, SQLSTATE `code`, `routine`, `table`, `column` and `constraint`, those it has: never
 its message, `detail` or hint, nor the query's parameters, which can quote request values and emails (Git Issue #149).
-The issue asked to keep the database's own message; the project owner decided to leave it out, as a driver message can
-quote a value too. A stack, at debug level, keeps only its frames. drizzle-orm 0.45 does not set `DrizzleQueryError`'s
-name, so it is recognised by its class and by its cause, not by its name.
+The database's own message (Postgres's text for the error) is left out as well, as it can quote a value too. A stack, at
+debug level, keeps only its frames. drizzle-orm 0.45 does not set `DrizzleQueryError`'s name, so it is recognised by
+its class and by its cause, not by its name.
 
 ## 7. Error handling (R-41)
 

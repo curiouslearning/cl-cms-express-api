@@ -81,6 +81,8 @@ own task and commit.
 - [X] T012 Review finding 5 (nit). DEVSPEC 6.3.1's table said a token's upload reaches the apps "At the next Publish";
   since #121 a new version ships only once a language manifest pins it. The row says so; a line in the DEVSPEC
   fragment.
+- [X] T013 DEVSPEC 6.8 told how its rule on the database's own message was settled instead of stating it; it now states
+  the rule (the message is left out of the log, as it can quote a value). A line in the DEVSPEC fragment.
 
 `PRD.md` and `UISPEC.md` are unchanged: no requirement or screen changes. DEVSPEC 12.2 and 18 already say what create,
 update and the Activity library do.

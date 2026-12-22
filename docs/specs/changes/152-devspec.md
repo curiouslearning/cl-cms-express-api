@@ -2,3 +2,4 @@
 - Bernhard Cena — Review of the db command failure lines (Git Issue #152): drizzle's query error around a failed query is the database's own failure too, as section 6.8 counts it, so a connection closed while connecting keeps its "database error" label (33).
 - Bernhard Cena — Review of the db command failure lines (Git Issue #152): section 33 says an object store's refusal keeps its own message and a network code counts whichever client raised it, so an unreachable GCS bucket still reads "cannot reach Postgres" (33).
 - Bernhard Cena — When a token's upload reaches the apps (Git Issue #152): section 6.3.1 says a new version reaches them only once a language manifest pins it, then at the next Publish, as it has since Git Issue #121 (6.3.1).
+- Bernhard Cena — Database errors in the log (Git Issue #152): section 6.8 states as a rule that the database's own message is left out, as it can quote a value (6.8).
