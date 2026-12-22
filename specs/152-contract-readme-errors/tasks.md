@@ -71,7 +71,7 @@ own task and commit.
   generated from the create body's `.default('')`. The field is optional and described instead (trimmed; an empty or
   missing value takes the display name); the service already copies the display name for both. A
   `languages.tools.service` scenario reads the tool's input schema, red first. spec.md and a TESTSPEC fragment line.
-- [ ] T009 Review finding 4 (nit). In `activity-library.tree.ts` the comment on `versionsOf` called `pickLiveVersion`'s
+- [X] T009 Review finding 4 (nit). In `activity-library.tree.ts` the comment on `versionsOf` called `pickLiveVersion`'s
   pick the live version, and `summaryOf`'s said only that it "decides": both say it picks the newest. The name and
   comment of `pickLiveVersion` itself (`language-apps`) are left as they are.
 - [ ] T010 Review finding 6 (nit). spec.md names "Connection terminated due to connection timeout" as pg-pool's, not
