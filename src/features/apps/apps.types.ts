@@ -93,8 +93,10 @@ export interface DraftContentVersion {
   schemaRevision: number;
   schemaVersion: string;
   createdAt: string;
-  /** The email of the token's owner. */
+  /** Who wrote it: the token's owner, or the person who generated it (Git Issue #55). */
   createdBy: string;
+  /** How it was written (Git Issue #55): `generated` from another language's version, else by an AI client's token. */
+  source: ContentVersionSummary['source'];
 }
 
 /** A content version in a list (contract §8.3). */

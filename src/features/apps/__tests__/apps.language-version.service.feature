@@ -62,6 +62,7 @@ Feature: Create a language version of a gameplay document from the library (Git 
     And a token leaves a draft of the French "Levels" titled "Earlier idea"
     When an editor with a session creates the "fr" version of "Levels"
     Then the answer's content should be the French document "Levels", not proposed
+    And the answer's content should list its pending draft with the source "generated"
     And the versions of the French "Levels" should be "pending draft, superseded draft, live"
     And the public document of the "fr" "Levels" should have the title "Bonjour"
 
@@ -72,6 +73,7 @@ Feature: Create a language version of a gameplay document from the library (Git 
     When an editor with a session creates the "fr" version of "Levels"
     Then the answer should supersede the pending draft it named before
     And the answer's content should be a proposed document "Levels" in "fr"
+    And the answer's content should list its pending draft with the source "generated"
     And the versions of the French "Levels" should be "pending draft, superseded draft"
 
   Scenario: Another name for the target document

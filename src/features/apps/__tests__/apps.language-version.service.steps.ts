@@ -286,6 +286,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     namedDraft = draft?.id;
   });
 
+  then(/^the answer's content should list its pending draft with the source "([^"]*)"$/, (source: string) => {
+    expect(stored().drafts.map((d) => [d.id, d.source])).toEqual([[stored().version?.id, source]]);
+  });
+
   then('the answer should supersede no draft', () => {
     expect(result().supersededDraftId).toBeNull();
   });

@@ -640,6 +640,7 @@ export function createAppsService({
         schemaVersion: d.schemaVersion,
         createdAt: d.createdAt.toISOString(),
         createdBy: d.createdBy,
+        source: d.source as DraftContentVersion['source'],
       }))
       .sort((a, b) => a.schemaRevision - b.schemaRevision);
     const versions: LiveContentVersion[] = live
@@ -751,6 +752,7 @@ export function createAppsService({
           schemaVersion: d.schemaVersion,
           createdAt: d.createdAt.toISOString(),
           createdBy: d.createdBy,
+          source: d.source as DraftContentVersion['source'],
         }))
         .sort((a, b) => a.schemaRevision - b.schemaRevision),
       proposed: true,

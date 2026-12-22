@@ -53,7 +53,7 @@ Each finding: its scenarios first and seen failing, then the code, one commit.
   output. Scenarios in `apps.language-version.service.feature`.
 - [X] T013 [F3, low] A proposed document's `Location` asks for its draft (`?draft=true&schemaRevision=<n>`). Scenario
   in `apps.language-version.api.feature`.
-- [ ] T014 [F6, low] `source` in a content's draft summaries; OpenAPI. Scenarios in `apps.drafts.api.feature` and
+- [X] T014 [F6, low] `source` in a content's draft summaries; OpenAPI. Scenarios in `apps.drafts.api.feature` and
   `apps.language-version.service.feature`.
 - [ ] T015 DEVSPEC: the review's rules; fragment `docs/specs/changes/55-devspec.md`.
 - [ ] T016 TESTSPEC: the changed rows; fragment `docs/specs/changes/55-testspec.md`.

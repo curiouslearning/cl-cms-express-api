@@ -277,10 +277,11 @@ export const contentSummaryOutputSchema = z.object({
         schemaRevision: z.number(),
         schemaVersion: z.string(),
         createdAt: z.string(),
-        createdBy: z.string().describe('The email of the token\'s owner.'),
+        createdBy: z.string().describe('Who wrote it: the token\'s owner, or the person who generated it.'),
+        source: z.string().describe('generated: made from another language\'s version (app_contents_copy_to_language); otherwise written with a token.'),
       }),
     )
-    .describe('The pending drafts, one per revision at most: versions written with a token that wait for a person to accept or discard them in the CMS. The game is never served a draft.'),
+    .describe('The pending drafts, one per revision at most: versions written with a token, or generated from another language\'s version, that wait for a person to accept or discard them in the CMS. The game is never served a draft.'),
   proposed: z
     .boolean()
     .describe('True for a proposed document: one a token created and no person accepted yet. It has drafts only, no version, is not a content of the app until a person accepts its draft in the CMS, and its publicUrl answers CONTENT_VERSION_MISSING. Read it with app_contents_get and draft true.'),

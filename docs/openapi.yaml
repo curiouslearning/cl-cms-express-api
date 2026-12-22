@@ -5925,13 +5925,14 @@ components:
             content with the same id.
     DraftContentVersion:
       type: object
-      required: [id, schemaRevision, schemaVersion, createdAt, createdBy]
+      required: [id, schemaRevision, schemaVersion, createdAt, createdBy, source]
       properties:
         id: { type: string, format: uuid }
         schemaRevision: { type: integer }
         schemaVersion: { type: string }
         createdAt: { type: string, format: date-time }
-        createdBy: { type: string, description: The email of the token's owner. }
+        createdBy: { type: string, description: "Who wrote it: the token's owner, or the person who generated it (#55)." }
+        source: { type: string, enum: [editor, re-resolve, adopted, accepted, generated], description: "#55: generated from another language's version, else written with an AI client's token." }
     LiveContentVersion:
       type: object
       required: [id, schemaRevision, schemaVersion, createdAt, createdBy, active, schemaOutdated, referencesOutdated]
