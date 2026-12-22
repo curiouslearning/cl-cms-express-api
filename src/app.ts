@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { activityLibraryModule } from '@/features/activity-library';
-import { auditLogModule } from '@/features/audit-log';
+import { auditLogModule, recordChanges, type AuditChangeRecorder } from '@/features/audit-log';
 import { homeModule } from '@/features/home';
 import {
   appsAdminTools,
@@ -250,6 +250,13 @@ export interface Mount {
   nulCheck?: boolean;
 }
 
+/**
+ * Git Issue #118: the mounts whose writes are audit entries (`change`), recorded once per request in front of the
+ * router. Public mounts change no content (sign-in, OAuth, previews), and the token mount is MCP, whose write tools the
+ * registry records one by one (`onWrite`). audit-log.coverage.feature checks every documented write against this.
+ */
+export const recordsChanges = (access: Access): boolean => access === 'signed-in' || access === 'session';
+
 /** Whether `path` is `prefix` or under it; routing ignores case, so this does too. */
 const isUnder = (path: string, prefix: string): boolean => {
   const lower = path.toLowerCase();
@@ -293,6 +300,8 @@ export interface Cms {
   sessionRenewal: RequestHandler;
   /** Who stored user ids stand for, removed users included (spec 037-user-ids): the port CLT-180 and CLT-187 wire. */
   usersById: UsersById;
+  /** Git Issue #118: the audit log's `change` port, which `createAppWithCms` puts in front of the mounts that record changes. */
+  changes: AuditChangeRecorder;
 }
 
 type Projector<T extends { type: string; id: string }, P> = (languageCode: string, refs: readonly T[], base: string) => Promise<Map<string, P>>;
@@ -871,7 +880,7 @@ export function buildCms({
       cacheControl: 'no-cache',
     },
   ];
-  return { mounts, auth, mcp, sessionRenewal: session.renewal, usersById: userDirectory.usersById };
+  return { mounts, auth, mcp, sessionRenewal: session.renewal, usersById: userDirectory.usersById, changes: auditLog.changes };
 }
 
 /**
@@ -1037,7 +1046,9 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
     }
     const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit, ...(jsonInflate === undefined ? {} : { inflate: jsonInflate }) })];
     const textCheck = nulCheck ? [nulGuard] : [];
-    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals, trustedOrigin), ...beforeBody, ...bodyParser, ...textCheck, router);
+    // After the guards (it needs the caller), before the body: a change answered 2xx is recorded before its answer (#118).
+    const changeLog = recordsChanges(access) ? [recordChanges({ changes: cms.changes, mountPath: path })] : [];
+    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals, trustedOrigin), ...changeLog, ...beforeBody, ...bodyParser, ...textCheck, router);
   }
 
   app.use(notFoundHandler);

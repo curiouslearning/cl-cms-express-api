@@ -1,0 +1,65 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import type { Router } from 'express';
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import { parse } from 'yaml';
+import { featurePath } from '@test/support/test-app';
+import { buildCms, recordsChanges, type Access } from '@/app';
+import { createMockRepositories } from '@/shared/data/repositories';
+import { contractOperation, NOT_RECORDED } from '../audit-log.coverage';
+
+const WRITE_METHODS = ['post', 'put', 'patch', 'delete'] as const;
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+/** `METHOD /contract/path` of every route of a router (`route.path` and `route.methods` are public in Express 5). */
+const operationsOf = (mountPath: string, router: Router): string[] => {
+  const stack: unknown = (router as unknown as { stack?: unknown }).stack;
+  if (!Array.isArray(stack)) return [];
+  return stack.flatMap((layer: unknown) => {
+    if (!isRecord(layer) || !isRecord(layer['route'])) return [];
+    const { path: routePath, methods } = layer['route'];
+    if (typeof routePath !== 'string' || !isRecord(methods)) return [];
+    return Object.keys(methods)
+      .filter((method) => method !== '_all')
+      .map((method) => contractOperation(method, mountPath, routePath));
+  });
+};
+
+const steps: StepDefinitions = ({ given, then, and }) => {
+  let documented: string[] = [];
+  let accessOf = new Map<string, Access>();
+
+  given(/^the contract document "(.*)" and the mounted routes$/, (file: string) => {
+    const parsed: unknown = parse(readFileSync(path.resolve(__dirname, '../../../..', file), 'utf8'));
+    if (!isRecord(parsed) || !isRecord(parsed['paths'])) throw new Error(`${file} has no paths`);
+    documented = Object.entries(parsed['paths']).flatMap(([route, operations]) =>
+      isRecord(operations) ? WRITE_METHODS.filter((method) => method in operations).map((method) => `${method.toUpperCase()} ${route}`) : [],
+    );
+    // At least the writes of a few features exist, or the checks below would pass on nothing.
+    expect(documented.length).toBeGreaterThan(50);
+    accessOf = new Map();
+    for (const mount of buildCms({ repositories: createMockRepositories(), authProvider: 'mock' }).mounts) {
+      for (const operation of operationsOf(mount.path, mount.router)) accessOf.set(operation, mount.access);
+    }
+  });
+
+  then('every documented write on a mount that records nothing should be listed as not recorded', () => {
+    const unlisted = documented.filter((operation) => {
+      const access = accessOf.get(operation);
+      // The contract test proves every documented route is mounted; one that is not is not this check's concern.
+      return access !== undefined && !recordsChanges(access) && !(operation in NOT_RECORDED);
+    });
+    expect(unlisted).toEqual([]);
+  });
+
+  and('every operation listed as not recorded should be a documented write', () => {
+    expect(Object.keys(NOT_RECORDED).filter((operation) => !documented.includes(operation))).toEqual([]);
+  });
+
+  and('every operation listed as not recorded should say why', () => {
+    expect(Object.entries(NOT_RECORDED).filter(([, reason]) => reason.trim().length < 10)).toEqual([]);
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'audit-log.coverage.feature'))], [steps]);

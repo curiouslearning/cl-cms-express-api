@@ -2,7 +2,8 @@ Feature: Every promote and move back leaves one audit entry (Git Issue #63 with 
   `buildCms` connects the manifests' state-change port to the audit log: a promote is recorded as `promote`, a move
   back as `demote`, each with its outcome (succeeded, refused or failed), who did it, the manifest's language and the
   manifest and version it was at, and the reason when it did not succeed. A Publish that moves manifests to Production
-  is recorded once, as the Publish (its own entry); the move is not recorded again.
+  is recorded once, as the Publish (its own entry); the move is not recorded again. The Background's two manifest
+  writes are `change` entries (#118), so the scenarios read one kind at a time.
 
   Background:
     Given the language "en" can be published with the app "crwp:the-cat"
@@ -26,7 +27,7 @@ Feature: Every promote and move back leaves one audit entry (Git Issue #63 with 
       """
     Then the response status should be 200
     Given I am signed in as an admin
-    When I GET "/api/audit-log"
+    When I GET "/api/audit-log?kind=promote"
     Then the response field "total" should equal 1
     And the response field "items.0" should match:
       """
@@ -66,7 +67,7 @@ Feature: Every promote and move back leaves one audit entry (Git Issue #63 with 
       """
     Then the response status should be 409
     Given I am signed in as an admin
-    When I GET "/api/audit-log"
+    When I GET "/api/audit-log?kind=promote"
     Then the response field "total" should equal 1
     And the response field "items.0" should match:
       """
@@ -86,6 +87,8 @@ Feature: Every promote and move back leaves one audit entry (Git Issue #63 with 
     Then the response status should be 201
     Given I am signed in as an admin
     When I GET "/api/audit-log"
+    Then the response field "total" should equal 4
+    When I GET "/api/audit-log?kind=change"
     Then the response field "total" should equal 2
     When I GET "/api/audit-log?kind=promote"
     Then the response field "total" should equal 1

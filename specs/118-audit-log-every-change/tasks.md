@@ -30,7 +30,7 @@ full run.
 
 ## Phase 3: The two seams
 
-- [ ] T004 [US1, US3] REST. `audit-log.coverage.ts` (`NOT_RECORDED`), `recordChanges` handler, `recordsChanges(access)`
+- [X] T004 [US1, US3] REST. `audit-log.coverage.ts` (`NOT_RECORDED`), `recordChanges` handler, `recordsChanges(access)`
   and its use in `createAppWithCms`. Scenarios `audit-log.changes.api.feature` (a probe mount: 2xx writes recorded with
   actor, via, operation, path, records, status; `Location` id; 4xx, 5xx and reads not; bearer `via`; a listed
   operation not) and `audit-log.coverage.feature` (every documented write is recorded or listed; every listed
