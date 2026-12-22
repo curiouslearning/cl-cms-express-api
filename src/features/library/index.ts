@@ -23,7 +23,7 @@ import { libraryOwnSources } from './library.sources';
 import type { AssetSource } from './library.source';
 import { DEFAULT_MEDIA_LIMIT, type MediaLimits } from '@/shared/http/media-types';
 import type { ObjectStore } from '@/shared/storage/object-store';
-export { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
+export { libraryAssetsTable, libraryMediaDraftsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
 export {
   createMockRegistry,
   createPostgresLibraryRepository,

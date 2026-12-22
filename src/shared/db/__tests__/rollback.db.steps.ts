@@ -391,6 +391,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
+  // Git Issue #83: a media draft (the down of 0042 guards its table).
+  and(/^a pending media draft of the grapheme "(.*)" is stored$/, async (graphemeId: string) => {
+    await db().execute(
+      sql`insert into library_media_drafts (id, asset_id, asset_type, field, slot, language_code, object_key, content_type, fingerprint, bytes, status, created_at, created_by)
+          values (gen_random_uuid()::text, ${graphemeId}, 'grapheme', 'image', ${`${graphemeId}:image`}, 'en', ${`graphemes/${graphemeId}/drafts/d.png`}, 'image/png', 'fp', 64, 'pending', now(), 'ai@curiouslearning.org')`,
+    );
+  });
+
   // #121 T042: the manifests' one-time start-up step, recorded as done.
   and(/^the manifests' start-up step "(.*)" is recorded$/, async (name: string) => {
     await db().execute(sql`insert into game_manifest_steps (name, done_at) values (${name}, now())`);

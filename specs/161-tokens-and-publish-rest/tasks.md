@@ -16,7 +16,7 @@ For each part the first scenario written shows a token changing what is served t
 
 ## Phase 2: Library media drafts (decision 2)
 
-- [ ] T003 [US1] [US2] Storage: `library_media_drafts` (`library.schema.ts`), migration `0042_library-media-drafts`
+- [X] T003 [US1] [US2] Storage: `library_media_drafts` (`library.schema.ts`), migration `0042_library-media-drafts`
   with its guarded down and its `docs/migrations.md` row; the rollback and script database scenarios name the new
   head; content copy leaves the table behind; repository interface, mock and Postgres under one contract
   (`library.media-drafts.repository.feature`).

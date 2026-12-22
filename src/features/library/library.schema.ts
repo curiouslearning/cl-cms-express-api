@@ -1,4 +1,5 @@
-import { index, integer, pgTable, primaryKey, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { index, integer, pgTable, primaryKey, text, unique, uniqueIndex } from 'drizzle-orm/pg-core';
 import { instant } from '@/shared/db/columns';
 
 // No foreign keys (spec 008). The row's `id` is the id of the asset's own row (graphemes.id, words.id, ...).
@@ -133,4 +134,48 @@ export const librarySnapshotItemsTable = pgTable(
     audioFingerprint: text('audio_fingerprint'),
   },
   (table) => [primaryKey({ columns: [table.snapshotId, table.assetId] }), index('library_snapshot_items_asset_idx').on(table.assetId)],
+);
+
+/** A media draft's state (Git Issue #83): only a `pending` one waits for review; the others are history. */
+export type MediaDraftStatus = 'pending' | 'superseded' | 'discarded' | 'accepted';
+
+/**
+ * A picture or recording a token wrote (Git Issue #83): never the asset's file until an editor signed in with a session
+ * accepts it. Its own table, so the previous image (which never reads it) serves exactly what it served before.
+ */
+export const libraryMediaDraftsTable = pgTable(
+  'library_media_drafts',
+  {
+    id: text('id').primaryKey(),
+    /** The library asset's id (graphemes.id, words.id, syllables.id, sentences.id). */
+    assetId: text('asset_id').notNull(),
+    /** grapheme | word | syllable | sentence. */
+    assetType: text('asset_type').notNull(),
+    /** image | audio. */
+    field: text('field').notNull(),
+    /** The sound that holds a grapheme's recording; null otherwise. */
+    soundId: text('sound_id'),
+    /** `<asset>:<field>` or `<asset>:audio:<sound>`: one pending draft per slot. */
+    slot: text('slot').notNull(),
+    languageCode: text('language_code').notNull(),
+    /** The draft's file, under its asset's prefix (`…/drafts/<id>.<ext>`); no public route serves it. */
+    objectKey: text('object_key').notNull(),
+    contentType: text('content_type').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    bytes: integer('bytes').notNull(),
+    status: text('status').$type<MediaDraftStatus>().notNull(),
+    createdAt: instant('created_at').notNull(),
+    /** Email of the token's owner. */
+    createdBy: text('created_by').notNull(),
+    /** Email of the editor who accepted or discarded it, and when; null otherwise. */
+    reviewedBy: text('reviewed_by'),
+    reviewedAt: instant('reviewed_at'),
+    /** Insertion order: the newest is the highest. */
+    seq: integer('seq').generatedAlwaysAsIdentity().notNull(),
+  },
+  (table) => [
+    // At most one pending draft per asset, field and sound; a newer one supersedes it in the same write.
+    uniqueIndex('library_media_drafts_one_pending').on(table.slot).where(sql`${table.status} = 'pending'`),
+    index('library_media_drafts_asset_idx').on(table.assetId, table.seq),
+  ],
 );
