@@ -43,3 +43,4 @@ For each part the first scenario written shows a token changing what is served t
 - [X] T009 PRD: R-04, R-05, R-15, R-18, R-22, R-23, R-38, R-56, new R-57, the roles table and the traceability rows;
   fragment `83-prd.md`.
 - [X] T010 TESTSPEC: the new feature files' rows and the changed suites; fragment `83-testspec.md`.
+- [X] T011 Fix found by the branch's `npm run test:db`: `rollback.db.feature`'s failing-migration scenario counts the 43 migrations (0042 added one).
