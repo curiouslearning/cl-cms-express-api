@@ -6,7 +6,7 @@ import { parse } from 'yaml';
 import { featurePath } from '@test/support/test-app';
 import { buildCms, recordsChanges, type Access } from '@/app';
 import { createMockRepositories } from '@/shared/data/repositories';
-import { contractOperation, NOT_RECORDED } from '../audit-log.coverage';
+import { contractOperation, NOT_RECORDED, NOT_RECORDED_TOOLS } from '../audit-log.coverage';
 
 const WRITE_METHODS = ['post', 'put', 'patch', 'delete'] as const;
 
@@ -29,6 +29,7 @@ const operationsOf = (mountPath: string, router: Router): string[] => {
 const steps: StepDefinitions = ({ given, then, and }) => {
   let documented: string[] = [];
   let accessOf = new Map<string, Access>();
+  let writeTools: string[] = [];
 
   given(/^the contract document "(.*)" and the mounted routes$/, (file: string) => {
     const parsed: unknown = parse(readFileSync(path.resolve(__dirname, '../../../..', file), 'utf8'));
@@ -59,6 +60,23 @@ const steps: StepDefinitions = ({ given, then, and }) => {
 
   and('every operation listed as not recorded should say why', () => {
     expect(Object.entries(NOT_RECORDED).filter(([, reason]) => reason.trim().length < 10)).toEqual([]);
+  });
+
+  // The other half (each write tool's sample call leaves one entry, unless listed) is mcp.authorization.mcp.feature.
+  given('the registered MCP tools', () => {
+    writeTools = buildCms({ repositories: createMockRepositories(), authProvider: 'mock' })
+      .mcp.tools()
+      .filter((tool) => tool.requires !== 'read')
+      .map((tool) => tool.name);
+    expect(writeTools.length).toBeGreaterThan(10);
+  });
+
+  then('every tool listed as not recorded should be a registered write tool', () => {
+    expect(Object.keys(NOT_RECORDED_TOOLS).filter((tool) => !writeTools.includes(tool))).toEqual([]);
+  });
+
+  and('every tool listed as not recorded should say why', () => {
+    expect(Object.entries(NOT_RECORDED_TOOLS).filter(([, reason]) => reason.trim().length < 10)).toEqual([]);
   });
 };
 

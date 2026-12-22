@@ -8,6 +8,7 @@ import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import { MOCK_USER_HEADER, MOCK_USER_IDS, MOCK_USERS } from '@/features/users';
 import { storedLanguageManifest } from './language-manifest';
+import { NOT_RECORDED_TOOLS } from '@/features/audit-log';
 import { SAMPLE_UPLOADS, WRITE_SAMPLES } from './mcp-write-samples';
 import { eventually, testDatabase } from './database';
 import { as, createTestContext, featurePath, OWN_POOL_APPLICATION_NAME, type TestContext, type TestContextOptions } from './test-app';
@@ -622,6 +623,15 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
       // Asset ids, or a named subject (`snapshotId`, `languageCode`, `engineSlug`, `appKey`, ...: a string, or a list of them).
       const subjects = Object.entries(line).filter(([key, value]) => key !== 'tokenId' && /(Id|Code|Slug|Key)$/.test(key) && (typeof value === 'string' || (Array.isArray(value) && value.length > 0)));
       expect({ tool: name, ids: ids.length > 0 || subjects.length > 0 }).toEqual({ tool: name, ids: true });
+    }
+  });
+  then("each write tool that stores something left one change entry naming it and the token's owner, and the check-only tools none (Git Issue #118)", async () => {
+    const rows = (await ctx.repositories.auditLog.findPage({ kind: 'change', limit: 200, offset: 0 })).rows;
+    const counts = sampleResults.map(({ tool: name }) => ({ tool: name, entries: rows.filter((row) => row.operation === name).length }));
+    expect(counts).toEqual(sampleResults.map(({ tool: name }) => ({ tool: name, entries: name in NOT_RECORDED_TOOLS ? 0 : 1 })));
+    for (const row of rows) {
+      expect(row).toMatchObject({ via: 'mcp', actorEmail: tool?.user.email, actorUserId: tool?.user.id, path: null, status: null });
+      expect(row.records.length).toBeGreaterThan(0);
     }
   });
   then('no log line contains the token or an uploaded file', () => {

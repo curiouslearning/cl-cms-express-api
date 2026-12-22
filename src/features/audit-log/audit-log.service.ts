@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { errorFields, type Logger } from '@/shared/http/logging';
+import { NOT_RECORDED_TOOLS } from './audit-log.coverage';
 import type { AuditEntryFilter, AuditEntryRecord, AuditLogRepository } from './audit-log.repository';
 import type { AuditActor, AuditChange, AuditEntry, AuditEntryList, AuditKind, AuditManifestRef, AuditOutcome, AuditReason } from './audit-log.types';
 
@@ -126,3 +127,22 @@ export function createAuditLogService({ repository, logger, newId = randomUUID, 
     },
   };
 }
+
+/** An MCP write tool call that succeeded, as the MCP registry's `onWrite` port gives it (#118). */
+export interface AuditToolWrite {
+  tool: string;
+  user: { id: string; email: string };
+  ids: readonly string[];
+}
+
+/**
+ * Git Issue #118: the MCP registry's `onWrite`. A successful write tool call is a `change` entry via `mcp`, its
+ * operation the tool's name and its records the ids the tool reported; a check-only tool (`NOT_RECORDED_TOOLS`) and a
+ * call that touched nothing (a dry run, an apply that changed nothing) are not recorded.
+ */
+export const toolChangeRecorder =
+  (changes: AuditChangeRecorder, now: () => Date = () => new Date()) =>
+  async ({ tool, user, ids }: AuditToolWrite): Promise<void> => {
+    if (tool in NOT_RECORDED_TOOLS || ids.length === 0) return;
+    await changes.recordChange({ at: now(), actor: { userId: user.id, email: user.email }, via: 'mcp', operation: tool, path: null, records: [...ids], status: null });
+  };

@@ -72,3 +72,19 @@ Feature: Recording and reading the audit log (Git Issue #63)
     Then recording should have resolved
     And the store should have been asked 3 times
     And the error log should have "audit entry not recorded" with the change "c-1"
+
+  Scenario: An MCP write that stored something is a change entry via mcp, naming the tool and its ids (#118)
+    Given an audit log service whose next id is "c-1"
+    When the editor's MCP tool "library_update_asset" touching "a1, a2" is recorded
+    Then the store should hold 1 entry
+    And the stored change "c-1" should be via "mcp", the operation "library_update_asset", the records "a1, a2", no path and no status
+
+  Scenario Outline: An MCP write is not recorded when it stored nothing (<case>) (#118)
+    Given an audit log service whose next id is "c-1"
+    When the editor's MCP tool "<tool>" touching "<ids>" is recorded
+    Then the store should hold 0 entries
+
+    Examples:
+      | case                     | tool                  | ids |
+      | a check-only tool        | apps_check_schema     | a1  |
+      | a call that touched none | library_upsert_assets |     |

@@ -2,7 +2,7 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { featurePath } from '@test/support/test-app';
 import type { AuditLogRepository } from '../audit-log.repository';
 import { createMockAuditLogRepository } from '../audit-log.repository.mock';
-import { createAuditLogService, type AuditEntryInput, type AuditLogService } from '../audit-log.service';
+import { createAuditLogService, toolChangeRecorder, type AuditEntryInput, type AuditLogService } from '../audit-log.service';
 import type { AuditKind } from '../audit-log.types';
 
 const EDITOR = { userId: 'b1000000-0000-4000-8000-000000000002', email: 'editor@curiouslearning.org' };
@@ -122,6 +122,19 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         },
       },
     ]);
+  });
+
+  when(/^the editor's MCP tool "(.*)" touching "(.*)" is recorded$/, async (tool: string, ids: string) => {
+    await toolChangeRecorder(service, () => new Date('2026-12-22T09:00:00.000Z'))({
+      tool,
+      user: { id: EDITOR.userId, email: EDITOR.email },
+      ids: ids === '' ? [] : ids.split(', '),
+    });
+  });
+
+  and(/^the stored change "(.*)" should be via "(.*)", the operation "(.*)", the records "(.*)", no path and no status$/, async (id: string, via: string, operation: string, records: string) => {
+    const [row] = (await base.findPage({ limit: 50, offset: 0 })).rows;
+    expect(row).toMatchObject({ id, kind: 'change', outcome: 'succeeded', via, operation, records: records.split(', '), path: null, status: null, actorUserId: EDITOR.userId });
   });
 
   then('recording should have resolved', () => {

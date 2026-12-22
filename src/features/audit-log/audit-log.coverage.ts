@@ -27,6 +27,14 @@ export const NOT_RECORDED: Readonly<Record<string, string>> = {
   'POST /api/oauth/revoke': 'an MCP client gives back its access; no content',
 };
 
+/** MCP write tools that store nothing (#118); every other successful write tool call that touched ids is recorded. */
+export const NOT_RECORDED_TOOLS: Readonly<Record<string, string>> = {
+  apps_check_schema: 'checks a schema and stores nothing',
+  app_contents_resolve: 'resolves a document for reading and stores nothing',
+  app_contents_prepare_version: 'prepares a version for another schema revision and stores nothing',
+  requirements_dry_run: 'checks a requirements list and stores nothing',
+};
+
 /** `post`, `/api/words`, `/:id` → `POST /api/words/{id}`: Express `:param` and `*name` become OpenAPI `{name}`. */
 export const contractOperation = (method: string, mountPath: string, routePath: string): string => {
   const joined = routePath === '/' ? mountPath : `${mountPath}${routePath}`;

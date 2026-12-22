@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { activityLibraryModule } from '@/features/activity-library';
-import { auditLogModule, recordChanges, type AuditChangeRecorder } from '@/features/audit-log';
+import { auditLogModule, recordChanges, toolChangeRecorder, type AuditChangeRecorder } from '@/features/audit-log';
 import { homeModule } from '@/features/home';
 import {
   appsAdminTools,
@@ -373,6 +373,9 @@ export function buildCms({
     mcpTokenActive: tokenVerifier.isActive,
     publicApiBase,
   });
+  // Git Issue #63: the audit log; its `record` port is given to the features whose actions it records, and its change
+  // port (#118) to the REST mounts (`createAppWithCms`) and to the MCP registry, for every other write.
+  const auditLog = auditLogModule({ repository: repos.auditLog, logger });
   const mcp = createMcpRegistry({
     // A raw MCP token, or an OAuth access token of the Claude connector standing for one (spec 025). Only this
     // resolver knows the delegated tokens: the REST bearer strategy above keeps refusing them.
@@ -382,6 +385,7 @@ export function buildCms({
       delegated: { prefix: OAUTH_ACCESS_PREFIX, tokenIdOf: mcpOAuth.accessTokenOwner },
     }),
     logger,
+    onWrite: toolChangeRecorder(auditLog.changes),
   });
   const sessionRouters = session.routers(auth);
 
@@ -529,8 +533,6 @@ export function buildCms({
     words: phonics.templateWords,
     sentences: library.templateSentences,
   });
-  // Git Issue #63: the audit log; its `record` port is given to the features whose actions it records.
-  const auditLog = auditLogModule({ repository: repos.auditLog, logger });
   // #121: manifests, per language lists of games with a pinned version of each part.
   const manifestSlots = (langCodes: readonly string[]) =>
     loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes);
