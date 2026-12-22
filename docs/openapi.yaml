@@ -3024,6 +3024,85 @@ paths:
               schema: { $ref: '#/components/schemas/LibraryPage' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/library/media-drafts/{draftId}/file:
+    parameters:
+      - $ref: '#/components/parameters/DraftId'
+    get:
+      tags: [library]
+      operationId: getLibraryMediaDraftFile
+      summary: "#83: a pending media draft's file, for review (never public)"
+      description: >-
+        The bytes of a picture or recording a token wrote, with its type; 404 once the draft is no longer pending (an
+        accepted draft's file is the asset's, served by its own routes).
+      x-roles: [admin, user]
+      responses:
+        '200':
+          description: The file, with its stored content type.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoCache' }
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            audio/mpeg: { schema: { type: string, format: binary } }
+            audio/wav: { schema: { type: string, format: binary } }
+            audio/ogg: { schema: { type: string, format: binary } }
+            audio/webm: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/media-drafts/{draftId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/DraftId'
+    post:
+      tags: [library]
+      operationId: acceptLibraryMediaDraft
+      summary: "#83: accept a pending media draft; the asset serves its file"
+      description: >-
+        Session only (a bearer token gets 403 `FORBIDDEN`, checked before the role): a picture or recording a token wrote
+        reaches what the apps are served only through a person. Checked again (the asset, or the grapheme's sound, and
+        the draft's file must still exist: 404 / 409), then in one write the draft is marked `accepted` with
+        `reviewedBy`/`reviewedAt`, the asset's row points at the draft's file and its registry entry follows; the file it
+        served before is removed. 409 `CONFLICT` when the draft is not pending. No body.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      responses:
+        '200':
+          description: The draft, accepted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDraft' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/library/media-drafts/{draftId}/discard:
+    parameters:
+      - $ref: '#/components/parameters/DraftId'
+    post:
+      tags: [library]
+      operationId: discardLibraryMediaDraft
+      summary: "#83: discard a pending media draft; its file is removed"
+      description: >-
+        Session only, as accept. The draft is marked `discarded` with `reviewedBy`/`reviewedAt`; the asset is unchanged.
+        409 `CONFLICT` when the draft is not pending. No body.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      responses:
+        '200':
+          description: The draft, discarded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDraft' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/library/assets/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -3375,6 +3454,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Syllable' }
+        '202':
+          description: >-
+            Git Issue #83: written with a bearer token, the file is a pending media draft (`library_media_drafts`), never
+            served until an editor signed in with a session accepts it (`POST /api/library/media-drafts/{draftId}/accept`);
+            the asset keeps its own file. A newer draft of the same field supersedes it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDraft' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3448,6 +3535,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Sentence' }
+        '202':
+          description: >-
+            Git Issue #83: written with a bearer token, the file is a pending media draft (`library_media_drafts`), never
+            served until an editor signed in with a session accepts it (`POST /api/library/media-drafts/{draftId}/accept`);
+            the asset keeps its own file. A newer draft of the same field supersedes it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDraft' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3947,6 +4042,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Grapheme' }
+        '202':
+          description: >-
+            Git Issue #83: written with a bearer token, the file is a pending media draft (`library_media_drafts`), never
+            served until an editor signed in with a session accepts it (`POST /api/library/media-drafts/{draftId}/accept`);
+            the asset keeps its own file. A newer draft of the same field supersedes it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDraft' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -4007,6 +4110,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Sound' }
+        '202':
+          description: >-
+            Git Issue #83: written with a bearer token, the file is a pending media draft (`library_media_drafts`), never
+            served until an editor signed in with a session accepts it (`POST /api/library/media-drafts/{draftId}/accept`);
+            the asset keeps its own file. A newer draft of the same field supersedes it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDraft' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -4063,6 +4174,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Word' }
+        '202':
+          description: >-
+            Git Issue #83: written with a bearer token, the file is a pending media draft (`library_media_drafts`), never
+            served until an editor signed in with a session accepts it (`POST /api/library/media-drafts/{draftId}/accept`);
+            the asset keeps its own file. A newer draft of the same field supersedes it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDraft' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -5516,6 +5635,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    DraftId:
+      name: draftId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     Revision:
       name: revision
       in: path
@@ -6506,10 +6630,31 @@ components:
       allOf:
         - $ref: '#/components/schemas/LibraryAssetSummary'
         - type: object
-          required: [detail, usedBy]
+          required: [detail, usedBy, mediaDrafts]
           properties:
             detail: { $ref: '#/components/schemas/LibraryAssetDetailPart' }
             usedBy: { type: array, items: { $ref: '#/components/schemas/LibraryUsedByApp' }, description: 'By app name, then content name; empty when unused.' }
+            mediaDrafts: { type: array, items: { $ref: '#/components/schemas/MediaDraft' }, description: 'Git Issue #83: the pending pictures and recordings a token wrote, newest first; empty when none.' }
+    MediaDraft:
+      type: object
+      description: >-
+        Git Issue #83: a picture or recording written with a bearer token, never served until an editor signed in with a
+        session accepts it. One pending draft per asset, field and (for a grapheme's recording) sound.
+      required: [id, assetId, assetType, field, soundId, contentType, bytes, status, createdAt, createdBy, reviewedBy, reviewedAt, fileUrl]
+      properties:
+        id: { type: string, format: uuid }
+        assetId: { type: string, format: uuid }
+        assetType: { type: string, enum: [grapheme, word, syllable, sentence] }
+        field: { type: string, enum: [image, audio] }
+        soundId: { type: [string, 'null'], format: uuid, description: "The grapheme's sound that holds the recording; null otherwise." }
+        contentType: { type: string }
+        bytes: { type: integer, minimum: 1 }
+        status: { type: string, enum: [pending, superseded, discarded, accepted] }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, description: "The token owner's email." }
+        reviewedBy: { type: [string, 'null'] }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        fileUrl: { type: string, description: 'The signed-in route of the file (`/api/library/media-drafts/{id}/file`); never public.' }
     LibraryCounts:
       type: object
       required: [total, missingAudio]

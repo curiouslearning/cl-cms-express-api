@@ -1,8 +1,8 @@
-import { Router, type Request } from 'express';
-import { EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import { Router, type Request, type Response } from 'express';
+import { currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
 import { publicBaseOf } from '@/shared/http/public-base';
 import { sendFile, sendPublicFile, withFile, type MediaLimits } from '@/shared/http/media-types';
-import type { PhonicsMedia } from './phonics.media';
+import type { PhonicsMedia, ProposedMediaDraft } from './phonics.media';
 import type { PhonicsService } from './phonics.service';
 import {
   createGraphemeSchema,
@@ -22,6 +22,12 @@ import {
 } from './phonics.validation';
 
 export type { MediaLimits };
+
+/** A token's file is a media draft (Git Issue #83): 202 with the draft; a person's write answers the asset. */
+const sendWritten = (res: Response, written: object): void => {
+  if ('draft' in written) res.status(202).json((written as ProposedMediaDraft).draft);
+  else res.json(written);
+};
 
 /** Mounted at /api/phonemes. */
 export function createPhonemesRouter(service: PhonicsService): Router {
@@ -81,13 +87,13 @@ export function createGraphemesRouter(
   });
 
   router.delete('/:id', editorOnly, async (req, res) => {
-    await media.deleteGrapheme(idParamsSchema.parse(req.params).id);
+    await media.deleteGrapheme(idParamsSchema.parse(req.params).id, currentUser(req));
     res.status(204).end();
   });
 
   router.put('/:id/image', editorOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    res.json(await withFile(req, limits, (file) => media.putGraphemeImage(id, file, base(req))));
+    sendWritten(res, await withFile(req, limits, (file) => media.putGraphemeImage(id, file, base(req), currentUser(req))));
   });
 
   router.get('/:id/image', async (req, res) => {
@@ -104,7 +110,7 @@ export function createGraphemesRouter(
   });
 
   router.delete('/:id/image', editorOnly, async (req, res) => {
-    await media.deleteGraphemeImage(idParamsSchema.parse(req.params).id);
+    await media.deleteGraphemeImage(idParamsSchema.parse(req.params).id, currentUser(req));
     res.status(204).end();
   });
 
@@ -121,13 +127,13 @@ export function createGraphemesRouter(
 
   router.delete('/:id/sounds/:soundId', editorOnly, async (req, res) => {
     const { id, soundId } = soundParamsSchema.parse(req.params);
-    await media.deleteSound(id, soundId);
+    await media.deleteSound(id, soundId, currentUser(req));
     res.status(204).end();
   });
 
   router.put('/:id/sounds/:soundId/audio', editorOnly, async (req, res) => {
     const { id, soundId } = soundParamsSchema.parse(req.params);
-    res.json(await withFile(req, limits, (file) => media.putSoundAudio(id, soundId, file, base(req))));
+    sendWritten(res, await withFile(req, limits, (file) => media.putSoundAudio(id, soundId, file, base(req), currentUser(req))));
   });
 
   router.get('/:id/sounds/:soundId/audio', async (req, res) => {
@@ -137,7 +143,7 @@ export function createGraphemesRouter(
 
   router.delete('/:id/sounds/:soundId/audio', editorOnly, async (req, res) => {
     const { id, soundId } = soundParamsSchema.parse(req.params);
-    await media.deleteSoundAudio(id, soundId);
+    await media.deleteSoundAudio(id, soundId, currentUser(req));
     res.status(204).end();
   });
 
@@ -174,7 +180,7 @@ export function createWordsRouter(
   });
 
   router.delete('/:id', editorOnly, async (req, res) => {
-    await media.deleteWord(idParamsSchema.parse(req.params).id);
+    await media.deleteWord(idParamsSchema.parse(req.params).id, currentUser(req));
     res.status(204).end();
   });
 
@@ -184,7 +190,7 @@ export function createWordsRouter(
 
   router.put('/:id/audio', editorOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    res.json(await withFile(req, limits, (file) => media.putWordAudio(id, file, base(req))));
+    sendWritten(res, await withFile(req, limits, (file) => media.putWordAudio(id, file, base(req), currentUser(req))));
   });
 
   router.get('/:id/audio', async (req, res) => {
@@ -192,7 +198,7 @@ export function createWordsRouter(
   });
 
   router.delete('/:id/audio', editorOnly, async (req, res) => {
-    await media.deleteWordAudio(idParamsSchema.parse(req.params).id);
+    await media.deleteWordAudio(idParamsSchema.parse(req.params).id, currentUser(req));
     res.status(204).end();
   });
 

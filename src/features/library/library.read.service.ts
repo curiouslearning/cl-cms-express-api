@@ -4,7 +4,7 @@ import type { FileBytes } from '@/shared/data/file-bytes';
 import { compareText } from '@/shared/data/collation';
 import type { LibraryAssetRecord, LibraryRepository } from './library.repository';
 import type { AssetSource, SourceItem, SourceTarget } from './library.source';
-import type { LibraryAssetDetail, LibraryAssetSummary, LibraryCounts, LibraryPage, LibrarySummary, UsedByApp } from './library.types';
+import type { LibraryAssetDetail, LibraryAssetSummary, LibraryCounts, LibraryPage, LibrarySummary, PendingMediaDraft, UsedByApp } from './library.types';
 import type { ListQuery } from './library.validation';
 
 /** One live content version that references an asset (the fields the library groups; apps' `Usage` has more). */
@@ -35,6 +35,8 @@ export interface LibraryReadDeps {
   sources: readonly AssetSource[];
   /** The newest snapshot id of a language (spec 019 T015); none before snapshots exist. */
   latestSnapshotId?: (languageCode: string) => Promise<string | null>;
+  /** The pending media drafts of an asset (Git Issue #83); none without it. */
+  pendingMediaDrafts?: (assetIds: readonly string[]) => Promise<PendingMediaDraft[]>;
 }
 
 export interface LibraryReadService {
@@ -98,7 +100,7 @@ function groupUsages(usages: readonly UsageLike[]): UsedByApp[] {
     }));
 }
 
-export function createLibraryReadService({ registry, sources, references, latestSnapshotId = () => Promise.resolve(null) }: LibraryReadDeps): LibraryReadService {
+export function createLibraryReadService({ registry, sources, references, latestSnapshotId = () => Promise.resolve(null), pendingMediaDrafts = () => Promise.resolve([]) }: LibraryReadDeps): LibraryReadService {
   /** Every asset of one type, as the sources report it, in no particular order. */
   const itemsOf = async (languageCode: string, type: AssetType): Promise<SourceItem[]> => {
     const lists = await Promise.all(sources.filter((source) => source.types.includes(type)).map((source) => source.list(languageCode)));
@@ -247,6 +249,7 @@ export function createLibraryReadService({ registry, sources, references, latest
         ...summaryOf(item, new Map([[id, row]]), appsUsing(await appIndex(), item.asset.targets)),
         detail: item.detail,
         usedBy: groupUsages(usages),
+        mediaDrafts: await pendingMediaDrafts([id]),
       };
     },
 

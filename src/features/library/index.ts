@@ -153,12 +153,15 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     objects,
     ...(deps.now ? { now: deps.now } : {}),
   });
+  // The drafts service is built below; the media only call it once it exists.
+  const draftsOf = (assetType: 'syllable' | 'sentence') => ({ assetType, service: () => mediaDrafts });
   const syllableMedia = createTextAssetMedia({
     prefix: 'syllables',
     label: 'Syllable',
     store: deps.repository.syllables,
     service: syllables,
     objects,
+    drafts: draftsOf('syllable'),
     ...(deps.now ? { now: deps.now } : {}),
   });
   const sentenceMedia = createTextAssetMedia({
@@ -167,6 +170,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     store: deps.repository.sentences,
     service: sentences,
     objects,
+    drafts: draftsOf('sentence'),
     ...(deps.now ? { now: deps.now } : {}),
   });
   const limits: MediaLimits = { media: mediaLimits.media ?? DEFAULT_MEDIA_LIMIT, tempRoot: mediaLimits.tempRoot };
@@ -187,10 +191,12 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     latestSnapshotId: snapshots.latestId,
     registry: deps.repository,
     references,
-    sources: [...sources, ...libraryOwnSources(deps.repository)] });
+    sources: [...sources, ...libraryOwnSources(deps.repository)],
+    pendingMediaDrafts: (ids) => mediaDrafts.pending(ids),
+  });
   return {
     services: { read, snapshots, syllables, sentences, syllableMedia, sentenceMedia, uiTexts, uiTextMedia, mediaDrafts },
-    library: createLibraryRouter(read, snapshots),
+    library: createLibraryRouter(read, snapshots, mediaDrafts),
     syllables: createTextAssetRouter({
       service: syllables,
       createSchema: createSyllableSchema,

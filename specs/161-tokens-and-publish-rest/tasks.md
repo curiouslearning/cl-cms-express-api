@@ -24,7 +24,7 @@ For each part the first scenario written shows a token changing what is served t
   registry, discard, file, pending, forget), the phonics targets on the batch writes (new `updateGraphemeSounds`, in
   the upsert architecture check's batch list; exercised on Postgres by the T005 API scenarios) and the text asset
   targets. Scenarios in `library.media-drafts.service.feature`.
-- [ ] T005 [US1] [US2] [US3] REST: a bearer's PUT of a picture or recording is a draft (202); a bearer's remove of a
+- [X] T005 [US1] [US2] [US3] REST: a bearer's PUT of a picture or recording is a draft (202); a bearer's remove of a
   served file and delete of an asset or sound with one are 403; drafts go with their asset; accept, discard and the
   draft's file under `/api/library/media-drafts`; `mediaDrafts` in the asset detail; `docs/openapi.yaml`. Scenarios
   in `library.media-drafts.api.feature` (first: a bearer's new word recording is served at once today).

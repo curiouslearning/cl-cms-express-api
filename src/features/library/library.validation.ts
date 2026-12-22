@@ -3,6 +3,8 @@ import { ASSET_TYPES } from '@/shared/data/asset-registry';
 
 /** Ids are UUIDs; a malformed one is a 400, never a lookup. */
 export const idParamsSchema = z.object({ id: z.uuid() });
+/** A media draft id (Git Issue #83). */
+export const draftParamsSchema = z.object({ draftId: z.uuid() });
 
 const language = z.string().trim().min(1, 'Language is required').max(64);
 

@@ -1,4 +1,5 @@
-import { BadRequestError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
+import type { CurrentUser } from '@/shared/auth/auth';
+import { BadRequestError, ForbiddenError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
 import type { UploadedFile } from '@/shared/http/multipart';
 import { fileFingerprint } from '@/shared/data/fingerprint';
 import { BatchError, type UnitHandle } from '@/shared/data/unit-of-work';
@@ -18,31 +19,63 @@ export const soundAudioKey = (graphemeId: string, soundId: string, extension: st
   `graphemes/${graphemeId}/sounds/${soundId}/audio.${extension}`;
 export const wordAudioKey = (wordId: string, extension: string): string => `words/${wordId}/audio.${extension}`;
 
+/** Who writes: a token's picture or recording becomes a media draft (Git Issue #83); a person's is live. */
+export type MediaWriter = Pick<CurrentUser, 'email' | 'credential'>;
+
+/** A token's write, answered with the draft it became (REST: 202). */
+export interface ProposedMediaDraft {
+  draft: object;
+}
+
+/** The library's media drafts (Git Issue #83; wired in app.ts, as phonics does not import the library). */
+export interface PhonicsMediaDrafts {
+  propose: (
+    target: { assetType: 'grapheme' | 'word'; assetId: string; field: MediaKind; soundId: string | null; languageCode: string; dir: string },
+    file: UploadedFile,
+    by: MediaWriter,
+  ) => Promise<object>;
+  /** Removes the drafts of a deleted asset (or of one deleted sound) and their files. */
+  forget: (assetId: string, soundId?: string) => Promise<void>;
+}
+
 export interface PhonicsMediaDeps {
   repository: PhonicsRepository;
   objects: ObjectStore;
   service: PhonicsService;
+  /** Without it (unit tests of phonics alone) every write is live. */
+  drafts?: PhonicsMediaDrafts | undefined;
   now?: () => Date;
 }
 
+/** A served file is removed only by a person: a token's remove of one, or delete of an asset holding one, is 403 (Git Issue #83). */
+export const SERVED_FILE_NEEDS_A_PERSON =
+  'A token cannot remove a picture or recording the apps are served: a person signed in to the CMS removes it';
+
 /** Uploads, downloads and removal of phonics files, and the entity deletes that remove their files too. */
 export interface PhonicsMedia {
-  // `base` = the public API origin for the `publicAudioUrl`s of the answer.
-  putGraphemeImage: (graphemeId: string, file: UploadedFile, base: string) => Promise<Grapheme>;
+  // `base` = the public API origin for the `publicAudioUrl`s of the answer. `by` = who writes: a token's file becomes a
+  // media draft (Git Issue #83) and the answer is `{ draft }`; a token never removes a served file (403).
+  putGraphemeImage: (graphemeId: string, file: UploadedFile, base: string, by?: MediaWriter) => Promise<Grapheme | ProposedMediaDraft>;
   graphemeImage: (graphemeId: string) => Promise<StoredObject>;
-  deleteGraphemeImage: (graphemeId: string) => Promise<void>;
-  putSoundAudio: (graphemeId: string, soundId: string, file: UploadedFile, base: string) => Promise<Sound>;
+  deleteGraphemeImage: (graphemeId: string, by?: MediaWriter) => Promise<void>;
+  putSoundAudio: (graphemeId: string, soundId: string, file: UploadedFile, base: string, by?: MediaWriter) => Promise<Sound | ProposedMediaDraft>;
   soundAudio: (graphemeId: string, soundId: string) => Promise<StoredObject>;
-  deleteSoundAudio: (graphemeId: string, soundId: string) => Promise<void>;
-  putWordAudio: (wordId: string, file: UploadedFile, base: string) => Promise<Word>;
+  deleteSoundAudio: (graphemeId: string, soundId: string, by?: MediaWriter) => Promise<void>;
+  putWordAudio: (wordId: string, file: UploadedFile, base: string, by?: MediaWriter) => Promise<Word | ProposedMediaDraft>;
   wordAudio: (wordId: string) => Promise<StoredObject>;
-  deleteWordAudio: (wordId: string) => Promise<void>;
-  deleteGrapheme: (graphemeId: string) => Promise<void>;
-  deleteSound: (graphemeId: string, soundId: string) => Promise<void>;
-  deleteWord: (wordId: string) => Promise<void>;
+  deleteWordAudio: (wordId: string, by?: MediaWriter) => Promise<void>;
+  deleteGrapheme: (graphemeId: string, by?: MediaWriter) => Promise<void>;
+  deleteSound: (graphemeId: string, soundId: string, by?: MediaWriter) => Promise<void>;
+  deleteWord: (wordId: string, by?: MediaWriter) => Promise<void>;
 }
 
-export function createPhonicsMedia({ repository, objects, service, now = () => new Date() }: PhonicsMediaDeps): PhonicsMedia {
+export function createPhonicsMedia({ repository, objects, service, drafts, now = () => new Date() }: PhonicsMediaDeps): PhonicsMedia {
+  /** The drafts port when `by` is a token's write (not a session's), else undefined: the write is live. */
+  const draftsFor = (by: MediaWriter | undefined): PhonicsMediaDrafts | undefined => (by !== undefined && by.credential !== 'session' ? drafts : undefined);
+  /** A token may not remove a file the apps are served. */
+  const guardServed = (by: MediaWriter | undefined, keys: readonly (string | null)[]): void => {
+    if (by !== undefined && by.credential !== 'session' && keys.some((key) => key !== null)) throw new ForbiddenError(SERVED_FILE_NEEDS_A_PERSON);
+  };
   const accept = (kind: MediaKind, file: UploadedFile): MediaType => {
     const type = mediaType(kind, file.mimeType);
     if (!type) throw new UnsupportedMediaTypeError(`"${file.mimeType}" is not an accepted ${kind} type (${acceptedTypes(kind)})`);
@@ -108,9 +141,13 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
   };
 
   return {
-    putGraphemeImage: async (graphemeId, file, base) => {
+    putGraphemeImage: async (graphemeId, file, base, by) => {
       const type = accept('image', file);
       const grapheme = await requireGrapheme(graphemeId);
+      const port = draftsFor(by);
+      if (port && by) {
+        return { draft: await port.propose({ assetType: 'grapheme', assetId: graphemeId, field: 'image', soundId: null, languageCode: grapheme.languageCode, dir: `graphemes/${graphemeId}` }, file, by) };
+      }
       const key = graphemeImageKey(graphemeId, type.extension);
       await replace(key, file, type, grapheme.imageKey, 'image', async (fingerprint, bytes) => {
         const row = await repository.updateGrapheme(graphemeId, { imageKey: key, imageType: type.contentType, imageFingerprint: fingerprint, imageBytes: bytes, updatedAt: now() });
@@ -124,16 +161,22 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
       return read(grapheme.imageKey, grapheme.imageType, 'image for this grapheme');
     },
 
-    deleteGraphemeImage: async (graphemeId) => {
+    deleteGraphemeImage: async (graphemeId, by) => {
       const grapheme = await requireGrapheme(graphemeId);
       if (grapheme.imageKey === null) return;
+      guardServed(by, [grapheme.imageKey]);
       await repository.updateGrapheme(graphemeId, { imageKey: null, imageType: null, imageFingerprint: null, imageBytes: null, updatedAt: now() });
       await discard([grapheme.imageKey]);
     },
 
-    putSoundAudio: async (graphemeId, soundId, file, base) => {
+    putSoundAudio: async (graphemeId, soundId, file, base, by) => {
       const type = accept('audio', file);
       const sound = await requireSound(graphemeId, soundId);
+      const port = draftsFor(by);
+      if (port && by) {
+        const grapheme = await requireGrapheme(graphemeId);
+        return { draft: await port.propose({ assetType: 'grapheme', assetId: graphemeId, field: 'audio', soundId, languageCode: grapheme.languageCode, dir: `graphemes/${graphemeId}` }, file, by) };
+      }
       const key = soundAudioKey(graphemeId, soundId, type.extension);
       await replace(key, file, type, sound.audioKey, 'audio', async (fingerprint, bytes) => {
         const row = await repository.updateSound(soundId, { audioKey: key, audioType: type.contentType, audioFingerprint: fingerprint, audioBytes: bytes, updatedAt: now() });
@@ -147,16 +190,21 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
       return read(sound.audioKey, sound.audioType, 'audio for this sound');
     },
 
-    deleteSoundAudio: async (graphemeId, soundId) => {
+    deleteSoundAudio: async (graphemeId, soundId, by) => {
       const sound = await requireSound(graphemeId, soundId);
       if (sound.audioKey === null) return;
+      guardServed(by, [sound.audioKey]);
       await repository.updateSound(soundId, { audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, updatedAt: now() });
       await discard([sound.audioKey]);
     },
 
-    putWordAudio: async (wordId, file, base) => {
+    putWordAudio: async (wordId, file, base, by) => {
       const type = accept('audio', file);
       const word = await requireWord(wordId);
+      const port = draftsFor(by);
+      if (port && by) {
+        return { draft: await port.propose({ assetType: 'word', assetId: wordId, field: 'audio', soundId: null, languageCode: word.languageCode, dir: `words/${wordId}` }, file, by) };
+      }
       const key = wordAudioKey(wordId, type.extension);
       await replace(key, file, type, word.audioKey, 'audio', async (fingerprint, bytes) => {
         const row = await repository.updateWord(wordId, { audioKey: key, audioType: type.contentType, audioFingerprint: fingerprint, audioBytes: bytes, updatedAt: now() });
@@ -170,26 +218,36 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
       return read(word.audioKey, word.audioType, 'audio for this word');
     },
 
-    deleteWordAudio: async (wordId) => {
+    deleteWordAudio: async (wordId, by) => {
       const word = await requireWord(wordId);
       if (word.audioKey === null) return;
+      guardServed(by, [word.audioKey]);
       await repository.updateWord(wordId, { audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, updatedAt: now() });
       await discard([word.audioKey]);
     },
 
-    deleteGrapheme: async (graphemeId) => {
+    deleteGrapheme: async (graphemeId, by) => {
+      if (draftsFor(by)) {
+        const grapheme = await requireGrapheme(graphemeId);
+        guardServed(by, [grapheme.imageKey, ...(await repository.listSounds([graphemeId])).map((sound) => sound.audioKey)]);
+      }
       const { grapheme, sounds } = await service.deleteGrapheme(graphemeId);
       await discard([grapheme.imageKey, ...sounds.map((sound) => sound.audioKey)]);
+      await drafts?.forget(graphemeId);
     },
 
-    deleteSound: async (graphemeId, soundId) => {
+    deleteSound: async (graphemeId, soundId, by) => {
+      if (draftsFor(by)) guardServed(by, [(await requireSound(graphemeId, soundId)).audioKey]);
       const sound = await service.deleteSound(graphemeId, soundId);
       await discard([sound.audioKey]);
+      await drafts?.forget(graphemeId, soundId);
     },
 
-    deleteWord: async (wordId) => {
+    deleteWord: async (wordId, by) => {
+      if (draftsFor(by)) guardServed(by, [(await requireWord(wordId)).audioKey]);
       const word = await service.deleteWord(wordId);
       await discard([word.audioKey]);
+      await drafts?.forget(wordId);
     },
   };
 }

@@ -79,6 +79,25 @@ export type LibraryAssetDetailPart =
 export interface LibraryAssetDetail extends LibraryAssetSummary {
   detail: LibraryAssetDetailPart;
   usedBy: UsedByApp[];
+  /** Pictures and recordings a token wrote, waiting for a signed-in editor (Git Issue #83), newest first. */
+  mediaDrafts: PendingMediaDraft[];
+}
+
+/** A pending media draft as the asset detail lists it (the library's `MediaDraft`). */
+export interface PendingMediaDraft {
+  id: string;
+  assetId: string;
+  assetType: 'grapheme' | 'word' | 'syllable' | 'sentence';
+  field: 'image' | 'audio';
+  soundId: string | null;
+  contentType: string;
+  bytes: number;
+  status: 'pending' | 'superseded' | 'discarded' | 'accepted';
+  createdAt: string;
+  createdBy: string;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  fileUrl: string;
 }
 
 /** A syllable: text and optional audio, no composition (contract §4). */
