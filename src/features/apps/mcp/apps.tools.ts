@@ -3,7 +3,7 @@ import { AppError, ConflictError, NotFoundError, ValidationError } from '@/share
 import type { SchemaVersionsService } from '../apps.schema-versions.service';
 import type { AppsService } from '../apps.service';
 import type { AppContent } from '../apps.types';
-import type { UpdateContentInput } from '../apps.validation';
+import type { CreateLanguageVersionInput, UpdateContentInput } from '../apps.validation';
 import { jsonBytes, replacedIn, sliceOf } from './apps.slice';
 import {
   appIdInput,
@@ -14,6 +14,7 @@ import {
   contentsOutput,
   contentWrittenOutputSchema,
   createContentInput,
+  createLanguageVersionInput,
   getContentInput,
   listContentsInput,
   noInput,
@@ -23,6 +24,7 @@ import {
   resolveContentInput,
   schemaVersionOutputSchema,
   LANDS_AS_DRAFT,
+  languageVersionOutputSchema,
   updateContentInput,
 } from './apps.tool-schemas';
 
@@ -30,7 +32,15 @@ export interface AppsToolsDeps {
   /** The apps service the REST routes use (PIN P9: one service, so one validator cache and one write path). */
   apps: Pick<
     AppsService,
-    'listApps' | 'listContents' | 'getContent' | 'createContent' | 'updateContent' | 'deleteContent' | 'prepareContentVersion' | 'resolveContent'
+    | 'listApps'
+    | 'listContents'
+    | 'getContent'
+    | 'createContent'
+    | 'updateContent'
+    | 'deleteContent'
+    | 'prepareContentVersion'
+    | 'resolveContent'
+    | 'createLanguageVersion'
   >;
   /** The schema versions service the REST routes use. */
   versions: Pick<SchemaVersionsService, 'getActive'>;
@@ -258,6 +268,28 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
           touch(ctx, appId, contentId);
           const input = schemaRevision === undefined ? {} : { schemaRevision };
           return written(await refused(apps.resolveContent(appId, contentId, input, ctx.user, ctx.publicBase), CONTENT_IDS));
+        },
+      }),
+      defineTool({
+        name: 'app_contents_copy_to_language',
+        title: "Create another language's version of a document",
+        description: `Creates another language's version of a gameplay data document from that language's library, as POST …/language-version does (Git Issue #55). The source document's live version (for the active revision unless schemaRevision names another) is copied, and each reference to a letter, sound, word, syllable or sentence is filled with the target language's item of the same library key (a sound: the target sound of the same-key letter and phoneme), or with your choice for that source item (choices). When something cannot be filled, nothing is stored: missing lists each such reference (path, type, sourceId and the source item's text) and missingByType counts them per kind, which is what the target library still needs. When everything is filled and dryRun is not true, the filled document is checked like any save and stored as a pending draft (version.source "generated") of the target language's document with that name, or of a new proposed document. Whoever calls it, the result is a draft: the game is not served it until a person signed in to the CMS accepts it, and no tool can accept one. The answer gives the counts and the document without its data (read it with app_contents_get and draft true). ${NOT_A_LANGUAGE_APP} ${TYPED}`,
+        inputSchema: createLanguageVersionInput,
+        outputSchema: languageVersionOutputSchema,
+        annotations: WRITE,
+        requires: 'edit',
+        handler: async (ctx, { appId, contentId, language, name, schemaRevision, dryRun, choices }) => {
+          touch(ctx, appId, contentId);
+          const input: CreateLanguageVersionInput = {
+            langCode: language,
+            ...(name === undefined ? {} : { name }),
+            ...(schemaRevision === undefined ? {} : { schemaRevision }),
+            ...(dryRun === undefined ? {} : { dryRun }),
+            ...(choices === undefined ? {} : { choices }),
+          };
+          const result = await refused(apps.createLanguageVersion(appId, contentId, input, ctx.user, ctx.publicBase), CONTENT_IDS);
+          if (result.content !== null) touch(ctx, appId, result.content.id);
+          return { ...result, content: result.content === null ? null : written(result.content) };
         },
       }),
     ],

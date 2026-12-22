@@ -110,7 +110,7 @@ a choice naming an item of another language is refused as the save would refuse 
 
 An AI assistant with an `edit` token creates the French version through an MCP tool and reports what is missing.
 
-**Independent Test**: call `app_contents_create_language_version`; the result matches the REST answer and the draft
+**Independent Test**: call `app_contents_copy_to_language`; the result matches the REST answer and the draft
 waits for a person.
 
 ### Edge Cases
@@ -147,7 +147,7 @@ waits for a person.
   other answer is 200 and stores nothing.
 - **FR-005**: A generated draft MUST be a draft for every caller (session included); it follows every rule of R-56
   (never live or served until accepted, one pending draft per document and schema version).
-- **FR-006**: MCP `app_contents_create_language_version` (edit permission) MUST do the same, with the same inputs and
+- **FR-006**: MCP `app_contents_copy_to_language` (edit permission) MUST do the same, with the same inputs and
   answer.
 - **FR-007**: No external AI service and no new dependency; the fill is deterministic from the library.
 - **FR-008**: The OpenAPI document, `docs/mcp-tools.md` and the living documents MUST describe the above.

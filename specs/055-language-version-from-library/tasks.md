@@ -24,7 +24,7 @@ writes its scenarios first and sees them fail, then implements. One commit per t
   and `docs/openapi.yaml`. Scenarios in `apps.language-version.api.feature` (201 with `Location` and a proposed
   document's pending draft through the real ports on the seed, the public document not served; a dry run 200; a
   contributor 403; a bad body 400; an unknown app 404).
-- [ ] T004 [US4] MCP `app_contents_create_language_version` (edit) and `docs/mcp-tools.md` (70 tools). One scenario
+- [X] T004 [US4] MCP `app_contents_copy_to_language` (edit) and `docs/mcp-tools.md` (70 tools). One scenario
   in `apps.write.mcp.feature`.
 
 ## Phase 3: Living documents

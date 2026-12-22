@@ -7,6 +7,7 @@ import {
   contentParamsSchema,
   contentVersionParamsSchema,
   createContentSchema,
+  createLanguageVersionSchema,
   idParamsSchema,
   prepareContentVersionSchema,
   resolveContentSchema,
@@ -156,6 +157,23 @@ export const resolveContentInput = z
     appId,
     contentId,
     schemaRevision: resolveContentSchema.shape.schemaRevision.describe('The revision whose live version is re-resolved. Leave it out for the active one.'),
+  })
+  .strict();
+
+/** `POST …/language-version` (Git Issue #55), plus the ids; `language` is REST's `langCode`. */
+export const createLanguageVersionInput = z
+  .object({
+    appId,
+    contentId: contentId.describe('The source document\'s id (a UUID), as app_contents_list gives it: the document whose live version is copied.'),
+    language: createLanguageVersionSchema.shape.langCode.describe(
+      'The target language code, as languages_list gives it (case-sensitive); not the source document\'s own language.',
+    ),
+    name: createLanguageVersionSchema.shape.name.describe('The target document\'s name. Leave it out for the source document\'s name.'),
+    schemaRevision: createLanguageVersionSchema.shape.schemaRevision.describe('The revision whose live version is copied. Leave it out for the active one.'),
+    dryRun: createLanguageVersionSchema.shape.dryRun.describe('true: answer what would be filled and what is missing, and store nothing.'),
+    choices: createLanguageVersionSchema.shape.choices.describe(
+      'The target item for a source item ({ type, sourceId, targetId }), for every reference to it; it overrides the match. Use it for items the target library has under another key (for example a letter of another script).',
+    ),
   })
   .strict();
 
@@ -362,3 +380,29 @@ export const preparedVersionOutputSchema = z.object({
 
 export const appsOutput = z.object({ apps: z.array(appSummaryOutputSchema) });
 export const contentsOutput = z.object({ contents: z.array(contentSummaryOutputSchema) });
+
+/** What `POST …/language-version` answers (Git Issue #55), the stored document without its data. */
+export const languageVersionOutputSchema = z.object({
+  sourceContentId: z.string(),
+  sourceVersionId: z.string().describe('The source\'s live version that was copied.'),
+  langCode: z.string(),
+  name: z.string().describe('The target document\'s name.'),
+  schemaRevision: z.number(),
+  schemaVersion: z.string(),
+  references: z.number().describe('References in the document.'),
+  filled: z.number().describe('References filled from the target library or by a choice.'),
+  missing: z
+    .array(
+      z.object({
+        path: z.string().describe('JSON pointer of the reference in the document.'),
+        type: z.enum(REFERENCE_KINDS),
+        sourceId: z.string(),
+        label: z.string().nullable().describe('The source item\'s text (a sound: its letter and phoneme); null when the source library no longer has it.'),
+      }),
+    )
+    .describe('Every reference that could not be filled, in document order: what the target library still needs.'),
+  missingByType: z.object({ grapheme: z.number(), word: z.number(), sound: z.number(), syllable: z.number(), sentence: z.number() }),
+  ready: z.boolean().describe('Nothing is missing.'),
+  dryRun: z.boolean(),
+  content: contentWrittenOutputSchema.nullable().describe('The target document showing its new pending draft, without its data; null when nothing was stored.'),
+});

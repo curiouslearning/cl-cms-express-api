@@ -72,7 +72,7 @@ passes phonics' repository reads.
   `createLanguageVersionSchema`: `langCode` (language code rules of a create), `name?` (content name rules),
   `schemaRevision?`, `dryRun?` (default false), `choices?` (up to 1000 `{ type, sourceId, targetId }`, uuids). 201 +
   `Location` of the target content when stored, else 200.
-- MCP `app_contents_create_language_version` (edit), same inputs plus `appId`, `contentId`; the answer with the
+- MCP `app_contents_copy_to_language` (edit), same inputs plus `appId`, `contentId`; the answer with the
   content summarised as the other write tools do.
 - `docs/openapi.yaml` (operation `createLanguageVersion`, `x-roles` editor, 400 on the path parameters, the result
   schema, `generated` in the version `source` enum), `docs/mcp-tools.md`.
