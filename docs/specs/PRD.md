@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.27 (Git Issue #119) · **Last updated:** 2026-12-22
-**Trace targets:** DEVSPEC v0.43 · UISPEC v0.1 · TESTSPEC v0.47
+**Status:** v0.28 (Git Issue #120) · **Last updated:** 2026-12-22
+**Trace targets:** DEVSPEC v0.44 · UISPEC v0.1 · TESTSPEC v0.48
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -359,3 +359,4 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-21 — George Dzavashvili — Manifest states with the audit log (Git Issue #122 after #63): R-55's promotes and moves back, refused and failed ones included, are recorded in the audit log, a Publish to Production only as the Publish; R-54 gains promote and demote entries (a bearer token refused on them not yet), R-42 names them and R-54's traceability row adds `game-manifests`.
 - 2026-12-21 — George Dzavashvili — The Apps tab and the language app tools stay editable views of the language manifest (Git Issue #124): R-30 changes only the manifest, no longer the old per-language overrides, and an app added back takes its default title; R-29 shows the games not in the manifest with their default title.
 - 2026-12-22 — George Dzavashvili — Schema from an uploaded game (Git Issue #119): R-23 keeps a schema file inside an uploaded engine ZIP as a proposal for the linked schema app, read strictly, which only an admin saves or dismisses and no upload saves as a version, and R-18 says the engine upload's answer reports what became of it.
+- 2026-12-22 — George Dzavashvili — AI pre-fill lands as a draft (Git Issue #120): new R-56 (a gameplay document version written with a token is a draft, never live or served and never made live by adoption, until an editor signed in with a session accepts it, checked again, or discards it; one pending draft per schema version; a token's new document is a proposed document, not a document of the app until its draft is accepted; a token may rename but not move to another language or delete any document but a proposed one; drafts stored apart from the versions so a rolled-back image cannot serve one; partly built until the web half merges, with the audit log and schema activation by a token still open); R-05 makes accept and discard session-only and closes gameplay documents as a token path; R-24, R-25 and R-38 say a token's writes are drafts and the public URL never serves one; the traceability table adds R-56 and `apps` to R-05.

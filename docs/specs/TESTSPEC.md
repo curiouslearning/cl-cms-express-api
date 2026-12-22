@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.47 (Git Issue #119) · **Last updated:** 2026-12-22
-**Trace targets:** PRD v0.27 · DEVSPEC v0.43 · UISPEC v0.1
+**Status:** v0.48 (Git Issue #120) · **Last updated:** 2026-12-22
+**Trace targets:** PRD v0.28 · DEVSPEC v0.44 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-56, defined in the PRD) each test group checks, which checks are done by
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 299 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3400, of which 469 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 328 `*.steps.ts`: 282 run in `npm test`, 159 run in `npm run test:db` (some run in both) |
+| Feature files | 301 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3438, of which 471 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 330 `*.steps.ts`: 284 run in `npm test`, 160 run in `npm run test:db` (some run in both) |
 | MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -388,7 +388,7 @@ Promote and demote are the old publish model (R-35).
 | `activity-library.api.feature` | 11 (2 outlines) | test, db | R-21 |
 | `activity-library.service.feature` | 20 (1 outline) | test | R-21 |
 
-## 18. Schema apps and gameplay data (R-22 to R-25, R-56) · 448 scenarios [auto]
+## 18. Schema apps and gameplay data (R-22 to R-25, R-56) · 485 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -400,8 +400,8 @@ Promote and demote are the old publish model (R-35).
 | `apps.content-versions.api.feature` | 27 (2 outlines) | test, db | R-24, R-25 |
 | `apps.content-versions.service.feature` | 4 (1 outline) | test | R-24, R-25 |
 | `apps.definition.service.feature` | 20 (4 outlines) | test | R-23 |
-| `apps.drafts.api.feature` | 7 (2 outlines) | test, db | R-05, R-56 (accept and discard: session only, editors; `?draft=true`; a token's delete of a served document; a proposed document through REST; Git Issue #120) |
-| `apps.drafts.service.feature` | 14 | test | R-24, R-25, R-56 (a token's writes are pending drafts and adopt nothing; proposed documents; accept checks again; discard; the views; Git Issue #120) |
+| `apps.drafts.api.feature` | 8 (2 outlines) | test, db | R-05, R-56 (accept and discard: session only, editors; `?draft=true`; a token's delete of a served document; a proposed document through REST; Git Issue #120) |
+| `apps.drafts.service.feature` | 20 | test | R-24, R-25, R-56 (a token's writes are pending drafts and adopt nothing; proposed documents; accept checks again; discard; the views; Git Issue #120) |
 | `apps.engine-link.api.feature` | 12 (2 outlines) | test, db | R-22 |
 | `apps.ftm-public-schema.service.feature` | 3 | test | R-23 |
 | `apps.guardrails.service.feature` | 9 | test | R-23 |
@@ -419,7 +419,7 @@ Promote and demote are the old publish model (R-35).
 | `apps.reference-kinds.api.feature` | 5 | test, db | R-11, R-12, R-24, R-25 (syllable and sentence references: resolved, played, outdated, used, delete-protected; Git Issue #114) |
 | `apps.reference-port.service.feature` | 2 | test | R-24 (the composed reference port in `src/app.ts`: each kind to its owner, an unknown kind refused by name; review of pull request #134) |
 | `apps.references.service.feature` | 6 | test | R-24 |
-| `apps.repository.feature` | 40 | test, db | R-22, R-23, R-24, R-56 |
+| `apps.repository.feature` | 49 | test, db | R-22, R-23, R-24, R-56 |
 | `apps.schema-fetcher.service.feature` | 17 (5 outlines) | test | R-22 |
 | `apps.service.feature` | 14 | test | R-22, R-24 |
 | `apps.slice.service.feature` | 11 | test | R-24, R-38 |
@@ -709,7 +709,7 @@ active there may be unread, and the documented local setup must use containers o
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 305 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 306 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -733,7 +733,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
-| `rollback.db.feature` | 48 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56 |
+| `rollback.db.feature` | 49 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56 |
 | `rollback.service.feature` | 11 (3 outlines) | test, db | R-44 |
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
@@ -1513,3 +1513,5 @@ leaves one publish and one promote entry, nothing for its move to Production. Te
 - 2026-12-22 — George Dzavashvili — Schema from an uploaded game, review (Git Issue #119): section 18's `apps.proposals.repository.feature` removes only a named upload's proposal and `apps.proposals.service.feature` refuses to dismiss a replaced one (2 scenarios added).
 - 2026-12-22 — George Dzavashvili — Schema from an uploaded game, review (Git Issue #119): section 18's `apps.proposals.service.feature` ignores a stale proposal (1 scenario added).
 - 2026-12-22 — George Dzavashvili — Schema from an uploaded game, review (Git Issue #119): section 15's `content-items.uploads.api.feature` keeps one scenario for the upload's schema wiring and drops the 2 that repeated the outcomes `apps.proposals.service.feature` and `content-items.package.service.feature` prove (2 scenarios removed, with the broken-schema ZIP fixture).
+- 2026-12-22 — George Dzavashvili — AI pre-fill lands as a draft (Git Issue #120): section 18 adds the rows of `apps.drafts.service` (the rules, a token adopting nothing and proposed documents among them) and `apps.drafts.api` (the routes, session only, and a proposed document end to end), cites R-56 on them and on `apps.repository` (the drafts table and proposed documents on the mock and on Postgres) and `apps.write.mcp` (the tools' writes are drafts, a create is a proposed document, read with `draft`), and says what each proves; section 34's rollback scenarios know migration `0041_content-drafts`, and a new one shows a written draft makes its rollback need the flag; the R-25 row names `apps.drafts.service`, a new R-56 row lists its tests, and the introduction counts R-01 to R-56.
+- 2026-12-22 — George Dzavashvili — AI pre-fill lands as a draft, second review (Git Issue #120): section 18 says `apps.repository` also proves a proposed document refused on accept once a person's document took its name and deleted with its app, and that the name and count rules of proposed documents are proved there only, the service feature's copies removed (two scenarios added, one removed).
