@@ -59,7 +59,7 @@ full run.
 
 ## Phase 6: Independent review (CHANGES REQUESTED)
 
-- [ ] T012 [HIGH] One entry per request. `/api/languages` is mounted three times, and each mount's `recordChanges`
+- [X] T012 [HIGH] One entry per request. `/api/languages` is mounted three times, and each mount's `recordChanges`
   wrapped `res.end` again, so a language-app write stored up to three entries. The first wrap marks the response
   (`res.locals`) and later mounts leave it. Scenarios: a probe path mounted twice records one entry; a real
   `PUT /api/languages/{code}/apps/order` records exactly one. No other path is mounted more than once.

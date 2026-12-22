@@ -62,3 +62,8 @@ Feature: Every change through REST is an audit entry (Git Issue #118)
     When the contributor sends POST "/api/manifests/validation" with the entries of one game
     Then the response status should be 200
     And the audit log should hold no change
+
+  Scenario: A path mounted more than once records one entry per request (review of #118)
+    When the editor sends PATCH "/api/probe-twice/w1"
+    Then the response status should be 200
+    And the audit log's change should have the operation "PATCH /api/probe-twice/{id}", the records "w1" and the status 200

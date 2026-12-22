@@ -69,6 +69,16 @@ Feature: Reading the audit log through the API (Git Issue #63)
     When I GET "/api/audit-log?kind=change"
     Then the response field "items" should be a list whose "id" values are "c2, c1"
 
+  Scenario: A write on a path mounted three times is one entry (review of #118: /api/languages)
+    Given the language app overrides of the mock data are stored
+    And I am signed in as an editor
+    When I send PUT "/api/languages/en/apps/order" with the body { "appKeys": ["crwp:the-cat", "ftm"] }
+    Then the response status should be 200
+    Given I am signed in as an admin
+    When I GET "/api/audit-log?kind=change"
+    Then the response field "total" should equal 1
+    And the response field "items.0.change.operation" should equal "PUT /api/languages/{code}/apps/order"
+
   Scenario Outline: Only admins read the log (<role>)
     Given I am signed in as <role>
     When I GET "/api/audit-log"

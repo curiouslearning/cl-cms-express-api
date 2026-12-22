@@ -53,6 +53,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         { path: '/api/probe-changes', access: 'signed-in', router: probe() },
         { path: '/api/probe-session', access: 'session', router: probe() },
         { path: '/api/probe-public', access: 'public', router: publicProbe() },
+        // The first router has no route: the request goes on to the second mount at the same path, as on /api/languages.
+        { path: '/api/probe-twice', access: 'signed-in', router: Router() },
+        { path: '/api/probe-twice', access: 'signed-in', router: probe() },
       ],
     });
     await ctx.ready;

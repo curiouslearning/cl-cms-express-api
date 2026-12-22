@@ -6,6 +6,8 @@ import type { AuditChangeInput, AuditChangeRecorder } from './audit-log.service'
 const WRITE_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 /** A path longer than this is cut: the entry names the change, it does not keep the request. */
 const MAX_PATH = 2048;
+/** Set on `res.locals` by the first `recordChanges` a request passes (Git Issue #118 review: one entry per request). */
+const WRAPPED = 'auditChangeWrapped';
 
 export interface RecordChangesDeps {
   changes: AuditChangeRecorder;
@@ -48,16 +50,19 @@ function changeOf(req: Request, res: Response, mountPath: string, now: () => Dat
 
 /**
  * Git Issue #118: put in front of each signed-in and session-only mount's router, after its guards. A POST, PUT,
- * PATCH or DELETE answered 2xx, except the operations `NOT_RECORDED` lists, adds one `change` entry before the answer
+ * PATCH or DELETE answered 2xx, except the operations `NOT_RECORDED` lists, adds one `change` entry (one per request,
+ * however many mounts share its path) before the answer
  * is sent: the response's end waits for the recorder, which never throws (three tries, then the error log). Nothing
  * of the request body is kept.
  */
 export function recordChanges({ changes, mountPath, now = () => new Date() }: RecordChangesDeps): RequestHandler {
   return (req, res, next) => {
-    if (!WRITE_METHODS.has(req.method)) {
+    // A path mounted more than once (`/api/languages`) passes each of its mounts: only the first wraps the answer.
+    if (!WRITE_METHODS.has(req.method) || res.locals[WRAPPED] === true) {
       next();
       return;
     }
+    res.locals[WRAPPED] = true;
     const end = res.end.bind(res) as (...args: unknown[]) => Response;
     res.end = ((...args: unknown[]): Response => {
       const change = changeOf(req, res, mountPath, now);
