@@ -76,6 +76,8 @@ own task and commit.
   comment of `pickLiveVersion` itself (`language-apps`) are left as they are.
 - [X] T010 Review finding 6 (nit). spec.md names "Connection terminated due to connection timeout" as pg-pool's, not
   pg's; the outline's timeout row uses pg-pool's shape (the timeout error has no cause of its own).
+- [X] T011 TESTSPEC section 42: the full test of the branch, with its counts (fragment `152-testspec-42.md`), written
+  before the run.
 
 `PRD.md` and `UISPEC.md` are unchanged: no requirement or screen changes. DEVSPEC 12.2 and 18 already say what create,
 update and the Activity library do.
