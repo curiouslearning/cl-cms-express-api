@@ -428,5 +428,10 @@ export const languageVersionOutputSchema = z.object({
     .describe('References a match by key could get wrong (a key with a collision suffix -2, -3, … or a slug several target items share): give a choice for each (choices), from its candidates or another item.'),
   ready: z.boolean().describe('Nothing is missing and nothing needs a choice.'),
   dryRun: z.boolean(),
+  pendingDraft: z
+    .object({ id: z.string(), createdBy: z.string(), createdAt: z.string(), source: z.string() })
+    .nullable()
+    .describe('The target document\'s draft waiting for review, which creating replaces (supersedes); null when there is none.'),
+  supersededDraftId: z.string().nullable().describe('The draft the stored one replaced; null when nothing was stored or none was waiting.'),
   content: contentWrittenOutputSchema.nullable().describe('The target document showing its new pending draft, without its data; null when nothing was stored.'),
 });

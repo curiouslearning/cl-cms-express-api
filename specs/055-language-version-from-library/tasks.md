@@ -49,7 +49,7 @@ Each finding: its scenarios first and seen failing, then the code, one commit.
 - [X] T011 [F1, medium] `matched[]` (both texts) and `needsChoice[]` (a collision suffix on either side, or a slug
   several target items share, with the candidates) in the match, the service, OpenAPI, the MCP tool and
   `docs/mcp-tools.md`. Scenarios in `library.match.service.feature` and `apps.language-version.service.feature`.
-- [ ] T012 [F2, medium] `pendingDraft` on every answer and `supersededDraftId` on a stored one; OpenAPI and the MCP
+- [X] T012 [F2, medium] `pendingDraft` on every answer and `supersededDraftId` on a stored one; OpenAPI and the MCP
   output. Scenarios in `apps.language-version.service.feature`.
 - [ ] T013 [F3, low] A proposed document's `Location` asks for its draft (`?draft=true&schemaRevision=<n>`). Scenario
   in `apps.language-version.api.feature`.

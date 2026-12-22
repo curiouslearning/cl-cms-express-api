@@ -48,6 +48,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let answer: LanguageVersionResult | undefined;
   let thrown: unknown;
   let englishBefore: AppContent;
+  let namedDraft: string | undefined;
   const contentIds = new Map<string, string>();
 
   const idOf = (item: string): string => {
@@ -273,6 +274,25 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       counts[kind] = Number(n);
     }
     expect(result().missingByType).toEqual(counts);
+  });
+
+  then('the answer should name no pending draft and supersede none', () => {
+    expect([result().pendingDraft, result().supersededDraftId]).toEqual([null, null]);
+  });
+
+  then(/^the answer's pending draft should be the French "([^"]*)"'s, written by "([^"]*)" with the source "([^"]*)"$/, async (name: string, by: string, source: string) => {
+    const [draft] = (await service.listContents(appId, 'fr', BASE, { proposed: true })).find((c) => c.name === name)?.drafts ?? [];
+    expect(result().pendingDraft).toEqual({ id: draft?.id, createdBy: by, createdAt: draft?.createdAt, source });
+    namedDraft = draft?.id;
+  });
+
+  then('the answer should supersede no draft', () => {
+    expect(result().supersededDraftId).toBeNull();
+  });
+
+  then('the answer should supersede the pending draft it named before', () => {
+    expect(namedDraft).toBeDefined();
+    expect(result().supersededDraftId).toBe(namedDraft);
   });
 
   then('the answer should have no content', () => {

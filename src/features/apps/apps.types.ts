@@ -211,6 +211,10 @@ export interface LanguageVersionResult {
   /** Nothing is missing and nothing needs a choice. */
   ready: boolean;
   dryRun: boolean;
+  /** The target document's draft waiting for review for the revision, which creating supersedes; null when none. */
+  pendingDraft: { id: string; createdBy: string; createdAt: string; source: ContentVersionSummary['source'] } | null;
+  /** The draft this one superseded (the pending draft above); null when nothing was stored or none was waiting. */
+  supersededDraftId: string | null;
   /** The target document with its new pending draft shown; null when nothing was stored. */
   content: AppContent | null;
 }

@@ -18,6 +18,7 @@ Feature: Create a language version of a gameplay document from the library (Git 
   Scenario: Everything matches: a pending draft of a new proposed document in the target language, with the target items
     When an editor with a session creates the "fr" version of "Levels"
     Then the answer should count 3 references, 3 filled and none missing, ready
+    And the answer should name no pending draft and supersede none
     And the answer's content should be a proposed document "Levels" in "fr"
     And its version should be a "pending" draft with the source "generated", created by "editor@curiouslearning.org"
     And its document should have the title "Live", the letter "fr:a" and the words "fr:cat, fr:dog"
@@ -47,6 +48,15 @@ Feature: Create a language version of a gameplay document from the library (Git 
     When a token creates the "fr" version of "Levels"
     Then its version should be a "pending" draft with the source "generated", created by "editor@curiouslearning.org"
 
+  Scenario: A check names the target's draft waiting for review, which creating replaces and names
+    Given the French document "Levels" titled "Bonjour"
+    And a token leaves a draft of the French "Levels" titled "Earlier idea"
+    When an editor with a session creates the "fr" version of "Levels" as a dry run
+    Then the answer's pending draft should be the French "Levels"'s, written by "editor@curiouslearning.org" with the source "editor"
+    And the answer should supersede no draft
+    When an editor with a session creates the "fr" version of "Levels"
+    Then the answer should supersede the pending draft it named before
+
   Scenario: An existing target document gets the draft, superseding its pending one; what it is served does not change
     Given the French document "Levels" titled "Bonjour"
     And a token leaves a draft of the French "Levels" titled "Earlier idea"
@@ -57,8 +67,11 @@ Feature: Create a language version of a gameplay document from the library (Git 
 
   Scenario: An existing proposed document of that name in the target language gets the draft
     Given a token proposes the French document "Levels" titled "First idea"
+    When an editor with a session creates the "fr" version of "Levels" as a dry run
+    Then the answer's pending draft should be the French "Levels"'s, written by "editor@curiouslearning.org" with the source "editor"
     When an editor with a session creates the "fr" version of "Levels"
-    Then the answer's content should be a proposed document "Levels" in "fr"
+    Then the answer should supersede the pending draft it named before
+    And the answer's content should be a proposed document "Levels" in "fr"
     And the versions of the French "Levels" should be "pending draft, superseded draft"
 
   Scenario: Another name for the target document
@@ -71,6 +84,7 @@ Feature: Create a language version of a gameplay document from the library (Git 
     Then the answer should count 4 references, 2 filled and 2 missing, not ready
     And the missing references should be "/words/1 word sun, /words/2 word sun"
     And the missing count per kind should be grapheme 0, word 2, sound 0, syllable 0, sentence 0
+    And the answer should name no pending draft and supersede none
     And the answer should have no content
     And the app should have no "fr" document, proposed or not
 

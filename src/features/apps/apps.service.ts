@@ -1395,7 +1395,16 @@ export function createAppsService({
         } else if ('choose' in match) needsChoice.push({ ...at, label: match.label, candidates: match.candidates });
         else missing.push({ ...at, label: match.label });
       }
+      // The target: the target language's document of that name, else its proposed document of that name; the draft
+      // it has waiting for review for the revision is named, as creating supersedes it.
       const targetName = name ?? source.name;
+      const existing = (await repository.listContents(appId, langCode)).find((c) => c.name === targetName);
+      const proposed = existing ? [] : (await repository.listProposals(appId, langCode)).filter((d) => d.name === targetName);
+      const proposalId = proposed[0]?.contentId;
+      const pending = (existing ? await draftsOf(existing.id) : proposed.filter((d) => d.contentId === proposalId)).find(
+        (d) => d.status === 'pending' && d.schemaId === target.id,
+      );
+      const pendingDraft = pending ? { id: pending.id, createdBy: pending.createdBy, createdAt: pending.createdAt.toISOString(), source: pending.source as ContentVersionSummary['source'] } : null;
       const resultOf = (content: AppContent | null): LanguageVersionResult => ({
         sourceContentId: contentId,
         sourceVersionId: live.id,
@@ -1411,6 +1420,8 @@ export function createAppsService({
         needsChoice,
         ready: missing.length === 0 && needsChoice.length === 0,
         dryRun,
+        pendingDraft,
+        supersededDraftId: content === null ? null : (pendingDraft?.id ?? null),
         content,
       });
       if (missing.length > 0 || needsChoice.length > 0) return resultOf(null);
@@ -1423,7 +1434,6 @@ export function createAppsService({
 
       // Always a draft (decided 11 Dec 2026): of the target language's document of that name, else a proposed one.
       const at = now();
-      const existing = (await repository.listContents(appId, langCode)).find((c) => c.name === targetName);
       if (existing) {
         const row = await findContent(appId, existing.id);
         const basedOn = (await repository.liveContentVersion(row.id, target.id))?.id ?? null;
@@ -1431,8 +1441,7 @@ export function createAppsService({
         version.source = 'generated';
         return resultOf(await draftWritten(app, row, version, base));
       }
-      const proposal = (await repository.listProposals(appId, langCode)).find((d) => d.name === targetName);
-      const { version } = newVersion({ id: proposal?.contentId ?? generateId(), appId }, target, filled, resolution, null, at, by.email);
+      const { version } = newVersion({ id: proposalId ?? generateId(), appId }, target, filled, resolution, null, at, by.email);
       version.source = 'generated';
       const stored = await repository.insertDraft({ ...draftOf(version), name: targetName, langCode });
       if (stored === 'no-app' || stored === 'not-found') throw appNotFound(appId);

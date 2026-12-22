@@ -939,7 +939,8 @@ target sound of the same-key letter and phoneme), or with the item `choices` nam
 per kind. A key with a collision suffix (`-2`, `-3`, …) on either side, or a slug several target items share, is never
 matched by itself: `needsChoice` lists the reference with its `candidates` (`id`, `label`), and only a choice fills it.
 `matched` lists every filled reference (`path`, `type`, `sourceId`, `targetId`, `label`, `targetLabel`, `chosen`) so
-each pairing can be checked. When everything is filled and `dryRun` is not true, the filled document is checked like any save
+each pairing can be checked, and `pendingDraft` names the target document's draft waiting for review, which storing
+replaces (`supersededDraftId` in the stored answer). When everything is filled and `dryRun` is not true, the filled document is checked like any save
 (`VALIDATION` with REST's details, for example a choice of another language's item) and stored as a pending draft
 (`source: "generated"`) of the target language's document named `name` (default the source's), or of a new proposed
 document. The result is a draft for every caller; only a person signed in to the CMS accepts it. The target language
