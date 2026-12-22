@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
 import { describeDatabaseError, isDatabaseFailure, markDatabaseDeployment } from '../startup';
@@ -66,6 +67,9 @@ const steps: StepDefinitions = ({ when, then, and }) => {
     'a query error wrapping the code "23505"': () =>
       new Error('Failed query: insert into "languages" ...', { cause: coded('23505', 'duplicate key value violates unique constraint') }),
     'a query error wrapping the message "timeout exceeded when trying to connect"': () => timedOut('timeout exceeded when trying to connect'),
+    // As drizzle-orm 0.45 throws it when the server closes the connection while connecting: no code anywhere.
+    "drizzle's query error around a connection closed without a code": () =>
+      new DrizzleQueryError('select 1', [], new Error('Connection terminated unexpectedly')),
     'an error with the code "EACCES"': () => coded('EACCES', "EACCES: permission denied, mkdir '/srv/bundles/out'"),
     'an error with the code "ENOENT"': () => coded('ENOENT', "ENOENT: no such file or directory, open '/srv/bundles/out/bundle.json'"),
     'an error with the code "EPERM"': () => coded('EPERM', "EPERM: operation not permitted, open '/srv/bundles/out/bundle.json'"),

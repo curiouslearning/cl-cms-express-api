@@ -57,7 +57,7 @@ TESTSPEC section 42 (fragment `docs/specs/changes/152-testspec-42.md`, counts on
 The independent review (a separate reviewer, read only) found three to fix and three nits; each change below is its
 own task and commit.
 
-- [ ] T006 [US1] Review finding 2. A database failure with no code that drizzle wraps (a connection closed while
+- [X] T006 [US1] Review finding 2. A database failure with no code that drizzle wraps (a connection closed while
   connecting: `DrizzleQueryError` around "Connection terminated unexpectedly") lost its "database error" label.
   `isDatabaseFailure` also counts an error along the chain that is drizzle's `DrizzleQueryError` (by class, or by
   name), as DEVSPEC 6.8 counts a database error; a row in the `startup.service` outline, red first. DEVSPEC 33,

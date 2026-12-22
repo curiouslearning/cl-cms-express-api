@@ -66,6 +66,7 @@ Feature: A database problem at start-up is explained in one line
       | an error with the code "ECONNREFUSED"                                        | yes    |
       | a query error wrapping the code "23505"                                      | yes    |
       | a query error wrapping the message "timeout exceeded when trying to connect" | yes    |
+      | drizzle's query error around a connection closed without a code              | yes    |
       | an error with the code "EACCES"                                              | no     |
       | an error with the code "ENOENT"                                              | no     |
       | an error with the code "EPERM"                                               | no     |

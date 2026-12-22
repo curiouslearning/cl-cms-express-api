@@ -32,7 +32,9 @@ TESTSPEC. No route, answer, stored data, table, migration or exit code changes.
   (up to five deep, as `describeDatabaseError` reads them), carries a Postgres SQLSTATE `code`, or one of the network
   codes `describeDatabaseError` explains (`ECONNREFUSED`, `ENOTFOUND`, `ETIMEDOUT`, `EHOSTUNREACH`, `ECONNRESET`), or
   is pg-pool's connect timeout (it has no code and is known by its message, as `describeDatabaseError` already finds
-  it). Everything else keeps its own message after `db:<command>: failed:`. Until now any error with a `code` or a
+  it), or is drizzle's query error (`DrizzleQueryError`): drizzle wraps every failed query, so a connection closed
+  while connecting, which carries no code, is still the database's, as DEVSPEC 6.8 counts a database error.
+  Everything else keeps its own message after `db:<command>: failed:`. Until now any error with a `code` or a
   `cause` was treated as a database error, so a file `copy-export` could not write (`EACCES`, `ENOENT`) read
   `database error: EACCES: …`.
 - **How a SQLSTATE is told from a system error code.** A SQLSTATE is five digits or capital letters whose class starts
@@ -106,8 +108,9 @@ Postgres" hint.
 
 1. **Given** a db command fails with a file-system error (`EACCES`, `ENOENT`, `EPERM`), **When** its failure line is
    written, **Then** it reads `db:<command>: failed: <the error's own message>`, with exit code 1.
-2. **Given** a db command fails with a Postgres error, a refused or unreachable connection, or a connect timeout,
-   **When** its failure line is written, **Then** it carries the same hint as before.
+2. **Given** a db command fails with a Postgres error, a refused or unreachable connection, a connect timeout, or a
+   query that met a connection closed without a code, **When** its failure line is written, **Then** it carries the
+   same hint or label as before.
 3. **Given** an error that only wraps another error with no database code, **When** its failure line is written,
    **Then** it keeps the outer error's own message.
 
@@ -164,7 +167,8 @@ that says so is further down the README.
 ### Functional Requirements
 
 - **FR-001**: A db command's failure line MUST give the database hint only when the error, or one of its causes,
-  carries a Postgres SQLSTATE code or one of the network codes the hint explains, or is pg-pool's connect timeout.
+  carries a Postgres SQLSTATE code or one of the network codes the hint explains, is pg-pool's connect timeout, or
+  is drizzle's query error around a failed query.
 - **FR-002**: Any other failure MUST read `db:<command>: failed: <its own message>`, on one line, with no password and
   the exit code it has today; a file-system error such as `EACCES` from `copy-export` is never labelled a database
   error.

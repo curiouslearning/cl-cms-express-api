@@ -1974,10 +1974,11 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
   (`describeFailure`). Only the database's own failure gets the start-up's description (section 5.1, step 3;
   `describeDatabaseError`): the error or one of its causes carries a Postgres SQLSTATE `code` (its class starts with a
   digit or with `F`, `H`, `P` or `X`) or a network code (`ECONNREFUSED`, `ENOTFOUND`, `ETIMEDOUT`, `EHOSTUNREACH`,
-  `ECONNRESET`), or is pg-pool's connect timeout (`isDatabaseFailure` in `src/shared/db/startup.ts`). Any other failure
-  keeps its own message and is never labelled a database error: a file the command cannot read or write (`EACCES` when
-  `copy-export` cannot create its bundle), an object store's refusal, the Cloud SQL connector's own failure (its
-  message names the connector) (Git Issue #152).
+  `ECONNRESET`), is pg-pool's connect timeout, or is drizzle's `DrizzleQueryError` around a failed query, as section
+  6.8 counts it (a connection closed while connecting carries no code) (`isDatabaseFailure` in
+  `src/shared/db/startup.ts`). Any other failure keeps its own message and is never labelled a database error: a file
+  the command cannot read or write (`EACCES` when `copy-export` cannot create its bundle), an object store's refusal,
+  the Cloud SQL connector's own failure (its message names the connector) (Git Issue #152).
 - "Local" means `localhost`, `127.0.0.1` or `::1` (`src/shared/db/local.ts`).
 
 ### 33.1 Content copy (R-50)
