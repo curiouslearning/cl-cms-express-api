@@ -42,7 +42,7 @@ lint, the `env-docs`, `developer-spec.service` and `architecture` tests and `npm
 
 ## Phase 3: Living documents
 
-- [ ] T004 `docs/specs/DEVSPEC.md` section 33: how a db command's failure reads (one stderr line, never a password; the
+- [X] T004 `docs/specs/DEVSPEC.md` section 33: how a db command's failure reads (one stderr line, never a password; the
   database hint only for the database's own failures; any other failure, a file-system error included, keeps its
   message); fragment `docs/specs/changes/152-devspec.md`.
 - [ ] T005 `docs/specs/TESTSPEC.md` section 34: `startup.service` shows which failures get the database hint and

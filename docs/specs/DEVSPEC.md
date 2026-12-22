@@ -1970,6 +1970,14 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
   deployment, stores not meant for the target, the source's API base given for the target, or an `--api-base` that is
   not the target's `PUBLIC_API_BASE`; also `copy-verify`); 6 the database has a migration this image does not know; 7 schema not at head (`register-library`,
   `backfill-packs` and the copy commands); 8 the target of `copy-load` already holds content or a different file.
+- A failure is one line on stderr, `db:<command>: failed|usage|refused: <reason>`, never with a password
+  (`describeFailure`). Only the database's own failure gets the start-up's description (section 5.1, step 3;
+  `describeDatabaseError`): the error or one of its causes carries a Postgres SQLSTATE `code` (its class starts with a
+  digit or with `F`, `H`, `P` or `X`) or a network code (`ECONNREFUSED`, `ENOTFOUND`, `ETIMEDOUT`, `EHOSTUNREACH`,
+  `ECONNRESET`), or is pg-pool's connect timeout (`isDatabaseFailure` in `src/shared/db/startup.ts`). Any other failure
+  keeps its own message and is never labelled a database error: a file the command cannot read or write (`EACCES` when
+  `copy-export` cannot create its bundle), an object store's refusal, the Cloud SQL connector's own failure (its
+  message names the connector) (Git Issue #152).
 - "Local" means `localhost`, `127.0.0.1` or `::1` (`src/shared/db/local.ts`).
 
 ### 33.1 Content copy (R-50)

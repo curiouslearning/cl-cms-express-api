@@ -1,0 +1,1 @@
+- Bernhard Cena — Db command failure lines (Git Issue #152): only the database's own failure (a SQLSTATE, a network code or pg-pool's connect timeout, on the error or one of its causes) gets the start-up's description; any other failure, a file-system error from `copy-export` included, keeps its own message instead of "database error" (33).
