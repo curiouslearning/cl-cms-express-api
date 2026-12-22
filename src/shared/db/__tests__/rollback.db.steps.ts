@@ -382,6 +382,15 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`update game_manifests set state = ${state} where id = ${id}`);
   });
 
+  // Git Issue #120: a draft (the down of 0041 guards its table).
+  and(/^a pending draft of the content "(.*)" is stored$/, async (contentId: string) => {
+    await db().execute(
+      sql`insert into app_content_drafts (id, content_id, app_id, schema_id, schema_version, data, has_references, source, status, created_at, created_by)
+          select gen_random_uuid()::text, v.content_id, v.app_id, v.schema_id, v.schema_version, v.data, false, 'editor', 'pending', now(), 'ai@curiouslearning.org'
+          from app_content_versions v where v.content_id = ${contentId} limit 1`,
+    );
+  });
+
   // #121 T042: the manifests' one-time start-up step, recorded as done.
   and(/^the manifests' start-up step "(.*)" is recorded$/, async (name: string) => {
     await db().execute(sql`insert into game_manifest_steps (name, done_at) values (${name}, now())`);

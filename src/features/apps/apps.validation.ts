@@ -67,7 +67,14 @@ export const contentParamsSchema = z.object({ id: z.uuid(), contentId: z.uuid() 
 export const publicContentParamsSchema = z.object({ contentId: z.uuid() });
 
 /** `?lang=` narrows a content list to one language (an unknown one lists nothing); other parameters are ignored. */
-export const contentListQuerySchema = z.object({ lang: z.string().trim().min(1).max(64).optional() });
+export const contentListQuerySchema = z.object({
+  lang: z.string().trim().min(1).max(64).optional(),
+  /** `?proposed=true`: the proposed documents too (Git Issue #120); any other value is false. */
+  proposed: z
+    .string()
+    .optional()
+    .transform((value) => value === 'true'),
+});
 
 const langCode = z.string().trim().min(1, 'Language code is required').max(64);
 const data = jsonObject('The content document');
@@ -92,7 +99,14 @@ export const updateContentSchema = z
   });
 
 /** `?schemaRevision=` on a content detail: the live version for that revision (contract §8.3); others are ignored. */
-export const contentDetailQuerySchema = z.object({ schemaRevision: z.coerce.number().int().min(1).optional() });
+export const contentDetailQuerySchema = z.object({
+  schemaRevision: z.coerce.number().int().min(1).optional(),
+  /** `?draft=true`: the pending draft for the revision instead (Git Issue #120); any other value is false. */
+  draft: z
+    .string()
+    .optional()
+    .transform((value) => value === 'true'),
+});
 export const contentVersionParamsSchema = z.object({ id: z.uuid(), contentId: z.uuid(), versionId: z.uuid() });
 /** Prepare a content version for a target revision from one of the content's versions (contract §8.3.2). */
 export const prepareContentVersionSchema = z.object({ schemaRevision, fromVersionId: z.uuid().optional() }).strict();

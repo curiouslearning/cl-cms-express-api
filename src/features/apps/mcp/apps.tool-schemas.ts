@@ -22,7 +22,9 @@ export const NOT_A_LANGUAGE_APP = 'A schema app is a game whose gameplay data th
  * PIN P1 (CLT-226): a write for the active revision changes what the public URL serves straight away, as the same
  * write through REST does. The write tools say so.
  */
-export const SERVED_AT_ONCE = 'A write for the active schema revision is served at once on the document\'s publicUrl, which the game reads: gameplay data has no separate publish step.';
+/** Git Issue #120: what a token writes to gameplay data is a draft; only a person signed in to the CMS makes it live. */
+export const LANDS_AS_DRAFT =
+  'The new version is a pending draft (version.draftStatus "pending"): the game is not served it, and publicUrl keeps serving the live version until a person signed in to the CMS accepts the draft (or discards it); no tool can accept one. A newer draft for the same revision supersedes the earlier one. Read the draft with app_contents_get and draft true.';
 
 const appId = idParamsSchema.shape.id.describe('The schema app\'s id (a UUID), as apps_list gives it.');
 const contentId = contentParamsSchema.shape.contentId.describe('The gameplay data document\'s id (a UUID), as app_contents_list gives it.');
@@ -61,7 +63,16 @@ export const listContentsInput = z
   .strict();
 
 export const getContentInput = z
-  .object({ appId, contentId, schemaRevision: schemaRevision.optional(), path: readPath.optional() })
+  .object({
+    appId,
+    contentId,
+    schemaRevision: schemaRevision.optional(),
+    path: readPath.optional(),
+    draft: z
+      .boolean()
+      .optional()
+      .describe('True: show the pending draft for the revision (the active one unless schemaRevision names another) instead; NOT_FOUND when it has none.'),
+  })
   .strict();
 
 export const contentIdsInput = z.object({ appId, contentId }).strict();
@@ -241,6 +252,20 @@ export const contentSummaryOutputSchema = z.object({
   publicStatus: z
     .enum(['served', 'legacy', 'not-resolved', 'missing-version'])
     .describe('What the public URL answers: served (the live version), legacy (an unversioned document), not-resolved or missing-version (an error).'),
+  drafts: z
+    .array(
+      z.object({
+        id: z.string().describe('The draft\'s version id.'),
+        schemaRevision: z.number(),
+        schemaVersion: z.string(),
+        createdAt: z.string(),
+        createdBy: z.string().describe('The email of the token\'s owner.'),
+      }),
+    )
+    .describe('The pending drafts, one per revision at most: versions written with a token that wait for a person to accept or discard them in the CMS. The game is never served a draft.'),
+  proposed: z
+    .boolean()
+    .describe('True for a proposed document: one a token created and no person accepted yet. It has drafts only, no version, is not a content of the app until a person accepts its draft in the CMS, and its publicUrl answers CONTENT_VERSION_MISSING. Read it with app_contents_get and draft true.'),
 });
 
 const contentVersionOutputSchema = z.object({
@@ -248,15 +273,21 @@ const contentVersionOutputSchema = z.object({
   contentId: z.string(),
   schemaRevision: z.number(),
   schemaVersion: z.string(),
-  source: z.enum(['editor', 're-resolve', 'adopted']),
+  source: z.enum(['editor', 're-resolve', 'adopted', 'accepted']),
   basedOnVersionId: z.string().nullable().describe('The version this one was made from, when known.'),
   createdAt: z.string(),
   createdBy: z.string(),
-  live: z.boolean().describe('The newest version of the document for its revision.'),
+  live: z.boolean().describe('The newest version of the document for its revision that is not a draft.'),
   served: z.boolean().describe('Live, and its revision is the active one: what the game is served.'),
   schemaOutdated: z.boolean(),
   hasReferences: z.boolean(),
   resolvedAt: z.string().nullable(),
+  draftStatus: z
+    .enum(['pending', 'accepted', 'discarded', 'superseded'])
+    .nullable()
+    .describe('Null for a version a person saved. A version written with a token is a draft: pending until a person accepts or discards it in the CMS; superseded by a newer draft. A draft is never live or served.'),
+  reviewedBy: z.string().nullable().describe('Who accepted or discarded the draft.'),
+  reviewedAt: z.string().nullable(),
 });
 
 const outdatedReferenceOutputSchema = z.object({

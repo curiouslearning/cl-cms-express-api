@@ -27,6 +27,7 @@ export {
   appSchemaActivationsTable,
   appContentVersionsTable,
   appContentReferencesTable,
+  appContentDraftsTable,
   appSchemaProposalsTable,
 } from '@/features/apps';
 // POC (CLT-129): saved game asset requirement lists.

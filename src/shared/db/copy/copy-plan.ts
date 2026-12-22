@@ -70,6 +70,8 @@ export const LEFT_BEHIND: Readonly<Record<string, string>> = {
   manifests: 'old-model curated manifests',
   game_manifest_steps: "the manifests' one-time start-up steps (#121 T042): each environment records its own",
   audit_entries: 'the audit log (Git Issue #63): who published on the source; each environment keeps its own',
+  app_content_drafts:
+    'drafts of gameplay documents written with a token (Git Issue #120): never live, waiting for review on the source; each environment reviews its own',
 };
 
 /** The public content store's keys of a content item's pack (a prefix) and icon (spec 028). */

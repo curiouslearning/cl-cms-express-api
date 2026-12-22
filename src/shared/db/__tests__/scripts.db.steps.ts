@@ -221,6 +221,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       app_schema_activations: 1,
       app_content_versions: 1,
       app_content_references: 0,
+      app_content_drafts: 0,
       app_schema_proposals: 0,
       library_assets: 52,
       syllables: 0,

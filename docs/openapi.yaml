@@ -4571,6 +4571,13 @@ paths:
           required: false
           description: Only this language (an unknown one lists nothing).
           schema: { type: string, minLength: 1, maxLength: 64 }
+        - name: proposed
+          in: query
+          required: false
+          description: >-
+            `true`: the proposed documents too (Git Issue #120), with `proposed: true`, in the same order; any other value
+            is false.
+          schema: { type: string }
       responses:
         '200':
           description: Contents.
@@ -4590,7 +4597,10 @@ paths:
         references (`{ type, id }` at `reference` fields) must exist and belong to `langCode` (422 `CONTENT_INVALID`
         with `code` `REFERENCE_NOT_FOUND` / `REFERENCE_WRONG_LANGUAGE` per path); the content version stores the
         document, its references and the resolved document. An app without any schema version (legacy) validates
-        against its stored schema and stores no content version.
+        against its stored schema and stores no content version. Git Issue #120: with a bearer token the document is a
+        proposed document instead (`proposed: true`): one pending draft and no content (no version, not listed unless
+        `proposed=true`, not counted, its public URL answers 409 `CONTENT_VERSION_MISSING`) until an editor signed in
+        with a session accepts the draft; 403 for an app without schema versions.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -4631,7 +4641,8 @@ paths:
       description: >-
         Contract §8.3: without `schemaRevision`, the served version, else the newest live version of any revision, else
         (unversioned) the stored document with `version: null`. With `schemaRevision`, the content's live version for
-        that revision (404 when it has none).
+        that revision (404 when it has none). With `draft=true`, the pending draft for the revision (default the active
+        one; 404 when it has none; Git Issue #120). A proposed document is read only with `draft=true` (404 otherwise).
       x-roles: [admin, user, contributor]
       parameters:
         - name: schemaRevision
@@ -4639,6 +4650,11 @@ paths:
           required: false
           description: Show the live version for this revision (integer ≥ 1; 400 otherwise).
           schema: { type: integer, minimum: 1 }
+        - name: draft
+          in: query
+          required: false
+          description: '`true`: show the pending draft for the revision instead (Git Issue #120); any other value is false.'
+          schema: { type: string }
       responses:
         '200':
           description: The content.
@@ -4659,7 +4675,10 @@ paths:
         version from the target's live version, its references re-checked in the new language (409
         `CONTENT_VERSION_MISSING` when the content has no live version for the target). A rename alone writes no
         content version; an empty body changes nothing. `schemaRevision` or `basedOnVersionId` without `data` and
-        without a language change is 400.
+        without a language change is 400. Git Issue #120: with a bearer token, `data` writes a pending draft (never
+        live or served; a newer draft for the revision supersedes it), a rename is applied, and a language change or a
+        `data` write to an app without schema versions is 403 `FORBIDDEN`. A token adopts nothing: an unversioned
+        content stays served as legacy, and a previous-release edit stays to be seen (`previousReleaseEdit`).
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -4691,6 +4710,9 @@ paths:
       tags: [apps]
       operationId: deleteAppContent
       summary: Delete a content
+      description: >-
+        Git Issue #120: a bearer token may delete only a proposed document (its drafts); a content (a live version, or
+        its stored document served as legacy) is 403 `FORBIDDEN`. A session deletes either.
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -4712,7 +4734,9 @@ paths:
         `updatedAt`/`updatedBy` change. A content the previous release wrote is adopted instead (`source: adopted`).
         409 `CONTENT_VERSION_MISSING` when the content has no live version for the revision; 422 `CONTENT_INVALID` when
         a target is now missing or of another language; 422 `SCHEMA_REVISION_UNKNOWN`. One content per call. An empty
-        body is allowed.
+        body is allowed. Git Issue #120: with a bearer token the new version is a pending draft and nothing is adopted:
+        an unversioned content, or one with a previous-release edit, is re-resolved from its stored document
+        (`basedOnVersionId` null).
       x-roles: [admin, user]
       requestBody:
         required: false
@@ -4816,6 +4840,70 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/apps/{id}/contents/{contentId}/versions/{versionId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+      - name: versionId
+        in: path
+        required: true
+        description: A content version id (UUID; 400 when malformed).
+        schema: { type: string, format: uuid }
+    post:
+      tags: [apps]
+      operationId: acceptAppContentDraft
+      summary: "#120: accept a pending draft, which becomes the live version"
+      description: >-
+        Session only (a bearer token gets 403 `FORBIDDEN`, checked before the role): a draft an AI client wrote reaches
+        what the games are served only through a person. The draft's document is validated against its schema version
+        and its references resolved again (422 `CONTENT_INVALID` when a target is gone; nothing changes), then stored as
+        a new live version (`source: accepted`, `basedOnVersionId` = the draft) and the draft is marked `accepted` with
+        `reviewedBy`/`reviewedAt`, in one write. 409 `CONFLICT` when the version is not a pending draft. No body.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      responses:
+        '200':
+          description: The content, showing its new live version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ContentInvalid' }
+  /api/apps/{id}/contents/{contentId}/versions/{versionId}/discard:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+      - name: versionId
+        in: path
+        required: true
+        description: A content version id (UUID; 400 when malformed).
+        schema: { type: string, format: uuid }
+    post:
+      tags: [apps]
+      operationId: discardAppContentDraft
+      summary: "#120: discard a pending draft"
+      description: >-
+        Session only, as accept. Marks the draft `discarded` with `reviewedBy`/`reviewedAt`; nothing else changes (the
+        version is kept, never live). 409 `CONFLICT` when the version is not a pending draft. No body.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      responses:
+        '200':
+          description: The discarded draft.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContentVersionSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/public/contents/{contentId}:
     parameters:
       - $ref: '#/components/parameters/PublicContentId'
@@ -5725,7 +5813,7 @@ components:
             the app is not linked. An engine has at most one app. Existing apps start unlinked; an admin links them.
     AppContentSummary:
       type: object
-      required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl, schemaRevision, versions, schemaOutdated, referencesOutdated, previousReleaseEdit, publicStatus]
+      required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl, schemaRevision, versions, schemaOutdated, referencesOutdated, previousReleaseEdit, publicStatus, drafts, proposed]
       properties:
         id: { type: string, format: uuid }
         appId: { type: string, format: uuid }
@@ -5752,7 +5840,29 @@ components:
         publicStatus:
           type: string
           enum: [served, legacy, not-resolved, missing-version]
-          description: 'What the public endpoint answers: 200 from a version, 200 stored document, 409 `CONTENT_NOT_RESOLVED`, 409 `CONTENT_VERSION_MISSING`.'
+          description: 'What the public endpoint answers: 200 from a version, 200 stored document, 409 `CONTENT_NOT_RESOLVED`, 409 `CONTENT_VERSION_MISSING` (also for a proposed document).'
+        drafts:
+          type: array
+          description: >-
+            Git Issue #120: the pending drafts, at most one per revision, by revision ascending: versions written with a
+            bearer token that a person signed in with a session has not accepted or discarded yet. Never served.
+          items: { $ref: '#/components/schemas/DraftContentVersion' }
+        proposed:
+          type: boolean
+          description: >-
+            Git Issue #120: a proposed document, created with a bearer token and not accepted yet. It has drafts only (no
+            content row, no version), is listed only with `proposed=true`, read only with `draft=true`, and never counts
+            as a content of the app (counts, activation readiness, schema version usage). Accepting its draft makes it a
+            content with the same id.
+    DraftContentVersion:
+      type: object
+      required: [id, schemaRevision, schemaVersion, createdAt, createdBy]
+      properties:
+        id: { type: string, format: uuid }
+        schemaRevision: { type: integer }
+        schemaVersion: { type: string }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, description: The email of the token's owner. }
     LiveContentVersion:
       type: object
       required: [id, schemaRevision, schemaVersion, createdAt, createdBy, active, schemaOutdated, referencesOutdated]
@@ -5767,21 +5877,30 @@ components:
         referencesOutdated: { type: boolean }
     ContentVersionSummary:
       type: object
-      required: [id, contentId, schemaRevision, schemaVersion, source, basedOnVersionId, createdAt, createdBy, live, served, schemaOutdated, hasReferences, resolvedAt]
+      required: [id, contentId, schemaRevision, schemaVersion, source, basedOnVersionId, createdAt, createdBy, live, served, schemaOutdated, hasReferences, resolvedAt, draftStatus, reviewedBy, reviewedAt]
       properties:
         id: { type: string, format: uuid }
         contentId: { type: string, format: uuid }
         schemaRevision: { type: integer }
         schemaVersion: { type: string }
-        source: { type: string, enum: [editor, re-resolve, adopted] }
+        source: { type: string, enum: [editor, re-resolve, adopted, accepted], description: '`accepted`: stored from an accepted draft (`basedOnVersionId` = the draft).' }
         basedOnVersionId: { type: [string, 'null'], format: uuid }
         createdAt: { type: string, format: date-time }
         createdBy: { type: string }
-        live: { type: boolean, description: The newest for its schema version. }
+        live: { type: boolean, description: The newest non-draft version for its schema version. }
         served: { type: boolean, description: Live and its schema version is active. }
         schemaOutdated: { type: boolean, description: Its schema version is not the active one. }
         hasReferences: { type: boolean }
         resolvedAt: { type: [string, 'null'], format: date-time, description: Its createdAt when it has a snapshot. }
+        draftStatus:
+          type: [string, 'null']
+          enum: [pending, accepted, discarded, superseded, null]
+          description: >-
+            Git Issue #120: null for a version written with a session; a version written with a bearer token is a draft,
+            `pending` until accepted or discarded, `superseded` when a newer draft for its revision replaced it. A
+            draft is never live or served.
+        reviewedBy: { type: [string, 'null'], description: Who accepted or discarded the draft. }
+        reviewedAt: { type: [string, 'null'], format: date-time }
     ContentVersion:
       allOf:
         - $ref: '#/components/schemas/ContentVersionSummary'

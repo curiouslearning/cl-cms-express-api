@@ -41,6 +41,7 @@ export {
 } from './apps.schema-fetcher';
 export { countAppContentRows, countReferencesIn, createPostgresAppsRepository, seedApps } from './apps.repository.postgres';
 export {
+  appContentDraftsTable,
   appContentReferencesTable,
   appContentsTable,
   appContentVersionsTable,
