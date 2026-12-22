@@ -984,7 +984,7 @@ data. A version some document has no version for is `CONFLICT` listing them; the
 
 ### Language apps
 
-The language app tools (spec 039, CLT-236) call the overrides service of the Apps tab's routes
+The language app tools (spec 039, CLT-236) call the service of the Apps tab's routes
 (`/api/languages/:code/apps`, CLT-213), so they answer what REST answers and apply the same rules. A language app is one
 game (`ftm`) or one book of a game (`crwp:the-cat`) in one language; it is not a schema app of `apps_list`. Each tool
 takes `language` (the code, trimmed and lower-cased as on REST) and returns the language's app list as
@@ -993,14 +993,15 @@ takes `language` (the code, trimmed and lower-cased as on REST) and returns the 
 list is the language manifest (`manifest: { id, version, state }`, as `game_manifests_get` reads it; a language whose
 manifest is in `development` is not published, #122): its games in order with
 the versions it pins (each pack with `newest`, the newest version of its part), then the games that have a language
-pack but are not in it, as `removed`. Every write changes the language manifest (a new version, recorded with the
-token's owner) and keeps the old override rows in step. Titles are text a person typed, and the descriptions say so. No tool publishes or rolls back, and none moves a single
+pack but are not in it, as `removed`, with their default title and no saved order. Every write changes the language
+manifest (a new version, recorded with the token's owner) and nothing else (#124: the old override rows are no longer
+written). Titles are text a person typed, and the descriptions say so. No tool publishes or rolls back, and none moves a single
 pin: `language_apps_set_state` to `removed` and then `on` adds the game again at the end of the list, pinned to the
 newest ready version of every part (the newest if none is ready yet, which then shows as a problem), which is the
 only way a tool changes a pinned version. A game added before its core has no core pin, which no later upload fills:
 it stays out of Publish until it is added again or an editor pins the core. A change reaches learners at the next
 Publish, which a person starts in the CMS. The list is open to any token; the writes need an `edit` token whose
-owner is an editor, stamp the row with the owner's email, and log `languageCode` and `appKey` on their write line.
+owner is an editor, record the owner's email on the manifest, and log `languageCode` and `appKey` on their write line.
 
 ### `language_apps_list`
 
@@ -1016,11 +1017,10 @@ Input `{ language }`. Returns the language's app list, as `GET /api/languages/:c
 - **Annotations**: readOnly=false, destructive=false, idempotent=true
 
 Input `{ language, appKey, state }`: `state` is `on`, `off` (kept in the list, not published) or `removed` (taken out of
-the language manifest: it stays in the list, not visible and not published, with its saved title; left out of
-`language_apps_set_order`; set it back to `on` to add it again at the end, pinned to the newest stored version of each
-part, else the newest). The body and the rules of `PUT /api/languages/:code/apps/:appKey/state`.
-Returns the app list after the change. `on` with no saved title and no order deletes the row. An unknown language, or a
-key that is neither in the list nor has a row, is `NOT_FOUND`.
+the language manifest, its title with it: it stays in the list, not visible and not published; left out of
+`language_apps_set_order`; set it back to `on` to add it again at the end with its default title, pinned to the newest
+ready version of each part, else the newest). The body and the rules of `PUT /api/languages/:code/apps/:appKey/state`.
+Returns the app list after the change. An unknown language, or a key that is not in the list, is `NOT_FOUND`.
 
 ### `language_apps_set_title`
 
@@ -1048,9 +1048,9 @@ line lists every key given as `appKey`.
 
 Input `{ language, appKey }`, as `DELETE /api/languages/:code/apps/:appKey/override`. Since #121 (spec A6) the game is
 switched on in the language manifest with its default title and keeps its place (a game not in it is added at the
-end); its override row keeps that place as its saved order. The saved title and state are not kept anywhere. Returns
-the app list after it (REST answers `204`). An app with nothing saved that is in the list is reset without change; a
-key that is neither in the list nor has a row is `NOT_FOUND`.
+end). Nothing else is written (#124); the saved title and state are not kept anywhere. Returns the app list after it
+(REST answers `204`). A game that is on with its default title is reset without change; a key that is not in the list
+is `NOT_FOUND`.
 
 ### Publish status
 
@@ -1113,11 +1113,11 @@ existed before #122 are here). No tool changes a state: promoting to QA (`POST /
 refused while a game that would ship fails its asset check) and moving back (`POST /api/game-manifests/:id/demotion`)
 need a person's session, as Publish does. A language manifest in `development` is never in the live files.
 
-No tool changes a manifest. An editor adds a game or moves a pin with the REST writes (`POST
+No `game_manifests_*` tool changes a manifest. An editor adds a game or moves a pin with the REST writes (`POST
 /api/game-manifests/:id/entries`, `PUT /api/game-manifests/:id/entries/:appKey/pins/:kind` with `{ itemId }`), or
 through the Apps tab and the language app tools above, which write the language manifest (removing a game and adding
 it back pins the newest ready version of every part, the newest if none is ready yet, which then shows as a problem,
-and puts the game at the end). The web app has no Manifests page yet (#123).
+and puts the game at the end, with its default title). The web app's Manifests page uses the REST writes (#123).
 A pinned version cannot be deleted (REST answers 409 `VERSION_IS_PINNED` naming the manifests; `content_items_*` show
 them as `pinnedBy`). After a rollback the next Publish ships the pins again, not the rolled-back versions:
 `revisions_get_status` carries the preview's `rollbackWarning`.

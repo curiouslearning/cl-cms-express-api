@@ -18,7 +18,7 @@ const ABOUT =
 
 /**
  * The language app list tools (spec 039, CLT-236): they call the spec 035 overrides service, as the Apps tab's routes do,
- * which since #121 (T022) changes the language manifest and keeps the old choices in step.
+ * which since #121 (T022) changes the language manifest, and since #124 nothing else.
  */
 export function languageAppsTools(deps: LanguageAppOverridesDeps): ToolModule {
   const service = createLanguageAppOverridesService(deps);
@@ -37,7 +37,7 @@ export function languageAppsTools(deps: LanguageAppOverridesDeps): ToolModule {
       defineTool({
         name: 'language_apps_set_state',
         title: "Set a language app's state",
-        description: `Switches one app of a language on, off or removed, as the Apps tab does, in the language manifest (a new manifest version). "off" keeps it in the list but does not publish it. "removed" takes it out of the language manifest: the app stays in the list (shown as removed, not visible, not published), keeps its saved title, and is left out of language_apps_set_order; set it back to "on" (or "off") to add it again at the end, pinned to the newest stored version of each part. Returns the language's app list after the change. ${ABOUT}`,
+        description: `Switches one app of a language on, off or removed, as the Apps tab does, in the language manifest (a new manifest version). "off" keeps it in the list but does not publish it. "removed" takes it out of the language manifest: the app stays in the list (shown as removed, not visible, not published), loses its saved title, and is left out of language_apps_set_order; set it back to "on" (or "off") to add it again at the end with its default title, pinned to the newest stored version of each part. Returns the language's app list after the change. ${ABOUT}`,
         inputSchema: setStateInput,
         outputSchema: languageAppListSchema,
         annotations: EDIT,

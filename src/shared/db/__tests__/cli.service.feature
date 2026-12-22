@@ -191,6 +191,7 @@ Feature: Db commands get a context (spec 009)
       | migrate  | a connection refused     | db:migrate: failed: cannot reach Postgres at localhost:5432 (ECONNREFUSED); is it running? Check DATABASE_URL | 1    |
       | migrate  | an error "boom"          | db:migrate: failed: boom                                                                  | 1    |
       | migrate  | the string "boom"        | db:migrate: failed: boom                                                                  | 1    |
+      | copy-export | a file-system error   | db:copy-export: failed: EACCES: permission denied, mkdir '/srv/bundles/out'               | 1    |
 
   Scenario: A failure without valid database settings keeps its message (spec 016)
     When without database settings, "migrate" fails with a connection refused

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import { MOCK_USER_HEADER, MOCK_USER_IDS, MOCK_USERS } from '@/features/users';
+import { storedLanguageManifest } from './language-manifest';
 import { SAMPLE_UPLOADS, WRITE_SAMPLES } from './mcp-write-samples';
 import { eventually, testDatabase } from './database';
 import { as, createTestContext, featurePath, OWN_POOL_APPLICATION_NAME, type TestContext, type TestContextOptions } from './test-app';
@@ -955,7 +956,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(refusal?.details).toEqual(restError.details);
   });
 
-  // ---- The language app tools (spec 039, CLT-236): REST's PUT and DELETE twins, and the stored override rows ----
+  // ---- The language app tools (spec 039, CLT-236): REST's PUT and DELETE twins, and the stored language manifest ----
   const sendAsAdmin = (method: string, url: string, json: string): request.Test => {
     const agent = request(ctx.app);
     return (method === 'PUT' ? agent.put(fill(url)) : agent.delete(fill(url))).set(MOCK_USER_HEADER, MOCK_USERS.admin).send(JSON.parse(fill(json)) as object);
@@ -999,20 +1000,9 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     await ctx.restart();
   });
 
-  const storedOverride = (key: string) => {
-    const slash = key.indexOf('/');
-    return ctx.repositories.languageAppOverrides.find(key.slice(0, slash), key.slice(slash + 1));
-  };
-
-  then(
-    /^the stored override "(.*)" is state "(.*)", (?:title "(.*)"|no title), (?:order (\d+)|no order), by "(.*)"$/,
-    async (key: string, state: string, title: string | undefined, order: string | undefined, by: string) => {
-      expect(await storedOverride(key)).toMatchObject({ state, title: title ?? null, sortOrder: order === undefined ? null : Number(order), updatedBy: by });
-    },
-  );
-
-  then(/^there is no stored override "(.*)"$/, async (key: string) => {
-    expect(await storedOverride(key)).toBeUndefined();
+  // #124: a tool's change writes the language manifest and nothing else.
+  then(/^the stored language manifest of "(.*)" lists "(.*)", by "(.*)"$/, async (code: string, games: string, by: string) => {
+    expect(await storedLanguageManifest(ctx.repositories.gameManifests, code)).toEqual({ games: games.split(', '), by });
   });
 
   // #121 Story 8, scenario 5: a token's change publishes nothing (no revision, no v2 file).

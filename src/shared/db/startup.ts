@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from 'drizzle-orm';
 import type { Database } from './client';
 import { markDeployment } from './deployment';
 import { describeDatabase, type DatabaseTarget } from './local';
@@ -5,6 +6,7 @@ import { describeDatabase, type DatabaseTarget } from './local';
 const NETWORK_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', 'EHOSTUNREACH', 'ECONNRESET']);
 
 interface ErrorLike {
+  name?: unknown;
   code?: unknown;
   message?: unknown;
   cause?: unknown;
@@ -37,6 +39,42 @@ const findTimeout = (error: unknown): string | undefined => {
   }
   return undefined;
 };
+
+/**
+ * A Postgres SQLSTATE: five digits or capital letters whose class starts with a digit or with F, H, P or X (the classes
+ * of PostgreSQL's error codes). Node's system error codes start with E, some with five capital letters too (`EPERM`,
+ * `EROFS`), and its own codes with `ERR_`, so neither is taken for one.
+ */
+const SQLSTATE = /^[0-9FHPX][0-9A-Z]{4}$/;
+
+/**
+ * Drizzle's query error, around every query that failed. drizzle-orm 0.45 never sets its name (it reads `Error`), so it
+ * is known by its class, or by the name another copy of the class or a test gives it.
+ */
+const isQueryError = (value: object): boolean => value instanceof DrizzleQueryError || (value as ErrorLike).name === 'DrizzleQueryError';
+
+/** Whether the error or one of its causes is drizzle's query error. */
+const hasQueryError = (error: unknown): boolean => {
+  let current: unknown = error;
+  for (let depth = 0; typeof current === 'object' && current !== null && depth < 5; depth += 1) {
+    if (isQueryError(current)) return true;
+    current = (current as ErrorLike).cause;
+  }
+  return false;
+};
+
+/**
+ * Whether a failure is the database's own, the kind `describeDatabaseError` explains: the error or one of its causes
+ * carries a SQLSTATE `code` or one of the network codes, is pg-pool's connect timeout (no code, known by its message),
+ * or is drizzle's query error (a connection closed while connecting has no code, but the query that met it failed).
+ * Anything else (a file a db command could not write, an object store's refusal) is not the database's and keeps its
+ * own message (Git Issue #152).
+ */
+export function isDatabaseFailure(error: unknown): boolean {
+  const found = findCode(error);
+  if (found !== undefined && (SQLSTATE.test(found.code) || NETWORK_CODES.has(found.code))) return true;
+  return findTimeout(error) !== undefined || hasQueryError(error);
+}
 
 /**
  * One line that says what went wrong with the database at start-up and what to do, without the password.

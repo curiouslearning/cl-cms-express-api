@@ -23,7 +23,10 @@ export interface TierVersion {
   createdAt: string;
 }
 
-/** A tier's version count and its newest version (the one the next Publish uses), or null when it has none. */
+/**
+ * A tier's version count and its newest version (the highest, whatever its status), or null when it has none. Not what
+ * a Publish ships: that is the version each language manifest pins (#121).
+ */
 export interface TierSummary {
   count: number;
   newest: TierVersion | null;

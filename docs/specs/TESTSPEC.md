@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.44 (Git Issue #122) · **Last updated:** 2026-12-21
-**Trace targets:** PRD v0.25 · DEVSPEC v0.40 · UISPEC v0.1
+**Status:** v0.46 (Git Issue #152) · **Last updated:** 2026-12-22
+**Trace targets:** PRD v0.26 · DEVSPEC v0.42 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-54, defined in the PRD) each test group checks, which checks are done by
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 296 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3373, of which 464 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 324 `*.steps.ts`: 278 run in `npm test`, 158 run in `npm run test:db` (some run in both) |
+| Feature files | 295 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3365, of which 465 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 323 `*.steps.ts`: 278 run in `npm test`, 157 run in `npm run test:db` (some run in both) |
 | MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -252,7 +252,7 @@ creation), `content-items.delete.api.feature` (version delete), `content-items.c
 removal) and `mcp-tokens.api.feature` (tokens and users). Each of the four writes made session-only by Git Issue #83
 has an edit-token and an upload-token refusal that changes nothing, and a session that still succeeds.
 
-## 11. Languages (R-06, R-07, R-08, R-09) · 115 scenarios [auto]
+## 11. Languages (R-06, R-07, R-08, R-09) · 116 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -263,7 +263,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `languages.repository.feature` | 10 | test, db | R-06 |
 | `languages.service.feature` | 22 (1 outline) | test | R-06, R-07, R-09, R-52 |
 | `languages.status.mcp.feature` | 6 (1 outline) | test, db | R-07, R-38 |
-| `languages.tools.service.feature` | 5 (1 outline) | test | R-08, R-38 |
+| `languages.tools.service.feature` | 6 (1 outline) | test | R-06, R-08, R-38 |
 | `languages.write.mcp.feature` | 17 (1 outline) | test, db | R-06, R-08, R-09, R-38 |
 | `src/workflows/__tests__/seed-language-from-template.service.feature` | 9 (1 outline) | test | R-08 |
 
@@ -462,19 +462,31 @@ runs that tool on a fake check (per-type sums, the cap, a book's app entry).
 | `language-assets.api.feature` | 10 | test, db | R-28 |
 | `language-assets.service.feature` | 21 | test | R-28 |
 
-## 21. Language app lists (R-29, R-30) · 106 scenarios [auto]
+## 21. Language app lists (R-29, R-30) · 97 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `language-apps.api.feature` | 19 (5 outlines) | test, db | R-29, R-30 |
-| `language-apps.assemble.service.feature` | 29 (1 outline) | test | R-29, R-53 |
+| `language-apps.api.feature` | 17 (5 outlines) | test, db | R-29, R-30 |
+| `language-apps.assemble.service.feature` | 30 (1 outline) | test | R-29, R-53 |
 | `language-apps.live-version.service.feature` | 3 (2 outlines) | test | R-29 |
-| `language-apps.load.service.feature` | 4 | test | R-29 |
+| `language-apps.load.service.feature` | 5 | test | R-29 |
 | `language-apps.mcp.feature` | 5 | test, db | R-29, R-38 |
 | `language-apps.overrides.db.feature` | 2 | db | R-30 |
-| `language-apps.overrides.service.feature` | 18 (1 outline) | test | R-30, R-42 |
+| `language-apps.overrides.service.feature` | 9 (1 outline) | test | R-30, R-42 |
 | `language-apps.repository.feature` | 10 | test, db | R-30 |
 | `language-apps.write.mcp.feature` | 16 (1 outline) | test, db | R-30, R-38 |
+
+Git Issue #124 (`specs/124-apps-tab-manifest-view`): the Apps tab and the language app tools write the language
+manifest and nothing else. `language-apps.overrides.service` runs over the language manifests made by the change-over,
+with the builder wired to them as in `src/app.ts`: its eleven scenarios of override rows go with the dual write, two are
+added (a blank or null title brings the default back; no change writes an old override row) and five are rewritten (an
+app not in the list is not found even with an old row; a refused order leaves the manifest; removed and back with the
+default title; reset; switching, retitling and ordering). `language-apps.api` loses the two scenarios of rows for apps
+whose packs are gone and checks the stored language manifest instead of rows (nine rewritten); `language-apps.write.mcp`
+does the same (thirteen rewritten). `language-apps.assemble.service` adds one (a game not in the manifest shows its
+default title and no order, whatever an old row says); `language-apps.load.service` builds with each language's
+manifest (two rewritten). §46's `game-manifests.expand.db` (the previous image's list) is removed. 3 scenarios added,
+14 removed, 29 rewritten.
 
 ## 22. v2 file format (R-31) · 42 scenarios [auto]
 
@@ -709,7 +721,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
 | `startup.db.feature` | 4 | db | R-44, R-45, R-52 |
-| `startup.service.feature` | 9 (5 outlines) | test, db | R-44, R-45 |
+| `startup.service.feature` | 10 (6 outlines) | test, db | R-44, R-45 |
 
 The migration round-trip: `migrations.service.feature` checks in `npm test` that every committed migration has a valid
 down in `drizzle/down/` (guards, `-- irreversible:` notes, adversarial downs). `rollback.db.feature` proves on Postgres
@@ -719,6 +731,11 @@ tokens store an end, so scenarios that roll a seeded database back past `0034_se
 clear those ends first).
 `scripts.db.feature` covers `db:migrate`, `db:seed`, `db:reset`, `db:status`, `db:rollback`, the deployment marker and
 the local-only refusals.
+How a command's failure reads (Git Issue #152): `startup.service` shows which failures are the database's own and get
+its description (a SQLSTATE, a network code, a connect timeout wrapped by the query builder, drizzle's query error
+around a connection closed without a code) and which keep their own message (`EACCES`, `ENOENT`, `EPERM`, a Node
+`ERR_` code, an error wrapping one with no database code, a value that is not an error); `cli.service` shows
+`copy-export` failing to create its bundle folder with its own message, not "database error".
 
 The content copy (R-50): the `copy-*.service` scenarios run export, load and verify on in-memory tables, memory object
 stores and temporary bundle folders, so every refusal of `copy-load` (bundle checksums, `--deployment`, the source's
@@ -933,6 +950,8 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 | Content copy on Postgres (R-50) | `copy.db.feature` (with the end-to-end scenario of Git Issue #105) was written without a local Postgres; it runs in CI's `test-db` job only. The stores there are memory stores described as GCS buckets, so the wiring to real GCS buckets is covered only by the trial copy (§40) |
 
 ## 42. Current pass count [auto]
+
+**The contract, the README and the db failure lines say what the API does, after the independent review (Git Issue #152, branch `152-contract-readme-errors`), 2026-12-22.** In the gate container (`node:22-bookworm-slim`, `git` installed for the spec-documents tests) with a throwaway `postgres:16`: fast mode at each commit (typecheck, lint, the touched folders' tests; for `src/shared/db` also `scripts.db` and `startup.db` on Postgres; the contract test for `docs/openapi.yaml`), then, after the review's findings (T006 to T010, T012 and T013), the full test once on the head that is pushed: `npm ci`, typecheck, lint and build pass; `test:coverage` (2 workers) 278 of 278 suites, 5168 of 5168 tests; `test:db` (in band) 157 of 157 suites, 2860 of 2860 tests; coverage at or above the 80% threshold in both; `npm run specs:check` ok. All pass. The branch adds 15 tests to `npm test` and 14 to `test:db` (the `startup.service` outline's 13 rows, a `cli.service` row, a `languages.tools.service` scenario) and removes none.
 
 **Manifest states, the API (Git Issue #122, branch `122-manifest-states`), 2026-12-21.** In the gate container (`node:22-bookworm-slim`, `node_modules` in a volume) with a throwaway `postgres:16`: fast mode at each commit (typecheck, lint and the touched folders' tests at 2 workers); `test:coverage` is left to CI. `npm run test:db` (in band) on `78d4750` failed 39 tests in `rollback.db` and `scripts.db`, which still named migration 0037 as the head; after the fix (`81d179a`) it passed 152 of 152 suites, 2801 of 2801 tests (96.89%, 87.88%, 97.02%, 98.4%). `npm run specs:check` ok (the TESTSPEC fragment is pending, so the counts are left to the stamp). After merging `develop` (#63's audit log), renumbering the migration to `0039_game-manifest-state` and wiring the audit log, `npm run test:db` (in band) on `86cd3ba` passed 156 of 156 suites, 2835 of 2835 tests (96.9%, 87.88%, 97.04%, 98.41%).
 
@@ -1224,7 +1243,7 @@ language's summary or checks failing, and no languages. An API scenario with no 
 the harness seeds the fixtures, whose languages hold content and cannot be deleted. Tests added by #111: 24 scenarios
 (24 Jest tests), 7 of them after the review of pull request #126; none removed.
 
-## 46. Manifests (R-52, R-53, R-55) · 127 scenarios [auto]
+## 46. Manifests (R-52, R-53, R-55) · 126 scenarios [auto]
 
 Git Issue #121, `specs/121-manifests-api` (pull request 1: manifests exist and change; Publish does not read them
 yet). Placed after section 45 because sections are never renumbered; the change log stays last.
@@ -1237,7 +1256,6 @@ yet). Placed after section 45 because sections are never renumbered; the change 
 | `src/features/game-manifests/__tests__/game-manifests.adopt.service.feature` | 17 | test | R-44, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.api.feature` | 17 (2 outlines) | test, db | R-02, R-41, R-52, R-53 |
 | `src/features/game-manifests/__tests__/game-manifests.mcp.feature` | 5 | test, db | R-38, R-52 |
-| `src/features/game-manifests/__tests__/game-manifests.expand.db.feature` | 1 | db | R-30, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.pin-lock.db.feature` | 4 | db | R-19, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.qa.service.feature` | 6 (1 outline) | test | R-55 |
 | `src/features/game-manifests/__tests__/game-manifests.state.db.feature` | 1 | db | R-44, R-55 |
@@ -1258,7 +1276,7 @@ Pull request 2 (`121-manifests-publish`) changes the counts to repository 15 (a 
 25 (a missing language manifest made when read), adopt 15 (the one-time refresh of untouched language manifests, four
 scenarios; Publish from fresh manifests writes the same bytes as from the app lists, over the fixtures and 300 seeded
 random sets) and the new `expand.db` (after Apps tab edits the previous image's automatic list equals the language
-manifest; it fails without the order write). Elsewhere it adds: §15 content items (pinned versions refused before the
+manifest; it fails without the order write; Git Issue #124 removed it with the dual write it checked). Elsewhere it adds: §15 content items (pinned versions refused before the
 live check, `force` included; clean-up keeps them; `pinnedBy` over REST and MCP), §19 (`requirements_list_missing`'s
 app entry from the manifest), §20 (the asset set follows the manifest), §21 language apps (the list is the manifest,
 the Apps tab and the tools write it, reset keeps the place, removed and back on, a lost manifest recovered), §24
@@ -1468,3 +1486,8 @@ leaves one publish and one promote entry, nothing for its move to Production. Te
 - 2026-12-21 — Bernhard Cena — Section 42: the full test of the branch that makes the refused-token audit scenario wait for its entries, after its review (Git Issue #160).
 - 2026-12-21 — George Dzavashvili — Manifest states (Git Issue #122): section 46 adds the rows of `game-manifests.qa.service`, `game-manifests.state.db`, `game-manifests.states.service` and `game-manifests.states.api` and cites R-55, with scenarios added in five of its files (two in the adopt feature); after the review the API scenarios keep only the wiring; section 23 adds the generator's rule by state, section 24 the drop reason and the `onPublished` report; section 29 pins `parent-app-contract` 1.3; section 34's rollback scenarios know migration 0039 and its guard; 52 scenarios added, 42 rewritten (the contract version, the new migration head), none removed.
 - 2026-12-21 — George Dzavashvili — Manifest states with the audit log (Git Issue #122 after #63): section 47 adds the row of `audit-log.states.api` (four scenarios: a promote, a move back and a refused promote recorded, a Publish of a promoted language manifest recorded once) and its checks, R-54's coverage row names it, and section 46's paragraph counts 52 scenarios added.
+- 2026-12-21 — George Dzavashvili — The Apps tab and the language app tools write the language manifest only (Git Issue #124): section 21 rewrites the overrides service, API and write tool scenarios over the language manifest and adds one assemble scenario, and section 46 drops game-manifests.expand.db; 3 scenarios added, 14 removed, 29 rewritten.
+- 2026-12-22 — Bernhard Cena — Db command failure lines (Git Issue #152): `startup.service.feature` gains an outline on which failures get the database's description and which keep their own message, and `cli.service.feature` a row for `copy-export` failing to create its bundle folder (section 34).
+- 2026-12-22 — Bernhard Cena — Review of the db command failure lines (Git Issue #152): the `startup.service` outline also shows drizzle's query error around a connection closed without a code as the database's (section 34).
+- 2026-12-22 — Bernhard Cena — Review of the contract texts (Git Issue #152): `languages.tools.service.feature` reads `languages_create`'s input schema, whose `displayNameNative` has no default and says an empty or missing value takes the display name (section 11, which adds R-06 to the file's row).
+- 2026-12-22 — Bernhard Cena — Section 42: the full test of the branch that makes the contract, the README and the db failure lines say what the API does, after its review (Git Issue #152).

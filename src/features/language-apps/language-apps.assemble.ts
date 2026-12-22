@@ -257,7 +257,8 @@ const withNewest = (inputs: LanguageAppsInputs, langCode: string, app: LanguageA
 /**
  * The app list Publish, the preview, the Apps tab and every other reader see (#121 T018): the published manifest's
  * games in position order, with the versions they pin, then the games that have a language pack in the language and
- * are not in the manifest, as `removed` (described as the automatic list describes them, in its order). A language
+ * are not in the manifest, as `removed` (described as the automatic list describes them with no override row: their
+ * default title, no saved order, by title then key; #124). A language
  * without a manifest lists only those. Each pack carries the newest version of its part. Pure.
  */
 export function assemblePublishedApps(
@@ -268,7 +269,8 @@ export function assemblePublishedApps(
   const entries = manifest?.entries ?? [];
   const games = assembleManifestApps(inputs, langCode, entries).apps;
   const taken = new Set(games.map((app) => app.appKey));
-  const removed = assembleLanguageApps(inputs, langCode)
+  // #124: described without the old override rows (nothing writes them any more): default title, no saved order.
+  const removed = assembleLanguageApps({ ...inputs, overrides: [] }, langCode)
     .apps.filter((app) => !taken.has(app.appKey))
     .map((app): LanguageApp => ({ ...app, state: 'removed', visible: false }));
   const apps = [...games, ...removed].map((app) => withNewest(inputs, langCode, app));
