@@ -352,6 +352,15 @@ export function createMockPhonicsRepository(
       }
       return Promise.resolve();
     },
+    updateGraphemeSounds: (updates, handle) => {
+      remember(asMockUnit(handle));
+      for (const [index, { id, patch }] of updates.entries()) {
+        const row = sounds.get(id);
+        if (!row) throw new BatchError(index, 'not-found');
+        Object.assign(row, copy(patch));
+      }
+      return Promise.resolve();
+    },
     lockAssets: () => Promise.resolve(),
     nextSoundOrders: (graphemeIds) => {
       const wanted = new Set(graphemeIds);

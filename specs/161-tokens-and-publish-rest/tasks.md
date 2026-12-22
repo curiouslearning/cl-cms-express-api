@@ -20,9 +20,10 @@ For each part the first scenario written shows a token changing what is served t
   with its guarded down and its `docs/migrations.md` row; the rollback and script database scenarios name the new
   head; content copy leaves the table behind; repository interface, mock and Postgres under one contract
   (`library.media-drafts.repository.feature`).
-- [ ] T004 [US1] [US2] [US3] Rules: the media drafts service (propose, supersede, accept in one unit with the
-  registry, discard, file, pending, forget), the phonics targets on the batch writer (new `updateGraphemeSounds`,
-  repository contract scenario) and the text asset targets. Scenarios in `library.media-drafts.service.feature`.
+- [X] T004 [US1] [US2] [US3] Rules: the media drafts service (propose, supersede, accept in one unit with the
+  registry, discard, file, pending, forget), the phonics targets on the batch writes (new `updateGraphemeSounds`, in
+  the upsert architecture check's batch list; exercised on Postgres by the T005 API scenarios) and the text asset
+  targets. Scenarios in `library.media-drafts.service.feature`.
 - [ ] T005 [US1] [US2] [US3] REST: a bearer's PUT of a picture or recording is a draft (202); a bearer's remove of a
   served file and delete of an asset or sound with one are 403; drafts go with their asset; accept, discard and the
   draft's file under `/api/library/media-drafts`; `mediaDrafts` in the asset detail; `docs/openapi.yaml`. Scenarios

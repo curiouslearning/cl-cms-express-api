@@ -433,6 +433,8 @@ export function buildCms({
     unitOfWork: repos.unitOfWork,
     registryWriter: repos.registryWriter,
     listLanguages: async () => (await repos.languages.findAll()).map(({ code, displayName, status }) => ({ code, displayName, status })),
+    mediaDrafts: repos.mediaDrafts,
+    draftTargets: phonics.draftTargets,
   });
   mcp.register(
     libraryTools({

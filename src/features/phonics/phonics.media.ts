@@ -1,6 +1,7 @@
 import { BadRequestError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
 import type { UploadedFile } from '@/shared/http/multipart';
 import { fileFingerprint } from '@/shared/data/fingerprint';
+import { BatchError, type UnitHandle } from '@/shared/data/unit-of-work';
 import { acceptedTypes, checkAudioContent, checkImageContent, DEFAULT_MEDIA_LIMIT, mediaType, type MediaKind, type MediaType } from '@/shared/http/media-types';
 import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
 import type { PhonicsRepository } from './phonics.repository';
@@ -189,6 +190,65 @@ export function createPhonicsMedia({ repository, objects, service, now = () => n
     deleteWord: async (wordId) => {
       const word = await service.deleteWord(wordId);
       await discard([word.audioKey]);
+    },
+  };
+}
+
+/** A stored file as an asset's row records it. */
+export interface StoredMediaFile {
+  key: string;
+  contentType: string;
+  fingerprint: string;
+  bytes: number;
+}
+
+/** What the registry stores for an asset after a write (the library touches its entry from these). */
+export interface MediaRegistryFacts {
+  text: string;
+  contentFingerprint: string;
+  audioFingerprint: string | null;
+}
+
+/** One asset type's media as a person's accept of a token's media draft writes it (Git Issue #83; wired in app.ts). */
+export interface PhonicsDraftTarget {
+  /** The file the asset (or the grapheme's sound) serves now, null for none; undefined when it is gone. */
+  servedKey: (assetId: string, field: MediaKind, soundId: string | null) => Promise<string | null | undefined>;
+  /** Points the row at `stored` inside the unit and returns the asset's registry facts; `BatchError` when it is gone. */
+  write: (unit: UnitHandle, assetId: string, field: MediaKind, soundId: string | null, stored: StoredMediaFile) => Promise<MediaRegistryFacts>;
+}
+
+/** The grapheme (image, or a sound's audio) and word (audio) targets of media drafts, on the batch writes. */
+export function createPhonicsDraftTargets(repository: PhonicsRepository, now: () => Date = () => new Date()): { grapheme: PhonicsDraftTarget; word: PhonicsDraftTarget } {
+  const factsOf = async (unit: UnitHandle, id: string): Promise<MediaRegistryFacts> => {
+    const [facts] = await repository.registryFacts([id], unit);
+    if (!facts) throw new BatchError(0, 'not-found');
+    return { text: facts.text, contentFingerprint: facts.contentFingerprint, audioFingerprint: facts.audioFingerprint };
+  };
+  return {
+    grapheme: {
+      servedKey: async (graphemeId, field, soundId) => {
+        if (field === 'image') return (await repository.findGrapheme(graphemeId))?.imageKey;
+        const sound = soundId === null ? undefined : await repository.findSound(soundId);
+        return sound?.graphemeId === graphemeId ? sound.audioKey : undefined;
+      },
+      write: async (unit, graphemeId, field, soundId, stored) => {
+        // Lock order as in the REST writes: the grapheme, then its sound.
+        await repository.lockAssets('grapheme', [graphemeId], unit);
+        if (field === 'image') {
+          await repository.updateGraphemes([{ id: graphemeId, patch: { imageKey: stored.key, imageType: stored.contentType, imageFingerprint: stored.fingerprint, imageBytes: stored.bytes, updatedAt: now() } }], unit);
+        } else {
+          if (soundId === null) throw new BatchError(0, 'not-found');
+          await repository.updateGraphemeSounds([{ id: soundId, patch: { audioKey: stored.key, audioType: stored.contentType, audioFingerprint: stored.fingerprint, audioBytes: stored.bytes, updatedAt: now() } }], unit);
+        }
+        return factsOf(unit, graphemeId);
+      },
+    },
+    word: {
+      servedKey: async (wordId) => (await repository.findWord(wordId))?.audioKey,
+      write: async (unit, wordId, _field, _soundId, stored) => {
+        await repository.updateWords([{ id: wordId, patch: { audioKey: stored.key, audioType: stored.contentType, audioFingerprint: stored.fingerprint, audioBytes: stored.bytes, updatedAt: now() } }], unit);
+        return factsOf(unit, wordId);
+      },
     },
   };
 }

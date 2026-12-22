@@ -1,4 +1,7 @@
 import { fileFingerprint } from '@/shared/data/fingerprint';
+import { BatchError } from '@/shared/data/unit-of-work';
+import type { RegistryFacts } from './library.facts';
+import type { MediaDraftWriteTarget } from './library.media-drafts.service';
 import { BadRequestError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
 import { acceptedTypes, checkAudioContent, mediaType, type MediaType } from '@/shared/http/media-types';
 import type { UploadedFile } from '@/shared/http/multipart';
@@ -97,6 +100,26 @@ export function createTextAssetMedia<R extends AudioRow, V>({
       const row = await service.delete(id);
       await discard([row.audioKey]);
       return row;
+    },
+  };
+}
+
+/** A syllable's or sentence's audio as a person's accept of a token's media draft writes it (Git Issue #83). */
+export function textAssetDraftTarget<R extends AudioRow & { languageCode: string; text: string }>(
+  store: TextAssetRepository<R>,
+  facts: (row: R) => RegistryFacts,
+  now: () => Date = () => new Date(),
+): MediaDraftWriteTarget {
+  return {
+    servedKey: async (id) => (await store.find(id))?.audioKey,
+    write: async (unit, id, _field, _soundId, stored) => {
+      const [row] = await store.updateMany(
+        [{ id, patch: { audioKey: stored.key, audioType: stored.contentType, audioFingerprint: stored.fingerprint, audioBytes: stored.bytes, updatedAt: now() } as unknown as TextAssetPatch<R> }],
+        unit,
+      );
+      if (!row) throw new BatchError(0, 'not-found');
+      const { text, contentFingerprint, audioFingerprint } = facts(row);
+      return { text, contentFingerprint, audioFingerprint };
     },
   };
 }
