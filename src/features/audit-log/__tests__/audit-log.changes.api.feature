@@ -68,3 +68,15 @@ Feature: Every change through REST is an audit entry (Git Issue #118)
     When the editor sends PATCH "/api/probe-twice/w1"
     Then the response status should be 200
     And the audit log's change should have the operation "PATCH /api/probe-twice/{id}", the records "w1" and the status 200
+
+  Scenario: A created record whose Location cannot be decoded is recorded without that id (review of #118)
+    When the editor sends POST "/api/probe-changes/w1/bad-location"
+    Then the response status should be 201
+    And the audit log's change should have the operation "POST /api/probe-changes/{id}/bad-location", the records "w1" and the status 201
+
+  Scenario: A handler that answers and then throws sends its answer once, recorded once (review of #118)
+    Given the audit store takes a moment to answer
+    When the editor sends PATCH "/api/probe-changes/w1/answer-then-throw"
+    Then the response status should be 200
+    And the response body should be { "answered": true }
+    And the audit log's change should have the operation "PATCH /api/probe-changes/{id}/answer-then-throw", the records "w1" and the status 200

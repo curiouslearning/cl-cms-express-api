@@ -19,12 +19,17 @@ export interface RecordChangesDeps {
   userIdOf?: (email: string) => Promise<string | undefined>;
 }
 
-/** The last path segment of a created record's `Location`, if any. */
+/** The last path segment of a created record's `Location`, if any; none when it cannot be decoded. */
 const createdId = (res: Response): string[] => {
   const location = res.getHeader('Location');
   if (typeof location !== 'string') return [];
   const last = location.split('?')[0]?.split('/').filter((part) => part !== '').pop();
-  return last === undefined ? [] : [decodeURIComponent(last)];
+  if (last === undefined) return [];
+  try {
+    return [decodeURIComponent(last)];
+  } catch {
+    return [];
+  }
 };
 
 /** The change a finished request made, or undefined when it is not one to record. */
@@ -83,12 +88,24 @@ export function recordChanges({ changes, mountPath, now = () => new Date(), user
     }
     res.locals[WRAPPED] = true;
     const end = res.end.bind(res) as (...args: unknown[]) => Response;
+    const setHeader = res.setHeader.bind(res);
+    let held = false;
     res.end = ((...args: unknown[]): Response => {
+      // A second answer while the first is held (a handler that answered, then threw) is dropped.
+      if (held) return res;
       const change = changeOf(req, res, mountPath, now);
       if (change === undefined) return end(...args);
+      held = true;
+      // Nothing changes the held answer: its status and headers are sent as they were.
+      const status = res.statusCode;
+      res.setHeader = (() => res) as Response['setHeader'];
       void withoutEmails(change, userIdOf)
         .then((kept) => changes.recordChange(kept))
-        .then(() => end(...args));
+        .then(() => {
+          res.setHeader = setHeader;
+          res.statusCode = status;
+          end(...args);
+        });
       return res;
     }) as Response['end'];
     next();

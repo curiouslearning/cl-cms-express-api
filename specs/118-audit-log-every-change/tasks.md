@@ -72,7 +72,7 @@ full run.
 - [X] T015 [LOW] Which token: `change.tokenId`, the token's id (never its value), for a bearer change on REST and an
   MCP change; null for a session. Column `token_id`, in this branch's `0042_audit-log-changes` regenerated in place
   with its down and rollback scenarios; `docs/openapi.yaml` follows.
-- [ ] T016 [LOW] Timing edges: a malformed `Location` is recorded without that id (the answer is still sent); a handler
+- [X] T016 [LOW] Timing edges: a malformed `Location` is recorded without that id (the answer is still sent); a handler
   that answers and then throws sends one response and stores one entry.
 - [ ] T017 `docs/specs/DEVSPEC.md`: the audit table's data-model row (kinds, change columns, GIN index), 40.3's
   timeout, users and token id, the timing edges; fragment `118-devspec.md`.

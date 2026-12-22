@@ -31,6 +31,13 @@ const probe = (): Router => {
   router.post('/:id/crash', () => {
     throw new Error('crashed on purpose');
   });
+  router.post('/:id/bad-location', (_req, res) => {
+    res.status(201).location('/api/probe-changes/%E0%A4%A').json({ id: 'bad' });
+  });
+  router.patch('/:id/answer-then-throw', (_req, res) => {
+    res.json({ answered: true });
+    throw new Error('thrown after answering, on purpose');
+  });
   return router;
 };
 
@@ -60,6 +67,16 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       ],
     });
     await ctx.ready;
+  });
+
+  // The answer waits for the store: a slow one keeps it held while the rest of the request runs.
+  given('the audit store takes a moment to answer', () => {
+    const { auditLog } = ctx.repositories;
+    const append = auditLog.append.bind(auditLog);
+    auditLog.append = async (entry) => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await append(entry);
+    };
   });
 
   const send = (method: string, url: string) => {
@@ -102,6 +119,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   then(/^the response status should be (\d+)$/, (status: string) => {
     expect(response.status).toBe(Number(status));
+  });
+
+  and(/^the response body should be (\{.*\})$/, (json: string) => {
+    expect(response.body).toEqual(JSON.parse(json));
   });
 
   const changes = async (): Promise<AuditEntryRecord[]> => (await ctx.repositories.auditLog.findPage({ kind: 'change', limit: 50, offset: 0 })).rows;
