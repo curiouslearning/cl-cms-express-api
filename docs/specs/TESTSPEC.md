@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.48 (Git Issue #120) · **Last updated:** 2026-12-22
-**Trace targets:** PRD v0.28 · DEVSPEC v0.44 · UISPEC v0.1
+**Status:** v0.49 (Git Issue #55) · **Last updated:** 2026-12-22
+**Trace targets:** PRD v0.29 · DEVSPEC v0.45 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-56, defined in the PRD) each test group checks, which checks are done by
@@ -42,10 +42,10 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 301 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3438, of which 471 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 330 `*.steps.ts`: 284 run in `npm test`, 160 run in `npm run test:db` (some run in both) |
-| MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
+| Feature files | 304 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3476, of which 475 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 333 `*.steps.ts`: 287 run in `npm test`, 161 run in `npm run test:db` (some run in both) |
+| MCP tools | 70 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
 
@@ -280,7 +280,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `phonics.template.service.feature` | 3 | test | R-08 |
 | `phonics.usages.api.feature` | 7 | test, db | R-12, R-24 |
 
-## 13. Language library (R-10 to R-15, R-47 to R-49, R-57) · 368 scenarios [auto]
+## 13. Language library (R-10 to R-15, R-47 to R-49, R-57) · 382 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -389,7 +389,7 @@ Promote and demote are the old publish model (R-35).
 | `activity-library.api.feature` | 11 (2 outlines) | test, db | R-21 |
 | `activity-library.service.feature` | 20 (1 outline) | test | R-21 |
 
-## 18. Schema apps and gameplay data (R-22 to R-25, R-56, R-57) · 485 scenarios [auto]
+## 18. Schema apps and gameplay data (R-22 to R-25, R-56, R-57) · 508 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -1519,3 +1519,5 @@ leaves one publish and one promote entry, nothing for its move to Production. Te
 - 2026-12-22 — George Dzavashvili — Schema from an uploaded game, review (Git Issue #119): section 15's `content-items.uploads.api.feature` keeps one scenario for the upload's schema wiring and drops the 2 that repeated the outcomes `apps.proposals.service.feature` and `content-items.package.service.feature` prove (2 scenarios removed, with the broken-schema ZIP fixture).
 - 2026-12-22 — George Dzavashvili — AI pre-fill lands as a draft (Git Issue #120): section 18 adds the rows of `apps.drafts.service` (the rules, a token adopting nothing and proposed documents among them) and `apps.drafts.api` (the routes, session only, and a proposed document end to end), cites R-56 on them and on `apps.repository` (the drafts table and proposed documents on the mock and on Postgres) and `apps.write.mcp` (the tools' writes are drafts, a create is a proposed document, read with `draft`), and says what each proves; section 34's rollback scenarios know migration `0041_content-drafts`, and a new one shows a written draft makes its rollback need the flag; the R-25 row names `apps.drafts.service`, a new R-56 row lists its tests, and the introduction counts R-01 to R-56.
 - 2026-12-22 — George Dzavashvili — AI pre-fill lands as a draft, second review (Git Issue #120): section 18 says `apps.repository` also proves a proposed document refused on accept once a person's document took its name and deleted with its app, and that the name and count rules of proposed documents are proved there only, the service feature's copies removed (two scenarios added, one removed).
+- 2026-12-22 — George Dzavashvili — Create a language version from the library (Git Issue #55, R-57): section 13 adds `library.match.service.feature`, section 18 adds `apps.language-version.service.feature` and `apps.language-version.api.feature` and one scenario to `apps.write.mcp.feature` (the tool `app_contents_copy_to_language`), and section 39 maps R-57 to them.
+- 2026-12-22 — George Dzavashvili — The review of Git Issue #55: 13 scenarios added and none removed; section 13's `library.match.service.feature` has 14 (pairings, the collision-suffix rule, a phoneme's slashes, one read of the sounds), section 18's `apps.language-version.service.feature` 17 (pairings, a choice needed and given, the pending draft named and superseded, a generated draft's source) with `apps.language-version.api.feature` (a proposed document's Location) and `apps.drafts.api.feature` (a draft summary's source) changed, and section 31's `logging.service.feature` 20 (an MCP tool name kept readable).
