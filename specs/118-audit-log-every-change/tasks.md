@@ -49,3 +49,10 @@ full run.
 - [X] T009 `docs/specs/TESTSPEC.md`: section 47's new feature files and R-42's row; fragment `118-testspec.md`.
 
 `UISPEC.md` is unchanged: no screen in this branch.
+
+## Phase 5: Found by `npm run test:db`
+
+- [X] T010 `rollback.db.feature`: a failed run leaves the 43 rows of the migrations up to `0042_audit-log-changes` in the
+  tracking table (it said 42).
+- [ ] T011 `rollback.db.feature`: rolling 0038 back with a stored entry also reports 0042's table guard on
+  `audit_entries`, as 0042's down documents (any entry makes it need the flag).

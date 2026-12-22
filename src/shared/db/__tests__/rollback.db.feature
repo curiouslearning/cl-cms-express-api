@@ -362,7 +362,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     When I migrate with that folder
     Then migrating should have failed with "division by zero"
     And the schema should equal the remembered schema
-    And the tracking table should hold 42 rows
+    And the tracking table should hold 43 rows
     And the migrations lock should be free
 
   Scenario: Migrate over a single client connection, as the test:db global setup does (spec 016 T016)
