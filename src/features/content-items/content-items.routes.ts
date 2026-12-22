@@ -43,8 +43,10 @@ export function createContentItemsRouter(
   // Promotion and demotion release content to learners: bearer (MCP) tokens get 403 here (spec 024, CLT-182).
   const sessionOnly = requireSession();
 
-  // Every signed-in role (session or bearer token) may upload; the file streams to a temp file.
-  router.post('/', async (req, res) => {
+  // Git Issue #83 (decided 22 Dec 2026): only an editor or an admin uploads, with a session or a token (an `upload`
+  // token acts as a contributor, so it is refused), checked before the body is read. Extraction into the public content
+  // store at upload time stays, an accepted risk. The file streams to a temp file.
+  router.post('/', editorOnly, async (req, res) => {
     // Claim the Idempotency-Key before reading the body, so a racing retry never stores a second file.
     const header = req.header('idempotency-key');
     const claim = header === undefined ? undefined : await uploads.begin(idempotencyKeySchema.parse(header), currentUser(req).email);

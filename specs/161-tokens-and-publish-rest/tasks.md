@@ -34,7 +34,7 @@ For each part the first scenario written shows a token changing what is served t
 
 ## Phase 3: Uploads need an editor role (decision 1)
 
-- [ ] T007 [US5] `POST /api/content-items` needs `admin` or `user` (session or token), refused before the body is
+- [X] T007 [US5] `POST /api/content-items` needs `admin` or `user` (session or token), refused before the body is
   read; `docs/openapi.yaml` `x-roles`. Scenario first: a contributor's `upload` token uploads today.
 
 ## Phase 4: Living documents (fragments in `docs/specs/changes/`)

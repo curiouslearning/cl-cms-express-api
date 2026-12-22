@@ -1,10 +1,42 @@
 Feature: Content uploads API
-  As a CMS contributor or editor
+  As a CMS editor or admin (Git Issue #83: a contributor no longer uploads)
   I want to upload engine, book and language-pack ZIPs
   So that new content versions reach the inventory in development
 
-  Scenario: Uploading a language pack creates the next development version
+  Scenario: A contributor is refused before the body is read: only an editor or an admin uploads (Git Issue #83)
     Given I am signed in as a contributor
+    And the content store holds "static/ping.txt"
+    And the stores record their writes
+    When I upload to "/api/content-items" with:
+      | field        | value     |
+      | kind         | lang      |
+      | engineSlug   | ftm       |
+      | langCode     | fr        |
+      | file         | @zip      |
+      | icon         | @png      |
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+    And both stores should hold only what they held before
+
+  Scenario Outline: An upload token acts as a contributor, so it is refused whoever owns it (Git Issue #83)
+    Given I use a bearer "upload" token owned by "<owner>"
+    When I upload to "/api/content-items" with:
+      | field        | value     |
+      | kind         | lang      |
+      | engineSlug   | ftm       |
+      | langCode     | fr        |
+      | file         | @zip      |
+      | icon         | @png      |
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+
+    Examples:
+      | owner                           |
+      | contributor@curiouslearning.org |
+      | editor@curiouslearning.org      |
+
+  Scenario: Uploading a language pack creates the next development version
+    Given I am signed in as an editor
     When I upload to "/api/content-items" with:
       | field        | value     |
       | kind         | lang      |
@@ -19,7 +51,7 @@ Feature: Content uploads API
       """
       { "item": { "kind": "lang", "engineSlug": "ftm", "langCode": "fr", "bookSlug": null, "version": 3,
                   "status": "development", "versionNotes": "New voice", "hasIcon": true,
-                  "uploadedBy": "contributor@curiouslearning.org" },
+                  "uploadedBy": "editor@curiouslearning.org" },
         "deduped": false }
       """
     When I GET the returned location
@@ -82,8 +114,8 @@ Feature: Content uploads API
     Then the response status should be 200
     And the response header "Content-Type" should be "image/png"
 
-  Scenario: Bearer upload tokens may upload
-    Given I use a bearer "upload" token owned by "editor@curiouslearning.org"
+  Scenario: An editor's edit token may upload (Git Issue #83: an upload token may not)
+    Given I use a bearer "edit" token owned by "editor@curiouslearning.org"
     When I upload to "/api/content-items" with:
       | field      | value |
       | kind       | lang  |
@@ -230,7 +262,7 @@ Feature: Content uploads API
 
     Examples:
       | uploader                          | role          | manifest                             | engine | book    | lang |
-      | contributor@curiouslearning.org   | a contributor | a0000000-0000-4000-8000-000000000004 | ftm    |         | en   |
+      | admin@curiouslearning.org         | an admin      | a0000000-0000-4000-8000-000000000004 | ftm    |         | en   |
       | editor@curiouslearning.org        | an editor     | a0000000-0000-4000-8000-000000000001 | crwp   | the-cat | sw   |
       | editor@curiouslearning.org        | an editor     | a0000000-0000-4000-8000-000000000002 | ftm    |         | sw   |
 
@@ -277,23 +309,6 @@ Feature: Content uploads API
       | file        | @zip                   |
     Then the response status should be 400
     And the error message should mention "Reserve it before uploading"
-
-  Scenario: Contributors cannot change an initialized engine's settings
-    Given I am signed in as a contributor
-    When I upload to "/api/content-items" with:
-      | field       | value     |
-      | kind        | engine    |
-      | engineSlug  | ftm       |
-      | orientation | portrait  |
-      | file        | @zip      |
-    Then the response status should be 403
-    When I upload to "/api/content-items" with:
-      | field      | value  |
-      | kind       | engine |
-      | engineSlug | ftm    |
-      | file       | @zip   |
-    Then the response status should be 201
-    And the response field "item.version" should equal 3
 
   Scenario: Editors update only the settings they send
     Given I am signed in as an editor
@@ -354,7 +369,7 @@ Feature: Content uploads API
       """
 
   Scenario: A book without a title is named after its slug
-    Given I am signed in as a contributor
+    Given I am signed in as an editor
     When I POST "/api/core-slugs" with:
       """
       { "engineSlug": "crwp", "slug": "the-bird", "confirmed": true }
@@ -367,26 +382,6 @@ Feature: Content uploads API
       | file       | @zip     |
     Then the response status should be 201
     And the response field "item.bookTitle" should equal "the-bird"
-
-  Scenario: Contributors cannot rename an existing book
-    Given I am signed in as a contributor
-    When I upload to "/api/content-items" with:
-      | field      | value        |
-      | kind       | core         |
-      | engineSlug | crwp         |
-      | bookSlug   | the-cat      |
-      | bookTitle  | Another Name |
-      | file       | @zip         |
-    Then the response status should be 403
-    When I upload to "/api/content-items" with:
-      | field      | value   |
-      | kind       | core    |
-      | engineSlug | crwp    |
-      | bookSlug   | the-cat |
-      | bookTitle  | The Cat |
-      | file       | @zip    |
-    Then the response status should be 201
-    And the response field "item.version" should equal 2
 
   Scenario: Editors may rename a book with a new version
     Given I am signed in as an editor
@@ -417,7 +412,7 @@ Feature: Content uploads API
       | ftm    | a-book   | does not use a core content |
 
   Scenario: Retrying with the same key replays the first upload
-    Given I am signed in as a contributor
+    Given I am signed in as an editor
     When I upload to "/api/content-items" with the idempotency key "retry-1":
       | field      | value |
       | kind       | lang  |
@@ -440,8 +435,8 @@ Feature: Content uploads API
     Then the response should be a list of 3 items
 
   Scenario: A key that is still being processed answers 409 with Retry-After
-    Given the contributor has an upload with the idempotency key "busy-1" in progress
-    And I am signed in as a contributor
+    Given the editor has an upload with the idempotency key "busy-1" in progress
+    And I am signed in as an editor
     When I upload to "/api/content-items" with the idempotency key "busy-1":
       | field      | value |
       | kind       | lang  |
@@ -453,7 +448,7 @@ Feature: Content uploads API
     And the response header "Retry-After" should be "5"
 
   Scenario: A key reused for a different upload answers 409
-    Given I am signed in as a contributor
+    Given I am signed in as an editor
     When I upload to "/api/content-items" with the idempotency key "reuse-1":
       | field      | value |
       | kind       | lang  |
@@ -472,7 +467,7 @@ Feature: Content uploads API
     And the error message should mention "different upload"
 
   Scenario: A failed attempt releases its key
-    Given I am signed in as a contributor
+    Given I am signed in as an editor
     When I upload to "/api/content-items" with the idempotency key "fail-1":
       | field      | value |
       | kind       | lang  |
@@ -491,7 +486,7 @@ Feature: Content uploads API
     Then the response status should be 201
 
   Scenario: A malformed Idempotency-Key is a validation error
-    Given I am signed in as a contributor
+    Given I am signed in as an editor
     When I upload to "/api/content-items" with the idempotency key "has space":
       | field      | value |
       | kind       | lang  |
@@ -504,7 +499,7 @@ Feature: Content uploads API
 
   Scenario: An interrupted upload leaves no temporary file and releases its key
     Given uploads stream to a scratch temporary directory
-    And I am signed in as a contributor
+    And I am signed in as an editor
     When I start an upload with the idempotency key "abort-1" and disconnect midway
     Then a temporary upload file should have existed before the disconnect
     And the scratch temporary directory should become empty
@@ -519,7 +514,7 @@ Feature: Content uploads API
     Then the response status should be 201
 
   Scenario: An idempotency key belongs to its uploader
-    Given I am signed in as a contributor
+    Given I am signed in as an admin
     When I upload to "/api/content-items" with the idempotency key "shared-1":
       | field      | value |
       | kind       | lang  |
@@ -541,7 +536,7 @@ Feature: Content uploads API
     And the response field "item.uploadedBy" should equal "editor@curiouslearning.org"
 
   Scenario: A malformed upload body releases its key before the response
-    Given I am signed in as a contributor
+    Given I am signed in as an editor
     When I upload to "/api/content-items" with the idempotency key "malformed-1":
       | field      | value |
       | engineSlug | ftm   |
@@ -593,7 +588,7 @@ Feature: Content uploads API
 
   Scenario: A slow claim release is still awaited before the error response
     Given releasing an idempotency claim takes 100 ms
-    And I am signed in as a contributor
+    And I am signed in as an editor
     When I upload to "/api/content-items" with the idempotency key "slow-release-1":
       | field      | value |
       | engineSlug | ftm   |
@@ -610,7 +605,7 @@ Feature: Content uploads API
 
   Scenario: A slow claim release after a failure inside the upload service is still awaited
     Given releasing an idempotency claim takes 100 ms
-    And I am signed in as a contributor
+    And I am signed in as an editor
     When I upload to "/api/content-items" with the idempotency key "slow-release-2":
       | field      | value   |
       | kind       | lang    |
@@ -629,7 +624,7 @@ Feature: Content uploads API
     Then the response status should be 201
 
   Scenario: Two requests racing on one key: the second waits its turn, then replays the first
-    Given I am signed in as a contributor
+    Given I am signed in as an editor
     When a first upload with the idempotency key "race-1" is still storing its file
     And a second identical upload with the key "race-1" arrives
     Then the second upload should be refused with 409 and a Retry-After header
@@ -798,7 +793,7 @@ Feature: Content uploads API
       """
     Then the response status should be 201
     And I remember the response field "id" as "orchard"
-    Given I am signed in as a contributor
+    Given I am signed in as an editor
     When I upload to "/api/content-items" with:
       | field      | value               |
       | kind       | engine              |

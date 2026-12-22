@@ -1403,14 +1403,16 @@ paths:
         Streams `file` (≤ 200 MB) to temporary storage and stores it as the next `development` version. Reservation
         rules: the engine slug is reserved; `core`/`lang` need an initialized engine; core-level engines need a
         reserved `bookSlug`. The first `engine` upload creates the engine (needs `title` + `urlTemplate`).
-        Contributors cannot send engine settings for an initialized engine or change an existing book's title (403).
+        Git Issue #83: only an editor or an admin uploads, with a session or a token; a contributor, and any `upload`
+        token (it acts as a contributor), gets 403 before the body is read.
         The ZIP is also extracted file by file into the public content store (`static/packs/<id>/files/`, then
         `manifest.json`), and a language icon copied to `static/icons/<id>.png` (spec 028). A ZIP with an unsafe or
         invalid entry, files differing only by case, or over `PACK_MAX_FILES` / `PACK_MAX_BYTES` is refused (400) before
         anything is stored. At most 2 extractions run at once per API instance; further uploads wait their turn.
         An upload changes no manifest and schedules no rebuild (spec 028): new versions reach devices through Publish.
-        `autoAddedTo` is always null (kept for compatibility).
-      x-roles: [admin, user, contributor]
+        `autoAddedTo` is always null (kept for compatibility). The extraction at upload time, before any Publish, is an
+        accepted risk (Git Issue #83, decided 22 Dec 2026): the files are reachable only by their content item id.
+      x-roles: [admin, user]
       parameters:
         - name: Idempotency-Key
           in: header
