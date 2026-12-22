@@ -1976,9 +1976,11 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
   digit or with `F`, `H`, `P` or `X`) or a network code (`ECONNREFUSED`, `ENOTFOUND`, `ETIMEDOUT`, `EHOSTUNREACH`,
   `ECONNRESET`), is pg-pool's connect timeout, or is drizzle's `DrizzleQueryError` around a failed query, as section
   6.8 counts it (a connection closed while connecting carries no code) (`isDatabaseFailure` in
-  `src/shared/db/startup.ts`). Any other failure keeps its own message and is never labelled a database error: a file
-  the command cannot read or write (`EACCES` when `copy-export` cannot create its bundle), an object store's refusal,
-  the Cloud SQL connector's own failure (its message names the connector) (Git Issue #152).
+  `src/shared/db/startup.ts`). Any other failure keeps its own message and is not labelled a database error: a file
+  the command cannot read or write (`EACCES` when `copy-export` cannot create its bundle), an object store's refusal
+  (an HTTP status), the Cloud SQL connector's own failure (its message names the connector) (Git Issue #152). A
+  network code counts whichever client raised it, so a GCS bucket that cannot be reached also reads "cannot reach
+  Postgres".
 - "Local" means `localhost`, `127.0.0.1` or `::1` (`src/shared/db/local.ts`).
 
 ### 33.1 Content copy (R-50)

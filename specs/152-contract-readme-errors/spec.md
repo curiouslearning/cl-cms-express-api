@@ -49,8 +49,11 @@ TESTSPEC. No route, answer, stored data, table, migration or exit code changes.
   <name>: <reason>"; their codes (`ENOSQLADMIN`, `EBADCONNECTIONNAME`, …) are the connector's, not the database's. They
   keep that message, which names the connector, without the "database error:" label; a cause with a network code
   (`ETIMEDOUT`) still gets the "cannot reach" hint, as before.
-- **An object store's failure** (a GCS refusal during `copy-export`, `copy-load` or `backfill-packs`) carries no
-  SQLSTATE: it keeps its own message, no longer labelled a database error.
+- **An object store's failures.** A refusal (a GCS answer with an HTTP status, during `copy-export`, `copy-load` or
+  `backfill-packs`) carries no SQLSTATE: it keeps its own message, no longer labelled a database error. A network
+  failure on the way to a bucket (the HTTP client's `FetchError` or `GaxiosError` with `ECONNREFUSED`) carries the
+  same codes as a lost database connection, so it still reads "cannot reach Postgres", as before: the network codes
+  count whichever client raised them.
 - **The line stays one line with no password.** The failure line keeps `oneLine` and the prefix
   `db:<command>: failed:`; a file-system message names a path, never a credential. A refusal (`DbCommandError`) is
   unchanged, and so are the exit codes.

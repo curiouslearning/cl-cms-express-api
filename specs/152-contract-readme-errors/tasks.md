@@ -62,7 +62,7 @@ own task and commit.
   `isDatabaseFailure` also counts an error along the chain that is drizzle's `DrizzleQueryError` (by class, or by
   name), as DEVSPEC 6.8 counts a database error; a row in the `startup.service` outline, red first. DEVSPEC 33,
   TESTSPEC 34 and spec.md say so; a line in each fragment.
-- [ ] T007 Review finding 1. A network failure on the way to a GCS bucket (the HTTP client's `FetchError` or
+- [X] T007 Review finding 1. A network failure on the way to a GCS bucket (the HTTP client's `FetchError` or
   `GaxiosError`, `ECONNREFUSED`) carries the same codes as a lost database connection and still reads "cannot reach
   Postgres", as before this branch; DEVSPEC 33 and spec.md said an object store's failure never does. Both now say
   what the code does: an object store's refusal (an HTTP status) keeps its own message; a network code counts
