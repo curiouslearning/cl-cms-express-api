@@ -1,0 +1,51 @@
+# Tasks: Audit log of every change through the web app and MCP
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md)
+
+**Tests**: required (constitution, Principle III). Each behaviour task writes its Gherkin scenarios first, sees them
+fail (red), then implements. One commit per task: its code, its tests and its `[X]`.
+
+**Gates**: fast mode. Before each commit: `npm run typecheck`, `npm run lint` and the tests of each touched folder
+(`npx jest --maxWorkers=2 <folder>`). `npm run test:db` runs once at the end (the branch adds a migration). CI is the
+full run.
+
+## Format: `[ID] [Story] Description`
+
+---
+
+## Phase 1: Storage
+
+- [ ] T001 [US1, US4] Schema and migration. `audit-log.schema.ts`: `via`, `operation`, `path`, `status`, `records`
+  (default `{}`), GIN index, the kind check with `change`; `audit-log.types.ts`: `change` kind, `AUDIT_VIA`,
+  `AuditChange`. `drizzle/0042_audit-log-changes.sql` (generated) and `drizzle/down/0042_audit-log-changes.sql`;
+  `docs/migrations.md` row. Red: the migrations scenarios comparing schema and migrations.
+- [ ] T002 [US4] Repository. `AuditEntryFilter.record`; mock and Postgres; contract scenarios (a `change` entry reads
+  back with its fields; `record` narrows to entries whose records include it).
+
+## Phase 2: Service and route
+
+- [ ] T003 [US1, US4] `recordChange` in the service (tries and error log like `record`), `change` in the answer,
+  `record` in the query, `docs/openapi.yaml` (`record` parameter, `change` kind, `AuditChange`). Scenarios in
+  `audit-log.service.feature` and `audit-log.api.feature`.
+
+## Phase 3: The two seams
+
+- [ ] T004 [US1, US3] REST. `audit-log.coverage.ts` (`NOT_RECORDED`), `recordChanges` handler, `recordsChanges(access)`
+  and its use in `createAppWithCms`. Scenarios `audit-log.changes.api.feature` (a probe mount: 2xx writes recorded with
+  actor, via, operation, path, records, status; `Location` id; 4xx, 5xx and reads not; bearer `via`; a listed
+  operation not) and `audit-log.coverage.feature` (every documented write is recorded or listed; every listed
+  operation exists). Existing scenarios that count entries narrowed by kind where needed.
+- [ ] T005 [US2] MCP registry port. `McpRegistryDeps.onWrite` (optional), called after a successful write call with the
+  tool, the user and the touched ids; not on errors or reads. Scenarios in `mcp.registry.service.feature`.
+- [ ] T006 [US2, US3] MCP wiring. `toolChangeRecorder(recorder)` (skips `NOT_RECORDED_TOOLS` and calls that touched
+  nothing; service scenarios), wired in `buildCms`. The "every write tool" scenario checks one `change` entry per
+  changing tool.
+
+## Phase 4: Living documents (fragments only)
+
+- [ ] T007 `docs/specs/PRD.md`: R-42, R-54, R-56, the traceability rows; fragment `docs/specs/changes/118-prd.md`.
+- [ ] T008 `docs/specs/DEVSPEC.md`: section 40 (change entries, the seams, the coverage list, the filter, limits),
+  section 19's note, section 35's line, the MCP registry, the migrations list; fragment `118-devspec.md`.
+- [ ] T009 `docs/specs/TESTSPEC.md`: section 47's new feature files and R-42's row; fragment `118-testspec.md`.
+
+`UISPEC.md` is unchanged: no screen in this branch.
