@@ -5,8 +5,8 @@ writes its scenarios first and sees them fail, then implements. One commit per t
 
 ## Phase 1: Rules
 
-- [ ] T001 [US1] [US2] Match by library key: `src/features/library/library.match.ts` (`matchReferencesByKey`), the
-  library module's `matchReferences` with a `sounds` port, wired in `src/app.ts` from phonics' repository. Scenarios
+- [X] T001 [US1] [US2] Match by library key: `src/features/library/library.match.ts` (`matchReferencesByKey`, with a
+  `sounds` port), exported from the library's `index.ts` (T002 wires it in `src/app.ts`). Scenarios
   in `library.match.service.feature` (a same-key match per kind, a sound through its letter and phoneme, no target,
   a retired target, no source row, a source row of another language).
 - [ ] T002 [US1] [US2] [US3] Generation rules: `createLanguageVersion` in `apps.service.ts` with the
