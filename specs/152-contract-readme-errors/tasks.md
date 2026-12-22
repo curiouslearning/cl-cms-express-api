@@ -31,7 +31,7 @@ lint, the `env-docs`, `developer-spec.service` and `architecture` tests and `npm
 
 ## Phase 2: The contract and the README
 
-- [ ] T002 [US2] `docs/openapi.yaml`: `createLanguage`'s `displayNameNative` loses `default: ''` and says an empty or
+- [X] T002 [US2] `docs/openapi.yaml`: `createLanguage`'s `displayNameNative` loses `default: ''` and says an empty or
   missing value takes the display name; `updateLanguage`'s says an empty value is ignored, so it cannot be cleared;
   the activity library's description and `TierSummary.newest` say `newest` is the highest version and a Publish ships
   the version each language manifest pins (#121). The same sentence in `activity-library.types.ts` (`TierSummary`) and

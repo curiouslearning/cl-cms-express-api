@@ -59,7 +59,10 @@ export const versionOf = (item: ContentItemRecord): TierVersion => ({
 /** For display, newest first (highest version). Which version is live is `pickLiveVersion`'s call, not this order's. */
 const versionsOf = (items: readonly ContentItemRecord[]): TierVersion[] => items.map(versionOf).sort((a, b) => b.version - a.version);
 
-/** The count, and the version the next Publish uses: chosen by `pickLiveVersion`, the one place that decides (T010). */
+/**
+ * The count, and the newest version: chosen by `pickLiveVersion`, the one place that decides (T010). A Publish ships the
+ * version each language manifest pins instead (#121).
+ */
 export const summaryOf = (versions: readonly TierVersion[]): TierSummary => ({
   count: versions.length,
   newest: pickLiveVersion(versions) ?? null,
