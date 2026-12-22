@@ -1,0 +1,1 @@
+- Bernhard Cena — Db command failure lines (Git Issue #152): `startup.service.feature` gains an outline on which failures get the database's description and which keep their own message, and `cli.service.feature` a row for `copy-export` failing to create its bundle folder (section 34).

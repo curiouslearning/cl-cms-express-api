@@ -727,6 +727,11 @@ tokens store an end, so scenarios that roll a seeded database back past `0034_se
 clear those ends first).
 `scripts.db.feature` covers `db:migrate`, `db:seed`, `db:reset`, `db:status`, `db:rollback`, the deployment marker and
 the local-only refusals.
+How a command's failure reads (Git Issue #152): `startup.service` shows which failures are the database's own and get
+its description (a SQLSTATE, a network code, a connect timeout wrapped by the query builder) and which keep their own
+message (`EACCES`, `ENOENT`, `EPERM`, a Node `ERR_` code, an error wrapping one with no database code, a value that is
+not an error); `cli.service` shows `copy-export` failing to create its bundle folder with its own message, not
+"database error".
 
 The content copy (R-50): the `copy-*.service` scenarios run export, load and verify on in-memory tables, memory object
 stores and temporary bundle folders, so every refusal of `copy-load` (bundle checksums, `--deployment`, the source's
