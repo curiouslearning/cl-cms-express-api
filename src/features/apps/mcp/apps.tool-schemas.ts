@@ -273,7 +273,7 @@ const contentVersionOutputSchema = z.object({
   contentId: z.string(),
   schemaRevision: z.number(),
   schemaVersion: z.string(),
-  source: z.enum(['editor', 're-resolve', 'adopted', 'accepted']),
+  source: z.enum(['editor', 're-resolve', 'adopted', 'accepted', 'generated']),
   basedOnVersionId: z.string().nullable().describe('The version this one was made from, when known.'),
   createdAt: z.string(),
   createdBy: z.string(),

@@ -8,14 +8,17 @@ import { publicStatusOf, servedDocumentOf, servedVersionOf } from './apps.conten
 import { createValidatorCache, type ValidatorCache } from './apps.json-schema';
 import { mirrorSchemaOf } from './apps.mirror';
 import {
+  collectReferences,
   holdsReferences,
   outdatedReferencesOf,
+  referenceKeyOf,
+  replaceAt,
   resolveReferences,
   type ProjectedReference,
   type ProjectReferences,
   type Resolution,
 } from './apps.references';
-import { isReferenceKind, type ReferenceKind } from './apps.definition';
+import { isReferenceKind, REFERENCE_KINDS, type ReferenceKind } from './apps.definition';
 import type {
   AppContentDraftRecord,
   AppContentDraftSummaryRecord,
@@ -50,7 +53,9 @@ import type {
   ContentVersionSummary,
   DraftContentVersion,
   EngineAppSchema,
+  LanguageVersionResult,
   LiveContentVersion,
+  MissingReference,
   OutdatedReference,
   PreparedContentVersion,
   SchemaVersion,
@@ -59,6 +64,7 @@ import type {
 import type {
   CreateAppInput,
   CreateContentInput,
+  CreateLanguageVersionInput,
   PrepareContentVersionInput,
   ResolveContentInput,
   UpdateAppInput,
@@ -77,6 +83,11 @@ export interface AppsServiceDeps {
   engineExists: (slug: string) => Promise<boolean>;
   /** Supplied by the phonics feature (wired in app.ts): the public projections of references (spec 017). */
   projectReferences: ProjectReferences;
+  /**
+   * Supplied by the library feature (wired in app.ts): each reference's matching item in another language (Git Issue
+   * #55). Without it nothing matches.
+   */
+  matchReferences?: MatchReferences;
   /** Compiled content validators (default: a bounded cache per app, version and schema text). */
   validators?: ValidatorCache;
   now?: () => Date;
@@ -154,6 +165,20 @@ export interface AppsService {
   acceptDraft: (appId: string, contentId: string, versionId: string, by: string, base: string) => Promise<AppContent>;
   /** Discards a pending draft (Git Issue #120); 404 unknown version, 409 not a pending draft. */
   discardDraft: (appId: string, contentId: string, versionId: string, by: string) => Promise<ContentVersionSummary>;
+  /**
+   * A language version of a document (Git Issue #55): its live version for the schema revision (default active),
+   * each reference filled with the target language's match or the caller's choice. When nothing is missing and it is
+   * not a dry run, stored as a pending draft (`generated`) of the target language's document of that name (a proposed
+   * document when there is none), whoever the caller is. 400 same or unknown language; 404 unknown or proposed
+   * source; 409 `CONTENT_VERSION_MISSING` no live version; 422 as a save when the filled document does not check.
+   */
+  createLanguageVersion: (
+    appId: string,
+    contentId: string,
+    input: CreateLanguageVersionInput,
+    by: ContentWriter,
+    base: string,
+  ) => Promise<LanguageVersionResult>;
   /** What the public endpoint serves (contract §6.6; 404 when unknown, 409 when nothing can be served). */
   publicDocument: (contentId: string) => Promise<PublicDocument>;
 }
@@ -163,6 +188,17 @@ export interface AppsService {
  * token) stores its version as a pending draft.
  */
 export type ContentWriter = Pick<CurrentUser, 'email' | 'credential'>;
+
+/** A reference's item in the target language, or missing with the source item's text (Git Issue #55). */
+export type ReferenceMatch = { id: string } | { missing: true; label: string | null };
+/** The match port: references of language `from`, keyed by `referenceKeyOf`, matched in language `to`. */
+export type MatchReferences = (
+  from: string,
+  to: string,
+  refs: readonly { type: ReferenceKind; id: string }[],
+) => Promise<Map<string, ReferenceMatch>>;
+const noMatches: MatchReferences = (_from, _to, refs) =>
+  Promise.resolve(new Map(refs.map((ref) => [referenceKeyOf(ref), { missing: true, label: null }])));
 
 const isDraftWriter = (by: ContentWriter): boolean => by.credential !== 'session';
 
@@ -321,6 +357,7 @@ export function createAppsService({
   languageExists,
   engineExists,
   projectReferences,
+  matchReferences = noMatches,
   validators = createValidatorCache(),
   now = () => new Date(),
   generateId = randomUUID,
@@ -1302,6 +1339,80 @@ export function createAppsService({
       if (outcome === 'not-found') throw new NotFoundError(`Content ${contentId} has no version ${versionId}`);
       if (outcome === 'not-pending') throw notPending(versionId);
       return draftSummaryView(app, await revisionsOf(appId), outcome);
+    },
+
+    createLanguageVersion: async (appId, contentId, { langCode, name, schemaRevision, dryRun = false, choices = [] }, by, base) => {
+      // A proposed document is not a document of the app (Git Issue #120): it has no version to copy.
+      if (await proposalOf(appId, contentId)) throw contentNotFound(contentId);
+      const source = await findContent(appId, contentId);
+      const app = await findApp(appId);
+      if (langCode === source.langCode) {
+        const message = `The target language must differ from the source document's language "${source.langCode}"`;
+        throw new ValidationError(message, [{ path: ['langCode'], message }]);
+      }
+      if (!(await languageExists(langCode))) throw unknownLanguage(langCode);
+      const target = await targetOf(app, schemaRevision);
+      // A legacy app has no schema version, so no version to copy.
+      if (!target) throw versionMissing(contentId, schemaRevision ?? 0);
+      const live = await repository.liveContentVersion(contentId, target.id);
+      if (!live) throw versionMissing(contentId, target.revision);
+
+      // Fill each reference: the caller's choice first, else the target language's match.
+      const refs = collectReferences(target.definition, live.data);
+      const chosen = new Map(choices.map((c) => [referenceKeyOf({ type: c.type, id: c.sourceId }), c.targetId]));
+      const toMatch = [...new Map(refs.filter((r) => !chosen.has(referenceKeyOf(r))).map((r) => [referenceKeyOf(r), { type: r.type, id: r.id }])).values()];
+      const matched = toMatch.length === 0 ? new Map<string, ReferenceMatch>() : await matchReferences(source.langCode, langCode, toMatch);
+      const replacements: { path: string; value: unknown }[] = [];
+      const missing: MissingReference[] = [];
+      for (const ref of refs) {
+        const key = referenceKeyOf(ref);
+        const match = matched.get(key);
+        const targetId = chosen.get(key) ?? (match && 'id' in match ? match.id : undefined);
+        if (targetId === undefined) missing.push({ path: ref.path, type: ref.type, sourceId: ref.id, label: match && 'label' in match ? match.label : null });
+        else replacements.push({ path: ref.path, value: { type: ref.type, id: targetId } });
+      }
+      const targetName = name ?? source.name;
+      const resultOf = (content: AppContent | null): LanguageVersionResult => ({
+        sourceContentId: contentId,
+        sourceVersionId: live.id,
+        langCode,
+        name: targetName,
+        schemaRevision: target.revision,
+        schemaVersion: target.schemaVersion,
+        references: refs.length,
+        filled: replacements.length,
+        missing,
+        missingByType: Object.fromEntries(REFERENCE_KINDS.map((kind) => [kind, missing.filter((m) => m.type === kind).length])) as Record<ReferenceKind, number>,
+        ready: missing.length === 0,
+        dryRun,
+        content,
+      });
+      if (missing.length > 0) return resultOf(null);
+
+      // Checked as any save is, in the target language (a wrong choice is refused here).
+      const filled = replaceAt(live.data, replacements);
+      validateAgainst(target, filled);
+      const resolution = await resolve(target, filled, langCode, base);
+      if (dryRun) return resultOf(null);
+
+      // Always a draft (decided 11 Dec 2026): of the target language's document of that name, else a proposed one.
+      const at = now();
+      const existing = (await repository.listContents(appId, langCode)).find((c) => c.name === targetName);
+      if (existing) {
+        const row = await findContent(appId, existing.id);
+        const basedOn = (await repository.liveContentVersion(row.id, target.id))?.id ?? null;
+        const { version } = newVersion(row, target, filled, resolution, basedOn, at, by.email);
+        version.source = 'generated';
+        return resultOf(await draftWritten(app, row, version, base));
+      }
+      const proposal = (await repository.listProposals(appId, langCode)).find((d) => d.name === targetName);
+      const { version } = newVersion({ id: proposal?.contentId ?? generateId(), appId }, target, filled, resolution, null, at, by.email);
+      version.source = 'generated';
+      const stored = await repository.insertDraft({ ...draftOf(version), name: targetName, langCode });
+      if (stored === 'no-app' || stored === 'not-found') throw appNotFound(appId);
+      if (stored === 'no-language') throw unknownLanguage(langCode);
+      if (stored === 'taken') throw contentNameTaken(targetName, langCode);
+      return resultOf(await proposalWritten(app, stored, base));
     },
 
     publicDocument: async (contentId) => {

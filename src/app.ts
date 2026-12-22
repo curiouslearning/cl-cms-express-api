@@ -47,6 +47,7 @@ import {
   libraryModule,
   libraryReferenceProjector,
   libraryTools,
+  matchReferencesByKey,
   PUBLIC_SENTENCE_AUDIO_PATH,
   PUBLIC_SYLLABLE_AUDIO_PATH,
   type LibraryAssetRecord,
@@ -484,6 +485,11 @@ export function buildCms({
     // Spec 040: only initialized engines can hold a gameplay data schema.
     engineExists: async (slug) => (await repos.engines.findBySlug(slug)) !== undefined,
     projectReferences: referenceProjector(phonics.projectReferences, library.projectReferences),
+    // Git Issue #55: a language version's references, matched by library key; sounds through phonics' rows.
+    matchReferences: matchReferencesByKey(repos.library, {
+      find: (id) => repos.phonics.findSound(id),
+      ofGraphemes: (graphemeIds) => repos.phonics.listSounds(graphemeIds),
+    }),
     publicApiBase,
   });
   // CLT-158: the gameplay data tools, on the services the REST routes use (PIN P9), with the read limit (PIN P2).

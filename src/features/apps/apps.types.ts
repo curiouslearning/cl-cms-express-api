@@ -103,8 +103,11 @@ export interface ContentVersionSummary {
   contentId: string;
   schemaRevision: number;
   schemaVersion: string;
-  /** `accepted`: stored from a draft a signed-in editor accepted (`basedOnVersionId` is the draft). */
-  source: 'editor' | 're-resolve' | 'adopted' | 'accepted';
+  /**
+   * `accepted`: stored from a draft a signed-in editor accepted (`basedOnVersionId` is the draft). `generated`: a draft
+   * filled from another language's document and the library (Git Issue #55).
+   */
+  source: 'editor' | 're-resolve' | 'adopted' | 'accepted' | 'generated';
   basedOnVersionId: string | null;
   createdAt: string;
   createdBy: string;
@@ -144,6 +147,41 @@ export interface AppContent extends AppContentSummary {
   outdatedReferences: OutdatedReference[];
   createdBy: string;
   updatedBy: string;
+}
+
+/** A reference a language version could not fill (Git Issue #55). */
+export interface MissingReference {
+  /** JSON Pointer of the reference in the document. */
+  path: string;
+  type: ReferenceKind;
+  /** The source language's item. */
+  sourceId: string;
+  /** Its text (a sound: its letter and phoneme); null when the source library no longer has it. */
+  label: string | null;
+}
+
+/** The answer of a language version (Git Issue #55): what was filled and what is missing, and the stored draft. */
+export interface LanguageVersionResult {
+  sourceContentId: string;
+  /** The source's live version that was copied. */
+  sourceVersionId: string;
+  langCode: string;
+  /** The target document's name. */
+  name: string;
+  schemaRevision: number;
+  schemaVersion: string;
+  /** References in the document, and how many were filled (matched or chosen). */
+  references: number;
+  filled: number;
+  /** In document order. */
+  missing: MissingReference[];
+  /** Missing references per kind, every kind present. */
+  missingByType: Record<ReferenceKind, number>;
+  /** Nothing is missing. */
+  ready: boolean;
+  dryRun: boolean;
+  /** The target document with its new pending draft shown; null when nothing was stored. */
+  content: AppContent | null;
 }
 
 /** A copy of a content version's document checked against a target schema revision; nothing is stored. */

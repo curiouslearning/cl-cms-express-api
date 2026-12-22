@@ -9,7 +9,7 @@ writes its scenarios first and sees them fail, then implements. One commit per t
   `sounds` port), exported from the library's `index.ts` (T002 wires it in `src/app.ts`). Scenarios
   in `library.match.service.feature` (a same-key match per kind, a sound through its letter and phoneme, no target,
   a retired target, no source row, a source row of another language).
-- [ ] T002 [US1] [US2] [US3] Generation rules: `createLanguageVersion` in `apps.service.ts` with the
+- [X] T002 [US1] [US2] [US3] Generation rules: `createLanguageVersion` in `apps.service.ts` with the
   `matchReferences` port, its input (`apps.validation.ts`) and answer (`apps.types.ts`), `generated` in the draft
   sources, the port wired in `src/app.ts`. Scenarios in `apps.language-version.service.feature` (all filled: a
   proposed document's pending draft with the target items, created by the caller, for a session too; an existing
