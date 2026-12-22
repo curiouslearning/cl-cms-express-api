@@ -37,7 +37,7 @@ const definition: Definition = {
 } as unknown as Definition;
 
 /** The fake library: "<lang>:<text>" → id, and back. French has no "sun". */
-const ITEMS = ['en:a', 'en:cat', 'en:dog', 'en:sun', 'fr:a', 'fr:cat', 'fr:dog'];
+const ITEMS = ['en:a', 'en:cat', 'en:dog', 'en:sun', 'en:bat', 'fr:a', 'fr:cat', 'fr:dog', 'fr:bat', 'fr:bat-2'];
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let repository: AppsRepository;
@@ -107,14 +107,27 @@ const steps: StepDefinitions = ({ given, when, then }) => {
           }),
         ),
       );
-    const matchReferences = (from: string, to: string, refs: readonly { type: string; id: string }[]): Promise<Map<string, ReferenceMatch>> =>
+    /** By text; a text the target also has with "-2" needs a choice between the two. */
+    const matchReferences = (
+      from: string,
+      to: string,
+      refs: readonly { type: string; id: string }[],
+      choices: ReadonlyMap<string, string>,
+    ): Promise<Map<string, ReferenceMatch>> =>
       Promise.resolve(
         new Map(
           refs.map((r): [string, ReferenceMatch] => {
+            const key = `${r.type}:${r.id}`;
             const item = names.get(r.id);
             const text = item?.startsWith(`${from}:`) ? item.slice(from.length + 1) : undefined;
+            const chosen = choices.get(key);
+            if (chosen !== undefined) return [key, { id: chosen, label: text ?? null, targetLabel: names.get(chosen)?.split(':')[1] ?? null, chosen: true }];
             const target = text === undefined ? undefined : ids.get(`${to}:${text}`);
-            return [`${r.type}:${r.id}`, target ? { id: target } : { missing: true, label: text ?? null }];
+            const other = text === undefined ? undefined : ids.get(`${to}:${text}-2`);
+            if (text !== undefined && target && other) {
+              return [key, { choose: true, label: text, candidates: [{ id: target, label: text }, { id: other, label: `${text}-2` }] }];
+            }
+            return [key, target && text !== undefined ? { id: target, label: text, targetLabel: text, chosen: false } : { missing: true, label: text ?? null }];
           }),
         ),
       );
@@ -238,6 +251,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       return `${m.path} ${m.type} ${m.label ?? ''}`;
     });
     expect(missing).toEqual(expected.split(', '));
+  });
+
+  then(/^the filled references should be "(.*)"$/, (expected: string) => {
+    const filled = result().matched.map((m) => {
+      expect([m.sourceId, m.targetId]).toEqual([idOf(`en:${m.label ?? ''}`), idOf(`fr:${m.targetLabel ?? ''}`)]);
+      return `${m.path} ${m.type} ${m.label ?? ''} → ${m.targetLabel ?? ''}${m.chosen ? ' (chosen)' : ''}`;
+    });
+    expect(filled).toEqual(expected.split(', '));
+  });
+
+  then(/^the references needing a choice should be "(.*)"$/, (expected: string) => {
+    const needs = result().needsChoice.map((c) => `${c.path} ${c.type} ${c.label} among ${c.candidates.map((x) => names.get(x.id) ?? '').join(', ')}`);
+    expect(needs).toEqual([expected]);
   });
 
   then(/^the missing count per kind should be (.*)$/, (expected: string) => {

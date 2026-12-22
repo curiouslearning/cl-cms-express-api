@@ -53,8 +53,10 @@ import type {
   ContentVersionSummary,
   DraftContentVersion,
   EngineAppSchema,
+  ChoiceNeeded,
   LanguageVersionResult,
   LiveContentVersion,
+  MatchedReference,
   MissingReference,
   OutdatedReference,
   PreparedContentVersion,
@@ -189,16 +191,33 @@ export interface AppsService {
  */
 export type ContentWriter = Pick<CurrentUser, 'email' | 'credential'>;
 
-/** A reference's item in the target language, or missing with the source item's text (Git Issue #55). */
-export type ReferenceMatch = { id: string } | { missing: true; label: string | null };
-/** The match port: references of language `from`, keyed by `referenceKeyOf`, matched in language `to`. */
+/**
+ * A reference in the target language (Git Issue #55): filled (matched by key, or the caller's choice) with both texts;
+ * missing, with the source item's text; or needing a choice among candidates.
+ */
+export type ReferenceMatch =
+  | { id: string; label: string | null; targetLabel: string | null; chosen: boolean }
+  | { missing: true; label: string | null }
+  | { choose: true; label: string; candidates: { id: string; label: string }[] };
+/**
+ * The match port: references of language `from`, keyed by `referenceKeyOf`, matched in language `to`; `choices` (keyed
+ * the same) are taken as given.
+ */
 export type MatchReferences = (
   from: string,
   to: string,
   refs: readonly { type: ReferenceKind; id: string }[],
+  choices: ReadonlyMap<string, string>,
 ) => Promise<Map<string, ReferenceMatch>>;
-const noMatches: MatchReferences = (_from, _to, refs) =>
-  Promise.resolve(new Map(refs.map((ref) => [referenceKeyOf(ref), { missing: true, label: null }])));
+const noMatches: MatchReferences = (_from, _to, refs, choices) =>
+  Promise.resolve(
+    new Map(
+      refs.map((ref): [string, ReferenceMatch] => {
+        const chosen = choices.get(referenceKeyOf(ref));
+        return [referenceKeyOf(ref), chosen === undefined ? { missing: true, label: null } : { id: chosen, label: null, targetLabel: null, chosen: true }];
+      }),
+    ),
+  );
 
 const isDraftWriter = (by: ContentWriter): boolean => by.credential !== 'session';
 
@@ -1357,19 +1376,24 @@ export function createAppsService({
       const live = await repository.liveContentVersion(contentId, target.id);
       if (!live) throw versionMissing(contentId, target.revision);
 
-      // Fill each reference: the caller's choice first, else the target language's match.
+      // Fill each reference: the caller's choice first, else the target language's match (never through a key with a
+      // collision suffix, which needs a choice).
       const refs = collectReferences(target.definition, live.data);
       const chosen = new Map(choices.map((c) => [referenceKeyOf({ type: c.type, id: c.sourceId }), c.targetId]));
-      const toMatch = [...new Map(refs.filter((r) => !chosen.has(referenceKeyOf(r))).map((r) => [referenceKeyOf(r), { type: r.type, id: r.id }])).values()];
-      const matched = toMatch.length === 0 ? new Map<string, ReferenceMatch>() : await matchReferences(source.langCode, langCode, toMatch);
+      const toMatch = [...new Map(refs.map((r) => [referenceKeyOf(r), { type: r.type, id: r.id }])).values()];
+      const matches = toMatch.length === 0 ? new Map<string, ReferenceMatch>() : await matchReferences(source.langCode, langCode, toMatch, chosen);
       const replacements: { path: string; value: unknown }[] = [];
+      const matched: MatchedReference[] = [];
       const missing: MissingReference[] = [];
+      const needsChoice: ChoiceNeeded[] = [];
       for (const ref of refs) {
-        const key = referenceKeyOf(ref);
-        const match = matched.get(key);
-        const targetId = chosen.get(key) ?? (match && 'id' in match ? match.id : undefined);
-        if (targetId === undefined) missing.push({ path: ref.path, type: ref.type, sourceId: ref.id, label: match && 'label' in match ? match.label : null });
-        else replacements.push({ path: ref.path, value: { type: ref.type, id: targetId } });
+        const match = matches.get(referenceKeyOf(ref)) ?? { missing: true, label: null };
+        const at = { path: ref.path, type: ref.type, sourceId: ref.id };
+        if ('id' in match) {
+          matched.push({ ...at, targetId: match.id, label: match.label, targetLabel: match.targetLabel, chosen: match.chosen });
+          replacements.push({ path: ref.path, value: { type: ref.type, id: match.id } });
+        } else if ('choose' in match) needsChoice.push({ ...at, label: match.label, candidates: match.candidates });
+        else missing.push({ ...at, label: match.label });
       }
       const targetName = name ?? source.name;
       const resultOf = (content: AppContent | null): LanguageVersionResult => ({
@@ -1380,14 +1404,16 @@ export function createAppsService({
         schemaRevision: target.revision,
         schemaVersion: target.schemaVersion,
         references: refs.length,
-        filled: replacements.length,
+        filled: matched.length,
+        matched,
         missing,
         missingByType: Object.fromEntries(REFERENCE_KINDS.map((kind) => [kind, missing.filter((m) => m.type === kind).length])) as Record<ReferenceKind, number>,
-        ready: missing.length === 0,
+        needsChoice,
+        ready: missing.length === 0 && needsChoice.length === 0,
         dryRun,
         content,
       });
-      if (missing.length > 0) return resultOf(null);
+      if (missing.length > 0 || needsChoice.length > 0) return resultOf(null);
 
       // Checked as any save is, in the target language (a wrong choice is refused here).
       const filled = replaceAt(live.data, replacements);

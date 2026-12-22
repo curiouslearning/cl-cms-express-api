@@ -61,18 +61,30 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     ids.set(alias, id);
   });
 
-  when(/^I match "(.*)" from "(.*)" to "(.*)"$/, async (list: string, from: string, to: string) => {
+  when(/^I match "([^"]*)" from "([^"]*)" to "([^"]*)"(?: choosing "([^"]*)" for "([^"]*)")?$/, async (list: string, from: string, to: string, chosen?: string, item?: string) => {
     const match = matchReferencesByKey(registry.repository, {
       ofGraphemes: (graphemeIds) => {
         soundReads += 1;
         return Promise.resolve(sounds.filter((s) => graphemeIds.includes(s.graphemeId)));
       },
     });
-    matched = await match(from, to, refsOf(list) as Parameters<typeof match>[2]);
+    const choices = new Map<string, string>();
+    const [ref] = item === undefined ? [] : refsOf(item);
+    if (ref && chosen !== undefined) choices.set(`${ref.type}:${ref.id}`, idOf(chosen));
+    matched = await match(from, to, refsOf(list) as Parameters<typeof match>[2], choices);
   });
 
   then(/^"(.*)" should match "(.*)"$/, (item: string, target: string) => {
-    expect(matchOf(item)).toEqual({ id: idOf(target) });
+    expect(matchOf(item)).toEqual(expect.objectContaining({ id: idOf(target), chosen: false }));
+  });
+
+  then(/^"(.*)" should be (filled with|chosen as) "(.*)" from "(.*)" to "(.*)"$/, (item: string, how: string, target: string, label: string, targetLabel: string) => {
+    expect(matchOf(item)).toEqual({ id: idOf(target), label, targetLabel, chosen: how === 'chosen as' });
+  });
+
+  then(/^"(.*)" should need a choice for "(.*)" among "(.*)"$/, (item: string, label: string, candidates: string) => {
+    const found = matchOf(item);
+    expect(found).toEqual({ choose: true, label, candidates: candidates.split(', ').map((alias) => ({ id: idOf(alias), label: expect.any(String) as string })) });
   });
 
   then(/^"(.*)" should be missing with the label "(.*)"$/, (item: string, label: string) => {

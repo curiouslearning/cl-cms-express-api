@@ -46,7 +46,7 @@ Each finding: its scenarios first and seen failing, then the code, one commit.
   sound; the sounds port is `ofGraphemes` only. Scenario in `library.match.service.feature`.
 - [X] T010 [F4, low] A sound's text strips the slashes its phoneme may have (`c /k/`, never `c //k//`). Scenario in
   `library.match.service.feature`.
-- [ ] T011 [F1, medium] `matched[]` (both texts) and `needsChoice[]` (a collision suffix on either side, or a slug
+- [X] T011 [F1, medium] `matched[]` (both texts) and `needsChoice[]` (a collision suffix on either side, or a slug
   several target items share, with the candidates) in the match, the service, OpenAPI, the MCP tool and
   `docs/mcp-tools.md`. Scenarios in `library.match.service.feature` and `apps.language-version.service.feature`.
 - [ ] T012 [F2, medium] `pendingDraft` on every answer and `supersededDraftId` on a stored one; OpenAPI and the MCP

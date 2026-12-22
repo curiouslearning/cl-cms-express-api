@@ -3,7 +3,10 @@ Feature: Match a library reference in another language by its library key (Git I
   or sentence matches the target item of the same type whose library key has the same slug (the key is assigned once
   from the text and never rewritten, so a word seeded from English and then translated keeps it). A sound matches the
   target sound of the same-key letter and the same-key phoneme. Anything else is missing, with the source item's
-  text when there is one. Through the mock library registry and a fake store of sounds.
+  text when there is one. A key with a collision suffix (`-2`, `-3`, … given by creation order) on either side, or a
+  slug several target items share, is not matched by itself: it needs a choice among the candidates, and only the
+  caller's choice fills it. A filled reference carries both texts, so a reviewer can check the pairing. Through the
+  mock library registry and a fake store of sounds.
 
   Scenario Outline: A <type> matches the <type> of the same key in the target language
     Given the <type> "<text>" in "en" as "source"
@@ -85,3 +88,52 @@ Feature: Match a library reference in another language by its library key (Git I
     Then "sound a-a" should match "fr-a-a"
     And "sound b-b" should match "fr-b-b"
     And the sounds should have been read 2 times
+
+  Scenario: A match carries the source item's text and the target item's text, for a reviewer to check the pairing
+    Given the word "cat" in "en" as "cat"
+    And the word "cat" in "fr" as "chat"
+    And "chat" is reworded to "chat (animal)"
+    When I match "word cat" from "en" to "fr"
+    Then "word cat" should be filled with "chat" from "cat" to "chat (animal)"
+
+  Scenario: A source key with a collision suffix is not matched by itself: it needs a choice
+    Given the word "bat" in "en" as "bat-animal"
+    And the word "bat" in "en" as "bat-sport"
+    And the word "bat" in "fr" as "chauve-souris"
+    When I match "word bat-animal, word bat-sport" from "en" to "fr"
+    Then "word bat-animal" should match "chauve-souris"
+    And "word bat-sport" should need a choice for "bat" among "chauve-souris"
+
+  Scenario: Several target items of the slug need a choice, even for a source key without a suffix
+    Given the word "bat" in "en" as "bat"
+    And the word "bat" in "fr" as "chauve-souris"
+    And the word "bat" in "fr" as "batte"
+    When I match "word bat" from "en" to "fr"
+    Then "word bat" should need a choice for "bat" among "chauve-souris, batte"
+
+  Scenario: A target found only through a suffixed key needs a choice
+    Given the word "cat" in "en" as "cat"
+    And the word "cat" in "fr" as "old"
+    And the word "cat" in "fr" as "chat"
+    And "old" is deleted
+    When I match "word cat" from "en" to "fr"
+    Then "word cat" should need a choice for "cat" among "chat"
+
+  Scenario: A sound whose target letter has a collision needs a choice among the target sounds
+    Given the grapheme "a" in "en" as "a"
+    And the phoneme "a" in "en" as "/a/"
+    And the sound "a-a" of "a" with "/a/"
+    And the grapheme "a" in "fr" as "fr-a"
+    And the grapheme "a" in "fr" as "fr-a2"
+    And the phoneme "a" in "fr" as "fr-/a/"
+    And the sound "fr-a2-a" of "fr-a2" with "fr-/a/"
+    And the sound "fr-a-a" of "fr-a" with "fr-/a/"
+    When I match "sound a-a" from "en" to "fr"
+    Then "sound a-a" should need a choice for "a /a/" among "fr-a-a, fr-a2-a"
+
+  Scenario: The caller's choice is taken as given, with both texts
+    Given the word "bat" in "en" as "bat-animal"
+    And the word "bat" in "en" as "bat-sport"
+    And the word "batte" in "fr" as "batte"
+    When I match "word bat-sport" from "en" to "fr" choosing "batte" for "word bat-sport"
+    Then "word bat-sport" should be chosen as "batte" from "bat" to "batte"

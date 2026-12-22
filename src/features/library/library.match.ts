@@ -1,7 +1,8 @@
 // Matching a gameplay document's references in another language's library (Git Issue #55, R-57), for the apps
 // feature's language versions (a port wired in src/app.ts). The match is the library's own identity, the stable key:
 // a target item matches when it has the source item's type and key slug. Sounds have no key: they match through their
-// letter and phoneme.
+// letter and phoneme. A key with a collision suffix (`-2`, `-3`, … given by creation order) on either side, or a slug
+// several target items share, is never matched by itself: it needs the caller's choice among the candidates.
 import type { LibraryAssetRecord, LibraryRepository } from './library.repository';
 
 /** The reference kinds of gameplay documents (the apps feature's `REFERENCE_KINDS`). */
@@ -19,19 +20,49 @@ export interface SoundsPort {
   ofGraphemes: (graphemeIds: readonly string[]) => Promise<SoundRow[]>;
 }
 
-/** The target item of one reference, or missing with the source item's text (null when the source is unknown). */
-export type ReferenceMatch = { id: string } | { missing: true; label: string | null };
+/** A target item a caller may choose, with its text (a sound: its letter and phoneme). */
+export interface MatchCandidate {
+  id: string;
+  label: string;
+}
 
-/** Live registry rows of one language, by id and by key. */
+/**
+ * One reference in the target language: filled (matched by key, or chosen by the caller) with both texts; missing,
+ * with the source item's text (null when the source is unknown); or needing a choice among candidates.
+ */
+export type ReferenceMatch =
+  | { id: string; label: string | null; targetLabel: string | null; chosen: boolean }
+  | { missing: true; label: string | null }
+  | { choose: true; label: string; candidates: MatchCandidate[] };
+
+/** Live registry rows of one language, by id and by type and slug without its collision suffix. */
 interface Registry {
   byId: Map<string, LibraryAssetRecord>;
-  byKey: Map<string, LibraryAssetRecord>;
+  byBase: Map<string, LibraryAssetRecord[]>;
 }
+
+/** A collision suffix: `-2`, `-3`, … (`candidateKey` never gives `-1`). */
+const SUFFIX = /-(?:[2-9]|[1-9]\d+)$/u;
+
+/** The slug of a row's key (`cat-2` for `en.word.cat-2`); undefined when the key is not of its language and type. */
+const slugOf = (row: LibraryAssetRecord): string | undefined => {
+  const prefix = `${row.languageCode}.${row.assetType}.`;
+  return row.key.startsWith(prefix) ? row.key.slice(prefix.length) : undefined;
+};
+const baseKey = (type: string, slug: string): string => `${type}.${slug.replace(SUFFIX, '')}`;
 
 // Retired rows are dropped in memory, as the library's read service does (a live-only query is a follow-up).
 const registryOf = async (repository: Pick<LibraryRepository, 'listAssets'>, languageCode: string): Promise<Registry> => {
   const live = (await repository.listAssets(languageCode)).filter((row) => row.retiredAt === null);
-  return { byId: new Map(live.map((row) => [row.id, row])), byKey: new Map(live.map((row) => [row.key, row])) };
+  const byBase = new Map<string, LibraryAssetRecord[]>();
+  for (const row of live) {
+    const slug = slugOf(row);
+    if (slug === undefined) continue;
+    const key = baseKey(row.assetType, slug);
+    byBase.set(key, [...(byBase.get(key) ?? []), row]);
+  }
+  for (const rows of byBase.values()) rows.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  return { byId: new Map(live.map((row) => [row.id, row])), byBase };
 };
 
 /** The live letters of a registry. */
@@ -40,52 +71,95 @@ const lettersOf = (registry: Registry): string[] => [...registry.byId.values()].
 /** A phoneme's text without the slashes it may be written between (`/k/` → `k`). */
 const bare = (text: string): string => text.replace(/^\/+|\/+$/gu, '');
 
+/** The source row of a reference, its target candidates (same type and slug base) and the one taken by itself. */
+interface Lookup {
+  from?: LibraryAssetRecord;
+  candidates: LibraryAssetRecord[];
+  to?: LibraryAssetRecord;
+}
+
 /**
- * Matches references of language `from` in language `to`, keyed `type:id`. Each language's live registry is read
- * once and, when a sound is referenced, each language's sounds once (by its live letters).
+ * Matches references of language `from` in language `to`, keyed `type:id`; `choices` (keyed the same) are taken as
+ * given. Each language's live registry is read once and, when a sound is referenced, each language's sounds once (by
+ * its live letters).
  */
 export const matchReferencesByKey =
   (repository: Pick<LibraryRepository, 'listAssets'>, sounds: SoundsPort) =>
-  async (from: string, to: string, refs: readonly { type: MatchedKind; id: string }[]): Promise<Map<string, ReferenceMatch>> => {
+  async (
+    from: string,
+    to: string,
+    refs: readonly { type: MatchedKind; id: string }[],
+    choices: ReadonlyMap<string, string> = new Map(),
+  ): Promise<Map<string, ReferenceMatch>> => {
     const out = new Map<string, ReferenceMatch>();
     if (refs.length === 0) return out;
     const [source, target] = await Promise.all([registryOf(repository, from), registryOf(repository, to)]);
     const [sourceSounds, targetSounds] = refs.some((ref) => ref.type === 'sound')
       ? await Promise.all([sounds.ofGraphemes(lettersOf(source)), sounds.ofGraphemes(lettersOf(target))])
       : [[], []];
-    const soundById = new Map(sourceSounds.map((s) => [s.id, s]));
+    const sourceSound = new Map(sourceSounds.map((s) => [s.id, s]));
+    const targetSound = new Map(targetSounds.map((s) => [s.id, s]));
 
-    /** The source row of a type and its target row of the same slug (undefined when there is none). */
-    const pair = (type: string, id: string): { from?: LibraryAssetRecord; to?: LibraryAssetRecord | undefined } => {
+    const lookup = (type: string, id: string): Lookup => {
       const row = source.byId.get(id);
-      if (row?.assetType !== type) return {};
-      const prefix = `${from}.${type}.`;
-      if (!row.key.startsWith(prefix)) return { from: row };
-      return { from: row, to: target.byKey.get(`${to}.${type}.${row.key.slice(prefix.length)}`) };
+      if (row?.assetType !== type) return { candidates: [] };
+      const slug = slugOf(row);
+      if (slug === undefined) return { from: row, candidates: [] };
+      const candidates = target.byBase.get(baseKey(type, slug)) ?? [];
+      const [only] = candidates;
+      const taken = !SUFFIX.test(slug) && candidates.length === 1 && only !== undefined && slugOf(only) === slug ? only : undefined;
+      return taken ? { from: row, candidates, to: taken } : { from: row, candidates };
     };
 
+    /** A sound's text: its letter and its phoneme between slashes. */
+    const said = (letter: LibraryAssetRecord, phoneme: LibraryAssetRecord): string => `${letter.text} /${bare(phoneme.text)}/`;
+    const soundLabel = (registry: Registry, sound: SoundRow | undefined): string | null => {
+      const letter = sound && registry.byId.get(sound.graphemeId);
+      const phoneme = sound && registry.byId.get(sound.phonemeId);
+      return letter && phoneme ? said(letter, phoneme) : null;
+    };
+    const textOf = (type: string, id: string, registry: Registry, soundsById: Map<string, SoundRow>): string | null =>
+      type === 'sound' ? soundLabel(registry, soundsById.get(id)) : (registry.byId.get(id)?.text ?? null);
+
     const matchSound = (id: string): ReferenceMatch => {
-      const sound = soundById.get(id);
-      const letter = sound && pair('grapheme', sound.graphemeId);
-      const phoneme = sound && pair('phoneme', sound.phonemeId);
+      const sound = sourceSound.get(id);
+      const letter = sound ? lookup('grapheme', sound.graphemeId) : undefined;
+      const phoneme = sound ? lookup('phoneme', sound.phonemeId) : undefined;
       if (!letter?.from || !phoneme?.from) return { missing: true, label: null };
-      const label = `${letter.from.text} /${bare(phoneme.from.text)}/`;
-      const targetLetter = letter.to;
-      const targetPhoneme = phoneme.to;
-      if (!targetLetter || !targetPhoneme) return { missing: true, label };
-      const found = targetSounds.find((s) => s.graphemeId === targetLetter.id && s.phonemeId === targetPhoneme.id);
-      return found ? { id: found.id } : { missing: true, label };
+      const label = said(letter.from, phoneme.from);
+      const letters = new Set(letter.candidates.map((row) => row.id));
+      const phonemes = new Set(phoneme.candidates.map((row) => row.id));
+      const candidates = targetSounds.filter((s) => letters.has(s.graphemeId) && phonemes.has(s.phonemeId));
+      const toLetter = letter.to;
+      const toPhoneme = phoneme.to;
+      if (toLetter && toPhoneme) {
+        const found = candidates.find((s) => s.graphemeId === toLetter.id && s.phonemeId === toPhoneme.id);
+        if (found) return { id: found.id, label, targetLabel: soundLabel(target, found), chosen: false };
+        return { missing: true, label };
+      }
+      if (candidates.length === 0) return { missing: true, label };
+      const keyed = candidates.map((s) => ({ s, key: `${target.byId.get(s.graphemeId)?.key ?? ''} ${target.byId.get(s.phonemeId)?.key ?? ''}` }));
+      keyed.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+      return { choose: true, label, candidates: keyed.map(({ s }) => ({ id: s.id, label: soundLabel(target, s) ?? '' })) };
+    };
+
+    const matchPlain = (type: string, id: string): ReferenceMatch => {
+      const { from: row, candidates, to: match } = lookup(type, id);
+      if (!row) return { missing: true, label: null };
+      if (match) return { id: match.id, label: row.text, targetLabel: match.text, chosen: false };
+      if (candidates.length === 0) return { missing: true, label: row.text };
+      return { choose: true, label: row.text, candidates: candidates.map((c) => ({ id: c.id, label: c.text })) };
     };
 
     for (const { type, id } of refs) {
       const key = `${type}:${id}`;
       if (out.has(key)) continue;
-      if (type === 'sound') {
-        out.set(key, matchSound(id));
+      const chosen = choices.get(key);
+      if (chosen !== undefined) {
+        out.set(key, { id: chosen, label: textOf(type, id, source, sourceSound), targetLabel: textOf(type, chosen, target, targetSound), chosen: true });
         continue;
       }
-      const { from: row, to: match } = pair(type, id);
-      out.set(key, match ? { id: match.id } : { missing: true, label: row?.text ?? null });
+      out.set(key, type === 'sound' ? matchSound(id) : matchPlain(type, id));
     }
     return out;
   };

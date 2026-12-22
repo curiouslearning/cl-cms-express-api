@@ -160,6 +160,33 @@ export interface MissingReference {
   label: string | null;
 }
 
+/** A reference a language version filled (Git Issue #55), with both texts so a reviewer can check the pairing. */
+export interface MatchedReference {
+  path: string;
+  type: ReferenceKind;
+  sourceId: string;
+  targetId: string;
+  /** The source item's text (a sound: its letter and phoneme); null when the library no longer has it. */
+  label: string | null;
+  /** The target item's text; null when the target library does not have it (a wrong choice, refused when checked). */
+  targetLabel: string | null;
+  /** Filled by the caller's choice rather than matched by key. */
+  chosen: boolean;
+}
+
+/**
+ * A reference only a choice can fill (Git Issue #55): its key has a collision suffix (`-2`, `-3`, …) on either side,
+ * or several target items share its slug, so a match by key could be the wrong item.
+ */
+export interface ChoiceNeeded {
+  path: string;
+  type: ReferenceKind;
+  sourceId: string;
+  label: string;
+  /** The target items it could be, with their texts, by key. */
+  candidates: { id: string; label: string }[];
+}
+
 /** The answer of a language version (Git Issue #55): what was filled and what is missing, and the stored draft. */
 export interface LanguageVersionResult {
   sourceContentId: string;
@@ -173,11 +200,15 @@ export interface LanguageVersionResult {
   /** References in the document, and how many were filled (matched or chosen). */
   references: number;
   filled: number;
+  /** The filled references, in document order. */
+  matched: MatchedReference[];
   /** In document order. */
   missing: MissingReference[];
   /** Missing references per kind, every kind present. */
   missingByType: Record<ReferenceKind, number>;
-  /** Nothing is missing. */
+  /** The references that need a choice, in document order. */
+  needsChoice: ChoiceNeeded[];
+  /** Nothing is missing and nothing needs a choice. */
   ready: boolean;
   dryRun: boolean;
   /** The target document with its new pending draft shown; null when nothing was stored. */

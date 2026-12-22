@@ -936,7 +936,10 @@ reference with the target language's item of the same library key (`fr.word.cat`
 target sound of the same-key letter and phoneme), or with the item `choices` names for that source item
 (`{ type, sourceId, targetId }`, for every reference to it). When a reference cannot be filled, nothing is stored:
 `missing` lists each one (`path`, `type`, `sourceId`, `label`: the source item's text) and `missingByType` counts them
-per kind. When everything is filled and `dryRun` is not true, the filled document is checked like any save
+per kind. A key with a collision suffix (`-2`, `-3`, …) on either side, or a slug several target items share, is never
+matched by itself: `needsChoice` lists the reference with its `candidates` (`id`, `label`), and only a choice fills it.
+`matched` lists every filled reference (`path`, `type`, `sourceId`, `targetId`, `label`, `targetLabel`, `chosen`) so
+each pairing can be checked. When everything is filled and `dryRun` is not true, the filled document is checked like any save
 (`VALIDATION` with REST's details, for example a choice of another language's item) and stored as a pending draft
 (`source: "generated"`) of the target language's document named `name` (default the source's), or of a new proposed
 document. The result is a draft for every caller; only a person signed in to the CMS accepts it. The target language

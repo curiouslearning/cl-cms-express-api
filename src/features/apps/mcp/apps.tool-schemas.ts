@@ -391,6 +391,19 @@ export const languageVersionOutputSchema = z.object({
   schemaVersion: z.string(),
   references: z.number().describe('References in the document.'),
   filled: z.number().describe('References filled from the target library or by a choice.'),
+  matched: z
+    .array(
+      z.object({
+        path: z.string(),
+        type: z.enum(REFERENCE_KINDS),
+        sourceId: z.string(),
+        targetId: z.string(),
+        label: z.string().nullable().describe('The source item\'s text.'),
+        targetLabel: z.string().nullable().describe('The target item\'s text; null when the target library does not have it.'),
+        chosen: z.boolean().describe('Filled by your choice rather than matched by key.'),
+      }),
+    )
+    .describe('Every filled reference in document order, with both texts: check each pairing.'),
   missing: z
     .array(
       z.object({
@@ -402,7 +415,18 @@ export const languageVersionOutputSchema = z.object({
     )
     .describe('Every reference that could not be filled, in document order: what the target library still needs.'),
   missingByType: z.object({ grapheme: z.number(), word: z.number(), sound: z.number(), syllable: z.number(), sentence: z.number() }),
-  ready: z.boolean().describe('Nothing is missing.'),
+  needsChoice: z
+    .array(
+      z.object({
+        path: z.string(),
+        type: z.enum(REFERENCE_KINDS),
+        sourceId: z.string(),
+        label: z.string(),
+        candidates: z.array(z.object({ id: z.string(), label: z.string() })),
+      }),
+    )
+    .describe('References a match by key could get wrong (a key with a collision suffix -2, -3, … or a slug several target items share): give a choice for each (choices), from its candidates or another item.'),
+  ready: z.boolean().describe('Nothing is missing and nothing needs a choice.'),
   dryRun: z.boolean(),
   content: contentWrittenOutputSchema.nullable().describe('The target document showing its new pending draft, without its data; null when nothing was stored.'),
 });
