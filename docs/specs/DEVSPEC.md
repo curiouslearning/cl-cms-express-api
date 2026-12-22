@@ -5,7 +5,7 @@
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
-built and deployed. Why the product exists and the requirement ids (R-01 to R-56) are in the PRD; what staff see is in
+built and deployed. Why the product exists and the requirement ids (R-01 to R-57) are in the PRD; what staff see is in
 the UISPEC; how each rule is checked is in the TESTSPEC.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the app, except where a section says so.
@@ -866,7 +866,7 @@ All list routes need `?language=`. "Editor" routes refuse contributors with 403.
   `countForLanguage`, `librarySource`, `templateWords`, `services.batch` (bulk import writer).
 - Phonics has no MCP tools of its own; its services back the library tools.
 
-## 14. Library (R-10, R-11, R-12, R-13, R-14, R-15, R-47, R-48, R-49)
+## 14. Library (R-10, R-11, R-12, R-13, R-14, R-15, R-47, R-48, R-49, R-57)
 
 Folder `src/features/library`. Mounts `/api/library`, `/api/syllables`, `/api/sentences`, `/api/ui-texts` (signed-in;
 UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (public, Git Issue #114).
@@ -932,6 +932,15 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   `countForLanguage` counts syllables, sentences and UI text; the summary counts come from the sources and include
   syllables and UI text (whose `missingAudio` is always 0).
 - Media limits and types as in section 13.2 (audio only).
+- **Match across languages** (`library.match.ts`, R-57, Git Issue #55): `matchReferencesByKey(repository, sounds)`
+  matches references of one language in another for a language version (19.3), reading each language's live registry
+  rows once. A letter, word, syllable or sentence matches the live row of the same type whose key has the source row's
+  slug (`<to>.<type>.<slug>` for `<from>.<type>.<slug>`): the key is assigned once and never rewritten, so a word or
+  sentence seeded from the template (12.2) keeps the template's slug after it is translated. A sound (no key) matches
+  the target letter's sound whose phoneme is the target phoneme, the letter and phoneme each matched by key (the
+  `sounds` port: phonics' `findSound` and `listSounds`, wired in `src/app.ts`). No match: missing, labelled with the
+  source row's text (a sound: `<letter> /<phoneme>/`); no source row of that type in the source language (unknown, of
+  another language, retired): missing with no label.
 - **Bulk import** (`library_upsert_assets`, MCP only, R-15): see section 28.5. One type per call, 1 to 500 items. A dry
   run (default) returns `{ created, changed, unchanged, conflicts, planHash }` and takes no locks. Apply needs
   `dryRun: false` and `expectedPlanHash`; it waits for the process gate (`MCP_UPSERT_CONCURRENCY` slots, FIFO, 15 s,
@@ -1183,7 +1192,7 @@ Folder `src/features/activity-library`. Mount `/api/activity-library` (signed-in
   `checkApp(app, code)`.
 - No web screen uses it at `934e6fe` (PRD R-21).
 
-## 19. Apps: schemas and gameplay data (R-22, R-23, R-24, R-25, R-56)
+## 19. Apps: schemas and gameplay data (R-22, R-23, R-24, R-25, R-56, R-57)
 
 Folder `src/features/apps`. Mounts `/api/apps` (signed-in, 5 MB JSON) and `/api/public/contents` (public, any
 origin).
@@ -1216,6 +1225,7 @@ origin).
 | GET | `/:id/contents/:contentId/versions/:versionId` | any | 200 | 404 |
 | POST | `/:id/contents/:contentId/versions/prepare` `{schemaRevision, fromVersionId?}` | editor | 200 `{ok, issues, data, basedOnVersionId}` (stores nothing) | 404; 422 `SCHEMA_REVISION_UNKNOWN`, `CONTENT_VERSION_UNKNOWN` |
 | POST | `/:id/contents/:contentId/resolve` `{schemaRevision?}` | editor | 200 | 404; 422; 409 `CONTENT_VERSION_MISSING` |
+| POST | `/:id/contents/:contentId/language-version` `{langCode, name?, schemaRevision?, dryRun?, choices?}` (Git Issue #55) | editor (session or bearer) | 201 + `Location` the draft was stored; 200 nothing stored (something missing, or a dry run) | 400 same or unknown language, bad body; 404 unknown app or document, a proposed document; 409 `CONTENT_VERSION_MISSING`; 422 `CONTENT_INVALID` |
 | PATCH | `/:id/contents/:contentId` `{name?, langCode?, data?, schemaRevision?, basedOnVersionId?}` | editor | 200 | 404; 400; 422; 409 |
 | DELETE | `/:id/contents/:contentId` | editor | 204 | 404; 403 a bearer token and a document that is not a proposed one |
 | POST | `/:id/contents/:contentId/versions/:versionId/accept` | editor, session only | 200 the content, showing its new live version | 400; 403 bearer token; 404; 409 `CONFLICT` not a pending draft; 422 `CONTENT_INVALID` |
@@ -1314,6 +1324,20 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   document and `draftStatus`, `reviewedBy`, `reviewedAt` to a version; `?draft=true` reads the pending draft. Not
   recorded in the audit log yet (section 40, Git Issue #118): `acceptDraft`, `discardDraft` and the draft-mode writes
   are where it would plug in.
+- **Language versions** (R-57, Git Issue #55, `createLanguageVersion`): the source must be a document of the app (a
+  proposed document is 404), the target language must exist and differ from the source's (400). The source's live
+  version for the revision (default active; none, or a legacy app: 409 `CONTENT_VERSION_MISSING`) is copied; each
+  reference (`collectReferences`) is filled with `choices`' target for its `type:sourceId` (up to 1000, each for every
+  reference to that item; a choice naming no reference is ignored), else the `matchReferences` port's match (14.2).
+  The answer `LanguageVersionResult`: source content and version, `langCode`, `name` (default the source's),
+  `schemaRevision`, `schemaVersion`, `references`, `filled`, `missing` (`path`, `type`, `sourceId`, `label`, in
+  document order), `missingByType` (every kind), `ready`, `dryRun`, `content`. With anything missing nothing is stored
+  (200, `content` null). Otherwise the filled document is validated and resolved in the target language as a save is
+  (422), a dry run stops there (200), and a pending draft is stored, `source: "generated"`, by the caller, for every
+  credential (a session too): of the app's document with that name in the target language (`basedOnVersionId` its
+  live version for the revision, or null; it supersedes that document's pending draft), else of the proposed
+  document with that name there (the same id), else of a new proposed document (201, `content` the document showing
+  the draft). The draft follows the draft rules above. No migration: `app_content_drafts.source` is text.
 - **References**: `{type, id}` values at reference nodes. Each is projected in the document's language through the
   `projectReferences` port, which `src/app.ts` composes by kind: phonics for graphemes, words and sounds, the library
   for syllables and sentences (section 14.2); a kind outside `REFERENCE_KINDS` is an error naming it, before either
@@ -1332,7 +1356,8 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   someone else makes in the same instant, come after the adoption (Git Issue #71).
 - Deleting an app requires no documents (proposed documents do not count, and go with it); deleting a document removes
   its versions and reference rows. No soft delete.
-- Ports: `languageExists`, `engineExists`, `projectReferences` (phonics), `fetchSchema`, `proposals` (repository). Exposes
+- Ports: `languageExists`, `engineExists`, `projectReferences` (phonics), `matchReferences` (the library's
+  `matchReferencesByKey`, Git Issue #55; without it nothing matches), `fetchSchema`, `proposals` (repository). Exposes
   `openPackage` (Git Issue #119, wired to the upload's `readSchema`),
   `references.usages`, `references.targetApps`, `references.appExists`, `references.count`, `service.engineSchema`,
   and `countReferencesIn(tx, ...)`, `countAppContentRows(tx, lang)` for other features' transactions.
@@ -1754,7 +1779,7 @@ Folder `src/features/mcp` plus each feature's `mcp/` folder. Tool reference for 
 - Each tool declares `requires`: `read`, `upload`, `edit` or `admin`. `mayCall`: `read` and `upload` for every token;
   `edit` only for an `edit` token whose capped role is an editor role; `admin` (Git Issue #113) only for an `edit`
   token whose owner's role is `admin`. So an upload token, or an edit token owned by a contributor, sees 30 tools (28
-  read, 2 upload); a user's edit token sees 58; an admin's edit token sees all 69.
+  read, 2 upload); a user's edit token sees 59; an admin's edit token sees all 70.
 - `tools/list` hides tools the token may not call. Calling a hidden tool is `FORBIDDEN`; an unknown name is
   `NOT_FOUND` only for a token that may call every tool (an admin's edit token), else `FORBIDDEN`, so nobody else can
   tell a hidden tool from a missing one.
@@ -1786,7 +1811,7 @@ with HTTP 200; each message ends with a next-step hint. The admin tools fit a `N
 `latestSchemaRevision`; an unknown engine or book names `engines_list` and `engines_list_cores`, an unknown language
 `languages_list`, and an unknown requirements version gets no hint, as no tool lists a list's versions. Success returns `structuredContent` plus the same JSON as text.
 
-### 28.5 Tools (69)
+### 28.5 Tools (70)
 
 Registered in this order: library, apps (then its admin tools), languages, engines, requirements (then its admin
 tools), language-apps, game-manifests, content-items, developer-spec, revisions. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
@@ -1821,6 +1846,7 @@ tools), language-apps, game-manifests, content-items, developer-spec, revisions.
 | `app_contents_delete` | apps | edit | Deletes a proposed document and its drafts (destructive); any other document is `FORBIDDEN` |
 | `app_contents_prepare_version` | apps | edit | Prepares a version for another schema revision |
 | `app_contents_resolve` | apps | edit | Re-resolves a document's references into a pending draft |
+| `app_contents_copy_to_language` | apps | edit | Another language's version of a document, filled from its library: what is missing, or a pending draft (Git Issue #55) |
 | `apps_create` | apps | admin | Registers a schema app (name, URL, engine link, optional first definition) |
 | `apps_update` | apps | admin | Changes an app's name, URL or engine link (`null` unlinks) |
 | `apps_delete` | apps | admin | Deletes an app without documents, its schema versions and its proposed documents (destructive) |
