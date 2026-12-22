@@ -65,7 +65,7 @@ Feature: Reading the audit log through the API (Git Issue #63)
     When I GET "/api/audit-log?record=w1"
     Then the response status should be 200
     And the response field "items" should be a list whose "id" values are "c1"
-    And the response field "items.0.change" should equal { "via": "session", "operation": "PATCH /api/words/{id}", "path": "/api/words/w1", "records": ["w1"], "status": 200 }
+    And the response field "items.0.change" should equal { "via": "session", "operation": "PATCH /api/words/{id}", "path": "/api/words/w1", "records": ["w1"], "status": 200, "tokenId": null }
     When I GET "/api/audit-log?kind=change"
     Then the response field "items" should be a list whose "id" values are "c2, c1"
 

@@ -21,6 +21,7 @@ const columns = {
   path: entries.path,
   status: entries.status,
   records: entries.records,
+  tokenId: entries.tokenId,
 };
 
 const where = ({ kind, from, to, record }: AuditEntryFilter): SQL | undefined =>

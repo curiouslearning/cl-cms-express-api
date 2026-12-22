@@ -16,7 +16,7 @@ Feature: Every change through REST is an audit entry (Git Issue #118)
       { "kind": "change", "outcome": "succeeded",
         "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" },
         "revision": null, "rollbackOf": null, "languages": [], "manifests": [], "reason": null,
-        "change": { "via": "session", "operation": "PATCH /api/probe-changes/{id}", "path": "/api/probe-changes/w1", "records": ["w1"], "status": 200 } }
+        "change": { "via": "session", "operation": "PATCH /api/probe-changes/{id}", "path": "/api/probe-changes/w1", "records": ["w1"], "status": 200, "tokenId": null } }
       """
 
   Scenario: Every path parameter is a record, and a 204 is a change too
@@ -38,6 +38,7 @@ Feature: Every change through REST is an audit entry (Git Issue #118)
     When a bearer edit token of the editor sends PATCH "/api/probe-changes/w1"
     Then the response status should be 200
     And the audit log's change should be made by the editor via "bearer"
+    And the audit log's change should name the token by its id
     And no audit entry should hold the token
 
   Scenario Outline: Nothing is recorded when nothing changed (<case>)

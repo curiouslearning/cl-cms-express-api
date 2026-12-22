@@ -69,7 +69,7 @@ full run.
 - [X] T014 [MEDIUM] No other person's email is kept. For `POST /api/users`, `PATCH` and `DELETE /api/users/{email}` the
   entry's path is the contract's (`/api/users/{email}`) and its records are the person's user id (users keep their id,
   spec 037), never the email. Scenario: the entry holds no email but the actor's.
-- [ ] T015 [LOW] Which token: `change.tokenId`, the token's id (never its value), for a bearer change on REST and an
+- [X] T015 [LOW] Which token: `change.tokenId`, the token's id (never its value), for a bearer change on REST and an
   MCP change; null for a session. Column `token_id`, in this branch's `0042_audit-log-changes` regenerated in place
   with its down and rollback scenarios; `docs/openapi.yaml` follows.
 - [ ] T016 [LOW] Timing edges: a malformed `Location` is recorded without that id (the answer is still sent); a handler

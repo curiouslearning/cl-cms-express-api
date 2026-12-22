@@ -51,7 +51,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let lastInput: string;
   let lastEmail: string;
   let ctxTouched: string[];
-  let writes: { tool: string; userId: string; email: string; ids: readonly string[] }[];
+  let writes: { tool: string; userId: string; email: string; tokenId: unknown; ids: readonly string[] }[];
   let writeDone: boolean;
   let doneBeforeAnswer: boolean | undefined;
 
@@ -64,9 +64,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       resolvePrincipal: () => Promise.resolve(null),
       logger: logs.logger,
       // Git Issue #118: the write port finishes a tick later, so a call that did not wait for it would answer first.
-      onWrite: async ({ tool, user, ids }) => {
+      onWrite: async ({ tool, user, tokenId, ids }) => {
         await new Promise((resolve) => setImmediate(resolve));
-        writes.push({ tool, userId: user.id, email: user.email, ids });
+        writes.push({ tool, userId: user.id, email: user.email, tokenId, ids });
         writeDone = true;
       },
     });
@@ -181,10 +181,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     },
   );
 
-  then(/^the write port should have been told once: tool "(.*)", the token's owner and the ids "(.*)"$/, (tool: string, ids: string) => {
+  then(/^the write port should have been told once: tool "(.*)", the token's owner, the token's id and the ids "(.*)"$/, (tool: string, ids: string) => {
     expect(writes).toHaveLength(1);
     const ctx = makeContext('edit', 'admin');
-    expect(writes[0]).toEqual({ tool, userId: ctx.user.id, email: ctx.user.email, ids: ids.split(',') });
+    expect(writes[0]).toEqual({ tool, userId: ctx.user.id, email: ctx.user.email, tokenId: ctx.tokenId, ids: ids.split(',') });
   });
 
   then('the write port should have finished before the call answered', () => {

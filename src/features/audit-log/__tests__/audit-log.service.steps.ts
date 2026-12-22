@@ -114,6 +114,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       path: `/api/words/${record}`,
       records: [record],
       status: 200,
+      tokenId: null,
     });
     resolved = true;
   });
@@ -140,6 +141,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
             path: '/api/words/w1',
             status: 200,
             records: ['w1'],
+            tokenId: null,
           },
           err: { name: 'Error', message: 'the database went away' },
         },
@@ -151,13 +153,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await toolChangeRecorder(service, () => new Date('2026-12-22T09:00:00.000Z'))({
       tool,
       user: { id: EDITOR.userId, email: EDITOR.email },
+      tokenId: 'token-1',
       ids: ids === '' ? [] : ids.split(', '),
     });
   });
 
-  and(/^the stored change "(.*)" should be via "(.*)", the operation "(.*)", the records "(.*)", no path and no status$/, async (id: string, via: string, operation: string, records: string) => {
+  and(/^the stored change "(.*)" should be via "(.*)", the operation "(.*)", the records "(.*)", the token "(.*)", no path and no status$/, async (id: string, via: string, operation: string, records: string, tokenId: string) => {
     const [row] = (await base.findPage({ limit: 50, offset: 0 })).rows;
-    expect(row).toMatchObject({ id, kind: 'change', outcome: 'succeeded', via, operation, records: records.split(', '), path: null, status: null, actorUserId: EDITOR.userId });
+    expect(row).toMatchObject({ id, kind: 'change', outcome: 'succeeded', via, operation, records: records.split(', '), tokenId, path: null, status: null, actorUserId: EDITOR.userId });
   });
 
   then('recording should have resolved', () => {
@@ -191,6 +194,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       path: null,
       status: null,
       records: [],
+      tokenId: null,
     });
   });
 
@@ -224,6 +228,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
             path: null,
             status: null,
             records: [],
+            tokenId: null,
           },
           err: { name: 'Error', message: 'the database went away' },
         },

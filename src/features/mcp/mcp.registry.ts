@@ -142,6 +142,8 @@ export interface McpRegistry {
 export interface McpWrite {
   tool: string;
   user: CurrentUser;
+  /** The calling token's id (never its value). */
+  tokenId: string;
   /** Asset ids first, then each named subject's ids, in the order recorded. */
   ids: readonly string[];
 }
@@ -308,7 +310,7 @@ export function createMcpRegistry({ resolvePrincipal, logger, onWrite }: McpRegi
         logWrite(entry.tool, ctx, touched, result.isError !== true);
         if (result.isError !== true && onWrite) {
           const ids = [...touched.assetIds, ...[...touched.subjects.values()].flatMap((set) => [...set])];
-          await onWrite({ tool: entry.tool.name, user: ctx.user, ids: [...new Set(ids)] });
+          await onWrite({ tool: entry.tool.name, user: ctx.user, tokenId: ctx.tokenId, ids: [...new Set(ids)] });
         }
       }
       return result;

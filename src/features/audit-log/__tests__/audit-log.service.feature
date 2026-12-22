@@ -59,7 +59,7 @@ Feature: Recording and reading the audit log (Git Issue #63)
           { "id": "c-1", "kind": "change", "outcome": "succeeded", "at": "2026-12-22T09:00:00.000Z",
             "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" },
             "revision": null, "rollbackOf": null, "languages": [], "manifests": [], "reason": null,
-            "change": { "via": "session", "operation": "PATCH /api/words/{id}", "path": "/api/words/w1", "records": ["w1"], "status": 200 } }
+            "change": { "via": "session", "operation": "PATCH /api/words/{id}", "path": "/api/words/w1", "records": ["w1"], "status": 200, "tokenId": null } }
         ],
         "total": 1, "limit": 50, "offset": 0 }
       """
@@ -87,7 +87,7 @@ Feature: Recording and reading the audit log (Git Issue #63)
     Given an audit log service whose next id is "c-1"
     When the editor's MCP tool "library_update_asset" touching "a1, a2" is recorded
     Then the store should hold 1 entry
-    And the stored change "c-1" should be via "mcp", the operation "library_update_asset", the records "a1, a2", no path and no status
+    And the stored change "c-1" should be via "mcp", the operation "library_update_asset", the records "a1, a2", the token "token-1", no path and no status
 
   Scenario Outline: An MCP write is not recorded when it stored nothing (<case>) (#118)
     Given an audit log service whose next id is "c-1"

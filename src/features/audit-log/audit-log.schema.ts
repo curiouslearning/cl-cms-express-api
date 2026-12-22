@@ -34,6 +34,7 @@ export const auditEntriesTable = pgTable(
     path: text('path'),
     status: integer('status'),
     records: text('records').array().notNull().default(sql`'{}'::text[]`),
+    tokenId: text('token_id'),
     /** Insertion order, for ties in the list order. */
     seq: bigserial('seq', { mode: 'number' }).notNull(),
   },

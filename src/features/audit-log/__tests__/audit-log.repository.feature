@@ -35,6 +35,8 @@ Feature: The audit log repository contract (Git Issue #63, change entries #118)
     When the change "c1" is appended: "PATCH /api/words/{id}" via "session" touching "w1" at "2026-12-19T10:00:00.000Z"
     Then the "change" page of 50 from 0 should be "c1" of 1
     And the entry "c1" should read back whole
+    When the change "c3" is appended: "DELETE /api/words/{id}" via "bearer" touching "w2" at "2026-12-19T12:00:00.000Z"
+    Then the entry "c3" should read back whole
 
   Scenario: A filter by record finds the entries whose records include it (#118)
     When the change "c1" is appended: "PATCH /api/words/{id}" via "session" touching "w1" at "2026-12-19T10:00:00.000Z"

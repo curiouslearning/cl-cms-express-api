@@ -467,8 +467,9 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
               path: `/api/words/${(row['records'] ?? '').split(', ')[0] ?? ''}`,
               status: 200,
               records: (row['records'] ?? '').split(', '),
+              tokenId: null,
             }
-          : { via: null, operation: null, path: null, status: null, records: [] }),
+          : { via: null, operation: null, path: null, status: null, records: [], tokenId: null }),
       });
     }
   });

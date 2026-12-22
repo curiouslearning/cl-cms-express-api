@@ -1,5 +1,5 @@
 {
-  "id": "6ee8d63a-e50e-430e-bf3d-c943c4d844e0",
+  "id": "ec253e2e-b495-4fde-a29d-e0f3be415477",
   "prevId": "474a69dd-addd-4675-a6b0-e59ecc53c866",
   "version": "7",
   "dialect": "postgresql",
@@ -996,6 +996,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'::text[]"
+        },
+        "token_id": {
+          "name": "token_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "seq": {
           "name": "seq",

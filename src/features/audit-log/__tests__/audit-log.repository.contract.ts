@@ -33,6 +33,7 @@ export const auditLogRepositoryContract =
       path: null,
       status: null,
       records: [],
+      tokenId: null,
     });
 
     when(/^the entry "(.*)" is appended: a "(.*)" that "(.*)" at "(.*)"$/, async (id: string, kind: string, outcome: string, at: string) => {
@@ -54,6 +55,7 @@ export const auditLogRepositoryContract =
         path: rest ? `/api/words/${records.split(', ')[0] ?? ''}` : null,
         status: rest ? 200 : null,
         records: records.split(', '),
+        tokenId: via === 'session' ? null : `token-of-${id}`,
       };
       if (!appended.has(id)) appended.set(id, row);
       await repo.append(row);

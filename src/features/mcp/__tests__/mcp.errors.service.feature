@@ -251,7 +251,7 @@ Feature: callTool checks permission, validates input, maps errors and logs write
   Scenario: A write call that succeeds is reported to the write port with its tool, its caller and every id it touched, before it answers (Git Issue #118)
     Given a registered tool "a_edit" that requires "edit" and records [[["id-1"]],[["de"],"languageCode"]]
     When an "edit" token owned by an "admin" calls "a_edit" with {"text":"crmcp_abcdef0123456789"}
-    Then the write port should have been told once: tool "a_edit", the token's owner and the ids "id-1,de"
+    Then the write port should have been told once: tool "a_edit", the token's owner, the token's id and the ids "id-1,de"
     And the write port should have finished before the call answered
 
   Scenario: A failed write, a refused input, a read and a forbidden call are not reported to the write port (Git Issue #118)

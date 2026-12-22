@@ -18,12 +18,17 @@ export interface AuditChange {
   via: AuditVia;
   /** `<METHOD> <contract path>` (`PATCH /api/words/{id}`), or the MCP tool's name. */
   operation: string;
-  /** The request path (REST); null for MCP. */
+  /** The request path (REST; for a person's change the contract's path, `/api/users/{email}`); null for MCP. */
   path: string | null;
-  /** The ids the change touched: the path's parameters and a created record's id (REST), or what the tool reported (MCP). */
+  /**
+   * The ids the change touched: the path's parameters and a created record's id (REST), or what the tool reported (MCP).
+   * A person changed through `/api/users` is named by their user id, never their email.
+   */
   records: string[];
   /** The HTTP status (REST); null for MCP. */
   status: number | null;
+  /** The id of the token that made it (a bearer change on REST, or MCP; never its value); null for a session. */
+  tokenId: string | null;
 }
 
 /** The manifest and manifest version a language's file came from. */

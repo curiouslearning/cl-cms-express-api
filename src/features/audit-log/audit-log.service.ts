@@ -79,12 +79,12 @@ const toEntry = (row: AuditEntryRecord): AuditEntry => ({
   reason: row.reason,
   change:
     row.kind === 'change' && row.via !== null && row.operation !== null
-      ? { via: row.via, operation: row.operation, path: row.path, records: row.records, status: row.status }
+      ? { via: row.via, operation: row.operation, path: row.path, records: row.records, status: row.status, tokenId: row.tokenId }
       : null,
 });
 
 /** The `change` columns of an entry of another kind (#118). */
-const NO_CHANGE = { via: null, operation: null, path: null, status: null, records: [] } as const satisfies Partial<AuditEntryRecord>;
+const NO_CHANGE = { via: null, operation: null, path: null, status: null, records: [], tokenId: null } as const satisfies Partial<AuditEntryRecord>;
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const timer = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms).unref());
@@ -118,7 +118,7 @@ export function createAuditLogService({ repository, logger, newId = randomUUID, 
   return {
     record: ({ actor, ...input }) => store({ id: newId(), ...input, actorUserId: actor.userId, actorEmail: actor.email, ...NO_CHANGE }),
 
-    recordChange: ({ at, actor, via, operation, path, records, status }) =>
+    recordChange: ({ at, actor, via, operation, path, records, status, tokenId }) =>
       store({
         id: newId(),
         kind: 'change',
@@ -136,6 +136,7 @@ export function createAuditLogService({ repository, logger, newId = randomUUID, 
         path,
         status,
         records,
+        tokenId,
       }),
 
     list: async ({ limit, offset, ...filter }) => {
@@ -149,6 +150,8 @@ export function createAuditLogService({ repository, logger, newId = randomUUID, 
 export interface AuditToolWrite {
   tool: string;
   user: { id: string; email: string };
+  /** The calling token's id (never its value). */
+  tokenId: string;
   ids: readonly string[];
 }
 
@@ -159,7 +162,7 @@ export interface AuditToolWrite {
  */
 export const toolChangeRecorder =
   (changes: AuditChangeRecorder, now: () => Date = () => new Date()) =>
-  async ({ tool, user, ids }: AuditToolWrite): Promise<void> => {
+  async ({ tool, user, tokenId, ids }: AuditToolWrite): Promise<void> => {
     if (tool in NOT_RECORDED_TOOLS || ids.length === 0) return;
-    await changes.recordChange({ at: now(), actor: { userId: user.id, email: user.email }, via: 'mcp', operation: tool, path: null, records: [...ids], status: null });
+    await changes.recordChange({ at: now(), actor: { userId: user.id, email: user.email }, via: 'mcp', operation: tool, path: null, records: [...ids], status: null, tokenId });
   };

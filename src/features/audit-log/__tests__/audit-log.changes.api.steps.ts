@@ -46,6 +46,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let ctx: TestContext;
   let response: Response;
   let raw = '';
+  let tokenId = '';
 
   given('the probe routes are mounted', async () => {
     ctx = createTestContext({
@@ -84,7 +85,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   when(/^a bearer edit token of the editor sends (PATCH) "(.*)"$/, async (method: string, url: string) => {
-    raw = (await mintToken(ctx, 'edit', 'user')).raw;
+    ({ raw, id: tokenId } = await mintToken(ctx, 'edit', 'user'));
     response = await send(method, url).set('Authorization', `Bearer ${raw}`);
   });
 
@@ -125,6 +126,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and(/^the audit log's change should be made by the editor via "(.*)"$/, async (via: string) => {
     expect(await only()).toMatchObject({ actorUserId: MOCK_USER_IDS.editor, actorEmail: MOCK_USERS.editor, via });
+  });
+
+  and("the audit log's change should name the token by its id", async () => {
+    expect(await only()).toMatchObject({ tokenId });
   });
 
   and('no audit entry should hold the token', async () => {

@@ -6745,19 +6745,20 @@ components:
     AuditChange:
       type: object
       description: What a change did (#118). Never a request body, a token or a file.
-      required: [via, operation, path, records, status]
+      required: [via, operation, path, records, status, tokenId]
       properties:
         via:
           type: string
           enum: [session, bearer, mcp]
           description: A signed-in session, a bearer token on REST, or an MCP tool call.
         operation: { type: string, description: '`<METHOD> <contract path>` (`PATCH /api/words/{id}`), or the MCP tool''s name.' }
-        path: { type: [string, 'null'], description: The request path (REST); null for MCP. }
+        path: { type: [string, 'null'], description: 'The request path (REST; for a person''s change the contract''s path, `/api/users/{email}`); null for MCP.' }
         records:
           type: array
           items: { type: string }
-          description: The ids it touched; the path's parameters and a created record's id (REST), or what the tool reported (MCP).
+          description: The ids it touched; the path's parameters and a created record's id (REST), or what the tool reported (MCP). A person changed through `/api/users` is named by their user id, never their email.
         status: { type: [integer, 'null'], description: The HTTP status (REST); null for MCP. }
+        tokenId: { type: [string, 'null'], description: The id of the token that made it (a bearer change on REST, or MCP; never its value); null for a session. }
     AuditEntryList:
       type: object
       required: [items, total, limit, offset]

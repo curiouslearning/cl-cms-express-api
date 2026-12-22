@@ -47,6 +47,7 @@ function changeOf(req: Request, res: Response, mountPath: string, now: () => Dat
     path: (req.originalUrl.split('?')[0] ?? '').slice(0, MAX_PATH),
     records: [...new Set([...params, ...createdId(res)])],
     status: res.statusCode,
+    tokenId: user.tokenId ?? null,
   };
 }
 
