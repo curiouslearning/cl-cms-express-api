@@ -83,6 +83,8 @@ own task and commit.
   fragment.
 - [X] T013 DEVSPEC 6.8 told how its rule on the database's own message was settled instead of stating it; it now states
   the rule (the message is left out of the log, as it can quote a value). A line in the DEVSPEC fragment.
+- [X] T014 TESTSPEC section 42's entry (fragment `152-testspec-42.md`) names every review task, T012 and T013
+  included. Counts unchanged.
 
 `PRD.md` and `UISPEC.md` are unchanged: no requirement or screen changes. DEVSPEC 12.2 and 18 already say what create,
 update and the Activity library do.
