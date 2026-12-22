@@ -1,4 +1,0 @@
-- Bernhard Cena — Db command failure lines (Git Issue #152): `startup.service.feature` gains an outline on which failures get the database's description and which keep their own message, and `cli.service.feature` a row for `copy-export` failing to create its bundle folder (section 34).
-- Bernhard Cena — Review of the db command failure lines (Git Issue #152): the `startup.service` outline also shows drizzle's query error around a connection closed without a code as the database's (section 34).
-- Bernhard Cena — Review of the contract texts (Git Issue #152): `languages.tools.service.feature` reads `languages_create`'s input schema, whose `displayNameNative` has no default and says an empty or missing value takes the display name (section 11, which adds R-06 to the file's row).
-- Bernhard Cena — Section 42: the full test of the branch that makes the contract, the README and the db failure lines say what the API does, after its review (Git Issue #152).

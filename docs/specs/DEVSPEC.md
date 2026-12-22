@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.41 (Git Issue #124) · **Last updated:** 2026-12-21
-**Trace targets:** PRD v0.26 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.45
+**Status:** v0.42 (Git Issue #152) · **Last updated:** 2026-12-22
+**Trace targets:** PRD v0.26 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.46
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -2601,3 +2601,8 @@ method is routed (404). No MCP tool.
 - 2026-12-21 — George Dzavashvili — Manifest states with the audit log (Git Issue #122 after #63): 39.6's `onStateChange` is wired in `buildCms` to the audit log's recorder (promote as `promote`, move back as `demote`, `publish` skipped; a bearer token refused on them is not recorded, left for later); section 40 records promote and demote, gives the recorder to the manifests service and says what `refused` means for them; the out-of-scope list follows.
 - 2026-12-21 — George Dzavashvili — The Apps tab and the language app tools write the language manifest and nothing else (Git Issue #124): the dual write and keepOrder are gone, an app added back takes its default title, the games not in the manifest show their default title, the builder always reads the manifests (21.1, 21.2, 39, 39.4), and language_app_overrides is read only by the change-over until a later release drops it (8.2).
 - 2026-12-21 — George Dzavashvili — The list builder no longer reads the override rows, the change-over alone does, and the repository's `find`, `put`, `remove` and `putMany` are kept only until the issue that drops `language_app_overrides` (8.2).
+- 2026-12-22 — Bernhard Cena — Db command failure lines (Git Issue #152): only the database's own failure (a SQLSTATE, a network code or pg-pool's connect timeout, on the error or one of its causes) gets the start-up's description; any other failure, a file-system error from `copy-export` included, keeps its own message instead of "database error" (33).
+- 2026-12-22 — Bernhard Cena — Review of the db command failure lines (Git Issue #152): drizzle's query error around a failed query is the database's own failure too, as section 6.8 counts it, so a connection closed while connecting keeps its "database error" label (33).
+- 2026-12-22 — Bernhard Cena — Review of the db command failure lines (Git Issue #152): section 33 says an object store's refusal keeps its own message and a network code counts whichever client raised it, so an unreachable GCS bucket still reads "cannot reach Postgres" (33).
+- 2026-12-22 — Bernhard Cena — When a token's upload reaches the apps (Git Issue #152): section 6.3.1 says a new version reaches them only once a language manifest pins it, then at the next Publish, as it has since Git Issue #121 (6.3.1).
+- 2026-12-22 — Bernhard Cena — Database errors in the log (Git Issue #152): section 6.8 states as a rule that the database's own message is left out, as it can quote a value (6.8).
