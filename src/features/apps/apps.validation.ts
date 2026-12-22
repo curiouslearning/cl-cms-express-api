@@ -4,6 +4,9 @@ import { definitionSchema } from './apps.definition';
 /** Ids are UUIDs; a malformed one is a 400, never a lookup. */
 export const idParamsSchema = z.object({ id: z.uuid() });
 
+/** Dismissing a schema proposal names the upload it came from, the one the admin opened (Git Issue #119). */
+export const dismissProposalQuerySchema = z.object({ contentItemId: z.uuid() });
+
 const isHttpUrl = (value: string): boolean => {
   try {
     const { protocol } = new URL(value);

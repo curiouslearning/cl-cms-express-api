@@ -4467,6 +4467,55 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+  /api/apps/{id}/schema/proposal:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [apps]
+      operationId: getAppSchemaProposal
+      summary: The schema the newest engine upload proposed for this app, as an import result
+      description: >-
+        Git Issue #119: an engine upload whose ZIP carries `content-schema.json` (root or one folder down) keeps it,
+        converted, as the proposal of the app linked to the engine; a newer upload's replaces it. No upload saves a
+        schema version: an admin saves the proposal's `definition` with `POST …/schema/versions` (`importedFrom`
+        `import-upload`), then dismisses it, naming its `contentItemId`. The check runs when it is read. 404 for an
+        unknown app or no proposal; a proposal from an engine the app is no longer linked to is ignored (404).
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The proposal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaProposal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [apps]
+      operationId: dismissAppSchemaProposal
+      summary: Dismiss the app's schema proposal
+      description: >-
+        `contentItemId` names the proposal being dismissed: the `contentItemId` of the proposal the admin read. When a
+        newer upload has replaced it since, nothing is deleted and the answer is 409 `SCHEMA_PROPOSAL_REPLACED`; read
+        the proposal again. 400 when `contentItemId` is missing or not a UUID; 404 for an unknown app or no proposal.
+      x-roles: [admin]
+      parameters:
+        - name: contentItemId
+          in: query
+          required: true
+          description: The `contentItemId` of the proposal the admin read.
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Dismissed. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`SCHEMA_PROPOSAL_REPLACED` (`details.contentItemId`, the stored proposal''s upload): a newer upload replaced the proposal named; nothing was deleted.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/apps/{id}/schema/import:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -5948,6 +5997,17 @@ components:
             definition: { $ref: '#/components/schemas/Definition' }
             source: { type: string, enum: [import-upload, import-app-url] }
             sourceUrl: { type: [string, 'null'] }
+    SchemaProposal:
+      allOf:
+        - $ref: '#/components/schemas/ImportResult'
+        - type: object
+          required: [appId, contentItemId, engineSlug, uploadedBy, createdAt]
+          properties:
+            appId: { type: string, format: uuid }
+            contentItemId: { type: string, description: The engine upload that carried it. }
+            engineSlug: { type: string }
+            uploadedBy: { type: string, description: The uploader's email. }
+            createdAt: { type: string, format: date-time }
     MediaUpload:
       type: object
       required: [file]
@@ -6446,7 +6506,7 @@ components:
                      ROLLBACK_TARGET_NOT_PUBLISHED, ENGINE_ALREADY_LINKED,
                      CONTENT_INVALID, CONTENT_NOT_RESOLVED, CONTENT_VERSION_MISSING, CONTENT_VERSION_UNKNOWN, IMPORT_FAILED,
                      SCHEMA_FETCH_FAILED, SCHEMA_DEFINITION_INVALID, SCHEMA_REVISION_UNKNOWN, SCHEMA_REVISION_CONFLICT,
-                     SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT,
+                     SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, SCHEMA_PROPOSAL_REPLACED, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT,
                      LANGUAGE_RETIRED, LANGUAGE_PURPOSE, LANGUAGE_MANIFEST, MANIFEST_CHANGED, ENTRY_EXISTS, MANIFEST_FULL,
                      NO_LANGUAGE_PACK, NO_ENGINE_PACK, NO_BOOK_PACK, PACK_NOT_READY, UNKNOWN_VERSION, PIN_WRONG_SLOT,
                      MANIFEST_NOT_IN_DEVELOPMENT, MANIFEST_NOT_IN_QA, CROSS_CHECK_FAILED, NOTHING_TO_PROMOTE, MANIFEST_IN_QA]
@@ -7903,6 +7963,20 @@ components:
         requirements:
           type: [object, 'null']
           description: 'POC (CLT-129): what became of an engine or book ZIP asset-requirements.json. `outcome` is none, saved or unchanged (with `revision`), or invalid or error (with `message`); null for language packs and replays.'
+        schema:
+          description: 'Git Issue #119: what became of an engine ZIP content-schema.json (root or one folder down, at most 5 MB). Never saved as a schema version; null for book and language packs and replays.'
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [outcome]
+              properties:
+                outcome:
+                  type: string
+                  enum: [none, proposed, unchanged, unlinked, invalid, error]
+                  description: none (no file), proposed (kept as the linked app's proposal), unchanged (equals the app's latest version; nothing kept), unlinked (no app is linked to the engine), invalid or error (refused, or keeping it failed; nothing kept).
+                appId: { type: string, format: uuid, description: With proposed and unchanged. }
+                revision: { type: integer, description: With unchanged, the app's latest schema revision. }
+                message: { type: string, description: With invalid and error. }
     Preview:
       type: object
       required: [token, title, engineTitle, bookSlug, langCode, channel, orientation, entryQuery, entryUrl, expiresAt, zips]

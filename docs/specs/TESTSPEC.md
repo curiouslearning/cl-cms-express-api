@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.46 (Git Issue #152) · **Last updated:** 2026-12-22
-**Trace targets:** PRD v0.26 · DEVSPEC v0.42 · UISPEC v0.1
+**Status:** v0.47 (Git Issue #119) · **Last updated:** 2026-12-22
+**Trace targets:** PRD v0.27 · DEVSPEC v0.43 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-54, defined in the PRD) each test group checks, which checks are done by
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 295 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3365, of which 465 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 323 `*.steps.ts`: 278 run in `npm test`, 157 run in `npm run test:db` (some run in both) |
+| Feature files | 299 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3400, of which 469 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 328 `*.steps.ts`: 282 run in `npm test`, 159 run in `npm run test:db` (some run in both) |
 | MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -347,7 +347,7 @@ audit's languages, the app's file), the REST features and the MCP feature. `libr
 | `engines.repository.feature` | 10 | test, db | R-16, R-17 |
 | `engines.service.feature` | 5 | test | R-16, R-17 |
 
-## 15. Content items: uploads, versions, packs (R-18, R-19, R-26, R-35) · 249 scenarios [auto]
+## 15. Content items: uploads, versions, packs (R-18, R-19, R-26, R-35) · 252 scenarios [auto]
 
 Promote and demote are the old publish model (R-35).
 
@@ -364,13 +364,13 @@ Promote and demote are the old publish model (R-35).
 | `content-items.mcp.feature` | 20 (6 outlines) | test, db | R-19, R-38 |
 | `content-items.pack-entries.service.feature` | 15 (6 outlines) | test | R-18 |
 | `content-items.pack-rewrites.service.feature` | 5 (3 outlines) | test | R-18 |
-| `content-items.package.service.feature` | 2 | test | R-26 |
+| `content-items.package.service.feature` | 4 | test | R-26 |
 | `content-items.packs.service.feature` | 24 (3 outlines) | test | R-18 |
 | `content-items.pending.repository.feature` | 4 | test, db | R-19 |
 | `content-items.public-files.service.feature` | 5 | test | R-19 |
 | `content-items.repository.feature` | 10 (1 outline) | test, db | R-18, R-19, R-35 |
 | `content-items.service.feature` | 5 | test | R-35 |
-| `content-items.uploads.api.feature` | 49 (5 outlines) | test, db | R-18, R-42 |
+| `content-items.uploads.api.feature` | 50 (5 outlines) | test, db | R-18, R-42 |
 | `content-items.uploads.service.feature` | 8 (1 outline) | test | R-18 |
 
 ## 16. Previews (R-20) · 24 scenarios [auto]
@@ -388,7 +388,7 @@ Promote and demote are the old publish model (R-35).
 | `activity-library.api.feature` | 11 (2 outlines) | test, db | R-21 |
 | `activity-library.service.feature` | 20 (1 outline) | test | R-21 |
 
-## 18. Schema apps and gameplay data (R-22 to R-25) · 417 scenarios [auto]
+## 18. Schema apps and gameplay data (R-22 to R-25) · 448 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -409,7 +409,11 @@ Promote and demote are the old publish model (R-35).
 | `apps.mcp.feature` | 22 (11 outlines) | test, db | R-22, R-24, R-38 |
 | `apps.mirror.api.feature` | 2 | test, db | R-23, R-44 |
 | `apps.outdated.api.feature` | 11 | test, db | R-24 |
+| `apps.package.service.feature` | 9 (3 outlines) | test | R-23 (an engine ZIP's `content-schema.json` read strictly: where, size, entry kind, UTF-8, JSON object, U+0000; Git Issue #119) |
 | `apps.pattern.service.feature` | 4 (3 outlines) | test | R-23 |
+| `apps.proposals.api.feature` | 4 | test, db | R-23 (an app's schema proposal read by anyone signed in, dismissed by an admin, deleted with the app; Git Issue #119) |
+| `apps.proposals.repository.feature` | 5 | test, db | R-23 (one proposal per app, replaced; Git Issue #119) |
+| `apps.proposals.service.feature` | 13 (1 outline) | test | R-23, R-18 (an upload's schema file becomes a proposal, never a version: proposed, unchanged, unlinked, none, invalid, error; Git Issue #119) |
 | `apps.reference-kinds.api.feature` | 5 | test, db | R-11, R-12, R-24, R-25 (syllable and sentence references: resolved, played, outdated, used, delete-protected; Git Issue #114) |
 | `apps.reference-port.service.feature` | 2 | test | R-24 (the composed reference port in `src/app.ts`: each kind to its owner, an unknown kind refused by name; review of pull request #134) |
 | `apps.references.service.feature` | 6 | test | R-24 |
@@ -688,7 +692,7 @@ active there may be unread, and the documented local setup must use containers o
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 304 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 305 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -712,7 +716,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
-| `rollback.db.feature` | 47 (1 outline) | db | R-44, R-47, R-52, R-55 |
+| `rollback.db.feature` | 48 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119) |
 | `rollback.service.feature` | 11 (3 outlines) | test, db | R-44 |
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
@@ -877,7 +881,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-20 | §16 `previews.*`. The sandbox's effect in a real browser: not automated |
 | R-21 | §17 `activity-library.*` (API only; there is no web screen) |
 | R-22 | `apps.engine-link.api`, `engines.api` (schema), `apps.api`, `apps.schema-fetcher.service`, `apps.mcp`, `apps.update.service`, `apps.repository` (the change with a version, Git Issue #71); `apps.admin.mcp` (create, change and delete through MCP, Git Issue #113) |
-| R-23 | §18 `apps.definition`, `.versioning`, `.import`, `.compile`, `.guardrails`, `.pattern`, `.activation.api`, `.ftm-public-schema`, `.startup.*`; `apps.admin.mcp` (check, import, save and activate through MCP, Git Issue #113). The builder UI: web repo |
+| R-23 | §18 `apps.definition`, `.versioning`, `.import`, `.compile`, `.guardrails`, `.pattern`, `.activation.api`, `.ftm-public-schema`, `.startup.*`; `apps.admin.mcp` (check, import, save and activate through MCP, Git Issue #113); the schema file of an engine upload as a proposal (Git Issue #119): `apps.package`, `apps.proposals.*`, `content-items.package`, `content-items.uploads.api`. The builder UI: web repo |
 | R-24 | §18 `apps.api`, `.content-versions.*`, `.references`, `.outdated.api`, `.json-schema`, `.write.mcp`, `.large.mcp`, `.slice`, `.startup.api` (a refused document PATCH adopts nothing, Git Issue #71); `phonics.usages.api`; `apps.reference-kinds.api`, `library.projection.service` and `apps.reference-port.service` (syllable and sentence references, Git Issue #114) |
 | R-25 | `apps.content-versions.api` (public read, CORS header, `CONTENT_NOT_RESOLVED`), `apps.content-versions.service`, `apps.compile.service` |
 | R-26 | §19 `requirements.api` (every route through HTTP), `requirements.lists`, `requirements.package`, `requirements.repository` (the store, on the mock and on Postgres); `content-items.package.service`; `requirements.write.mcp` (save, activate, dry-run and import through MCP, Git Issue #113) |
@@ -1487,3 +1491,7 @@ leaves one publish and one promote entry, nothing for its move to Production. Te
 - 2026-12-22 — Bernhard Cena — Review of the db command failure lines (Git Issue #152): the `startup.service` outline also shows drizzle's query error around a connection closed without a code as the database's (section 34).
 - 2026-12-22 — Bernhard Cena — Review of the contract texts (Git Issue #152): `languages.tools.service.feature` reads `languages_create`'s input schema, whose `displayNameNative` has no default and says an empty or missing value takes the display name (section 11, which adds R-06 to the file's row).
 - 2026-12-22 — Bernhard Cena — Section 42: the full test of the branch that makes the contract, the README and the db failure lines say what the API does, after its review (Git Issue #152).
+- 2026-12-22 — George Dzavashvili — Schema from an uploaded game (Git Issue #119): section 18 adds `apps.package.service.feature`, `apps.proposals.api.feature`, `apps.proposals.repository.feature` and `apps.proposals.service.feature`, section 15 counts the new scenarios of `content-items.package.service.feature` and `content-items.uploads.api.feature`, and section 39 names them for R-23.
+- 2026-12-22 — George Dzavashvili — Schema from an uploaded game, review (Git Issue #119): section 18's `apps.proposals.repository.feature` removes only a named upload's proposal and `apps.proposals.service.feature` refuses to dismiss a replaced one (2 scenarios added).
+- 2026-12-22 — George Dzavashvili — Schema from an uploaded game, review (Git Issue #119): section 18's `apps.proposals.service.feature` ignores a stale proposal (1 scenario added).
+- 2026-12-22 — George Dzavashvili — Schema from an uploaded game, review (Git Issue #119): section 15's `content-items.uploads.api.feature` keeps one scenario for the upload's schema wiring and drops the 2 that repeated the outcomes `apps.proposals.service.feature` and `content-items.package.service.feature` prove (2 scenarios removed, with the broken-schema ZIP fixture).

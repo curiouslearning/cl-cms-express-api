@@ -4,8 +4,11 @@ import {
   countAppContentRows,
   countReferencesIn,
   createMockAppsRepository,
+  createMockSchemaProposalsRepository,
   createPostgresAppsRepository,
+  createPostgresSchemaProposalsRepository,
   type AppsRepository,
+  type SchemaProposalsRepository,
 } from '@/features/apps';
 import { createMockAuditLogRepository, createPostgresAuditLogRepository, type AuditLogRepository } from '@/features/audit-log';
 import {
@@ -122,6 +125,8 @@ export interface Repositories {
   uploadClaims: UploadClaimsRepository;
   /** Deleted versions whose public files are not all deleted yet (spec 035). */
   pendingPackDeletions: PendingPackDeletionsRepository;
+  /** Each schema app's proposal: the schema its engine's newest upload carried (Git Issue #119). */
+  schemaProposals: SchemaProposalsRepository;
   manifests: ManifestsRepository;
   users: UsersRepository;
   mcpTokens: McpTokensRepository;
@@ -212,6 +217,7 @@ export const createMockRepositories = (): Repositories => {
     gameManifests,
     uploadClaims: createMockUploadClaimsRepository(),
     pendingPackDeletions: createMockPendingPackDeletionsRepository(),
+    schemaProposals: createMockSchemaProposalsRepository(),
     manifests: createMockManifestsRepository(),
     users: createMockUsersRepository(),
     mcpTokens: createMockMcpTokensRepository(),
@@ -255,6 +261,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   gameManifests: createPostgresGameManifestsRepository(db, { lockPins: lockContentItemsIn }),
   uploadClaims: createPostgresUploadClaimsRepository(db),
   pendingPackDeletions: createPostgresPendingPackDeletionsRepository(db),
+  schemaProposals: createPostgresSchemaProposalsRepository(db),
   manifests: createPostgresManifestsRepository(db),
   users: createPostgresUsersRepository(db),
   mcpTokens: createPostgresMcpTokensRepository(db),

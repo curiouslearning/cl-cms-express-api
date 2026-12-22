@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { ADMIN_ROLES, currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
 import { publicBaseOf } from '@/shared/http/public-base';
+import type { SchemaProposalsService } from './apps.proposals.service';
 import type { SchemaVersionsService } from './apps.schema-versions.service';
 import type { AppsService } from './apps.service';
 import {
@@ -11,6 +12,7 @@ import {
   contentVersionParamsSchema,
   createAppSchema,
   createContentSchema,
+  dismissProposalQuerySchema,
   idParamsSchema,
   importSchemaSchema,
   prepareContentVersionSchema,
@@ -35,7 +37,12 @@ function deprecated(res: Response, appPath: string): void {
 }
 
 /** Mounted at /api/apps (signed-in; JSON bodies up to 5 MB, parsed after authentication). */
-export function createAppsRouter(service: AppsService, versions: SchemaVersionsService, publicApiBase?: string): Router {
+export function createAppsRouter(
+  service: AppsService,
+  versions: SchemaVersionsService,
+  proposals: SchemaProposalsService,
+  publicApiBase?: string,
+): Router {
   const router = Router();
   const base = (req: Request): string => publicBaseOf(req, publicApiBase);
   const adminOnly = requireRole(ADMIN_ROLES);
@@ -123,6 +130,17 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
   router.post('/:id/schema/import', adminOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
     res.json(await versions.importSchema(id, importSchemaSchema.parse(req.body)));
+  });
+
+  // Git Issue #119: the schema an engine upload proposed; an admin saves it through the versions route, then dismisses it.
+  router.get('/:id/schema/proposal', async (req, res) => {
+    res.json(await proposals.get(idParamsSchema.parse(req.params).id));
+  });
+
+  router.delete('/:id/schema/proposal', adminOnly, async (req, res) => {
+    const { id } = idParamsSchema.parse(req.params);
+    await proposals.dismiss(id, dismissProposalQuerySchema.parse(req.query).contentItemId);
+    res.status(204).end();
   });
 
   // Contents ------------------------------------------------------------------------------------------------------

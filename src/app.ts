@@ -477,6 +477,8 @@ export function buildCms({
   );
   const apps = appsModule({
     repository: repos.apps,
+    proposals: repos.schemaProposals,
+    logger,
     fetchSchema: schemaFetcher,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     // Spec 040: only initialized engines can hold a gameplay data schema.
@@ -659,6 +661,18 @@ export function buildCms({
         const outcome = await save();
         if (outcome.outcome === 'invalid' || outcome.outcome === 'error') {
           logger.warn('asset-requirements.json in an upload was not used', { outcome: outcome.outcome, message: outcome.message });
+        }
+        return outcome;
+      };
+    },
+    // Git Issue #119: an engine ZIP's content-schema.json, read at the same moment and kept once the upload is recorded,
+    // as the linked app's proposal; an admin saves it as a version. The upload's answer says what became of it.
+    readSchema: async (pkg) => {
+      const keep = await apps.openPackage({ engineSlug: pkg.engineSlug, itemId: pkg.itemId, zipPath: pkg.zipPath, uploadedBy: pkg.uploadedBy });
+      return async () => {
+        const outcome = await keep();
+        if (outcome.outcome === 'invalid' || outcome.outcome === 'error') {
+          logger.warn('content-schema.json in an upload was not used', { outcome: outcome.outcome, message: outcome.message });
         }
         return outcome;
       };
