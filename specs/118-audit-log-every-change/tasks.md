@@ -56,3 +56,24 @@ full run.
   tracking table (it said 42).
 - [X] T011 `rollback.db.feature`: rolling 0038 back with a stored entry also reports 0042's table guard on
   `audit_entries`, as 0042's down documents (any entry makes it need the flag).
+
+## Phase 6: Independent review (CHANGES REQUESTED)
+
+- [ ] T012 [HIGH] One entry per request. `/api/languages` is mounted three times, and each mount's `recordChanges`
+  wrapped `res.end` again, so a language-app write stored up to three entries. The first wrap marks the response
+  (`res.locals`) and later mounts leave it. Scenarios: a probe path mounted twice records one entry; a real
+  `PUT /api/languages/{code}/apps/order` records exactly one. No other path is mounted more than once.
+- [ ] T013 [MEDIUM] A hung store cannot hold an answer for long: each try gives up after `RECORD_TRY_TIMEOUT_MS`
+  (2 s) and counts as a failed try, so the most a write's answer waits is 3 × 2 s plus the 0.2 s and 1 s waits
+  (7.2 s), then the entry goes to the error log. Scenario: a store that never answers.
+- [ ] T014 [MEDIUM] No other person's email is kept. For `POST /api/users`, `PATCH` and `DELETE /api/users/{email}` the
+  entry's path is the contract's (`/api/users/{email}`) and its records are the person's user id (users keep their id,
+  spec 037), never the email. Scenario: the entry holds no email but the actor's.
+- [ ] T015 [LOW] Which token: `change.tokenId`, the token's id (never its value), for a bearer change on REST and an
+  MCP change; null for a session. Column `token_id`, in this branch's `0042_audit-log-changes` regenerated in place
+  with its down and rollback scenarios; `docs/openapi.yaml` follows.
+- [ ] T016 [LOW] Timing edges: a malformed `Location` is recorded without that id (the answer is still sent); a handler
+  that answers and then throws sends one response and stores one entry.
+- [ ] T017 `docs/specs/DEVSPEC.md`: the audit table's data-model row (kinds, change columns, GIN index), 40.3's
+  timeout, users and token id, the timing edges; fragment `118-devspec.md`.
+- [ ] T018 `docs/specs/TESTSPEC.md`: the review's scenarios; fragment `118-testspec.md`.
