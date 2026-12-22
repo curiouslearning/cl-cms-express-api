@@ -1,4 +1,4 @@
-Feature: The audit log repository contract (Git Issue #63)
+Feature: The audit log repository contract (Git Issue #63, change entries #118)
   The mock and Postgres store audit entries the same way: append-only, newest first, ties in reverse insertion order.
 
   Background:
@@ -30,3 +30,17 @@ Feature: The audit log repository contract (Git Issue #63)
     And the entry "e1" is appended: a "rollback" that "failed" at "2026-12-19T11:00:00.000Z"
     Then the page of 50 from 0 should be "e1" of 1
     And the entry "e1" should be a "publish" that "succeeded"
+
+  Scenario: A change entry reads back with what it changed (#118)
+    When the change "c1" is appended: "PATCH /api/words/{id}" via "session" touching "w1" at "2026-12-19T10:00:00.000Z"
+    Then the "change" page of 50 from 0 should be "c1" of 1
+    And the entry "c1" should read back whole
+
+  Scenario: A filter by record finds the entries whose records include it (#118)
+    When the change "c1" is appended: "PATCH /api/words/{id}" via "session" touching "w1" at "2026-12-19T10:00:00.000Z"
+    And the change "c2" is appended: "library_upsert_assets" via "mcp" touching "w2, w1" at "2026-12-19T11:00:00.000Z"
+    And the change "c3" is appended: "DELETE /api/words/{id}" via "bearer" touching "w2" at "2026-12-19T12:00:00.000Z"
+    And the entry "e1" is appended: a "publish" that "succeeded" at "2026-12-19T13:00:00.000Z"
+    Then the page for the record "w1" should be "c2, c1" of 2
+    And the page for the record "w2" should be "c3, c2" of 2
+    And the page for the record "w" should be "" of 0

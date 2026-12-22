@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, lt, type SQL } from 'drizzle-orm';
+import { and, arrayContains, count, desc, eq, gte, lt, type SQL } from 'drizzle-orm';
 import type { Database } from '@/shared/db/client';
 import type { AuditEntryFilter, AuditLogRepository } from './audit-log.repository';
 import { auditEntriesTable as entries } from './audit-log.schema';
@@ -23,11 +23,13 @@ const columns = {
   records: entries.records,
 };
 
-const where = ({ kind, from, to }: AuditEntryFilter): SQL | undefined =>
+const where = ({ kind, from, to, record }: AuditEntryFilter): SQL | undefined =>
   and(
     kind === undefined ? undefined : eq(entries.kind, kind),
     from === undefined ? undefined : gte(entries.at, from),
     to === undefined ? undefined : lt(entries.at, to),
+    // `records @> array[record]`, which the GIN index serves.
+    record === undefined ? undefined : arrayContains(entries.records, [record]),
   );
 
 /** Postgres implementation of AuditLogRepository; behaves like the mock. */

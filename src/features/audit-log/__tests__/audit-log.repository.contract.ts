@@ -1,6 +1,6 @@
 import type { StepDefinitions } from 'jest-cucumber';
 import type { AuditEntryRecord, AuditLogRepository } from '../audit-log.repository';
-import type { AuditKind, AuditOutcome } from '../audit-log.types';
+import type { AuditKind, AuditOutcome, AuditVia } from '../audit-log.types';
 
 export type AuditLogRepositoryFactory = () => Promise<AuditLogRepository>;
 
@@ -41,6 +41,24 @@ export const auditLogRepositoryContract =
       await repo.append(row);
     });
 
+    when(/^the change "(.*)" is appended: "(.*)" via "(.*)" touching "(.*)" at "(.*)"$/, async (id: string, operation: string, via: string, records: string, at: string) => {
+      const rest = via !== 'mcp';
+      const row: AuditEntryRecord = {
+        ...entry(id, 'change', 'succeeded', at),
+        revision: null,
+        rollbackOf: null,
+        languages: [],
+        manifests: [],
+        via: via as AuditVia,
+        operation,
+        path: rest ? `/api/words/${records.split(', ')[0] ?? ''}` : null,
+        status: rest ? 200 : null,
+        records: records.split(', '),
+      };
+      if (!appended.has(id)) appended.set(id, row);
+      await repo.append(row);
+    });
+
     const page = async (expected: string, total: string, query: Parameters<AuditLogRepository['findPage']>[0]): Promise<void> => {
       const found = await repo.findPage(query);
       expect(found.rows.map((row) => row.id).join(', ')).toBe(expected);
@@ -61,6 +79,10 @@ export const auditLogRepositoryContract =
 
     and(/^the "(.*)" page from "(.*)" to "(.*)" should be "(.*)" of (\d+)$/, (kind: string, from: string, to: string, expected: string, total: string) =>
       page(expected, total, { kind: kind as AuditKind, from: new Date(from), to: new Date(to), limit: 50, offset: 0 }),
+    );
+
+    then(/^the page for the record "(.*)" should be "(.*)" of (\d+)$/, (record: string, expected: string, total: string) =>
+      page(expected, total, { record, limit: 50, offset: 0 }),
     );
 
     and(/^the entry "(.*)" should read back whole$/, async (id: string) => {

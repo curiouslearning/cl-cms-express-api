@@ -19,7 +19,7 @@ full run.
   (default `{}`), GIN index, the kind check with `change`; `audit-log.types.ts`: `change` kind, `AUDIT_VIA`,
   `AuditChange`. `drizzle/0042_audit-log-changes.sql` (generated) and `drizzle/down/0042_audit-log-changes.sql`;
   `docs/migrations.md` row. Red: the migrations scenarios comparing schema and migrations.
-- [ ] T002 [US4] Repository. `AuditEntryFilter.record`; mock and Postgres; contract scenarios (a `change` entry reads
+- [X] T002 [US4] Repository. `AuditEntryFilter.record`; mock and Postgres; contract scenarios (a `change` entry reads
   back with its fields; `record` narrows to entries whose records include it).
 
 ## Phase 2: Service and route
