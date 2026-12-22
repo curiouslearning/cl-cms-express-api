@@ -332,8 +332,8 @@ paths:
       summary: 'CLT-132 (F6): every engine, book and language tier as a three-tier tree'
       description: >-
         Engines (records, reserved slugs and uploads) by title; a book player's books by title; each language tier by
-        language name. Each tier gives its version count and newest version (the one the next Publish uses). Reads
-        only; every signed-in role.
+        language name. Each tier gives its version count and newest version (the highest; a Publish ships the version
+        each language manifest pins, which can be older, #121). Reads only; every signed-in role.
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -555,7 +555,10 @@ paths:
               properties:
                 code: { $ref: '#/components/schemas/LanguageCode' }
                 displayName: { type: string, minLength: 1, maxLength: 100 }
-                displayNameNative: { type: string, maxLength: 100, default: '' }
+                displayNameNative:
+                  type: string
+                  maxLength: 100
+                  description: Trimmed; when empty or missing, the display name is copied into it.
                 description: { type: string, maxLength: 1000, default: '' }
                 script: { $ref: '#/components/schemas/LanguageScript' }
                 direction: { $ref: '#/components/schemas/LanguageDirection' }
@@ -913,7 +916,7 @@ paths:
               additionalProperties: false
               properties:
                 displayName: { type: string, maxLength: 100, description: Empty is ignored. }
-                displayNameNative: { type: string, maxLength: 100 }
+                displayNameNative: { type: string, maxLength: 100, description: Empty is ignored (it cannot be cleared). }
                 description: { type: string, maxLength: 1000 }
                 script: { $ref: '#/components/schemas/LanguageScript' }
                 direction: { $ref: '#/components/schemas/LanguageDirection' }
@@ -7233,7 +7236,9 @@ components:
       properties:
         count: { type: integer, minimum: 0 }
         newest:
-          description: The highest version (what the next Publish uses); null when the tier has none.
+          description: >-
+            The highest version, whatever its status; null when the tier has none. #121: a Publish ships the version
+            each language manifest pins, not this one; a newer upload ships only once someone moves the pin.
           oneOf:
             - $ref: '#/components/schemas/TierVersion'
             - type: 'null'

@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.41 (Git Issue #124) · **Last updated:** 2026-12-21
-**Trace targets:** PRD v0.26 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.45
+**Status:** v0.42 (Git Issue #152) · **Last updated:** 2026-12-22
+**Trace targets:** PRD v0.26 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.46
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -329,7 +329,7 @@ can make, and when they reach the apps:
 
 | Writes a token can make | What changes | Reaches the apps |
 |---|---|---|
-| Uploads (`POST /api/content-items`, upload or edit) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | At the next Publish |
+| Uploads (`POST /api/content-items`, upload or edit) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | Once a language manifest pins the new version (section 39), at the next Publish; engine settings as in the next row |
 | Version notes, slugs, engine settings, languages, language app changes (the language manifest, section 21) | CMS rows | At the next Publish (or never) |
 | Old-model manifests | CMS rows; no files written | Never |
 | Library text assets, snapshots, UI text import and translations | CMS rows | Never through Publish (UI text never reaches published files); a syllable's or sentence's text reaches a document only when it is saved or re-resolved |
@@ -423,9 +423,9 @@ check (`select 1`), the deployment mark, the object store's deletes and writes, 
 database error (the pg driver's own, drizzle's `DrizzleQueryError` around it, or any error whose `cause` is a driver
 error) is logged only by its name, SQLSTATE `code`, `routine`, `table`, `column` and `constraint`, those it has: never
 its message, `detail` or hint, nor the query's parameters, which can quote request values and emails (Git Issue #149).
-The issue asked to keep the database's own message; the project owner decided to leave it out, as a driver message can
-quote a value too. A stack, at debug level, keeps only its frames. drizzle-orm 0.45 does not set `DrizzleQueryError`'s
-name, so it is recognised by its class and by its cause, not by its name.
+The database's own message (Postgres's text for the error) is left out as well, as it can quote a value too. A stack, at
+debug level, keeps only its frames. drizzle-orm 0.45 does not set `DrizzleQueryError`'s name, so it is recognised by
+its class and by its cause, not by its name.
 
 ## 7. Error handling (R-41)
 
@@ -1970,6 +1970,17 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
   deployment, stores not meant for the target, the source's API base given for the target, or an `--api-base` that is
   not the target's `PUBLIC_API_BASE`; also `copy-verify`); 6 the database has a migration this image does not know; 7 schema not at head (`register-library`,
   `backfill-packs` and the copy commands); 8 the target of `copy-load` already holds content or a different file.
+- A failure is one line on stderr, `db:<command>: failed|usage|refused: <reason>`, never with a password
+  (`describeFailure`). Only the database's own failure gets the start-up's description (section 5.1, step 3;
+  `describeDatabaseError`): the error or one of its causes carries a Postgres SQLSTATE `code` (its class starts with a
+  digit or with `F`, `H`, `P` or `X`) or a network code (`ECONNREFUSED`, `ENOTFOUND`, `ETIMEDOUT`, `EHOSTUNREACH`,
+  `ECONNRESET`), is pg-pool's connect timeout, or is drizzle's `DrizzleQueryError` around a failed query, as section
+  6.8 counts it (a connection closed while connecting carries no code) (`isDatabaseFailure` in
+  `src/shared/db/startup.ts`). Any other failure keeps its own message and is not labelled a database error: a file
+  the command cannot read or write (`EACCES` when `copy-export` cannot create its bundle), an object store's refusal
+  (an HTTP status), the Cloud SQL connector's own failure (its message names the connector) (Git Issue #152). A
+  network code counts whichever client raised it, so a GCS bucket that cannot be reached also reads "cannot reach
+  Postgres".
 - "Local" means `localhost`, `127.0.0.1` or `::1` (`src/shared/db/local.ts`).
 
 ### 33.1 Content copy (R-50)
@@ -2590,3 +2601,8 @@ method is routed (404). No MCP tool.
 - 2026-12-21 — George Dzavashvili — Manifest states with the audit log (Git Issue #122 after #63): 39.6's `onStateChange` is wired in `buildCms` to the audit log's recorder (promote as `promote`, move back as `demote`, `publish` skipped; a bearer token refused on them is not recorded, left for later); section 40 records promote and demote, gives the recorder to the manifests service and says what `refused` means for them; the out-of-scope list follows.
 - 2026-12-21 — George Dzavashvili — The Apps tab and the language app tools write the language manifest and nothing else (Git Issue #124): the dual write and keepOrder are gone, an app added back takes its default title, the games not in the manifest show their default title, the builder always reads the manifests (21.1, 21.2, 39, 39.4), and language_app_overrides is read only by the change-over until a later release drops it (8.2).
 - 2026-12-21 — George Dzavashvili — The list builder no longer reads the override rows, the change-over alone does, and the repository's `find`, `put`, `remove` and `putMany` are kept only until the issue that drops `language_app_overrides` (8.2).
+- 2026-12-22 — Bernhard Cena — Db command failure lines (Git Issue #152): only the database's own failure (a SQLSTATE, a network code or pg-pool's connect timeout, on the error or one of its causes) gets the start-up's description; any other failure, a file-system error from `copy-export` included, keeps its own message instead of "database error" (33).
+- 2026-12-22 — Bernhard Cena — Review of the db command failure lines (Git Issue #152): drizzle's query error around a failed query is the database's own failure too, as section 6.8 counts it, so a connection closed while connecting keeps its "database error" label (33).
+- 2026-12-22 — Bernhard Cena — Review of the db command failure lines (Git Issue #152): section 33 says an object store's refusal keeps its own message and a network code counts whichever client raised it, so an unreachable GCS bucket still reads "cannot reach Postgres" (33).
+- 2026-12-22 — Bernhard Cena — When a token's upload reaches the apps (Git Issue #152): section 6.3.1 says a new version reaches them only once a language manifest pins it, then at the next Publish, as it has since Git Issue #121 (6.3.1).
+- 2026-12-22 — Bernhard Cena — Database errors in the log (Git Issue #152): section 6.8 states as a rule that the database's own message is left out, as it can quote a value (6.8).
