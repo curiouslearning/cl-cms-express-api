@@ -260,8 +260,9 @@ absolute. A `limit` over 200 is `VALIDATION`.
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{ id }` or `{ key }`. One asset with its type-specific `detail` (a grapheme's sounds and notes, a word's
-segments, a phoneme's sounds) and `usedBy`, as `GET /api/library/assets/{id}`. Neither or both of `id` and `key` is
-`VALIDATION`; an unknown asset is `NOT_FOUND`.
+segments, a phoneme's sounds), `usedBy` and `mediaDrafts` (the pending pictures and recordings a token wrote, newest
+first: Git Issue #83), as `GET /api/library/assets/{id}`. Neither or both of `id` and `key` is `VALIDATION`; an unknown
+asset is `NOT_FOUND`.
 
 ### `library_get_asset_usages`
 
@@ -346,7 +347,9 @@ updated asset with its `key`.
 
 Input `{ id }` or `{ key }`. Returns `{ deleted: true, id, key }`. The asset's files go with it and its key stays
 reserved. An asset that app contents use is `REFERENCED`, with `details.contentCount` and `details.usages`; one that
-another asset still uses (a phoneme under a sound, a grapheme whose sound a word uses) is `CONFLICT`, as on REST.
+another asset still uses (a phoneme under a sound, a grapheme whose sound a word uses) is `CONFLICT`, as on REST. An
+asset holding a file the apps are served (a grapheme's image or a sound's recording, a word's, syllable's or sentence's
+recording) is `FORBIDDEN` (Git Issue #83): a person signed in to the CMS deletes it. Its pending media drafts go with it.
 
 ### `library_add_grapheme_sound`
 
@@ -372,7 +375,8 @@ sound. A phoneme the grapheme already has is `CONFLICT`; a sound of another grap
 
 Input `{ id }` or `{ key }` (a grapheme) and `soundId`. Returns `{ removed: true }` and removes the sound's audio file
 too. Refused with `REFERENCED` (count and `usages`) while an app content uses the sound, and with `CONFLICT` while a
-word segment uses it (change the word first), as on REST.
+word segment uses it (change the word first), as on REST. A sound with a recording the apps are served is `FORBIDDEN`
+(Git Issue #83).
 
 ### `library_create_snapshot`
 
@@ -392,16 +396,20 @@ Input `{ id }` or `{ key }`, optional `soundId`, `mimeType` (`audio/mpeg`, `audi
 `dataBase64` (at most 5 MB decoded; the size is checked before decoding). Sets or replaces the audio of a word, syllable,
 sentence or grapheme sound. A grapheme needs `soundId` (audio belongs to a sound); other types refuse it; a phoneme has no
 audio. The same checks as the REST upload apply: accepted type, not empty, bytes that match the type (a WAV file labelled
-MPEG is refused). Returns the asset as `library_get_asset` does, with `audioState: "linked"` and an absolute `audioUrl`.
-Nothing is stored when a check fails. Example: `{ "key": "sw.word.kitabu", "mimeType": "audio/mpeg", "dataBase64": "SUQz..." }`.
+MPEG is refused). The file is a **media draft** (Git Issue #83): the apps are not served it until a person signed in to
+the CMS accepts it (`POST /api/library/media-drafts/{draftId}/accept`, session only) or discards it; a newer draft of
+the same audio replaces it. No tool accepts or discards a draft. Returns the asset as `library_get_asset` does: its
+`mediaDrafts` lists the pending draft, while `audioState` and `audioUrl` still show what the apps are served. Nothing is
+stored when a check fails. Example: `{ "key": "sw.word.kitabu", "mimeType": "audio/mpeg", "dataBase64": "SUQz..." }`.
 
 ### `library_remove_audio`
 
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=true, idempotent=true
 
-Input `{ id }` or `{ key }`, and `soundId` for a grapheme. Removes the audio file; nothing happens when there is none.
-Returns `{ removed: true }`.
+Input `{ id }` or `{ key }`, and `soundId` for a grapheme. Nothing happens when there is no audio; returns
+`{ removed: true }`. Audio the apps are served is removed only by a person signed in to the CMS: the tool is `FORBIDDEN`
+then (Git Issue #83).
 
 ### `library_set_image`
 
@@ -411,14 +419,16 @@ Returns `{ removed: true }`.
 Input `{ id }` or `{ key }` of a grapheme, `mimeType` (`image/png`, `image/jpeg`, `image/webp`) and `dataBase64` (at most
 5 MB decoded). Any other asset type is VALIDATION. The same checks as the REST upload apply: accepted type, not empty,
 bytes that match the type (a text file labelled PNG is refused, Git Issue #149). Returns the grapheme as
-`library_get_asset` does, with `detail.hasImage: true`. Nothing is stored when a check fails.
+`library_get_asset` does. The image is a media draft, as `library_set_audio`'s file (Git Issue #83): `detail.hasImage`
+is unchanged and `mediaDrafts` lists it until a person accepts it. Nothing is stored when a check fails.
 
 ### `library_remove_image`
 
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=true, idempotent=true
 
-Input `{ id }` or `{ key }` of a grapheme. Removes its image; nothing happens when there is none. Returns `{ removed: true }`.
+Input `{ id }` or `{ key }` of a grapheme. Nothing happens when there is no image; returns `{ removed: true }`. An image
+the apps are served is removed only by a person signed in to the CMS: the tool is `FORBIDDEN` then (Git Issue #83).
 
 ### `library_upsert_assets`
 
@@ -1210,7 +1220,8 @@ then `library_get_asset { "key": "sw.word.kitabu" }`.
 
 **Grapheme sounds**: `library_add_grapheme_sound { "key": "sw.grapheme.sh", "phoneme": "ʃ" }`.
 
-**Audio and images** (base64, at most 5 MB decoded): `library_set_audio { "key": "sw.word.kitabu", "mimeType":
+**Audio and images** (base64, at most 5 MB decoded; each is a draft a person accepts before the apps get it):
+`library_set_audio { "key": "sw.word.kitabu", "mimeType":
 "audio/mpeg", "dataBase64": "SUQzBAAA..." }`; for a grapheme add `"soundId"`. `library_set_image { "key":
 "sw.grapheme.sh", "mimeType": "image/png", "dataBase64": "iVBORw0K..." }`.
 

@@ -28,7 +28,7 @@ For each part the first scenario written shows a token changing what is served t
   served file and delete of an asset or sound with one are 403; drafts go with their asset; accept, discard and the
   draft's file under `/api/library/media-drafts`; `mediaDrafts` in the asset detail; `docs/openapi.yaml`. Scenarios
   in `library.media-drafts.api.feature` (first: a bearer's new word recording is served at once today).
-- [ ] T006 [US1] [US3] MCP: the set tools write drafts and say so, the remove and delete tools never remove a served
+- [X] T006 [US1] [US3] MCP: the set tools write drafts and say so, the remove and delete tools never remove a served
   file, `library_get_asset` lists `mediaDrafts`; the MCP features whose token writes were live are updated;
   `docs/mcp-tools.md`.
 

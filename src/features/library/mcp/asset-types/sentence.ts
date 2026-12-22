@@ -30,8 +30,8 @@ export const sentenceAdapter = ({ library, upsert: batch }: Pick<LibraryToolDeps
     },
     update: (_ctx, { id }, input) =>
       library.sentences.update(id, { ...(input.text === undefined ? {} : { text: input.text }), ...(input.gloss === undefined ? {} : { gloss: input.gloss }) }),
-    remove: async (_ctx, id) => {
-      await library.sentenceMedia.deleteAsset(id);
+    remove: async (ctx, id) => {
+      await library.sentenceMedia.deleteAsset(id, ctx.user);
     },
     upsert: {
       itemFields: { text, gloss: gloss.optional() },
@@ -49,13 +49,13 @@ export const sentenceAdapter = ({ library, upsert: batch }: Pick<LibraryToolDeps
       registryFacts: async (unit, ids) => (await batch.sentences.findMany(ids, unit)).map((row) => ({ id: row.id, languageCode: row.languageCode, ...sentenceFacts(row) })),
     },
     audio: {
-      set: async (_ctx, { id }, soundId, file) => {
+      set: async (ctx, { id }, soundId, file) => {
         if (soundId !== undefined) throw invalidField('soundId', 'Only a grapheme has sounds: do not give "soundId"');
-        await library.sentenceMedia.putAudio(id, file);
+        await library.sentenceMedia.putAudio(id, file, ctx.user);
       },
-      remove: async (_ctx, { id }, soundId) => {
+      remove: async (ctx, { id }, soundId) => {
         if (soundId !== undefined) throw invalidField('soundId', 'Only a grapheme has sounds: do not give "soundId"');
-        await library.sentenceMedia.deleteAudio(id);
+        await library.sentenceMedia.deleteAudio(id, ctx.user);
       },
     },
   });

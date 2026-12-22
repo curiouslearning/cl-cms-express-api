@@ -36,7 +36,7 @@ export function mediaTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAd
       name: 'library_set_audio',
       title: 'Set the audio of an asset',
       description:
-        'Sets (or replaces) the audio of a word, syllable, sentence or grapheme sound, sent as base64. Name the asset by "id" or "key"; for a grapheme also give "soundId" (audio belongs to a sound). A phoneme has no audio. Types: audio/mpeg, audio/wav, audio/ogg, audio/webm; at most 5 MB decoded; the bytes must match the type. Returns the asset with its audio state and absolute audio URL.',
+        'Sets (or replaces) the audio of a word, syllable, sentence or grapheme sound, sent as base64. Name the asset by "id" or "key"; for a grapheme also give "soundId" (audio belongs to a sound). A phoneme has no audio. Types: audio/mpeg, audio/wav, audio/ogg, audio/webm; at most 5 MB decoded; the bytes must match the type. The file is a draft (Git Issue #83): apps are not served it until a person signed in to the CMS accepts it, and a newer draft of the same audio replaces it. Returns the asset; its "mediaDrafts" lists the pending draft, while "audioState" and "audioUrl" still show the audio apps are served.',
       inputSchema: assetRef({ soundId: soundId.optional(), mimeType: mimeType('audio'), dataBase64: dataBase64('audio') }),
       outputSchema: assetDetailSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
@@ -52,7 +52,7 @@ export function mediaTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAd
       name: 'library_remove_audio',
       title: 'Remove the audio of an asset',
       description:
-        'Removes the audio file of a word, syllable, sentence or grapheme sound (for a grapheme give "soundId"). Nothing happens when there is no audio. This cannot be undone.',
+        'Removes the audio file of a word, syllable, sentence or grapheme sound (for a grapheme give "soundId"). Nothing happens when there is no audio. Audio the apps are served is removed only by a person signed in to the CMS: a token gets FORBIDDEN.',
       inputSchema: assetRef({ soundId: soundId.optional() }),
       outputSchema: z.object({ removed: z.literal(true) }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
@@ -68,7 +68,7 @@ export function mediaTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAd
       name: 'library_set_image',
       title: 'Set the image of a grapheme',
       description:
-        'Sets (or replaces) the image of a grapheme, sent as base64. Name the grapheme by "id" or "key". Only graphemes have images. Types: image/png, image/jpeg, image/webp; at most 5 MB decoded. Returns the grapheme with hasImage true.',
+        'Sets (or replaces) the image of a grapheme, sent as base64. Name the grapheme by "id" or "key". Only graphemes have images. Types: image/png, image/jpeg, image/webp; at most 5 MB decoded. The image is a draft (Git Issue #83): apps are not served it until a person signed in to the CMS accepts it. Returns the grapheme; its "mediaDrafts" lists the pending draft.',
       inputSchema: assetRef({ mimeType: mimeType('image'), dataBase64: dataBase64('image') }),
       outputSchema: assetDetailSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
@@ -83,7 +83,7 @@ export function mediaTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAd
     defineTool({
       name: 'library_remove_image',
       title: 'Remove the image of a grapheme',
-      description: 'Removes the image of a grapheme named by "id" or "key". Nothing happens when there is no image. This cannot be undone.',
+      description: 'Removes the image of a grapheme named by "id" or "key". Nothing happens when there is no image. An image the apps are served is removed only by a person signed in to the CMS: a token gets FORBIDDEN.',
       inputSchema: assetRef({}),
       outputSchema: z.object({ removed: z.literal(true) }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },

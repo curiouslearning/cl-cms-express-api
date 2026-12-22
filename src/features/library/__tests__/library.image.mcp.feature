@@ -3,16 +3,21 @@ Feature: library_set_image and library_remove_image (spec 021, T023)
   Seed: English graphemes a-z (10000000-...NN) each with one sound; "c" is 03.
 
   @tool:library_set_image
-  Scenario Outline: A png, jpeg or webp image is set on a grapheme and removed
+  Scenario Outline: A png, jpeg or webp image set on a grapheme is a draft until a person accepts it (Git Issue #83)
     Given a base64 "<kind>" payload remembered as "img"
     And an "edit" token owned by a "user"
     When I call the tool "library_set_image" with {"key":"en.grapheme.c","mimeType":"<mime>","dataBase64":"{{img}}"}
     Then the result is not an error
     And the result "type" equals "grapheme"
-    And the result "detail.hasImage" equals true
+    And the result "detail.hasImage" equals false
+    And the result "mediaDrafts.0.field" equals "image"
+    And the result "mediaDrafts.0.contentType" equals "<mime>"
+    And I remember the result field "mediaDrafts.0.id" as "draft"
+    Given an admin sends POST "/api/library/media-drafts/{{draft}}/accept" with {}
     When I call the tool "library_get_asset" with {"key":"en.grapheme.c"}
     Then the result "detail.hasImage" equals true
     When I call the tool "library_remove_image" with {"key":"en.grapheme.c"}
+    Then the result is an error "FORBIDDEN"
 
     Examples:
       | kind | mime       |

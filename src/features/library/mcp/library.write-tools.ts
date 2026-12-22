@@ -157,7 +157,7 @@ export function writeTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAd
       name: 'library_delete_asset',
       title: 'Delete a library asset',
       description:
-        'Deletes one asset, named by "id" or "key", and its audio or image files. An asset that app contents use is refused with REFERENCED and the list of usages; its key stays reserved afterwards. This cannot be undone.',
+        'Deletes one asset, named by "id" or "key", and its audio or image files. An asset that app contents use is refused with REFERENCED and the list of usages; one holding a file the apps are served is FORBIDDEN (a person signed in to the CMS deletes it); its key stays reserved afterwards. This cannot be undone.',
       inputSchema: z.object({ ...refShape }).strict().refine((value) => exactlyOne(value), { message: ONE_OF_MESSAGE }),
       outputSchema: z.object({ deleted: z.literal(true), id: z.string(), key: z.string() }),
       annotations: { ...WRITE, destructiveHint: true, idempotentHint: false },
