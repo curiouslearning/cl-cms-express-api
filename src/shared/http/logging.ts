@@ -41,6 +41,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 
+/** An MCP tool name (`NAME` in `mcp.registry.ts`): snake_case, at most 64 characters. */
+const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
+
 const redactSecrets = (text: string): string =>
   SECRETS.reduce((current, [pattern, replacement]) => current.replace(pattern, replacement), text);
 
@@ -60,6 +63,9 @@ const FIELD_RULES: Record<string, (text: string) => string> = {
   path: (text) => redactText(text, true),
   // A language app key (`<engine>:<book>`) in an MCP write line (CLT-236): its slugs may be 64 characters long.
   appKey: (text) => redactText(text, true),
+  // An MCP tool name (`mcp tool write`, `denied`, `failed`; Git Issue #55): names are checked against the registry's
+  // name rule, so one of 32+ characters stays readable. Anything else in the field is redacted as other text is.
+  tool: (text) => (TOOL_NAME.test(text) ? redactSecrets(text) : redactText(text)),
 };
 
 /** Decoding passes before giving up on a path that keeps changing (double, triple … encoding). */

@@ -39,7 +39,7 @@ writes its scenarios first and sees them fail, then implements. One commit per t
 
 Each finding: its scenarios first and seen failing, then the code, one commit.
 
-- [ ] T008 [F7, low] Logging: an MCP tool name in the `tool` field stays readable however long (`FIELD_RULES`), a
+- [X] T008 [F7, low] Logging: an MCP tool name in the `tool` field stays readable however long (`FIELD_RULES`), a
   secret in it still hidden. Scenario outline in `logging.service.feature` (the 33-character
   `library_list_ui_text_to_translate`).
 - [ ] T009 [F5, low] The match reads each language's sounds once (by its live letters) instead of two reads per
