@@ -175,7 +175,9 @@ export function createAppsRouter(
       res.json(result);
       return;
     }
-    res.status(201).location(`${req.baseUrl}/${id}/contents/${result.content.id}`).json(result);
+    // A proposed document is read only as its draft (Git Issue #120), so its address asks for the draft.
+    const url = `${req.baseUrl}/${id}/contents/${result.content.id}`;
+    res.status(201).location(result.content.proposed ? `${url}?draft=true&schemaRevision=${String(result.schemaRevision)}` : url).json(result);
   });
 
   router.get('/:id/contents/:contentId/versions', async (req, res) => {

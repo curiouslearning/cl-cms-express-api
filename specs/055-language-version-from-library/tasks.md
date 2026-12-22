@@ -51,7 +51,7 @@ Each finding: its scenarios first and seen failing, then the code, one commit.
   `docs/mcp-tools.md`. Scenarios in `library.match.service.feature` and `apps.language-version.service.feature`.
 - [X] T012 [F2, medium] `pendingDraft` on every answer and `supersededDraftId` on a stored one; OpenAPI and the MCP
   output. Scenarios in `apps.language-version.service.feature`.
-- [ ] T013 [F3, low] A proposed document's `Location` asks for its draft (`?draft=true&schemaRevision=<n>`). Scenario
+- [X] T013 [F3, low] A proposed document's `Location` asks for its draft (`?draft=true&schemaRevision=<n>`). Scenario
   in `apps.language-version.api.feature`.
 - [ ] T014 [F6, low] `source` in a content's draft summaries; OpenAPI. Scenarios in `apps.drafts.api.feature` and
   `apps.language-version.service.feature`.

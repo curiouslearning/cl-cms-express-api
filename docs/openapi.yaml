@@ -4818,7 +4818,7 @@ paths:
         '201':
           description: The draft was stored; `content` is the target document showing it.
           headers:
-            Location: { schema: { type: string }, description: The target document. }
+            Location: { schema: { type: string }, description: "The target document; for a proposed document its draft's address (?draft=true&schemaRevision=<n>), as it is read only as its draft." }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/LanguageVersionResult' }

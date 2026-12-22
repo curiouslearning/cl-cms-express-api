@@ -72,7 +72,7 @@ Feature: Create a language version of a document from the library, through the A
       { "langCode": "fr" }
       """
     Then the response status should be 201
-    And the response header "Location" should match "/api/apps/[0-9a-f-]+/contents/[0-9a-f-]+$"
+    And the response header "Location" should match "^/api/apps/[0-9a-f-]{36}/contents/[0-9a-f-]{36}\?draft=true&schemaRevision=1$"
     And the response field "ready" should equal true
     And the response field "content.proposed" should equal true
     And the response field "content.langCode" should equal "fr"
@@ -80,6 +80,9 @@ Feature: Create a language version of a document from the library, through the A
     And the response field "content.version.source" should equal "generated"
     And the response field "content.data.syllables" should equal [ { "type": "syllable", "id": "{{frka}}" }, { "type": "syllable", "id": "{{frba}}" } ]
     And I remember the response field "content.id" as "french"
+    When I GET "/api/apps/{{game}}/contents/{{french}}?draft=true&schemaRevision=1"
+    Then the response status should be 200
+    And the response field "proposed" should equal true
     When I GET "/api/public/contents/{{french}}" without credentials
     Then the response status should be 409
     And the error code should be "CONTENT_VERSION_MISSING"
