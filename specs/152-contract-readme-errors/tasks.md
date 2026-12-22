@@ -36,7 +36,7 @@ lint, the `env-docs`, `developer-spec.service` and `architecture` tests and `npm
   the activity library's description and `TierSummary.newest` say `newest` is the highest version and a Publish ships
   the version each language manifest pins (#121). The same sentence in `activity-library.types.ts` (`TierSummary`) and
   `activity-library.tree.ts` (`summaryOf`) is corrected.
-- [ ] T003 [US3] `README.md` "Getting started": after `npm run dev` (whose first start writes the seeded uploads' ZIPs
+- [X] T003 [US3] `README.md` "Getting started": after `npm run dev` (whose first start writes the seeded uploads' ZIPs
   and icons), from a second terminal, `npm run db:backfill-packs -- --dry-run`, then `npm run db:backfill-packs`, and
   why (until then every seeded pack is not ready, `422 PACK_NOT_READY`), pointing to "Backfilling packs".
 

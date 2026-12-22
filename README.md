@@ -18,8 +18,19 @@ npm ci
 cp .env.example .env      # DATA_SOURCE=postgres, DATABASE_URL=postgres://cms:cms@localhost:5432/cms
 npm run db:migrate        # create the schema (committed migrations under drizzle/)
 npm run db:seed           # load the mock fixtures; running it again changes nothing
-npm run dev
+npm run dev               # its first start writes the seeded uploads' ZIPs and icons to OBJECT_STORE_DIR
 ```
+
+Then, from a second terminal while the server runs, give the seeded uploads their public packs and icons:
+
+```bash
+npm run db:backfill-packs -- --dry-run   # reads only: what a real run would do
+npm run db:backfill-packs                # a second run reports every item skipped
+```
+
+Until it has run, every seeded pack is not ready: adding a seeded game to a manifest, or pinning one of its versions,
+answers `422 PACK_NOT_READY`, and Publish cannot ship it. Run before the server's first start, it reports every seeded
+item `missing`. Details: [Backfilling packs](#backfilling-packs-clt-205).
 
 The server listens on `PORT` (default 5713, the standalone API's local port; the image sets `PORT=3000`). Development
 runs in WSL with Docker: PostgreSQL 16 is a `postgres:16` container and the gates run in `node:22-bookworm-slim`
