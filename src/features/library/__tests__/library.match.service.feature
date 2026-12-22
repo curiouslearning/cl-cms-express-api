@@ -61,6 +61,13 @@ Feature: Match a library reference in another language by its library key (Git I
     Then "sound a-a" should be missing with the label "a /a/"
     And "sound unknown" should be missing with no label
 
+  Scenario: A phoneme written between slashes is labelled with one pair of slashes
+    Given the grapheme "c" in "en" as "c"
+    And the phoneme "/k/" in "en" as "/k/"
+    And the sound "c-k" of "c" with "/k/"
+    When I match "sound c-k" from "en" to "fr"
+    Then "sound c-k" should be missing with the label "c /k/"
+
   Scenario: Several sounds are matched with one read of each language's sounds
     Given the grapheme "a" in "en" as "a"
     And the grapheme "b" in "en" as "b"

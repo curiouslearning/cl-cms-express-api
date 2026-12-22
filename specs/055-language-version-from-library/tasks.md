@@ -44,7 +44,7 @@ Each finding: its scenarios first and seen failing, then the code, one commit.
   `library_list_ui_text_to_translate`).
 - [X] T009 [F5, low] The match reads each language's sounds once (by its live letters) instead of two reads per
   sound; the sounds port is `ofGraphemes` only. Scenario in `library.match.service.feature`.
-- [ ] T010 [F4, low] A sound's text strips the slashes its phoneme may have (`c /k/`, never `c //k//`). Scenario in
+- [X] T010 [F4, low] A sound's text strips the slashes its phoneme may have (`c /k/`, never `c //k//`). Scenario in
   `library.match.service.feature`.
 - [ ] T011 [F1, medium] `matched[]` (both texts) and `needsChoice[]` (a collision suffix on either side, or a slug
   several target items share, with the candidates) in the match, the service, OpenAPI, the MCP tool and

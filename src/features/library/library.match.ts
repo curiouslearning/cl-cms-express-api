@@ -37,6 +37,9 @@ const registryOf = async (repository: Pick<LibraryRepository, 'listAssets'>, lan
 /** The live letters of a registry. */
 const lettersOf = (registry: Registry): string[] => [...registry.byId.values()].filter((row) => row.assetType === 'grapheme').map((row) => row.id);
 
+/** A phoneme's text without the slashes it may be written between (`/k/` → `k`). */
+const bare = (text: string): string => text.replace(/^\/+|\/+$/gu, '');
+
 /**
  * Matches references of language `from` in language `to`, keyed `type:id`. Each language's live registry is read
  * once and, when a sound is referenced, each language's sounds once (by its live letters).
@@ -66,7 +69,7 @@ export const matchReferencesByKey =
       const letter = sound && pair('grapheme', sound.graphemeId);
       const phoneme = sound && pair('phoneme', sound.phonemeId);
       if (!letter?.from || !phoneme?.from) return { missing: true, label: null };
-      const label = `${letter.from.text} /${phoneme.from.text}/`;
+      const label = `${letter.from.text} /${bare(phoneme.from.text)}/`;
       const targetLetter = letter.to;
       const targetPhoneme = phoneme.to;
       if (!targetLetter || !targetPhoneme) return { missing: true, label };
