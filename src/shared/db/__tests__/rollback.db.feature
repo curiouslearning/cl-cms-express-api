@@ -446,7 +446,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     Then it should be refused with exit code 3 and "table audit_entries (0038_audit-log)"
     And the status head should be "0042_audit-log-changes"
     When I roll back to "0037_game-manifest-steps" allowing data loss
-    Then the report should mention "data was dropped from table audit_entries (0038_audit-log)"
+    Then the report should mention "data was dropped from table audit_entries (0042_audit-log-changes), table audit_entries (0038_audit-log)"
     And the status head should be "0037_game-manifest-steps"
 
   Scenario: An untouched 0039 rolls back without the flag; a manifest out of Production makes it need the flag (#122)
