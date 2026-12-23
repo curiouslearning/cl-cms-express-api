@@ -1,11 +1,11 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.46 (Git Issue #118) · **Last updated:** 2026-12-23
-**Trace targets:** PRD v0.30 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.50
+**Status:** v0.47 (Git Issue #83) · **Last updated:** 2026-12-23
+**Trace targets:** PRD v0.31 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.51
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
-built and deployed. Why the product exists and the requirement ids (R-01 to R-57) are in the PRD; what staff see is in
+built and deployed. Why the product exists and the requirement ids (R-01 to R-58) are in the PRD; what staff see is in
 the UISPEC; how each rule is checked is in the TESTSPEC.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the app, except where a section says so.
@@ -307,7 +307,9 @@ The contract test (`src/shared/http/__tests__/contract.feature`) fails when this
   is always read live.
 - Some routes add `requireSession()` themselves under a `signed-in` mount, before the role check: publish, rollback,
   promote, demote, promoting a manifest to QA and moving it back (39.6), old-model publish and rebuild requests, deleting a version, removing superseded versions, creating
-  a preview, approving UI text, and accepting or discarding a gameplay document's draft (19, Git Issue #120) (R-05).
+  a preview, approving UI text, accepting or discarding a gameplay document's draft (19, Git Issue #120) or a library
+  media draft (14, Git Issue #83), and activating a schema version or the deprecated schema reload (19, Git Issue #83)
+  (R-05).
 - `X-Mock-User` (`src/features/users/users.auth.mock.ts`) is honoured only when `testIdentity` is passed to
   `createApp`; `appOptionsFromEnv` never passes it, so a server process never honours it.
 
@@ -323,37 +325,31 @@ The contract test (`src/shared/http/__tests__/contract.feature`) fails when this
 
 ### 6.3.1 What a bearer token can change (Git Issue #83)
 
-The rule: nothing a token does reaches the apps before a signed-in person publishes. A token acts as at most `user`
-(section 6.4), so admin-only routes (schema apps, requirements writes, users) are out of its reach on REST. Through MCP,
-an `edit` token whose owner is an admin also calls the admin tools (section 28.2, Git Issue #113). The writes a token
-can make, and when they reach the apps:
+The rule: nothing a token does reaches the apps before a signed-in person publishes or accepts it. A token acts as at
+most `user` (section 6.4), so admin-only routes (schema apps, requirements writes, users) are out of its reach on REST.
+Through MCP, an `edit` token whose owner is an admin also calls the admin tools (section 28.2, Git Issue #113). Every
+write a token can make, and how it is closed:
 
-| Writes a token can make | What changes | Reaches the apps |
-|---|---|---|
-| Uploads (`POST /api/content-items`, upload or edit) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | Once a language manifest pins the new version (section 39), at the next Publish; engine settings as in the next row |
-| Version notes, slugs, engine settings, languages, language app changes (the language manifest, section 21) | CMS rows | At the next Publish (or never) |
-| Old-model manifests | CMS rows; no files written | Never |
-| Library text assets, snapshots, UI text import and translations | CMS rows | Never through Publish (UI text never reaches published files); a syllable's or sentence's text reaches a document only when it is saved or re-resolved |
-| Gameplay documents (`/api/apps/:id/contents…` writes, `app_contents_*` tools) | Pending drafts (in `app_content_drafts`, never a version); a rename | When a person signed in with a session accepts the draft (section 19, Git Issue #120); a rename is a CMS row |
-| Letter pictures, sound, word, syllable and sentence audio, and grapheme, word and sound deletes (REST and `library_*` tools) | Library rows and media | **At once**, through `/api/public/graphemes/…`, `/api/public/words/…`, `/api/public/syllables/…` and `/api/public/sentences/…` |
-| Schema apps and schema versions (`apps_*` admin tools, an admin's `edit` token only) | Apps, schema versions, activations | **At once** for an activation: `/api/public/contents/:id` then serves each document's live version for the new schema |
-| Requirement lists (`requirements_*` admin tools, an admin's `edit` token only) | Requirement versions and activations | Not served to the apps; the checks and each language's asset set use the list in force from then on |
+| Writes a token can make | What changes | Reaches the apps | Closed by |
+|---|---|---|---|
+| Uploads (`POST /api/content-items`, any token: an `upload` token whoever owns it, or an `edit` token) | A new version, extracted to create-only pack paths; an engine upload may change engine settings | The extracted files are public at once under their new item id; the version reaches devices once a language manifest pins it (section 39), at the next Publish | **Accepted by decision** (22 Dec 2026): the extraction at upload time stays, and tokens keep uploading (game developers' `upload` tokens); only a contributor signed in to the CMS is refused (16.1) |
+| Version notes, slugs, engine settings, languages, language app changes (the language manifest, section 21) | CMS rows | At the next Publish (or never) | Publish |
+| Old-model manifests | CMS rows; no files written | Never | Not served |
+| Library text assets, snapshots, UI text import and translations, UI text recordings | CMS rows and UI text files | Never through Publish (UI text never reaches published files); a syllable's or sentence's text reaches a document only when it is saved or re-resolved | Not served |
+| Gameplay documents (`/api/apps/:id/contents…` writes, `app_contents_*` tools) | Pending drafts (in `app_content_drafts`, never a version); a rename | When a person signed in with a session accepts the draft (section 19, Git Issue #120); a rename is a CMS row | **Draft** |
+| Letter pictures, grapheme sound, word, syllable and sentence recordings (REST `PUT …/image`, `PUT …/audio`; `library_set_image`, `library_set_audio`) | Pending media drafts (in `library_media_drafts`); the asset's file is unchanged | When an editor signed in with a session accepts the draft (section 14, Git Issue #83) | **Draft** |
+| Removing a served picture or recording, deleting a grapheme, sound, word, syllable or sentence that holds one | Nothing | Never | **Refused** (403 `FORBIDDEN`); a removal with no served file, and a delete of an asset with none, are allowed (they change nothing the apps get) |
+| Schema apps and schema versions (`apps_*` admin tools, an admin's `edit` token only) | Apps and inactive schema versions | Never: no tool activates a version, and saving an app's first version (active at once) is refused | **Refused** (Git Issue #83): activation is session-only (19) |
+| Requirement lists (`requirements_*` admin tools, an admin's `edit` token only) | Requirement versions and activations | Not served to the apps; the checks and each language's asset set use the list in force from then on | Not served |
 
 Gameplay documents are closed by Git Issue #120 (section 19, "Drafts"): a token's create, data change and re-resolve
 store a pending draft that only a person signed in with a session accepts, and adopt nothing; a token may not move a
 document to another language, delete any document but a proposed one, or write data to an app without schema versions
-(403 `FORBIDDEN`). The
-library media and schema activation rows are still an open decision (Git Issues #83 and #113): closing them needs
-either session-only writes there, which would remove MCP tools R-15 and R-38 require, or public URLs served from
-published snapshots. They are not changed; an activation serves each document's live version, never a draft.
+(403 `FORBIDDEN`). Library media and schema activation are closed by Git Issue #83 (sections 14 and 19), as the product
+owner decided on 22 Dec 2026.
 
-Two more paths the first inventory missed are also **open decisions, not settled** (Git Issue #83 review); nothing
-about them has changed:
+One path stays **open**, left for the removal of the old publishing flow (Git Issue #45):
 
-- **Uploads**: `POST /api/content-items` has no role guard (any signed-in caller, a token included, may upload), and
-  an upload extracts its pack and icon to the public content store (`static/packs/<id>/`, `static/icons/<id>.png`)
-  at once, before any Publish. The paths are new and create-only and no published file names them until a Publish,
-  but the files are public from the upload on.
 - **Rebuild requests**: a token's write that calls `onChange` still schedules an old-model rebuild through
   `publishing.scheduleRebuild` (`publishing.service.ts`), although the rebuild request route itself is session-only.
 
@@ -363,10 +359,12 @@ about them has changed:
 |---|---|---|
 | `admin` | 2 | Everything |
 | `user` | 1 | Everything except user administration, admin-only game setup (schema apps, requirements writes) and other people's tokens |
-| `contributor` | 0 | Uploads, slug reservation, previews, reads |
+| `contributor` | 0 | Uploads with a token only (signed in to the CMS, refused since Git Issue #83), slug reservation, previews, reads |
 
 A bearer token acts as `lowerRole(owner's current role, cap)`, where an `edit` token is capped at `user` and an
-`upload` token at `contributor` (`TOKEN_ROLE` in `src/features/mcp-tokens/mcp-tokens.principal.ts`). An admin's edit
+`upload` token at `contributor` (`TOKEN_ROLE` in `src/features/mcp-tokens/mcp-tokens.principal.ts`). An `upload` token
+still uploads packs, whoever owns it (Git Issue #83, decided 22 Dec 2026: game developers' tokens keep working), with a
+contributor's upload rules; only a contributor signed in to the CMS is refused the upload. An admin's edit
 token therefore acts as `user` on REST and for every MCP tool but the admin ones. The principal also carries the
 owner's own role (`ownerRole`), read again on every request, and only MCP's `admin` level reads it (section 28.2, Git
 Issue #113): an admin's `edit` token may call the admin tools, and loses them as soon as its owner is demoted. A
@@ -555,6 +553,7 @@ variable.
 | `app_contents` | `id`, `app_id`, `name`, `lang_code`, `schema_version`, `data` (json mirror), `created_at`, `updated_at`, `created_by`, `updated_by`, `synced_at?` | Unique (`app_id`, `lang_code`, `name`): gameplay documents |
 | `app_content_versions` | `id`, `content_id`, `app_id`, `schema_id`, `schema_version`, `data`, `resolved?`, `has_references`, `source` (`editor`/`re-resolve`/`adopted`/`accepted`), `based_on_version_id?`, `created_at`, `created_by`, `seq` | Immutable content versions, every one live in its turn (a draft is never one) |
 | `app_content_drafts` | `id`, `content_id`, `app_id`, `schema_id`, `schema_version`, `data`, `has_references`, `source`, `based_on_version_id?`, `name?`, `lang_code?`, `status` (`pending`/`superseded`/`discarded`/`accepted`), `created_at`, `created_by`, `reviewed_by?`, `reviewed_at?`, `seq` | Drafts (0040, Git Issue #120): unique partial index, one `pending` per (`content_id`, `schema_id`); `name`/`lang_code` set for a proposed document (no `app_contents` row yet); only `status` and the review change. The previous image does not know the table |
+| `library_media_drafts` | `id`, `asset_id`, `asset_type`, `field` (`image`/`audio`), `sound_id?`, `slot`, `language_code`, `object_key`, `content_type`, `fingerprint`, `bytes`, `status` (`pending`/`superseded`/`discarded`/`accepted`), `created_at`, `created_by`, `reviewed_by?`, `reviewed_at?`, `seq` | Media drafts (0042, Git Issue #83): unique partial index `library_media_drafts_one_pending`, one `pending` per `slot`; only `status` and the review change. The previous image does not know the table |
 | `app_content_references` | `content_version_id`, `content_id`, `schema_id`, `path`, `ref_type`, `target_id`, `fingerprint` | PK (`content_version_id`, `path`); index (`ref_type`, `target_id`) answers "where is this asset used" |
 
 **Requirements and app lists**
@@ -855,7 +854,13 @@ All list routes need `?language=`. "Editor" routes refuse contributors with 403.
   eight-byte signature, JPEG `FF D8 FF`, WebP `RIFF`…`WEBP`). Pictures are checked since Git Issue #149, on REST and
   through MCP `library_set_image`; pictures stored before it are not checked again. The file is stored first, then the row records key, type, fingerprint and byte size; a vanished row
   discards the new object (404); the old object is discarded when its key changes. Deleting a letter, sound or word
-  discards its files (best effort).
+  discards its files (best effort) and its media drafts.
+- **A token's picture or recording is a media draft** (Git Issue #83): a `PUT …/image` or `PUT …/audio` made with a
+  bearer token, and `library_set_image` / `library_set_audio`, store the file as a pending draft (section 14, "Media
+  drafts") and answer 202 with it on REST; the letter, sound or word keeps the file it serves. A token's `DELETE` of a
+  served picture or recording, and of a letter, sound or word holding one, is 403 `FORBIDDEN` ("A token cannot remove a
+  picture or recording the apps are served: a person signed in to the CMS removes it"); with no file there is nothing
+  to refuse.
 - Authenticated downloads send `Cache-Control: private, no-cache`. Public files send a strong ETag (SHA-256
   base64url).
 - Every write registers, touches or retires the asset's `library_assets` row in the same transaction (section 14).
@@ -869,7 +874,7 @@ All list routes need `?language=`. "Editor" routes refuse contributors with 403.
   `countForLanguage`, `librarySource`, `templateWords`, `services.batch` (bulk import writer).
 - Phonics has no MCP tools of its own; its services back the library tools.
 
-## 14. Library (R-10, R-11, R-12, R-13, R-14, R-15, R-47, R-48, R-49, R-57)
+## 14. Library (R-10, R-11, R-12, R-13, R-14, R-15, R-47, R-48, R-49, R-57, R-58)
 
 Folder `src/features/library`. Mounts `/api/library`, `/api/syllables`, `/api/sentences`, `/api/ui-texts` (signed-in;
 UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (public, Git Issue #114).
@@ -880,7 +885,10 @@ UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (publ
 |---|---|---|---|---|
 | GET | `/api/library/summary?language=` | any | 200 `{ languageCode, counts{grapheme,phoneme,syllable,word,sentence,ui_text:{total,missingAudio}}, latestSnapshotId }` | none (unknown language gives zeros) |
 | GET | `/api/library/assets` | any | 200 `{ items, total, limit, offset }` | 400 unknown `usedBy` app |
-| GET | `/api/library/assets/:id` | any | 200 summary, detail and `usedBy` (by app, content, path) | 404 |
+| GET | `/api/library/assets/:id` | any | 200 summary, detail, `usedBy` (by app, content, path) and `mediaDrafts` (pending, newest first) | 404 |
+| GET | `/api/library/media-drafts/:draftId/file` | any signed-in | 200 bytes, `Cache-Control: private, no-cache` | 400; 404 unknown or not pending |
+| POST | `/api/library/media-drafts/:draftId/accept` | editor, session only | 200 `MediaDraft` (`accepted`) | 400; 403 bearer; 404 unknown draft or asset gone; 409 not pending or file gone |
+| POST | `/api/library/media-drafts/:draftId/discard` | editor, session only | 200 `MediaDraft` (`discarded`) | 400; 403 bearer; 404; 409 not pending |
 | GET | `/api/library/assets/:id/usages` | any | 200 | 404 unknown or retired |
 | POST | `/api/library/snapshots` `{languageCode}` | editor | 201 with `Location` when new; 200 with `unchanged: true` otherwise | 400 unknown language |
 | GET | `/api/library/snapshots?language&limit&offset` | any | 200 page, newest first | none |
@@ -891,7 +899,7 @@ UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (publ
 | POST | `/api/sentences` `{languageCode, text 1-500, gloss? <=500}` | editor | 201 | 400; 409 |
 | GET/PATCH/DELETE | `/api/{syllables,sentences}/:id` | PATCH, DELETE editor | 200 / 200 / 204 | 404; 409; 409 `REFERENCED` |
 | GET | `/api/{syllables,sentences}/:id/usages` | any | 200 | 404 |
-| PUT/GET/DELETE | `/api/{syllables,sentences}/:id/audio` | PUT, DELETE editor | 200 / 200 bytes / 204 | 400, 404, 413, 415 |
+| PUT/GET/DELETE | `/api/{syllables,sentences}/:id/audio` | PUT, DELETE editor | 200 (202 `MediaDraft` for a bearer token) / 200 bytes / 204 | 400, 403 a bearer's delete of a served file, 404, 413, 415 |
 | GET | `/api/public/{syllables,sentences}/:id/audio` | public | 200 bytes, strong ETag, 304 (as `/api/public/words/:wordId/audio`) | 400 non-UUID; 404 unknown or no recording |
 
 Assets query: `language` and `type` (`grapheme|phoneme|syllable|word|sentence|ui_text`) required; `q` (max 100,
@@ -950,6 +958,28 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   and labelled the same way. No candidate: missing, labelled with the source row's text (a sound: `<letter>
   /<phoneme>/`, the phoneme without the slashes it may be written between); no source row of that type in the source
   language (unknown, of another language, retired): missing with no label.
+- **Media drafts in the lists** (Git Issue #83, R-58): every `GET /api/library/assets` item (and `library_list_assets`)
+  carries `pendingMediaDrafts`, the number of its pending drafts (a letter counts its sounds' recordings), and the list
+  takes `mediaDrafts=pending|none` as it takes `audio`. The counts of a language are one grouped read
+  (`countPending`), made once per list or per opened library, never per item; the asset detail counts its own drafts.
+- **Media drafts** (Git Issue #83, R-58; `library.media-drafts.*`): a picture or recording written with a bearer token
+  (REST or MCP) for a letter (its picture, or a sound's recording), a word, a syllable or a sentence is a row in
+  `library_media_drafts` and a file under the asset's prefix, `<prefix>/drafts/<draftId>.<ext>`, that no row points
+  at, so no public route serves it. The file is checked as an upload is (type, size, first bytes). One `pending` draft
+  per slot (asset, field and, for a letter's recording, sound): a newer one supersedes it in the same write and its
+  file is removed. Accept (session, editor): the asset and the draft's file are checked again (404, 409), then one unit
+  marks the draft `accepted` with `reviewedBy`/`reviewedAt`, points the asset's row at the draft's file (key, type,
+  fingerprint, bytes) and touches its registry row; the file served before is removed afterwards. Discard marks it
+  `discarded` and removes its file. The audit log's `change` entry of an accept or a discard (Git Issue #118) names
+  the asset as well as the draft, so the asset's history shows who accepted or discarded its file. Any signed-in caller may read a pending draft's file (the asset detail lists it to
+  every role); accepting and discarding need an editor's session. Deleting the asset (or the sound) deletes its drafts
+  and their files; a draft stored while a person deletes its asset is found by propose's check after the insert,
+  forgotten with its file, and answered 404. A file stored for a draft whose row cannot be written is removed. Known
+  race, left as is: accept reads the file served before its unit and removes it afterwards, so a person's upload
+  landing between the two is replaced by the draft (accept wins) and its file stays in the store, unserved, as any
+  file no row points at; taking the asset's write lock in accept would need the target's write to return the key it
+  replaced, which is not contained in this change. UI text recordings stay live
+  (they are never served to the apps through Publish). A person's upload is live, as before.
 - **Bulk import** (`library_upsert_assets`, MCP only, R-15): see section 28.5. One type per call, 1 to 500 items. A dry
   run (default) returns `{ created, changed, unchanged, conflicts, planHash }` and takes no locks. Apply needs
   `dryRun: false` and `expectedPlanHash`; it waits for the process gate (`MCP_UPSERT_CONCURRENCY` slots, FIFO, 15 s,
@@ -1056,7 +1086,7 @@ Folder `src/features/content-items`. Mount `/api/content-items` (signed-in).
 
 | Method | Path | Roles | Session-only | Success | Errors |
 |---|---|---|---|---|---|
-| POST | `/` (multipart) | any | no | 201 new or 200 replay, `Location: /api/content-items/<id>`, `UploadResult` | see 16.2 |
+| POST | `/` (multipart) | any, but a contributor's session (Git Issue #83: a token uploads, an `upload` token acting as a contributor) | no | 201 new or 200 replay, `Location: /api/content-items/<id>`, `UploadResult` | 403 for a contributor's session, before the body is read; see 16.2 |
 | GET | `/?kind&status&engineSlug&langCode` | any | no | 200 `ContentItem[]`, newest first | none |
 | GET | `/superseded` | any | no | 200 `{ scanned, freedBytes, items }` | none |
 | DELETE | `/superseded` | editor | yes | 204 | 403 |
@@ -1214,13 +1244,13 @@ origin).
 | POST | `/` `{name, url, schema?, definition?, engineSlug?}` | admin | 201, `Location` | 400 unknown engine; 409 `ENGINE_ALREADY_LINKED`; 422 `SCHEMA_DEFINITION_INVALID`, `IMPORT_FAILED`; 409 name taken |
 | GET | `/:id` | any | 200 `App` | 404 |
 | PATCH | `/:id` `{name?, url?, schema?, engineSlug? \| null}` | admin | 200 | 404; 400; 409 `ENGINE_ALREADY_LINKED`; 422; 409 name and schema save codes |
-| POST | `/:id/schema/reload` (deprecated) | admin | 200 | 404; 422 `SCHEMA_FETCH_FAILED`, `IMPORT_FAILED`, `SCHEMA_DEFINITION_INVALID`; 409 save codes |
+| POST | `/:id/schema/reload` (deprecated) | admin, session only | 200 | 404; 422 `SCHEMA_FETCH_FAILED`, `IMPORT_FAILED`, `SCHEMA_DEFINITION_INVALID`; 409 save codes |
 | DELETE | `/:id` | admin | 204 | 404; 409 still has contents |
 | GET | `/:id/schema` | any | 200 active `SchemaVersion` | 404 |
 | GET | `/:id/schema/versions` | any | 200 summaries, newest first | 404 |
 | GET | `/:id/schema/versions/:revision` | any | 200 | 404 |
-| POST | `/:id/schema/versions` `{definition, baseRevision, importedFrom?}` | admin | 201 `Location` (new) or 200 (identical to latest) | 404; 422 `SCHEMA_DEFINITION_INVALID`; 409 `SCHEMA_REVISION_CONFLICT`, `SCHEMA_VERSION_TAKEN`, `SCHEMA_VERSION_NOT_GREATER` |
-| POST | `/:id/schema/versions/:revision/activate` | admin | 200 | 404; 409 `ACTIVATION_BLOCKED` `{revision, blocking}` |
+| POST | `/:id/schema/versions` `{definition, baseRevision, importedFrom?}` | admin | 201 `Location` (new) or 200 (identical to latest) | 404; 422 `SCHEMA_DEFINITION_INVALID`; 409 `SCHEMA_REVISION_CONFLICT`, `SCHEMA_VERSION_TAKEN`, `SCHEMA_VERSION_NOT_GREATER`; 403 a token's first version |
+| POST | `/:id/schema/versions/:revision/activate` | admin, session only | 200 | 404; 409 `ACTIVATION_BLOCKED` `{revision, blocking}` |
 | GET | `/:id/schema/versions/:revision/readiness` | any | 200 `{revision, active, ready, blocking}` | 404 |
 | GET | `/:id/schema/activations` | any | 200 log, newest first | 404 |
 | POST | `/:id/schema/check` `{definition}` | admin | 200 check result (never 422) | 404 |
@@ -1264,7 +1294,10 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
 - **Schema versions** (R-23): immutable, numbered 1, 2, ... per app, with a unique semver `schemaVersion`. Save order:
   same string and same definition as the latest returns 200 `created: false`; definition errors 422; `baseRevision`
   not the latest 409 `SCHEMA_REVISION_CONFLICT`; string used 409 `SCHEMA_VERSION_TAKEN`; string not greater 409
-  `SCHEMA_VERSION_NOT_GREATER` `{latestSchemaVersion, suggested}`. Saving never activates except the first version.
+  `SCHEMA_VERSION_NOT_GREATER` `{latestSchemaVersion, suggested}`. Saving never activates except the first version,
+which a token may not save (403 `FORBIDDEN`, Git Issue #83: it would be active at once).
+- **Activation is a person's act** (Git Issue #83): `POST …/activate` and the deprecated `POST …/schema/reload` are
+  session-only (403 `FORBIDDEN` for a bearer token, before the role); no MCP tool activates a version.
 - **Definition format** `cms-definition/1` (`apps.definition.ts`, `apps.compile.ts`, `apps.guardrails.ts`): limits 5000
   nodes, 200 named definitions, keys up to 200 characters, 1 to 500 enum values, unions of 2 to 4 options, patterns up
   to 512 characters that compile with `u` and pass a ReDoS check, depth warning from 4 and error above 8, 100k
@@ -1378,8 +1411,8 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   `references.usages`, `references.targetApps`, `references.appExists`, `references.count`, `service.engineSchema`,
   and `countReferencesIn(tx, ...)`, `countAppContentRows(tx, lang)` for other features' transactions.
 - Ids: UUID v4. MCP: the editors' tools (`apps_list`, `apps_get_schema`, `app_contents_*`) and, for an admin's `edit`
-  token, the admin tools for apps and schema versions (`apps_create` … `apps_activate_schema_version`, section 28.5, Git
-  Issue #113). The deprecated `schema` field and `/schema/reload` have no tool.
+  token, the admin tools for apps and schema versions (`apps_create` … `apps_save_schema_version`, section 28.5, Git
+  Issue #113); none activates a version (Git Issue #83). The deprecated `schema` field and `/schema/reload` have no tool.
 
 ## 20. Requirements (R-26, R-27)
 
@@ -1829,7 +1862,7 @@ with HTTP 200; each message ends with a next-step hint. The admin tools fit a `N
 `latestSchemaRevision`; an unknown engine or book names `engines_list` and `engines_list_cores`, an unknown language
 `languages_list`, and an unknown requirements version gets no hint, as no tool lists a list's versions. Success returns `structuredContent` plus the same JSON as text.
 
-### 28.5 Tools (70)
+### 28.5 Tools (69)
 
 Registered in this order: library, apps (then its admin tools), languages, engines, requirements (then its admin
 tools), language-apps, game-manifests, content-items, developer-spec, revisions. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
@@ -1838,7 +1871,7 @@ tools), language-apps, game-manifests, content-items, developer-spec, revisions.
 |---|---|---|---|
 | `library_get_summary` | library | read | Counts per asset type in a language, with missing audio |
 | `library_list_assets` | library | read | Filtered, sorted, limited list of one type; audio URLs absolute |
-| `library_get_asset` | library | read | One asset by id or key, with type detail |
+| `library_get_asset` | library | read | One asset by id or key, with type detail and its pending `mediaDrafts` |
 | `library_get_asset_usages` | library | read | Live gameplay documents that reference an asset |
 | `library_list_ui_text_to_translate` | library | read | What a language still needs of the UI text (missing and out-of-date strings by default), with the English and the rules for a translation |
 | `library_list_snapshots` | library | read | A language's snapshots, newest first |
@@ -1850,10 +1883,10 @@ tools), language-apps, game-manifests, content-items, developer-spec, revisions.
 | `library_add_grapheme_sound` | library | edit | Adds a phoneme sound to a letter |
 | `library_update_grapheme_sound` | library | edit | Changes a sound's phoneme or order |
 | `library_remove_grapheme_sound` | library | edit | Removes a sound and its audio (destructive) |
-| `library_set_audio` | library | edit | Sets audio from base64 (word, syllable, sentence, UI text, or a letter's sound) |
-| `library_remove_audio` | library | edit | Removes audio (destructive, idempotent) |
-| `library_set_image` | library | edit | Sets a letter picture from base64 |
-| `library_remove_image` | library | edit | Removes a letter picture (destructive) |
+| `library_set_audio` | library | edit | Sets audio from base64 (word, syllable, sentence, UI text, or a letter's sound); except UI text, a media draft a person accepts (Git Issue #83) |
+| `library_remove_audio` | library | edit | Removes audio (destructive, idempotent); FORBIDDEN on audio the apps are served |
+| `library_set_image` | library | edit | Sets a letter picture from base64, as a media draft a person accepts (Git Issue #83) |
+| `library_remove_image` | library | edit | Removes a letter picture (destructive); FORBIDDEN on a picture the apps are served |
 | `library_upsert_assets` | library | edit | Bulk create or update, dry run then apply with a plan hash (section 14.2) |
 | `apps_list` | apps | read | Lists schema apps |
 | `apps_get_schema` | apps | read | An app's active schema |
@@ -1865,13 +1898,12 @@ tools), language-apps, game-manifests, content-items, developer-spec, revisions.
 | `app_contents_prepare_version` | apps | edit | Prepares a version for another schema revision |
 | `app_contents_resolve` | apps | edit | Re-resolves a document's references into a pending draft |
 | `app_contents_copy_to_language` | apps | edit | Another language's version of a document, filled from its library: what is missing, or a pending draft (Git Issue #55) |
-| `apps_create` | apps | admin | Registers a schema app (name, URL, engine link, optional first definition) |
+| `apps_create` | apps | admin | Registers a schema app (name, URL, engine link); its first schema version is saved by a person (Git Issue #83) |
 | `apps_update` | apps | admin | Changes an app's name, URL or engine link (`null` unlinks) |
 | `apps_delete` | apps | admin | Deletes an app without documents, its schema versions and its proposed documents (destructive) |
 | `apps_check_schema` | apps | admin | Checks a definition against the latest version; stores nothing (idempotent) |
 | `apps_import_schema` | apps | admin | Converts an uploaded or app-URL JSON Schema to a definition; stores nothing (idempotent) |
-| `apps_save_schema_version` | apps | admin | Saves the next schema version, with `created` |
-| `apps_activate_schema_version` | apps | admin | Activates a schema version (reaches the apps at once, section 6.3.1; destructive, idempotent) |
+| `apps_save_schema_version` | apps | admin | Saves the next schema version, inactive, with `created`; an app's first version is refused (Git Issue #83) |
 | `languages_list` | languages | read | Lists languages, optional status filter |
 | `languages_get` | languages | read | One language |
 | `languages_create` | languages | edit | Creates a draft language, optionally seeded |
@@ -2046,8 +2078,11 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44, R-50)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 43 migrations exist, `0000_engines` to
-  `0042_audit-log-changes` (Git Issue #118: `audit_entries` gains `via`, `operation`, `path`, `status`, `records`
+  <change>`; never edited once applied; never `drizzle-kit push`). 44 migrations exist, `0000_engines` to
+  `0043_library-media-drafts` (Git Issue #83: the new table `library_media_drafts`; the asset tables are unchanged; its
+  down is guarded by `-- guard: table library_media_drafts`, so a rollback is refused once any media draft was written,
+  and with `--allow-data-loss` the drafts and their review history are lost, a pending draft's file staying behind
+  unreferenced; content copy leaves the table behind). `0042_audit-log-changes` (Git Issue #118: `audit_entries` gains `via`, `operation`, `path`, `status`, `records`
   (`text[]`, default `'{}'`, a GIN index), `token_id` and the kind `change`; its down deletes the `change` entries, drops the columns
   and restores the four-kind check, guarded by `-- guard: table audit_entries`, so a rollback needs `--allow-data-loss`
   once the log holds any entry). `0041_content-drafts` (Git Issue #120: the new table `app_content_drafts`; `app_content_versions` is unchanged; its
@@ -2791,3 +2826,4 @@ so a new route or tool is recorded without feature code.
 - 2026-12-22 — George Dzavashvili — Create a language version from the library (Git Issue #55, R-57): 19.1 adds `POST /api/apps/:id/contents/:contentId/language-version`, 19.3 its rules (choices, then the same-key match; nothing stored while anything is missing; otherwise a pending draft with source `generated` for every caller, on the target document of that name or a proposed one) and the `matchReferences` port, 14.2 the cross-language match by library key in `library.match.ts`, and 28.2 and 28.5 the tool `app_contents_copy_to_language` (70 tools, 59 for a user's edit token).
 - 2026-12-22 — George Dzavashvili — The review of Git Issue #55: 14.2's match lists both texts of every pairing, never matches a key with a collision suffix on either side or a slug several target items share (it needs a choice, with the candidates), strips a phoneme's own slashes and reads each language's sounds once; 19.3's answer adds `matched`, `needsChoice`, `pendingDraft` and `supersededDraftId`, a proposed document's `Location` asks for its draft, and draft summaries carry their `source`; the logging section keeps an MCP tool name readable in the `tool` field.
 - 2026-12-23 — George Dzavashvili — Audit log of every change (Git Issue #118): new 40.3 (the `change` entries, recorded once per request by the REST mounts' `recordChanges` and the MCP registry's `onWrite`, with the not-recorded list and its coverage check); 40 and 40.1 add the kind, the `change` field and the `record` filter; 6.1 puts the change handler after the guards; 28.3 reports successful write calls to `onWrite`; 19's draft note says accept, discard and draft writes are entries; 33 counts 43 migrations with `0042_audit-log-changes`; 35 keeps the history panel, the `*_by` move to user ids, export and retention open; after review, 40.3 also has one entry per request on a path mounted more than once, a 2 s limit per try (at most 7.2 s added to an answer), people kept by user id rather than email, the token's id, and the timing edges, and the data model's `audit_entries` row lists the kinds, the change columns and the GIN index. After the merge-up with #55, 40.3 adds the writes recorded only when they store something (the language version route and tool), marked by their handlers.
+- 2026-12-23 — George Dzavashvili — Tokens can't change app-facing content without a person, the rest of Git Issue #83 (`specs/161-tokens-and-publish-rest`): 6.3 makes accepting or discarding a library media draft, activating a schema version and the deprecated schema reload session-only; 6.3.1 lists every write a token can make with how it is closed (draft, refused or accepted by decision), with only the rebuild request path left open for Git Issue #45; 6.3.1, 6.4 and 16.1 refuse the upload to a contributor signed in to the CMS while tokens, an `upload` token whoever owns it included, keep uploading; 8.2 adds the `library_media_drafts` table; 13.2 and 14 add media drafts (a token's picture or recording is a pending draft a session editor accepts or discards, a token never removes a served file) with the file, accept and discard routes and `mediaDrafts` on the asset; 19 makes activation a person's act and refuses a token's first schema version; 28.5 has 69 tools without `apps_activate_schema_version`; 33 adds migration `0043_library-media-drafts` with its guarded down; 14 lets any signed-in caller read a pending media draft's file, accepting and discarding staying an editor's session; 14 has propose forget a draft whose asset was deleted meanwhile and remove the file of a draft it could not record, and notes the accept-against-upload race; 14 adds `pendingMediaDrafts` to every library list item and the `mediaDrafts` list filter, counted in one grouped read per list; at the merge of `develop` (#118), 14 says the audit entry of a media draft's accept or discard names the asset as well as the draft.

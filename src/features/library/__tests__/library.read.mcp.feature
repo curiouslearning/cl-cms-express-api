@@ -26,6 +26,9 @@ Feature: Library read tools (spec 021, T015)
     Then the result equals the REST response of GET "/api/library/assets?language=en&type=grapheme&q=a&limit=5&offset=1"
     When I call the tool "library_list_assets" with {"language":"en","type":"phoneme","audio":"missing","usedBy":"none","sort":"updatedAt"}
     Then the result equals the REST response of GET "/api/library/assets?language=en&type=phoneme&audio=missing&usedBy=none&sort=updatedAt"
+    When I call the tool "library_list_assets" with {"language":"en","type":"grapheme","mediaDrafts":"none","limit":3}
+    Then the result equals the REST response of GET "/api/library/assets?language=en&type=grapheme&mediaDrafts=none&limit=3"
+    And the result "items.0.pendingMediaDrafts" equals 0
 
   @tool:library_list_assets
   Scenario: The limit is capped at 200 and defaults to 50

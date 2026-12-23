@@ -146,3 +146,15 @@ Feature: Activating a schema version (spec 017, contract §8.1a, SC-011, SC-012)
     Given I am not signed in
     When I POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/versions/1/activate"
     Then the response status should be 401
+
+  Scenario Outline: A bearer token may not <what>, which changes what the apps are served: session only (Git Issue #83)
+    Given I use a bearer "edit" token owned by "admin@curiouslearning.org"
+    When I POST "<path>"
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+    And the error message should mention "requires a signed-in session"
+
+    Examples:
+      | what                       | path                                                                      |
+      | activate a schema version  | /api/apps/40000000-0000-4000-8000-000000000001/schema/versions/2/activate |
+      | reload the schema          | /api/apps/40000000-0000-4000-8000-000000000001/schema/reload              |

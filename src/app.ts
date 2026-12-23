@@ -433,6 +433,11 @@ export function buildCms({
     publicApiBase,
     // The apps feature is built below with phonics' projector; these ports are only called once both exist.
     references: { usages: (targets) => apps.references.usages(targets) },
+    // Git Issue #83: a token's picture or recording is a library media draft; the library is built next.
+    mediaDrafts: {
+      propose: (target, file, by) => library.services.mediaDrafts.propose(target, file, by),
+      forget: (assetId, soundId) => library.services.mediaDrafts.forget(assetId, soundId),
+    },
   });
   const library = libraryModule({
     repository: repos.library,
@@ -449,6 +454,8 @@ export function buildCms({
     unitOfWork: repos.unitOfWork,
     registryWriter: repos.registryWriter,
     listLanguages: async () => (await repos.languages.findAll()).map(({ code, displayName, status }) => ({ code, displayName, status })),
+    mediaDrafts: repos.mediaDrafts,
+    draftTargets: phonics.draftTargets,
   });
   mcp.register(
     libraryTools({

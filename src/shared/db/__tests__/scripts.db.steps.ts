@@ -224,6 +224,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       app_content_drafts: 0,
       app_schema_proposals: 0,
       library_assets: 52,
+      library_media_drafts: 0,
       syllables: 0,
       sentences: 0,
       // Git Issue #43: no UI text until the parent app's English file is imported.

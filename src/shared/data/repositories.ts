@@ -52,7 +52,10 @@ import {
   createPostgresRegistryWriter,
   lockLibraryReferenceTargets,
   mockLibraryReferenceLocker,
+  createMockMediaDraftsRepository,
+  createPostgresMediaDraftsRepository,
   type LibraryRepository,
+  type MediaDraftsRepository,
 } from '@/features/library';
 import {
   createMockManifestsRepository,
@@ -141,6 +144,8 @@ export interface Repositories {
   apps: AppsRepository;
   /** The library's asset registry, read side (spec 019). */
   library: LibraryRepository;
+  /** Pictures and recordings a token wrote, waiting for a signed-in editor (Git Issue #83). */
+  mediaDrafts: MediaDraftsRepository;
   /** Saved game asset requirement lists (CLT-129 POC). */
   requirements: RequirementsRepository;
   /** v2 publish attempts (spec 032): the publish lock and the live revision. */
@@ -228,6 +233,7 @@ export const createMockRepositories = (): Repositories => {
     phonics,
     apps,
     library: registry.repository,
+    mediaDrafts: createMockMediaDraftsRepository(),
     requirements: createMockRequirementsRepository(),
     revisions: createMockRevisionsRepository(),
     auditLog: createMockAuditLogRepository(),
@@ -286,6 +292,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
     lockLanguage: lockLanguageForShare,
     countReferences: countReferencesIn,
   }),
+  mediaDrafts: createPostgresMediaDraftsRepository(db),
   requirements: createPostgresRequirementsRepository(db),
   revisions: createPostgresRevisionsRepository(db),
   auditLog: createPostgresAuditLogRepository(db),

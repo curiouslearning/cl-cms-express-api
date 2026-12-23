@@ -14,6 +14,7 @@ export { previewsTable } from '@/features/previews';
 export { graphemesTable, phonemesTable, graphemeSoundsTable, wordsTable, wordSegmentsTable } from '@/features/phonics';
 export {
   libraryAssetsTable,
+  libraryMediaDraftsTable,
   librarySnapshotItemsTable,
   librarySnapshotsTable,
   sentencesTable,

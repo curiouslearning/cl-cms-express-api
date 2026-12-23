@@ -85,7 +85,7 @@ const insertSegments = async (tx: Queries, wordId: string, soundIds: readonly st
   await tx.insert(wordSegmentsTable).values(soundIds.map((soundId, position) => ({ wordId, position, soundId })));
 };
 
-type BatchTable = typeof graphemesTable | typeof phonemesTable | typeof wordsTable;
+type BatchTable = typeof graphemesTable | typeof phonemesTable | typeof wordsTable | typeof graphemeSoundsTable;
 
 /** Locks the rows that exist among `ids` (sorted by id, one lock order everywhere) and returns their ids. */
 async function lockedIds(tx: Queries, table: BatchTable, ids: readonly string[], strength: Strength): Promise<Set<string>> {
@@ -445,6 +445,7 @@ export function createPostgresPhonicsRepository(
         if (!(await tx.insert(graphemeSoundsTable).values(row).onConflictDoNothing().returning({ id: graphemeSoundsTable.id }))[0]) throw new BatchError(index, TAKEN);
       }
     },
+    updateGraphemeSounds: (updates, handle) => updateEach(asTransaction(handle), graphemeSoundsTable, updates, (patch) => patch),
     lockAssets: async (kind, ids, handle) => {
       await lockedIds(asTransaction(handle), kind === 'phoneme' ? phonemesTable : kind === 'grapheme' ? graphemesTable : wordsTable, ids, 'update');
     },

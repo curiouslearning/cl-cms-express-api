@@ -89,6 +89,7 @@ export const assetSummarySchema = z.object({
   soundsWithAudio: z.number().nullable(),
   soundsTotal: z.number().nullable(),
   usedByApps: z.array(z.object({ appId: z.string(), appName: z.string() })),
+  pendingMediaDrafts: z.number().describe('How many pictures or recordings a token sent wait for a person to accept or discard them.'),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -123,7 +124,28 @@ const detailPartSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ui_text') }),
 ]);
 
-export const assetDetailSchema = assetSummarySchema.extend({ detail: detailPartSchema, usedBy: z.array(usedByAppSchema) });
+/** A picture or recording a token wrote, waiting for a person signed in to the CMS (Git Issue #83; REST `MediaDraft`). */
+export const mediaDraftSchema = z.object({
+  id: z.string(),
+  assetId: z.string(),
+  assetType: z.enum(['grapheme', 'word', 'syllable', 'sentence']),
+  field: z.enum(['image', 'audio']),
+  soundId: z.string().nullable(),
+  contentType: z.string(),
+  bytes: z.number(),
+  status: z.enum(['pending', 'superseded', 'discarded', 'accepted']),
+  createdAt: z.string(),
+  createdBy: z.string(),
+  reviewedBy: z.string().nullable(),
+  reviewedAt: z.string().nullable(),
+  fileUrl: z.string(),
+});
+
+export const assetDetailSchema = assetSummarySchema.extend({
+  detail: detailPartSchema,
+  usedBy: z.array(usedByAppSchema),
+  mediaDrafts: z.array(mediaDraftSchema).describe('Pictures and recordings a token wrote, waiting for a person signed in to the CMS to accept or discard them (newest first). Apps are not served them.'),
+});
 
 /** One live content version that references the asset (the REST `/usages` item). */
 const usageSchema = z.object({

@@ -51,7 +51,7 @@ Feature: Text holding NUL is refused on every REST route (Git Issue #149)
       """
 
   Scenario: A NUL in an upload's text field is refused, naming the field, before the upload is looked at
-    Given I am signed in as a contributor
+    Given I am signed in as an editor
     When I upload to "/api/content-items" with the field "langCode" holding a NUL and:
       | field      | value |
       | kind       | lang  |

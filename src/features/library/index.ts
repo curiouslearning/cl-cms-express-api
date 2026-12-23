@@ -7,7 +7,10 @@ import { createSnapshotsService, type SnapshotsService } from './library.snapsho
 import type { LibraryRepository, SentenceRecord, SyllableRecord } from './library.repository';
 import { createSentenceSchema, createSyllableSchema, updateSentenceSchema, updateSyllableSchema } from './library.validation';
 import { createSentencesService, createSyllablesService, type LibraryServiceDeps, type SentencesService, type SyllablesService } from './library.service';
-import { createTextAssetMedia, type TextAssetMedia } from './library.media';
+import { createTextAssetMedia, textAssetDraftTarget, type TextAssetMedia } from './library.media';
+import type { MediaDraftsRepository } from './library.media-drafts.repository';
+import { createMediaDraftsService, type MediaDraftsService, type MediaDraftWriteTarget } from './library.media-drafts.service';
+import { sentenceFacts, syllableFacts } from './library.facts';
 import { projectLibraryReferences, type LibraryProjected, type LibraryReferenceType } from './library.projection';
 import { createTemplateSentences, type TemplateSentences } from './library.template';
 import type { Sentence, Syllable } from './library.types';
@@ -23,7 +26,7 @@ import { libraryOwnSources } from './library.sources';
 import type { AssetSource } from './library.source';
 import { DEFAULT_MEDIA_LIMIT, type MediaLimits } from '@/shared/http/media-types';
 import type { ObjectStore } from '@/shared/storage/object-store';
-export { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
+export { libraryAssetsTable, libraryMediaDraftsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
 export {
   createMockRegistry,
   createPostgresLibraryRepository,
@@ -49,6 +52,11 @@ export {
   type PublicTextAsset,
 } from './library.projection';
 export { lockLibraryReferenceTargets } from './library.textassets.postgres';
+export { createMockMediaDraftsRepository } from './library.media-drafts.repository.mock';
+export { createPostgresMediaDraftsRepository } from './library.media-drafts.repository.postgres';
+export type { MediaDraftsRepository } from './library.media-drafts.repository';
+export type { MediaDraft, MediaDraftsService, MediaDraftTarget, MediaDraftWriteTarget, MediaWriter } from './library.media-drafts.service';
+export { isDraftWriter } from './library.media-drafts.service';
 
 /** The public projections of syllable and sentence references (Git Issue #114), for the apps feature's start-up sync. */
 export const libraryReferenceProjector =
@@ -77,6 +85,9 @@ export interface LibraryModuleDeps extends LibraryServiceDeps {
   registryWriter: AssetRegistryWriter<UnitHandle>;
   /** Every language with its status, for the UI text audit (Git Issue #43). */
   listLanguages: UiTextsServiceDeps['listLanguages'];
+  /** Pictures and recordings a token wrote (Git Issue #83), and the grapheme and word media an accept writes (phonics, wired in app.ts). */
+  mediaDrafts: MediaDraftsRepository;
+  draftTargets: { grapheme: MediaDraftWriteTarget; word: MediaDraftWriteTarget };
 }
 
 /** The services the library's MCP tools call (wired by src/app.ts). */
@@ -91,6 +102,8 @@ export interface LibraryServices {
   /** The parent app's UI text (Git Issue #43) and its recordings. */
   uiTexts: UiTextsService;
   uiTextMedia: TextAssetMedia<UiText, UiTextRecord>;
+  /** A token's pictures and recordings, waiting for a signed-in editor (Git Issue #83). */
+  mediaDrafts: MediaDraftsService;
 }
 
 export interface LibraryModule {
@@ -129,7 +142,7 @@ export interface LiveLibraryCounts {
 }
 
 /** Composition root for the library feature. */
-export function libraryModule({ sources, objects, mediaLimits = {}, references, unitOfWork, registryWriter, ...deps }: LibraryModuleDeps): LibraryModule {
+export function libraryModule({ sources, objects, mediaLimits = {}, references, unitOfWork, registryWriter, mediaDrafts: mediaDraftsRepository, draftTargets, ...deps }: LibraryModuleDeps): LibraryModule {
   const syllables = createSyllablesService(deps);
   const sentences = createSentencesService(deps);
   const uiTexts = createUiTextsService({ ...deps, unitOfWork, registry: registryWriter });
@@ -141,12 +154,15 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     objects,
     ...(deps.now ? { now: deps.now } : {}),
   });
+  // The drafts service is built below; the media only call it once it exists.
+  const draftsOf = (assetType: 'syllable' | 'sentence') => ({ assetType, service: () => mediaDrafts });
   const syllableMedia = createTextAssetMedia({
     prefix: 'syllables',
     label: 'Syllable',
     store: deps.repository.syllables,
     service: syllables,
     objects,
+    drafts: draftsOf('syllable'),
     ...(deps.now ? { now: deps.now } : {}),
   });
   const sentenceMedia = createTextAssetMedia({
@@ -155,18 +171,34 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     store: deps.repository.sentences,
     service: sentences,
     objects,
+    drafts: draftsOf('sentence'),
     ...(deps.now ? { now: deps.now } : {}),
   });
   const limits: MediaLimits = { media: mediaLimits.media ?? DEFAULT_MEDIA_LIMIT, tempRoot: mediaLimits.tempRoot };
+  const mediaDrafts = createMediaDraftsService({
+    repository: mediaDraftsRepository,
+    objects,
+    unitOfWork,
+    registry: registryWriter,
+    targets: {
+      ...draftTargets,
+      syllable: textAssetDraftTarget(deps.repository.syllables, syllableFacts, deps.now),
+      sentence: textAssetDraftTarget(deps.repository.sentences, sentenceFacts, deps.now),
+    },
+    ...(deps.now ? { now: deps.now } : {}),
+  });
   const snapshots = createSnapshotsService(deps);
   const read = createLibraryReadService({
     latestSnapshotId: snapshots.latestId,
     registry: deps.repository,
     references,
-    sources: [...sources, ...libraryOwnSources(deps.repository)] });
+    sources: [...sources, ...libraryOwnSources(deps.repository)],
+    pendingMediaDrafts: (ids) => mediaDrafts.pending(ids),
+    pendingMediaDraftCounts: (languageCode) => mediaDrafts.pendingCounts(languageCode),
+  });
   return {
-    services: { read, snapshots, syllables, sentences, syllableMedia, sentenceMedia, uiTexts, uiTextMedia },
-    library: createLibraryRouter(read, snapshots),
+    services: { read, snapshots, syllables, sentences, syllableMedia, sentenceMedia, uiTexts, uiTextMedia, mediaDrafts },
+    library: createLibraryRouter(read, snapshots, mediaDrafts),
     syllables: createTextAssetRouter({
       service: syllables,
       createSchema: createSyllableSchema,

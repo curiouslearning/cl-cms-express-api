@@ -34,7 +34,7 @@ export const graphemeAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps
     },
     update: async (ctx, { id }, input) =>
       toToolGrapheme(await phonics.updateGrapheme(id, { ...(input.text === undefined ? {} : { text: input.text }), ...(input.notes === undefined ? {} : { notes: input.notes }) }, ctx.publicBase), ctx.publicBase),
-    remove: (_ctx, id) => phonics.removeGrapheme(id),
+    remove: (ctx, id) => phonics.removeGrapheme(id, ctx.user),
     upsert: {
       itemFields: {
         text,
@@ -67,20 +67,20 @@ export const graphemeAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps
     // Audio belongs to a sound of the grapheme; the image to the grapheme.
     audio: {
       set: async (ctx, { id }, soundId, file) => {
-        await phonics.setSoundAudio(id, requireSoundId(soundId), file, ctx.publicBase);
+        await phonics.setSoundAudio(id, requireSoundId(soundId), file, ctx.publicBase, ctx.user);
       },
-      remove: async (_ctx, { id }, soundId) => {
-        await phonics.removeSoundAudio(id, requireSoundId(soundId));
+      remove: async (ctx, { id }, soundId) => {
+        await phonics.removeSoundAudio(id, requireSoundId(soundId), ctx.user);
       },
     },
     image: {
       set: async (ctx, { id }, soundId, file) => {
         if (soundId !== undefined) throw invalidField('soundId', 'An image belongs to the grapheme: do not give "soundId"');
-        await phonics.setGraphemeImage(id, file, ctx.publicBase);
+        await phonics.setGraphemeImage(id, file, ctx.publicBase, ctx.user);
       },
-      remove: async (_ctx, { id }, soundId) => {
+      remove: async (ctx, { id }, soundId) => {
         if (soundId !== undefined) throw invalidField('soundId', 'An image belongs to the grapheme: do not give "soundId"');
-        await phonics.removeGraphemeImage(id);
+        await phonics.removeGraphemeImage(id, ctx.user);
       },
     },
   });

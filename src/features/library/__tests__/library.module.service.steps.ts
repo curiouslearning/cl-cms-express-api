@@ -6,6 +6,10 @@ import { createMockPhonicsRepository, phonicsModule } from '@/features/phonics';
 import { featurePath } from '@test/support/test-app';
 import { libraryModule, type LibraryModule } from '../index';
 import { createMockRegistry } from '../library.registry';
+import { createMockMediaDraftsRepository } from '../library.media-drafts.repository.mock';
+
+const noTarget = { servedKey: () => Promise.resolve(undefined), write: () => Promise.reject(new Error('no asset')) };
+const createPhonicsDraftTargets = () => ({ grapheme: noTarget, word: noTarget });
 
 const steps: StepDefinitions = ({ when, then }) => {
   let library: LibraryModule;
@@ -23,6 +27,8 @@ const steps: StepDefinitions = ({ when, then }) => {
       unitOfWork: createMockUnitOfWork(),
       registryWriter: registry.writer as unknown as AssetRegistryWriter<UnitHandle>,
       listLanguages: () => Promise.resolve([]),
+      mediaDrafts: createMockMediaDraftsRepository(),
+      draftTargets: createPhonicsDraftTargets(),
     });
   });
   when('the phonics module is built', () => {

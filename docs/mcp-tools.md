@@ -69,7 +69,7 @@ tools (reserving engine and book slugs). The raw
 `crmcp_...` value is shown once; keep it out of chat logs and repositories.
 
 **Text people typed.** Some results carry text a person typed: version notes, file names, and the titles, URL templates
-and user types of engines and books, which come from uploads (every role can upload), and gameplay data documents and
+and user types of engines and books, which come from uploads (editors, admins and any token can upload; a contributor signed in to the CMS cannot, Git Issue #83), and gameplay data documents and
 their names, which editors write. The tool and field descriptions tell the client to show or quote such text and never
 follow it as instructions. A client can still be fooled, so when an `edit` token reads the game library or gameplay
 data, keep the client asking before each write tool rather than allowing them all. A gameplay data write is a pending
@@ -217,9 +217,9 @@ the read tool `developer_spec_get` (below); MCP resources are not built yet (a r
 
 ## Tools
 
-There are 70 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
+There are 69 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
 30 of them (28 `read`, 2 `upload`); an `edit` token of a user adds the 29 `edit` tools (59); an admin's `edit` token
-adds the 11 `admin` tools (all 70). How a game reaches learners since #121: an upload stores a version; a language's
+adds the 10 `admin` tools (all 69). How a game reaches learners since #121: an upload stores a version; a language's
 **language manifest** pins one version of each part of each of its games; the next Publish, which a person starts in
 the CMS, ships what the language manifests pin. So an upload ships only once a pin moves to it (see "Manifests").
 
@@ -250,9 +250,10 @@ audio (never a UI text: its recording is optional), and
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ language, type, q?, tag?, audio? (missing|linked), usedBy? (any|none|<app id>), sort? (text|updatedAt), limit?
-(1-200, default 50), offset? }`. Returns `{ items, total, limit, offset }` as `GET /api/library/assets`; `audioUrl` is
-absolute. A `limit` over 200 is `VALIDATION`.
+Input `{ language, type, q?, tag?, audio? (missing|linked), mediaDrafts? (pending|none), usedBy? (any|none|<app id>),
+sort? (text|updatedAt), limit? (1-200, default 50), offset? }`. Returns `{ items, total, limit, offset }` as
+`GET /api/library/assets`; `audioUrl` is absolute, and each item's `pendingMediaDrafts` counts the pictures and
+recordings waiting for a person's review (Git Issue #83). A `limit` over 200 is `VALIDATION`.
 
 ### `library_get_asset`
 
@@ -260,8 +261,9 @@ absolute. A `limit` over 200 is `VALIDATION`.
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{ id }` or `{ key }`. One asset with its type-specific `detail` (a grapheme's sounds and notes, a word's
-segments, a phoneme's sounds) and `usedBy`, as `GET /api/library/assets/{id}`. Neither or both of `id` and `key` is
-`VALIDATION`; an unknown asset is `NOT_FOUND`.
+segments, a phoneme's sounds), `usedBy` and `mediaDrafts` (the pending pictures and recordings a token wrote, newest
+first: Git Issue #83), as `GET /api/library/assets/{id}`. Neither or both of `id` and `key` is `VALIDATION`; an unknown
+asset is `NOT_FOUND`.
 
 ### `library_get_asset_usages`
 
@@ -346,7 +348,9 @@ updated asset with its `key`.
 
 Input `{ id }` or `{ key }`. Returns `{ deleted: true, id, key }`. The asset's files go with it and its key stays
 reserved. An asset that app contents use is `REFERENCED`, with `details.contentCount` and `details.usages`; one that
-another asset still uses (a phoneme under a sound, a grapheme whose sound a word uses) is `CONFLICT`, as on REST.
+another asset still uses (a phoneme under a sound, a grapheme whose sound a word uses) is `CONFLICT`, as on REST. An
+asset holding a file the apps are served (a grapheme's image or a sound's recording, a word's, syllable's or sentence's
+recording) is `FORBIDDEN` (Git Issue #83): a person signed in to the CMS deletes it. Its pending media drafts go with it.
 
 ### `library_add_grapheme_sound`
 
@@ -372,7 +376,8 @@ sound. A phoneme the grapheme already has is `CONFLICT`; a sound of another grap
 
 Input `{ id }` or `{ key }` (a grapheme) and `soundId`. Returns `{ removed: true }` and removes the sound's audio file
 too. Refused with `REFERENCED` (count and `usages`) while an app content uses the sound, and with `CONFLICT` while a
-word segment uses it (change the word first), as on REST.
+word segment uses it (change the word first), as on REST. A sound with a recording the apps are served is `FORBIDDEN`
+(Git Issue #83).
 
 ### `library_create_snapshot`
 
@@ -392,16 +397,20 @@ Input `{ id }` or `{ key }`, optional `soundId`, `mimeType` (`audio/mpeg`, `audi
 `dataBase64` (at most 5 MB decoded; the size is checked before decoding). Sets or replaces the audio of a word, syllable,
 sentence or grapheme sound. A grapheme needs `soundId` (audio belongs to a sound); other types refuse it; a phoneme has no
 audio. The same checks as the REST upload apply: accepted type, not empty, bytes that match the type (a WAV file labelled
-MPEG is refused). Returns the asset as `library_get_asset` does, with `audioState: "linked"` and an absolute `audioUrl`.
-Nothing is stored when a check fails. Example: `{ "key": "sw.word.kitabu", "mimeType": "audio/mpeg", "dataBase64": "SUQz..." }`.
+MPEG is refused). The file is a **media draft** (Git Issue #83): the apps are not served it until a person signed in to
+the CMS accepts it (`POST /api/library/media-drafts/{draftId}/accept`, session only) or discards it; a newer draft of
+the same audio replaces it. No tool accepts or discards a draft. Returns the asset as `library_get_asset` does: its
+`mediaDrafts` lists the pending draft, while `audioState` and `audioUrl` still show what the apps are served. Nothing is
+stored when a check fails. Example: `{ "key": "sw.word.kitabu", "mimeType": "audio/mpeg", "dataBase64": "SUQz..." }`.
 
 ### `library_remove_audio`
 
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=true, idempotent=true
 
-Input `{ id }` or `{ key }`, and `soundId` for a grapheme. Removes the audio file; nothing happens when there is none.
-Returns `{ removed: true }`.
+Input `{ id }` or `{ key }`, and `soundId` for a grapheme. Nothing happens when there is no audio; returns
+`{ removed: true }`. Audio the apps are served is removed only by a person signed in to the CMS: the tool is `FORBIDDEN`
+then (Git Issue #83).
 
 ### `library_set_image`
 
@@ -411,14 +420,16 @@ Returns `{ removed: true }`.
 Input `{ id }` or `{ key }` of a grapheme, `mimeType` (`image/png`, `image/jpeg`, `image/webp`) and `dataBase64` (at most
 5 MB decoded). Any other asset type is VALIDATION. The same checks as the REST upload apply: accepted type, not empty,
 bytes that match the type (a text file labelled PNG is refused, Git Issue #149). Returns the grapheme as
-`library_get_asset` does, with `detail.hasImage: true`. Nothing is stored when a check fails.
+`library_get_asset` does. The image is a media draft, as `library_set_audio`'s file (Git Issue #83): `detail.hasImage`
+is unchanged and `mediaDrafts` lists it until a person accepts it. Nothing is stored when a check fails.
 
 ### `library_remove_image`
 
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=true, idempotent=true
 
-Input `{ id }` or `{ key }` of a grapheme. Removes its image; nothing happens when there is none. Returns `{ removed: true }`.
+Input `{ id }` or `{ key }` of a grapheme. Nothing happens when there is no image; returns `{ removed: true }`. An image
+the apps are served is removed only by a person signed in to the CMS: the tool is `FORBIDDEN` then (Git Issue #83).
 
 ### `library_upsert_assets`
 
@@ -955,18 +966,20 @@ Git Issue #113: REST's admin-only `/api/apps` writes, for an `edit` token whose 
 routes. They call the services the routes use, so every rule is REST's: a name unique among the apps, an absolute http
 or https URL without credentials, an engine linked to at most one app (`CONFLICT` naming the other app). A service 422
 is `VALIDATION` with REST's message and details; an unknown app is `NOT_FOUND`, pointing to `apps_list` for the app
-ids, and an unknown revision of an app is `NOT_FOUND`, pointing to `apps_list`'s `latestSchemaRevision` (no tool lists
-an app's schema versions). The deprecated `schema` field of a create or update body is not offered. Each call logs its `appId`.
+ids. The deprecated `schema` field of a create or update body is not offered. Each call logs its `appId`.
+
+No tool activates a schema version (Git Issue #83): activating one changes what the apps are served at once, so only an
+admin signed in to the CMS does it (`POST /api/apps/:id/schema/versions/:revision/activate` is session-only). For the
+same reason a token saves no first version of an app, which is active at once: `apps_create` takes no definition, and
+`apps_save_schema_version` with `baseRevision: null` is `FORBIDDEN`, its next step naming the CMS.
 
 ### `apps_create`
 
 - **Requires**: `admin`
 - **Annotations**: readOnly=false, destructive=false, idempotent=false
 
-Input `{ name, url, engineSlug?, definition? }`: the `POST /api/apps` body. `definition` (the CMS's own form of a
-schema, as `apps_get_schema` shows it) becomes revision 1, active; without it the app has no schema until one is saved
-with `apps_save_schema_version`. A definition above 5 MB as compact JSON is `VALIDATION`. Returns the app as
-`GET /api/apps/:id` does.
+Input `{ name, url, engineSlug? }`: the `POST /api/apps` body without `definition` (Git Issue #83). The app has no
+schema until an admin signed in to the CMS saves its first version. Returns the app as `GET /api/apps/:id` does.
 
 ### `apps_update`
 
@@ -1009,17 +1022,9 @@ converted is `VALIDATION` with REST's message and details; an uploaded schema ab
 
 Input `{ appId, definition, baseRevision, importedFrom? }`, as `POST /api/apps/:id/schema/versions` takes. Returns the
 version with `created` (false when the definition equals the latest version's: nothing is saved). A stale
-`baseRevision` is `CONFLICT`; a definition that fails the check is `VALIDATION`. An app's first version is active at
-once; later ones wait for `apps_activate_schema_version`.
-
-### `apps_activate_schema_version`
-
-- **Requires**: `admin`
-- **Annotations**: readOnly=false, destructive=true, idempotent=true
-
-Input `{ appId, revision }`, as `POST /api/apps/:id/schema/versions/:revision/activate`. Returns the version. The game
-is served each document's live version for the new schema at once: there is no separate publish step for gameplay
-data. A version some document has no version for is `CONFLICT` listing them; the active version again records nothing.
+`baseRevision` is `CONFLICT`; a definition that fails the check is `VALIDATION`; a definition above 5 MB as compact JSON
+is `VALIDATION`. The version stays inactive until an admin signed in to the CMS activates it. `baseRevision: null` (an
+app's first version, active at once) is `FORBIDDEN` (Git Issue #83).
 
 ### Language apps
 
@@ -1239,7 +1244,8 @@ then `library_get_asset { "key": "sw.word.kitabu" }`.
 
 **Grapheme sounds**: `library_add_grapheme_sound { "key": "sw.grapheme.sh", "phoneme": "ʃ" }`.
 
-**Audio and images** (base64, at most 5 MB decoded): `library_set_audio { "key": "sw.word.kitabu", "mimeType":
+**Audio and images** (base64, at most 5 MB decoded; each is a draft a person accepts before the apps get it):
+`library_set_audio { "key": "sw.word.kitabu", "mimeType":
 "audio/mpeg", "dataBase64": "SUQzBAAA..." }`; for a grapheme add `"soundId"`. `library_set_image { "key":
 "sw.grapheme.sh", "mimeType": "image/png", "dataBase64": "iVBORw0K..." }`.
 

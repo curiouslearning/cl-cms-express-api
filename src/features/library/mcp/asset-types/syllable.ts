@@ -27,8 +27,8 @@ export const syllableAdapter = ({ library, upsert: batch }: Pick<LibraryToolDeps
       return { id: created.id, view: created };
     },
     update: (_ctx, { id }, input) => library.syllables.update(id, input.text === undefined ? {} : { text: input.text }),
-    remove: async (_ctx, id) => {
-      await library.syllableMedia.deleteAsset(id);
+    remove: async (ctx, id) => {
+      await library.syllableMedia.deleteAsset(id, ctx.user);
     },
     upsert: {
       itemFields: { text },
@@ -45,13 +45,13 @@ export const syllableAdapter = ({ library, upsert: batch }: Pick<LibraryToolDeps
       registryFacts: async (unit, ids) => (await batch.syllables.findMany(ids, unit)).map((row) => ({ id: row.id, languageCode: row.languageCode, ...syllableFacts(row) })),
     },
     audio: {
-      set: async (_ctx, { id }, soundId, file) => {
+      set: async (ctx, { id }, soundId, file) => {
         if (soundId !== undefined) throw invalidField('soundId', 'Only a grapheme has sounds: do not give "soundId"');
-        await library.syllableMedia.putAudio(id, file);
+        await library.syllableMedia.putAudio(id, file, ctx.user);
       },
-      remove: async (_ctx, { id }, soundId) => {
+      remove: async (ctx, { id }, soundId) => {
         if (soundId !== undefined) throw invalidField('soundId', 'Only a grapheme has sounds: do not give "soundId"');
-        await library.syllableMedia.deleteAudio(id);
+        await library.syllableMedia.deleteAudio(id, ctx.user);
       },
     },
   });

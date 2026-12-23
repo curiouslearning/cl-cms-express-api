@@ -1,7 +1,8 @@
 // Schema versions of apps (spec 017, contract §8.1): reading, checking, importing and saving versions. Saving never
 // activates a version, except an app's first.
 import { randomUUID } from 'node:crypto';
-import { CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
+import type { Credential } from '@/shared/auth/auth';
+import { CodedConflictError, ForbiddenError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
 import { checkDefinition, type DefinitionCheck } from './apps.compile';
 import { problem, type Definition, type Problem } from './apps.definition';
 import { importJsonSchema } from './apps.import';
@@ -74,8 +75,11 @@ export interface SchemaVersionsService {
   check: (appId: string, definition: Definition) => Promise<CheckResult>;
   /** Imports a JSON Schema (uploaded, or fetched once from the app URL) and checks it; stores nothing. */
   importSchema: (appId: string, input: ImportSchemaInput) => Promise<ImportResult>;
-  /** Saves a new version (contract §3.4 "Rules on save"); `by` = the caller's email. */
-  save: (appId: string, input: SaveSchemaVersionInput, by: string) => Promise<SavedVersion>;
+  /**
+   * Saves a new version (contract §3.4 "Rules on save"); `by` = the caller's email. A caller without a session (an MCP
+   * token) never saves a first version (`baseRevision` null), which is active at once: 403 (Git Issue #83).
+   */
+  save: (appId: string, input: SaveSchemaVersionInput, by: string, credential: Credential) => Promise<SavedVersion>;
   /**
    * Saves a checked definition as a version, with its provenance (the builder's save, the deprecated paths, the
    * start-up import); throws the save's 409/422 errors. A first version is activated with its fetch time, unless
@@ -188,6 +192,10 @@ export function legacyProblems(schema: Record<string, unknown>): Problem[] {
 /** An app created without a schema (no version, nothing to import): its stored `schemaVersion` is empty. */
 export const isSchemaless = (app: Pick<AppRecord, 'activeSchemaId' | 'schemaVersion'>): boolean =>
   app.activeSchemaId === null && app.schemaVersion === '';
+
+/** Why a token's save of an app's first version is refused (Git Issue #83). */
+export const FIRST_VERSION_NEEDS_A_PERSON =
+  "An app's first schema version is active at once, so an admin signed in to the CMS saves it; a token saves later versions, which stay inactive";
 
 /** The problem of an app created without a schema (it needs a first version, built or imported). */
 export const schemaMissingProblem = (): Problem =>
@@ -457,8 +465,11 @@ export function createSchemaVersionsService({
       };
     },
 
-    save: async (appId, { definition, baseRevision, importedFrom }, by) => {
+    save: async (appId, { definition, baseRevision, importedFrom }, by, credential) => {
       const app = await findApp(appId);
+      // Only a person makes a schema version active (Git Issue #83). A save from no revision can only store a first
+      // version, which the insert activates; from a revision it is never a first one (the insert checks the latest).
+      if (credential !== 'session' && baseRevision === null) throw new ForbiddenError(FIRST_VERSION_NEEDS_A_PERSON);
       const provenance: VersionProvenance =
         importedFrom === undefined
           ? { source: 'builder', sourceUrl: null }

@@ -5,6 +5,7 @@ import { AppError, BadRequestError, NotFoundError, PayloadTooLargeError, Referen
 import { acceptedTypes, DEFAULT_MEDIA_LIMIT, mediaType, type MediaKind } from '@/shared/http/media-types';
 import type { ZodType } from 'zod';
 import type { Logger } from '@/shared/http/logging';
+import type { MediaWriter } from '../library.media-drafts.service';
 import type { UploadedFile } from '@/shared/http/multipart';
 import type { LibraryAssetDetail, LibraryAssetSummary } from '../library.types';
 import type { ApplyGate } from './library.upsert.gate';
@@ -112,31 +113,35 @@ export interface PhonicsToolPort {
   createGrapheme: (input: { languageCode: string; text: string; notes: string }, base: string) => Promise<GraphemeView>;
   updateGrapheme: (id: string, input: { text?: string; notes?: string }, base: string) => Promise<GraphemeView>;
   /** Deletes the grapheme, its sounds and their files (refused while content references it or a word uses a sound). */
-  removeGrapheme: (id: string) => Promise<void>;
+  removeGrapheme: (id: string, by: MediaWriter) => Promise<void>;
   createWord: (input: { languageCode: string; text: string; segments: string[]; gloss?: string | null; tags?: string[] }, base: string) => Promise<WordView>;
   updateWord: (id: string, input: { text?: string; segments?: string[]; gloss?: string | null; tags?: string[] }, base: string) => Promise<WordView>;
-  removeWord: (id: string) => Promise<void>;
+  removeWord: (id: string, by: MediaWriter) => Promise<void>;
   addSound: (graphemeId: string, input: { phonemeId: string }, base: string) => Promise<SoundView>;
   updateSound: (graphemeId: string, soundId: string, input: { phonemeId?: string; sortOrder?: number }, base: string) => Promise<SoundView>;
   /** Removes the sound and its audio file (refused while content references it or a word segment uses it). */
-  removeSound: (graphemeId: string, soundId: string) => Promise<void>;
+  removeSound: (graphemeId: string, soundId: string, by: MediaWriter) => Promise<void>;
   createPhoneme: (input: { languageCode: string; label: string; ipa?: string | null }) => Promise<PhonemeView>;
   updatePhoneme: (id: string, input: { label?: string; ipa?: string | null }) => Promise<PhonemeView>;
   deletePhoneme: (id: string) => Promise<void>;
-  /** Stores the file (type, size and content already checked by the caller; the media layer checks them again) and returns nothing: the tools re-read the asset. */
-  setSoundAudio: (graphemeId: string, soundId: string, file: UploadedFile, base: string) => Promise<unknown>;
-  removeSoundAudio: (graphemeId: string, soundId: string) => Promise<void>;
-  setWordAudio: (wordId: string, file: UploadedFile, base: string) => Promise<unknown>;
-  removeWordAudio: (wordId: string) => Promise<void>;
-  setGraphemeImage: (graphemeId: string, file: UploadedFile, base: string) => Promise<unknown>;
-  removeGraphemeImage: (graphemeId: string) => Promise<void>;
+  /**
+   * Stores the file (type, size and content already checked by the caller; the media layer checks them again) and
+   * returns nothing: the tools re-read the asset. `by` is the token's owner: the file is a media draft a person accepts
+   * (Git Issue #83), and a token never removes a served file (403).
+   */
+  setSoundAudio: (graphemeId: string, soundId: string, file: UploadedFile, base: string, by: MediaWriter) => Promise<unknown>;
+  removeSoundAudio: (graphemeId: string, soundId: string, by: MediaWriter) => Promise<void>;
+  setWordAudio: (wordId: string, file: UploadedFile, base: string, by: MediaWriter) => Promise<unknown>;
+  removeWordAudio: (wordId: string, by: MediaWriter) => Promise<void>;
+  setGraphemeImage: (graphemeId: string, file: UploadedFile, base: string, by: MediaWriter) => Promise<unknown>;
+  removeGraphemeImage: (graphemeId: string, by: MediaWriter) => Promise<void>;
 }
 
 /** The audio uploads of a text asset kind, and the delete that removes the file too. */
 export interface AudioMedia {
-  putAudio: (id: string, file: UploadedFile) => Promise<unknown>;
-  deleteAudio: (id: string) => Promise<void>;
-  deleteAsset: (id: string) => Promise<unknown>;
+  putAudio: (id: string, file: UploadedFile, by?: MediaWriter) => Promise<unknown>;
+  deleteAudio: (id: string, by?: MediaWriter) => Promise<void>;
+  deleteAsset: (id: string, by?: MediaWriter) => Promise<unknown>;
 }
 
 /** The library services the tools call (the service layer, never a REST route). */

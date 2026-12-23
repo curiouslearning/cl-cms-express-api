@@ -1,13 +1,37 @@
 import { Router } from 'express';
-import { currentUser, EDITOR_ROLES, hasRole, requireRole } from '@/shared/auth/auth';
+import { currentUser, EDITOR_ROLES, hasRole, requireRole, requireSession } from '@/shared/auth/auth';
+import { sendFile } from '@/shared/http/media-types';
+import { addStoredRecords } from '@/shared/http/stored';
+import type { MediaDraftsService } from './library.media-drafts.service';
 import type { LibraryReadService } from './library.read.service';
 import type { SnapshotsService } from './library.snapshots.service';
-import { createSnapshotSchema, idParamsSchema, listQuerySchema, snapshotListQuerySchema, summaryQuerySchema } from './library.validation';
+import { createSnapshotSchema, draftParamsSchema, idParamsSchema, listQuerySchema, snapshotListQuerySchema, summaryQuerySchema } from './library.validation';
 
 /** Mounted at /api/library: the unified read API (spec 019). Reads need a signed-in user, nothing more. */
-export function createLibraryRouter(read: LibraryReadService, snapshots: SnapshotsService): Router {
+export function createLibraryRouter(read: LibraryReadService, snapshots: SnapshotsService, mediaDrafts: MediaDraftsService): Router {
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
+  // Git Issue #83: accepting or discarding a token's picture or recording is a person's act (as #120's drafts), so a
+  // bearer token is refused before the role.
+  const sessionOnly = requireSession();
+
+  // FR-006: any signed-in caller may see a pending draft's file, as the asset detail lists the draft to every role.
+  router.get('/media-drafts/:draftId/file', async (req, res) => {
+    sendFile(res, await mediaDrafts.file(draftParamsSchema.parse(req.params).draftId));
+  });
+
+  // The audit entry (#118) names the asset as well as the draft, so the asset's history shows who accepted or discarded.
+  router.post('/media-drafts/:draftId/accept', sessionOnly, editorOnly, async (req, res) => {
+    const draft = await mediaDrafts.accept(draftParamsSchema.parse(req.params).draftId, currentUser(req));
+    addStoredRecords(res, [draft.assetId]);
+    res.json(draft);
+  });
+
+  router.post('/media-drafts/:draftId/discard', sessionOnly, editorOnly, async (req, res) => {
+    const draft = await mediaDrafts.discard(draftParamsSchema.parse(req.params).draftId, currentUser(req));
+    addStoredRecords(res, [draft.assetId]);
+    res.json(draft);
+  });
 
   router.get('/summary', async (req, res) => {
     res.json(await read.summary(summaryQuerySchema.parse(req.query).language));

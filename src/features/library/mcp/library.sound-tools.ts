@@ -81,14 +81,14 @@ export function soundTools(deps: LibraryToolDeps, resolver: ReferenceResolver): 
       name: 'library_remove_grapheme_sound',
       title: 'Remove a sound from a grapheme',
       description:
-        'Removes one sound (and its audio) from a grapheme named by "id" or "key". Refused while an app content uses the sound (REFERENCED, with the usages) or a word segment uses it (CONFLICT: change the word first). This cannot be undone.',
+        'Removes one sound (and its audio) from a grapheme named by "id" or "key". Refused while an app content uses the sound (REFERENCED, with the usages) or a word segment uses it (CONFLICT: change the word first); a sound with a recording the apps are served is FORBIDDEN (a person signed in to the CMS removes it). This cannot be undone.',
       inputSchema: graphemeRef({ soundId }),
       outputSchema: z.object({ removed: z.literal(true) }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
       requires: 'edit',
       handler: async (ctx, input) => {
         const target = await grapheme(input);
-        await withUsagesOnReferenced(deps, target.id, () => phonics.removeSound(target.id, input.soundId));
+        await withUsagesOnReferenced(deps, target.id, () => phonics.removeSound(target.id, input.soundId, ctx.user));
         ctx.touched([target.id]);
         return { removed: true as const };
       },
