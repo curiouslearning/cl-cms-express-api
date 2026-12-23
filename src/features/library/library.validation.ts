@@ -3,6 +3,8 @@ import { ASSET_TYPES } from '@/shared/data/asset-registry';
 
 /** Ids are UUIDs; a malformed one is a 400, never a lookup. */
 export const idParamsSchema = z.object({ id: z.uuid() });
+/** A media draft id (Git Issue #83). */
+export const draftParamsSchema = z.object({ draftId: z.uuid() });
 
 const language = z.string().trim().min(1, 'Language is required').max(64);
 
@@ -15,6 +17,8 @@ export const listQuerySchema = z.object({
   q: z.string().normalize('NFC').trim().max(100).optional(),
   tag: z.string().normalize('NFC').trim().max(40).optional(),
   audio: z.enum(['missing', 'linked']).optional(),
+  /** `pending`: items with a picture or recording waiting for review; `none`: items without (Git Issue #83). */
+  mediaDrafts: z.enum(['pending', 'none']).optional(),
   /** `any`, `none` or an app id (an id that is not an app is a 400, checked by the service). */
   usedBy: z.union([z.enum(['any', 'none']), z.uuid()]).optional(),
   sort: z.enum(['text', 'updatedAt']).default('text'),

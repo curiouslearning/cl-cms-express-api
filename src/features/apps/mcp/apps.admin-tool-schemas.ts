@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { TYPED_TEXT } from '@/features/mcp';
-import { createAppSchema, idParamsSchema, revisionParamsSchema, saveSchemaVersionSchema, updateAppSchema } from '../apps.validation';
+import { createAppSchema, idParamsSchema, saveSchemaVersionSchema, updateAppSchema } from '../apps.validation';
 import { appSummaryOutputSchema, problemOutputSchema, schemaVersionOutputSchema } from './apps.tool-schemas';
 
 /**
@@ -32,10 +32,8 @@ export const adminInputs = (maxBytes: number) => {
       .object({
         name,
         url,
+        // No definition (Git Issue #83): an app's first schema version is active at once, so a person saves it.
         engineSlug: engineSlug.optional(),
-        definition: definition(
-          "The app's first schema, in the CMS's own form (apps_get_schema shows an app's as definition). It is checked, saved as revision 1 and made active. Leave it out to create the app without a schema and save one later.",
-        ).optional(),
       })
       .strict(),
     updateApp: z
@@ -78,21 +76,11 @@ export const adminInputs = (maxBytes: number) => {
         appId,
         definition: definition('The schema to save, in the CMS\'s own form: apps_check_schema checks it first, apps_import_schema makes one from a JSON Schema.'),
         baseRevision: saveSchemaVersionSchema.shape.baseRevision.describe(
-          "The app's latest revision your definition starts from (apps_list gives latestSchemaRevision); null for an app without a schema. A save from an older revision is a CONFLICT.",
+          "The app's latest revision your definition starts from (apps_list gives latestSchemaRevision). A save from an older revision is a CONFLICT. null (an app without a schema) is refused: an app's first version is active at once, so an admin signed in to the CMS saves it.",
         ),
         importedFrom: saveSchemaVersionSchema.shape.importedFrom.describe(
           'When the definition came from apps_import_schema: its source and sourceUrl, recorded with the version.',
         ),
-      })
-      .strict(),
-    activateVersion: z
-      .object({
-        appId,
-        revision: z
-          .number()
-          .int()
-          .min(revisionParamsSchema.shape.revision.minValue ?? 1)
-          .describe('The schema revision to activate (1, 2, ...), as apps_save_schema_version answered it.'),
       })
       .strict(),
   };

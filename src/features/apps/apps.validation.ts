@@ -1,8 +1,11 @@
 import { z } from 'zod';
-import { definitionSchema } from './apps.definition';
+import { definitionSchema, REFERENCE_KINDS } from './apps.definition';
 
 /** Ids are UUIDs; a malformed one is a 400, never a lookup. */
 export const idParamsSchema = z.object({ id: z.uuid() });
+
+/** Dismissing a schema proposal names the upload it came from, the one the admin opened (Git Issue #119). */
+export const dismissProposalQuerySchema = z.object({ contentItemId: z.uuid() });
 
 const isHttpUrl = (value: string): boolean => {
   try {
@@ -64,7 +67,14 @@ export const contentParamsSchema = z.object({ id: z.uuid(), contentId: z.uuid() 
 export const publicContentParamsSchema = z.object({ contentId: z.uuid() });
 
 /** `?lang=` narrows a content list to one language (an unknown one lists nothing); other parameters are ignored. */
-export const contentListQuerySchema = z.object({ lang: z.string().trim().min(1).max(64).optional() });
+export const contentListQuerySchema = z.object({
+  lang: z.string().trim().min(1).max(64).optional(),
+  /** `?proposed=true`: the proposed documents too (Git Issue #120); any other value is false. */
+  proposed: z
+    .string()
+    .optional()
+    .transform((value) => value === 'true'),
+});
 
 const langCode = z.string().trim().min(1, 'Language code is required').max(64);
 const data = jsonObject('The content document');
@@ -89,7 +99,14 @@ export const updateContentSchema = z
   });
 
 /** `?schemaRevision=` on a content detail: the live version for that revision (contract §8.3); others are ignored. */
-export const contentDetailQuerySchema = z.object({ schemaRevision: z.coerce.number().int().min(1).optional() });
+export const contentDetailQuerySchema = z.object({
+  schemaRevision: z.coerce.number().int().min(1).optional(),
+  /** `?draft=true`: the pending draft for the revision instead (Git Issue #120); any other value is false. */
+  draft: z
+    .string()
+    .optional()
+    .transform((value) => value === 'true'),
+});
 export const contentVersionParamsSchema = z.object({ id: z.uuid(), contentId: z.uuid(), versionId: z.uuid() });
 /** Prepare a content version for a target revision from one of the content's versions (contract §8.3.2). */
 export const prepareContentVersionSchema = z.object({ schemaRevision, fromVersionId: z.uuid().optional() }).strict();
@@ -97,10 +114,29 @@ export const prepareContentVersionSchema = z.object({ schemaRevision, fromVersio
 /** Re-resolve (contract §8.3.3): the revision whose live version is re-resolved (default active); `{}` is allowed. */
 export const resolveContentSchema = z.object({ schemaRevision: schemaRevision.optional() }).strict();
 
+/**
+ * A language version of a document (Git Issue #55): the target language, its document's name (default the source's),
+ * the schema revision whose live version is copied (default active), a dry run, and the caller's target items for
+ * source items (each applies to every reference to that item).
+ */
+export const createLanguageVersionSchema = z
+  .object({
+    langCode,
+    name: name.optional(),
+    schemaRevision: schemaRevision.optional(),
+    dryRun: z.boolean().optional(),
+    choices: z
+      .array(z.object({ type: z.enum(REFERENCE_KINDS), sourceId: z.uuid(), targetId: z.uuid() }).strict())
+      .max(1000)
+      .optional(),
+  })
+  .strict();
+
 export type CreateContentInput = z.infer<typeof createContentSchema>;
 export type ResolveContentInput = z.infer<typeof resolveContentSchema>;
 export type PrepareContentVersionInput = z.infer<typeof prepareContentVersionSchema>;
 export type UpdateContentInput = z.infer<typeof updateContentSchema>;
+export type CreateLanguageVersionInput = z.infer<typeof createLanguageVersionSchema>;
 
 // Schema versions (spec 017, contract §8.1) -----------------------------------------------------------------------
 

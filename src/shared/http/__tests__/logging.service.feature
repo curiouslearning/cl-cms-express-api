@@ -117,6 +117,32 @@ Feature: Log redaction and levels
     Then the logged error should contain "plain failure"
     And the logged error should have a stack
 
+  Scenario: The query builder's error around a driver error is logged by its names and codes, never its values (Git Issue #149)
+    Given the query builder's error around a driver error, for a query with the parameter "alice@example.org", where:
+      | field      | value                                           |
+      | severity   | ERROR                                           |
+      | code       | 23505                                           |
+      | routine    | _bt_check_unique                                |
+      | table      | users                                           |
+      | column     | email                                           |
+      | constraint | users_email_unique                              |
+      | detail     | Key (email)=(alice@example.org) already exists. |
+      | hint       | Look at alice@example.org                       |
+    When its log fields are built with the stack
+    Then the logged error without its stack should be {"name":"DrizzleQueryError","code":"23505","routine":"_bt_check_unique","table":"users","column":"email","constraint":"users_email_unique"}
+    And the logged error should not contain "alice@example.org"
+    And the logged error should have a stack that starts at its first frame
+
+  Scenario: A database error placed in any log field is logged the same way (Git Issue #149)
+    Given the query builder's error around a driver error, for a query with the parameter "alice@example.org", where:
+      | field    | value                                           |
+      | severity | ERROR                                           |
+      | code     | 23505                                           |
+      | detail   | Key (email)=(alice@example.org) already exists. |
+    When a logger writes it in the field "cause"
+    Then the written line's field "cause" should be {"name":"DrizzleQueryError","code":"23505"}
+    And the written line should not contain "alice@example.org"
+
   Scenario Outline: A language app key keeps its long slugs in a log line, but a token-shaped part is still hidden (CLT-236)
     Then redacting a record whose field "appKey" holds "<value>" should show "<shown>"
 
@@ -126,6 +152,16 @@ Feature: Log redaction and levels
       | feed-the-monster-extended-edition-for-classroom  | feed-the-monster-extended-edition-for-classroom  |
       | crwp:AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde | crwp:[redacted]                                  |
       | crwmcp_abcdefghijklmnopqrstuvwxyz0123456789abcd  | [redacted]                                       |
+
+  Scenario Outline: An MCP tool name stays readable in a log line however long, but a secret in the field is still hidden (Git Issue #55)
+    Then redacting a record whose field "tool" holds "<value>" should show "<shown>"
+
+    Examples:
+      | value                                          | shown                             |
+      | library_list_ui_text_to_translate              | library_list_ui_text_to_translate |
+      | app_contents_copy_to_language                  | app_contents_copy_to_language     |
+      | AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde    | [redacted]                        |
+      | crmcp_abcdefghijklmnopqrstuvwxyz0123456789abcd | crmcp_[redacted]                  |
 
   Scenario: Every key of a list of language app keys is redacted the same way (CLT-236)
     Then redacting a record whose field "appKey" holds the list ["ftm","crwp:the-very-hungry-caterpillar-goes-home-again","AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde"] should show ["ftm","crwp:the-very-hungry-caterpillar-goes-home-again","[redacted]"]

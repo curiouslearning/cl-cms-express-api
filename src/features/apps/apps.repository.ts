@@ -1,5 +1,6 @@
 import { compareText } from '@/shared/data/collation';
 import type {
+  appContentDraftsTable,
   appContentReferencesTable,
   appContentsTable,
   appContentVersionsTable,
@@ -19,6 +20,12 @@ export type AppContentVersionRecord = Omit<typeof appContentVersionsTable.$infer
 /** A content version without its documents, for lists; `hasSnapshot` = it has a resolved document. */
 export type AppContentVersionSummaryRecord = Omit<AppContentVersionRecord, 'data' | 'resolved'> & { hasSnapshot: boolean };
 export type AppContentReferenceRecord = typeof appContentReferencesTable.$inferSelect;
+/** A draft of a gameplay document (Git Issue #120), in its own table. */
+export type AppContentDraftRecord = Omit<typeof appContentDraftsTable.$inferSelect, 'seq'>;
+/** A draft without its document, for lists. */
+export type AppContentDraftSummaryRecord = Omit<AppContentDraftRecord, 'data'>;
+/** A draft to store: the repository sets its status (`pending`) and review. */
+export type NewContentDraft = Omit<AppContentDraftRecord, 'status' | 'reviewedBy' | 'reviewedAt'>;
 
 /** The whole seed (or any seed) of the apps tables. */
 export interface AppsSeed {
@@ -209,12 +216,22 @@ export type NotFound = 'not-found';
 export type InUse = 'in-use';
 export type NoApp = 'no-app';
 export type NoLanguage = 'no-language';
+/** A draft accept or discard found the version, but it is not a pending draft (Git Issue #120). */
+export type NotPending = 'not-pending';
+/** A proposed document's drafts were deleted (Git Issue #120). */
+export type Deleted = 'deleted';
+
+/** Who accepted or discarded a draft, and when (Git Issue #120). */
+export interface DraftReview {
+  by: string;
+  at: Date;
+}
 
 const byId = (a: { id: string }, b: { id: string }): number => compareText(a.id, b.id);
 
 /** List orders shared by every implementation: the root collation, never the host's locale (spec 068), then id. */
 export const byAppName = (a: AppRecord, b: AppRecord): number => compareText(a.name, b.name) || byId(a, b);
-export const byContentName = (a: AppContentSummaryRecord, b: AppContentSummaryRecord): number =>
+export const byContentName = (a: Pick<AppContentSummaryRecord, 'name' | 'langCode' | 'id'>, b: Pick<AppContentSummaryRecord, 'name' | 'langCode' | 'id'>): number =>
   compareText(a.name, b.name) || compareText(a.langCode, b.langCode) || byId(a, b);
 
 /** Usages: by app name, content name, language, then schema revision. */
@@ -302,7 +319,7 @@ export interface AppsRepository {
   ) => Promise<AppRecord | NotFound | Taken | EngineTaken | RefusedSchemaVersionWrite>;
   /** The app linked to an engine (spec 040), if any. */
   findAppByEngine: (engineSlug: string) => Promise<AppRecord | undefined>;
-  /** Refused while the app has contents; also deletes its schema versions and activations. */
+  /** Refused while the app has contents; also deletes its schema versions, activations and proposed documents' drafts. */
   deleteApp: (id: string) => Promise<AppRecord | NotFound | InUse>;
 
   // Schema versions (spec 017) ------------------------------------------------------------------------------------
@@ -344,16 +361,13 @@ export interface AppsRepository {
    * versioned app), also stores the content's first content version and its references, the mirror (`data`,
    * `schemaVersion`) from that version. `syncedAt` is set to `updatedAt` (this release wrote the row).
    */
-  insertContent: (
-    row: AppContentRecord,
-    first?: FirstContentVersion,
-  ) => Promise<AppContentRecord | NoApp | NoLanguage | Taken | ReferencesGone>;
+  insertContent: (row: AppContentRecord, first?: FirstContentVersion) => Promise<AppContentRecord | NoApp | NoLanguage | Taken | ReferencesGone>;
   /**
    * A changed `langCode` must name an existing language. An empty patch returns the content unchanged; any other
    * patch also sets `syncedAt` to the resulting `updatedAt`, unless it sets `syncedAt` itself.
    */
   updateContent: (id: string, patch: AppContentPatch) => Promise<AppContentRecord | NotFound | NoLanguage | Taken>;
-  /** Also deletes its content versions and references. */
+  /** Also deletes its content versions, references and drafts. */
   deleteContent: (id: string) => Promise<AppContentRecord | NotFound>;
 
   // Content versions (spec 017) -----------------------------------------------------------------------------------
@@ -371,6 +385,45 @@ export interface AppsRepository {
     references: NewReference[],
     patch: ContentVersionPatch,
   ) => Promise<AppContentRecord | NotFound | NoLanguage | Taken | ReferencesGone>;
+
+  // Drafts (Git Issue #120): their own table; no read of the versions above ever sees one ---------------------------
+
+  /**
+   * Stores a pending draft, atomically: an earlier pending draft of the same (content, schema version) becomes
+   * `superseded`. Neither a content row, its mirror, its versions nor any reference row changes. A draft of a content
+   * (`name` null): the content exists (`not-found`). A draft of a proposed document (`name` and `langCode` set, a
+   * token's create): no content has its id, the app and the language exist, and no content and no other proposed
+   * document with a pending draft has that name in that language (`taken`).
+   */
+  insertDraft: (draft: NewContentDraft) => Promise<AppContentDraftRecord | NotFound | NoApp | NoLanguage | Taken>;
+  /** A draft of the content, any status, with its document. */
+  findDraft: (contentId: string, draftId: string) => Promise<AppContentDraftRecord | undefined>;
+  /** Per content, its drafts of every status, newest first, without documents; contents without drafts are absent. */
+  listDrafts: (contentIds: readonly string[]) => Promise<Map<string, AppContentDraftSummaryRecord[]>>;
+  /** An app's proposed documents (no content row): their pending drafts, newest first; optionally one language only. */
+  listProposals: (appId: string, langCode?: string) => Promise<AppContentDraftSummaryRecord[]>;
+  /** Deletes the drafts of a proposed document; `not-found` when it has none or has a content row. */
+  deleteProposal: (contentId: string) => Promise<Deleted | NotFound>;
+  /**
+   * Accepts a pending draft: in one write, the draft must be pending (`not-pending` otherwise; one of the content's,
+   * `not-found` otherwise), `version` is stored as `insertContentVersion` stores one, and the draft becomes `accepted`
+   * with the review. A refused write changes nothing. For a proposed document `newContent` is its content row, inserted
+   * with the version as its first (`insertContent`'s rules).
+   */
+  acceptDraft: (
+    contentId: string,
+    draftId: string,
+    version: AppContentVersionRecord,
+    references: NewReference[],
+    patch: ContentVersionPatch,
+    review: DraftReview,
+    newContent?: AppContentRecord,
+  ) => Promise<AppContentRecord | NotFound | NotPending | NoApp | NoLanguage | Taken | ReferencesGone>;
+  /** A pending draft becomes `discarded` with the review. */
+  discardDraft: (contentId: string, draftId: string, review: DraftReview) => Promise<AppContentDraftRecord | NotFound | NotPending>;
+
+  // Content versions, read (spec 017) -------------------------------------------------------------------------------
+
   /** Every version of a content, newest first. */
   listContentVersions: (contentId: string) => Promise<ContentVersionListItem[]>;
   findContentVersion: (contentId: string, versionId: string) => Promise<ContentVersionItem | undefined>;

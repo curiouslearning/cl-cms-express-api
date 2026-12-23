@@ -1,10 +1,16 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import type { ZodType } from 'zod';
-import { EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import { currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
 import { sendFile, sendPublicFile, withFile, type MediaLimits } from '@/shared/http/media-types';
 import type { TextAssetMedia } from './library.media';
 import type { TextAssetService } from './library.service';
 import { idParamsSchema, languageQuerySchema } from './library.validation';
+
+/** A token's recording is a media draft (Git Issue #83): 202 with the draft; a person's write answers the asset. */
+const sendWritten = (res: Response, written: unknown): void => {
+  if (typeof written === 'object' && written !== null && 'draft' in written) res.status(202).json(written.draft);
+  else res.json(written);
+};
 
 /** Audio and the delete that also removes the audio file: absent while a kind has no audio yet. */
 export interface TextAssetAudio<V, R> {
@@ -49,7 +55,7 @@ export function createTextAssetRouter<V, C, U, R>({ service, createSchema, updat
 
   router.delete('/:id', editorOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    if (audio) await audio.media.deleteAsset(id);
+    if (audio) await audio.media.deleteAsset(id, currentUser(req));
     else await service.delete(id);
     res.status(204).end();
   });
@@ -65,7 +71,7 @@ export function createTextAssetRouter<V, C, U, R>({ service, createSchema, updat
 
     router.put('/:id/audio', editorOnly, async (req, res) => {
       const { id } = idParamsSchema.parse(req.params);
-      res.json(await withFile(req, limits, (file) => media.putAudio(id, file)));
+      sendWritten(res, await withFile(req, limits, (file) => media.putAudio(id, file, currentUser(req))));
     });
 
     router.get('/:id/audio', async (req, res) => {
@@ -73,7 +79,7 @@ export function createTextAssetRouter<V, C, U, R>({ service, createSchema, updat
     });
 
     router.delete('/:id/audio', editorOnly, async (req, res) => {
-      await media.deleteAudio(idParamsSchema.parse(req.params).id);
+      await media.deleteAudio(idParamsSchema.parse(req.params).id, currentUser(req));
       res.status(204).end();
     });
   }

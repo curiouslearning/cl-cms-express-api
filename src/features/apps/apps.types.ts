@@ -1,4 +1,5 @@
 // Public API types of the apps feature (what the routes send back). Dates are ISO 8601 strings.
+import type { DraftStatus } from './apps.schema';
 import type { Definition, Problem, ReferenceKind } from './apps.definition';
 import type { VersionSuggestion } from './apps.versioning';
 
@@ -74,6 +75,28 @@ export interface AppContentSummary {
   /** The previous release wrote the content after this release last did (contract §8.3.4). */
   previousReleaseEdit: boolean;
   publicStatus: PublicStatus;
+  /**
+   * The pending drafts (Git Issue #120), one per revision at most, by revision ascending: versions written with a
+   * token that a signed-in editor has not accepted or discarded yet. Never served.
+   */
+  drafts: DraftContentVersion[];
+  /**
+   * A proposed document (Git Issue #120): a token created it and no editor accepted a draft of it yet, so it has no
+   * content row, only drafts. Listed only on request (`proposed=true`), read with `draft=true`; nothing is served.
+   */
+  proposed: boolean;
+}
+
+/** A pending draft of a content (Git Issue #120). */
+export interface DraftContentVersion {
+  id: string;
+  schemaRevision: number;
+  schemaVersion: string;
+  createdAt: string;
+  /** Who wrote it: the token's owner, or the person who generated it (Git Issue #55). */
+  createdBy: string;
+  /** How it was written (Git Issue #55): `generated` from another language's version, else by an AI client's token. */
+  source: ContentVersionSummary['source'];
 }
 
 /** A content version in a list (contract §8.3). */
@@ -82,11 +105,15 @@ export interface ContentVersionSummary {
   contentId: string;
   schemaRevision: number;
   schemaVersion: string;
-  source: 'editor' | 're-resolve' | 'adopted';
+  /**
+   * `accepted`: stored from a draft a signed-in editor accepted (`basedOnVersionId` is the draft). `generated`: a draft
+   * filled from another language's document and the library (Git Issue #55).
+   */
+  source: 'editor' | 're-resolve' | 'adopted' | 'accepted' | 'generated';
   basedOnVersionId: string | null;
   createdAt: string;
   createdBy: string;
-  /** The newest of its content for its schema version. */
+  /** The newest non-draft version of its content for its schema version. */
   live: boolean;
   /** Live and its schema version is active. */
   served: boolean;
@@ -95,6 +122,11 @@ export interface ContentVersionSummary {
   hasReferences: boolean;
   /** Its createdAt when it has a snapshot; null otherwise. */
   resolvedAt: string | null;
+  /** Null for a version a person wrote; a draft's status otherwise (Git Issue #120). A draft is never live. */
+  draftStatus: DraftStatus | null;
+  /** Who accepted or discarded the draft, and when; null otherwise. */
+  reviewedBy: string | null;
+  reviewedAt: string | null;
 }
 
 /** One content version with its authoring document. */
@@ -117,6 +149,76 @@ export interface AppContent extends AppContentSummary {
   outdatedReferences: OutdatedReference[];
   createdBy: string;
   updatedBy: string;
+}
+
+/** A reference a language version could not fill (Git Issue #55). */
+export interface MissingReference {
+  /** JSON Pointer of the reference in the document. */
+  path: string;
+  type: ReferenceKind;
+  /** The source language's item. */
+  sourceId: string;
+  /** Its text (a sound: its letter and phoneme); null when the source library no longer has it. */
+  label: string | null;
+}
+
+/** A reference a language version filled (Git Issue #55), with both texts so a reviewer can check the pairing. */
+export interface MatchedReference {
+  path: string;
+  type: ReferenceKind;
+  sourceId: string;
+  targetId: string;
+  /** The source item's text (a sound: its letter and phoneme); null when the library no longer has it. */
+  label: string | null;
+  /** The target item's text; null when the target library does not have it (a wrong choice, refused when checked). */
+  targetLabel: string | null;
+  /** Filled by the caller's choice rather than matched by key. */
+  chosen: boolean;
+}
+
+/**
+ * A reference only a choice can fill (Git Issue #55): its key has a collision suffix (`-2`, `-3`, …) on either side,
+ * or several target items share its slug, so a match by key could be the wrong item.
+ */
+export interface ChoiceNeeded {
+  path: string;
+  type: ReferenceKind;
+  sourceId: string;
+  label: string;
+  /** The target items it could be, with their texts, by key. */
+  candidates: { id: string; label: string }[];
+}
+
+/** The answer of a language version (Git Issue #55): what was filled and what is missing, and the stored draft. */
+export interface LanguageVersionResult {
+  sourceContentId: string;
+  /** The source's live version that was copied. */
+  sourceVersionId: string;
+  langCode: string;
+  /** The target document's name. */
+  name: string;
+  schemaRevision: number;
+  schemaVersion: string;
+  /** References in the document, and how many were filled (matched or chosen). */
+  references: number;
+  filled: number;
+  /** The filled references, in document order. */
+  matched: MatchedReference[];
+  /** In document order. */
+  missing: MissingReference[];
+  /** Missing references per kind, every kind present. */
+  missingByType: Record<ReferenceKind, number>;
+  /** The references that need a choice, in document order. */
+  needsChoice: ChoiceNeeded[];
+  /** Nothing is missing and nothing needs a choice. */
+  ready: boolean;
+  dryRun: boolean;
+  /** The target document's draft waiting for review for the revision, which creating supersedes; null when none. */
+  pendingDraft: { id: string; createdBy: string; createdAt: string; source: ContentVersionSummary['source'] } | null;
+  /** The draft this one superseded (the pending draft above); null when nothing was stored or none was waiting. */
+  supersededDraftId: string | null;
+  /** The target document with its new pending draft shown; null when nothing was stored. */
+  content: AppContent | null;
 }
 
 /** A copy of a content version's document checked against a target schema revision; nothing is stored. */
@@ -236,6 +338,20 @@ export interface ImportResult extends CheckResult {
   definition: Definition;
   source: 'import-upload' | 'import-app-url';
   sourceUrl: string | null;
+}
+
+/**
+ * An app's schema proposal (Git Issue #119): the schema its engine's newest upload carried, as an import result checked
+ * against the app's latest version when it is read, with where it came from. An admin saves its definition as a version.
+ */
+export interface SchemaProposal extends ImportResult {
+  appId: string;
+  /** The engine upload (content item) that carried it. */
+  contentItemId: string;
+  engineSlug: string;
+  /** The uploader's email. */
+  uploadedBy: string;
+  createdAt: string;
 }
 
 /** The app linked to an engine, as an engine's gameplay data schema names it (spec 040). */

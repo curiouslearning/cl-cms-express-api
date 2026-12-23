@@ -7,6 +7,8 @@ import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import { MOCK_USER_HEADER, MOCK_USER_IDS, MOCK_USERS } from '@/features/users';
+import { storedLanguageManifest } from './language-manifest';
+import { NOT_RECORDED_TOOLS, RECORDED_WHEN_STORED_TOOLS } from '@/features/audit-log';
 import { SAMPLE_UPLOADS, WRITE_SAMPLES } from './mcp-write-samples';
 import { eventually, testDatabase } from './database';
 import { as, createTestContext, featurePath, OWN_POOL_APPLICATION_NAME, type TestContext, type TestContextOptions } from './test-app';
@@ -623,6 +625,16 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
       expect({ tool: name, ids: ids.length > 0 || subjects.length > 0 }).toEqual({ tool: name, ids: true });
     }
   });
+  then("each write tool that stores something left one change entry naming it and the token's owner, and the check-only tools none (Git Issue #118)", async () => {
+    const rows = (await ctx.repositories.auditLog.findPage({ kind: 'change', limit: 200, offset: 0 })).rows;
+    const counts = sampleResults.map(({ tool: name }) => ({ tool: name, entries: rows.filter((row) => row.operation === name).length }));
+    // The samples of the tools that store only sometimes are dry runs (apps.write.mcp.feature checks a stored one).
+    expect(counts).toEqual(sampleResults.map(({ tool: name }) => ({ tool: name, entries: name in NOT_RECORDED_TOOLS || name in RECORDED_WHEN_STORED_TOOLS ? 0 : 1 })));
+    for (const row of rows) {
+      expect(row).toMatchObject({ via: 'mcp', actorEmail: tool?.user.email, actorUserId: tool?.user.id, path: null, status: null });
+      expect(row.records.length).toBeGreaterThan(0);
+    }
+  });
   then('no log line contains the token or an uploaded file', () => {
     const raw = headers?.replace('Bearer ', '') ?? '';
     for (const secret of [raw, ...SAMPLE_UPLOADS]) expect(ctx.logs.filter((l) => l.includes(secret))).toEqual([]);
@@ -726,6 +738,16 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the result is an error "(.*)"$/, (code: string) => {
     expect(result).toMatchObject({ isError: true, code });
+  });
+
+  // Git Issue #118: the `change` entries of one tool; records may name remembered ids.
+  then(/^the audit log should hold (no|one) change "([^"]*)"(?: whose records include (.*))?$/, async (count: string, operation: string, ids: string | undefined) => {
+    const rows = (await ctx.repositories.auditLog.findPage({ kind: 'change', limit: 200, offset: 0 })).rows.filter((row) => row.operation === operation);
+    expect(rows).toHaveLength(count === 'no' ? 0 : 1);
+    if (ids !== undefined) {
+      const expected = [...ids.matchAll(/"([^"]*)"/g)].map((match) => fill(match[1] ?? ''));
+      expect(rows[0]?.records).toEqual(expect.arrayContaining(expected));
+    }
   });
 
   then('the result is not an error', () => {
@@ -955,7 +977,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(refusal?.details).toEqual(restError.details);
   });
 
-  // ---- The language app tools (spec 039, CLT-236): REST's PUT and DELETE twins, and the stored override rows ----
+  // ---- The language app tools (spec 039, CLT-236): REST's PUT and DELETE twins, and the stored language manifest ----
   const sendAsAdmin = (method: string, url: string, json: string): request.Test => {
     const agent = request(ctx.app);
     return (method === 'PUT' ? agent.put(fill(url)) : agent.delete(fill(url))).set(MOCK_USER_HEADER, MOCK_USERS.admin).send(JSON.parse(fill(json)) as object);
@@ -999,20 +1021,9 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     await ctx.restart();
   });
 
-  const storedOverride = (key: string) => {
-    const slash = key.indexOf('/');
-    return ctx.repositories.languageAppOverrides.find(key.slice(0, slash), key.slice(slash + 1));
-  };
-
-  then(
-    /^the stored override "(.*)" is state "(.*)", (?:title "(.*)"|no title), (?:order (\d+)|no order), by "(.*)"$/,
-    async (key: string, state: string, title: string | undefined, order: string | undefined, by: string) => {
-      expect(await storedOverride(key)).toMatchObject({ state, title: title ?? null, sortOrder: order === undefined ? null : Number(order), updatedBy: by });
-    },
-  );
-
-  then(/^there is no stored override "(.*)"$/, async (key: string) => {
-    expect(await storedOverride(key)).toBeUndefined();
+  // #124: a tool's change writes the language manifest and nothing else.
+  then(/^the stored language manifest of "(.*)" lists "(.*)", by "(.*)"$/, async (code: string, games: string, by: string) => {
+    expect(await storedLanguageManifest(ctx.repositories.gameManifests, code)).toEqual({ games: games.split(', '), by });
   });
 
   // #121 Story 8, scenario 5: a token's change publishes nothing (no revision, no v2 file).

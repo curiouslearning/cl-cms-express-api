@@ -11,6 +11,7 @@ import request, { type Response, type Test } from 'supertest';
 // The explicit `.js` lets Node's ES module loader find the file (ajv has no `exports` map).
 import Ajv2020 from 'ajv/dist/2020.js';
 import { ftmDefinitionFixture, ftmEnglishStarterFixture, ftmSchemaFixture, ftmSchemaVersionFixture, type Definition } from '@/features/apps';
+import type { AuditKind } from '@/features/audit-log';
 import { mockDeleteGraphemeBehindGuard } from '@/features/phonics';
 import { fixtureZip, solidPng, type ContentItemRecord } from '@/features/content-items';
 import { hashToken, MCP_TOKEN_PREFIX, TOKEN_PERMISSIONS } from '@/features/mcp-tokens';
@@ -25,8 +26,9 @@ import { mediaType } from '@/shared/http/media-types';
 import { createV2Validator, iconPath, packManifestPath, type PackManifest } from '@/features/v2-format';
 import { languageAppOverridesFixtures, pickLiveVersion } from '@/features/language-apps';
 import { buildZip } from './zip-fixtures';
-import { hasTestDatabase, testDatabase } from './database';
+import { eventually, hasTestDatabase, testDatabase } from './database';
 import { decodeEverything, encodedPath } from './encoding';
+import { storedLanguageManifest } from './language-manifest';
 import { createTestContext, featurePath, REVISIONS_TEST_NOW, roleFromPhrase, type TestContext, type TestObjectStore } from './test-app';
 
 /** Language pack uploads need an icon (spec 029 T008). */
@@ -235,6 +237,32 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     bearer = raw;
   };
 
+  // Git Issue #119: an app's schema proposal, as an engine upload would leave it: the ftm definition at another version.
+  // "the app at the returned location" is the app a POST just created.
+  let proposalAppId: string | undefined;
+  given(
+    /^the app (?:"(.*)"|at the returned location) has a schema proposal at version "(.*)" from upload "(.*)" of the engine "(.*)" by "(.*)"$/,
+    async (named: string | undefined, version: string, itemId: string, engineSlug: string, by: string) => {
+      const location: unknown = named === undefined ? last().headers['location'] : undefined;
+      const appId = named ?? (typeof location === 'string' ? location.split('/').pop() : undefined) ?? '';
+      proposalAppId = appId;
+      await ctx.repositories.schemaProposals.put({
+        appId,
+        contentItemId: itemId,
+        engineSlug,
+        definition: { ...ftmDefinitionFixture(), schemaVersion: version },
+        warnings: [],
+        uploadedBy: by,
+        createdAt: new Date('2026-12-21T09:00:00.000Z'),
+      });
+    },
+  );
+
+  then('the schema proposal of that app should be gone', async () => {
+    expect(proposalAppId).toBeDefined();
+    expect(await ctx.repositories.schemaProposals.find(proposalAppId ?? '')).toBeUndefined();
+  });
+
   given(/^I use a bearer "(.*)" token owned by "(.*)"$/, (permission: string, owner: string) => useBearerToken(permission, owner));
   given(/^I use a bearer "(.*)" token owned by "(.*)" that ended (\d+) minutes? ago$/, useBearerToken);
 
@@ -355,25 +383,9 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     else expect(row).toMatchObject({ itemId: id, ...(by === undefined ? {} : { deletedBy: by }) });
   });
 
-  const storedOverride = (key: string) => {
-    const slash = key.indexOf('/');
-    return ctx.repositories.languageAppOverrides.find(key.slice(0, slash), key.slice(slash + 1));
-  };
-
-  then(
-    /^the stored override "(.*)" should be state "(.*)", (?:title "(.*)"|no title), (?:order (\d+)|no order), by "(.*)"$/,
-    async (key: string, state: string, title: string | undefined, order: string | undefined, by: string) => {
-      expect(await storedOverride(key)).toMatchObject({
-        state,
-        title: title ?? null,
-        sortOrder: order === undefined ? null : Number(order),
-        updatedBy: by,
-      });
-    },
-  );
-
-  then(/^there should be no stored override "(.*)"$/, async (key: string) => {
-    expect(await storedOverride(key)).toBeUndefined();
+  // #124: an Apps tab change writes the language manifest and nothing else.
+  then(/^the stored language manifest of "(.*)" should list "(.*)", by "(.*)"$/, async (code: string, games: string, by: string) => {
+    expect(await storedLanguageManifest(ctx.repositories.gameManifests, code)).toEqual({ games: games.split(', '), by });
   });
 
   /** `ftm`, or a book app `crwp:the-cat` (spec 036 adds books: its core pack is made ready too). */
@@ -432,6 +444,75 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     snapshots.latest = (code) => (code === lang ? Promise.reject(new Error('the snapshots failed on purpose')) : latest(code));
   });
 
+  /** Git Issue #63: audit entries by the editor, stored through the repository (each lists the language "es"). */
+  given('the audit log holds:', async (rows: Record<string, string>[]) => {
+    for (const row of rows) {
+      await ctx.repositories.auditLog.append({
+        id: row['id'] ?? '',
+        kind: row['kind'] as AuditKind,
+        outcome: row['outcome'] as 'succeeded' | 'failed',
+        at: new Date(row['at'] ?? ''),
+        actorUserId: MOCK_USER_IDS.editor,
+        actorEmail: MOCK_USERS.editor,
+        revision: row['revision'] ? Number(row['revision']) : null,
+        rollbackOf: row['rollbackOf'] ? Number(row['rollbackOf']) : null,
+        languages: ['es'],
+        manifests: [],
+        reason: row['outcome'] === 'failed' ? { code: 'MISSING_FILES', message: 'A file is missing' } : null,
+        // #118: a `change` row names its operation and records (a session's change of `/api/words/<first record>`).
+        ...(row['kind'] === 'change'
+          ? {
+              via: 'session' as const,
+              operation: row['operation'] ?? '',
+              path: `/api/words/${(row['records'] ?? '').split(', ')[0] ?? ''}`,
+              status: 200,
+              records: (row['records'] ?? '').split(', '),
+              tokenId: null,
+            }
+          : { via: null, operation: null, path: null, status: null, records: [], tokenId: null }),
+      });
+    }
+  });
+
+  given('the audit store refuses every write', () => {
+    ctx.repositories.auditLog.append = () => Promise.reject(new Error('the audit store failed on purpose'));
+  });
+
+  // Git Issue #118: the `change` entries of one operation (or tool); records may name remembered ids.
+  then(/^the audit log should hold (no|one) change "([^"]*)"(?: whose records include (.*))?$/, async (count: string, operation: string, ids: string | undefined) => {
+    const rows = (await ctx.repositories.auditLog.findPage({ kind: 'change', limit: 200, offset: 0 })).rows.filter((row) => row.operation === operation);
+    expect(rows).toHaveLength(count === 'no' ? 0 : 1);
+    if (ids !== undefined) {
+      const expected = [...ids.matchAll(/"([^"]*)"/g)].map((match) => fill(match[1] ?? ''));
+      expect(rows[0]?.records).toEqual(expect.arrayContaining(expected));
+    }
+  });
+
+  // Git Issue #118 review: a change to a person names them by user id; their email is not kept.
+  then(/^every change entry should name "(.*)" by their user id$/, async (email: string) => {
+    const user = await ctx.repositories.users.findByEmail(email);
+    expect(user).toBeDefined();
+    const rows = (await ctx.repositories.auditLog.findPage({ kind: 'change', limit: 50, offset: 0 })).rows;
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.map((row) => row.records)).toEqual(rows.map(() => [user?.id]));
+  });
+
+  given('the audit store never answers', () => {
+    ctx.repositories.auditLog.append = () => new Promise(() => undefined);
+  });
+
+  then(
+    /^an error log line "(.*)" should hold a "(.*)" entry that "(.*)" for revision (\d+)$/,
+    (msg: string, kind: string, outcome: string, revision: string) => {
+      const lines = ctx.logs
+        .map((line) => JSON.parse(line) as { level?: string; msg?: string; entry?: Record<string, unknown>; err?: unknown })
+        .filter((line) => line.level === 'error' && line.msg === msg);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]?.entry).toMatchObject({ kind, outcome, revision: Number(revision), actorUserId: MOCK_USER_IDS.editor });
+      expect(lines[0]?.err).toMatchObject({ message: 'the audit store failed on purpose' });
+    },
+  );
+
   given(/^a publish started by "(.*)" (?:(\d+) minutes ago )?is running$/, async (email: string, minutes: string | undefined) => {
     const startedAt = new Date(REVISIONS_TEST_NOW.getTime() - Number(minutes ?? '0') * 60_000);
     const result = await ctx.repositories.revisions.start({ startedBy: email, bucket: 'memory', startedAt, staleBefore: new Date(0) });
@@ -439,7 +520,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the content store should hold "(.*)" typed "(.*)" with Cache-Control "(.*)"$/, async (key: string, type: string, cacheControl: string) => {
-    expect(await ctx.repositories.contentObjects.get(key)).toMatchObject({ contentType: type, cacheControl });
+    expect(await ctx.repositories.contentObjects.get(fill(key))).toMatchObject({ contentType: type, cacheControl });
+  });
+
+  // #122: a language manifest put in a state directly (as a promote or a Publish would leave it).
+  given(/^the language manifest of "(.*)" is in "(development|qa|production)"$/, async (code: string, state: 'development' | 'qa' | 'production') => {
+    const manifest = await ctx.repositories.gameManifests.findLanguageManifest(code);
+    if (!manifest) throw new Error(`"${code}" has no language manifest`);
+    await ctx.repositories.gameManifests.write(manifest.id, (current) => Promise.resolve({ manifest: { ...current.manifest, state }, entries: current.entries }));
+  });
+
+  // #122: nothing written under a prefix (the live files after a promote, the QA location after a refusal).
+  then(/^the content store should hold nothing under "(.*)"$/, async (prefix: string) => {
+    expect(await ctx.repositories.contentObjects.list(prefix)).toEqual([]);
   });
 
   then(/^the content store file "(.*)" should have revision (\d+)$/, async (key: string, revision: string) => {
@@ -457,7 +550,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   const storedField = async (key: string, path: string): Promise<unknown> => {
-    const object = await ctx.repositories.contentObjects.get(key);
+    const object = await ctx.repositories.contentObjects.get(fill(key));
     if (!object) throw new Error(`The content store has no ${key}`);
     return path.split('.').reduce<unknown>(
       (at, part) => (at !== null && typeof at === 'object' ? (at as Record<string, unknown>)[part] : undefined),
@@ -479,7 +572,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the content store should not hold "(.*)"$/, async (key: string) => {
-    expect(await ctx.repositories.contentObjects.exists(key)).toBe(false);
+    expect(await ctx.repositories.contentObjects.exists(fill(key))).toBe(false);
   });
 
   then(/^the content store index should list the languages "(.*)"$/, async (codes: string) => {
@@ -639,6 +732,20 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await send(method, url);
   });
 
+  // Git Issue #160: some entries are written in the background (a refused bearer token's audit entry, #63), so a read
+  // straight after can come too early. The GET is sent again, every 50 ms for up to 3 s, until the field holds the
+  // value; the next steps read that last answer. It still fails, with the value last read, when the value never comes.
+  // The expected value is parsed once, before the wait; the check carries the answer's status on both sides, so a
+  // failure shows it (a 401 or 500 reads as such) without the step asking for any status.
+  when(/^I GET "([^"]*)" until the response field "(.*)" equals (.+)$/, async (url: string, path: string, json: string) => {
+    const expected: unknown = JSON.parse(fill(json));
+    await eventually(async () => {
+      await send('GET', url);
+      const status = response?.status;
+      expect({ status, [path]: field(path) }).toEqual({ status, [path]: expected });
+    });
+  });
+
   when(/^I (POST|PATCH) "([^"]*)" as "([^"]*)" with:$/, async (method: string, url: string, type: string, body: string) => {
     await send(method, url, body, undefined, cookie, { 'Content-Type': type });
   });
@@ -718,14 +825,21 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     'audio/webm': [0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0, 0, 0, 0],
   };
 
+  /** The first bytes of each accepted image format (the server checks them too, Git Issue #149). */
+  const IMAGE_HEADERS: Record<string, number[]> = {
+    'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    'image/jpeg': [0xff, 0xd8, 0xff, 0xe0],
+    'image/webp': [0x52, 0x49, 0x46, 0x46, 0x24, 0, 0, 0, 0x57, 0x45, 0x42, 0x50],
+  };
+
   /** The bytes of the last media upload, to compare with what a GET returns. */
   let lastMedia: Buffer | undefined;
 
   /** Deterministic bytes: a size and a type give the same content every time. */
   const mediaBytes = (contentType: string, size: number, contentOf = contentType): Buffer => {
     const body = Array.from({ length: size }, (_, i) => (i * 31 + contentType.length * 7) % 256);
-    // Audio files start with the real header of their format (the server checks it); other types are opaque bytes.
-    const header = AUDIO_HEADERS[mediaType('audio', contentOf)?.contentType ?? ''] ?? [];
+    // Audio and image files start with the real header of their format (the server checks it); other types are opaque bytes.
+    const header = AUDIO_HEADERS[mediaType('audio', contentOf)?.contentType ?? ''] ?? IMAGE_HEADERS[mediaType('image', contentOf)?.contentType ?? ''] ?? [];
     return Buffer.from([...header, ...body.slice(header.length)].slice(0, Math.max(size, 0)));
   };
 
@@ -982,6 +1096,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     '@case-clash': {
       bytes: Buffer.from(buildZip([{ name: 'Img/A.png', data: 'one' }, { name: 'img/a.png', data: 'two' }])),
       filename: 'clash.zip',
+    },
+    // Git Issue #119: an engine ZIP carrying content-schema.json (a closed object schema at 9.0.0).
+    '@engine-with-schema': {
+      bytes: Buffer.from(
+        buildZip([
+          { name: 'index.html', data: '<p>game</p>' },
+          {
+            name: 'game/content-schema.json',
+            data: JSON.stringify({ 'x-schema-version': '9.0.0', type: 'object', additionalProperties: false, properties: { title: { type: 'string' } } }),
+          },
+        ]),
+      ),
+      filename: 'engine.zip',
     },
     '@override': {
       bytes: Buffer.from(zipSync({ 'index.html': strToU8('<html><body>Overridden by the language pack</body></html>') })),
@@ -1294,6 +1421,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(message).not.toMatch(/static\/|zips\/|[0-9a-f]{8}-[0-9a-f]{4}-/);
   });
 
+  // Git Issue #149: a feature file cannot hold U+0000, so the step adds the named field holding one ("e", NUL, "n").
+  when(/^I upload to "([^"]*)" with the field "([^"]*)" holding a NUL and:$/, async (url: string, name: string, rows: { field: string; value: string }[]) => {
+    await upload(url, [...rows, { field: name, value: 'e\u0000n' }]);
+  });
+
   when(/^I upload to "([^"]*)" with:$/, async (url: string, rows: { field: string; value: string }[]) => {
     await upload(url, rows);
   });
@@ -1302,9 +1434,9 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await upload(url, rows, { 'Idempotency-Key': key });
   });
 
-  given(/^the contributor has an upload with the idempotency key "(.*)" in progress$/, async (key: string) => {
+  given(/^the editor has an upload with the idempotency key "(.*)" in progress$/, async (key: string) => {
     // Claims are scoped per uploader (email + NUL + key), as UploadService.begin does.
-    const scoped = `${MOCK_USERS.contributor}\u0000${key}`;
+    const scoped = `${MOCK_USERS.editor}\u0000${key}`;
     expect((await ctx.repositories.uploadClaims.claim(scoped, 'another-request', new Date())).status).toBe('claimed');
   });
 
@@ -1503,10 +1635,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       .set('Access-Control-Request-Method', method);
   });
 
-  when('I GET the returned location', async () => {
+  when(/^I (GET|DELETE) the returned location$/, async (method: string) => {
     const location = last().headers['location'];
     if (typeof location !== 'string') throw new Error('The last response had no Location header');
-    await send('GET', location);
+    await send(method, location);
   });
 
   // Assertions ----------------------------------------------------------------
@@ -1529,6 +1661,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   then('the response should match:', (json: string) => {
     expect(last().body).toMatchObject(JSON.parse(json) as object);
+  });
+
+  then(/^the response field "(.*)" should match:$/, (path: string, json: string) => {
+    expect(field(path)).toMatchObject(JSON.parse(json) as object);
   });
 
   then(/^the response should be a list of (\d+) items?$/, (count: string) => {

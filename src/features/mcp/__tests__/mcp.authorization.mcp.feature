@@ -62,3 +62,4 @@ Feature: Authorization across every registered tool (spec 021, T027)
     And every call succeeded
     And each write tool was logged once as "mcp tool write" with its name, the token id and its affected ids
     And no log line contains the token or an uploaded file
+    And each write tool that stores something left one change entry naming it and the token's owner, and the check-only tools none (Git Issue #118)

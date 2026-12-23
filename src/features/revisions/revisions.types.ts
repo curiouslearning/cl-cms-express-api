@@ -114,7 +114,7 @@ export interface InvalidFileIssue {
 export type ChangeKind = 'added' | 'dropped' | 'changed';
 
 /** Why a published language would leave the index (spec 036 I6). */
-export type DropReason = 'not-active' | 'no-visible-apps' | 'deleted';
+export type DropReason = 'not-active' | 'no-visible-apps' | 'deleted' | 'manifest-in-development';
 
 /** One side of a pack change: the content item id and, when the CMS still has it, its version (spec 036 I7). */
 export interface PackSide {

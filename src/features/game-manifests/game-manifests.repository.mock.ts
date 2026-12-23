@@ -9,7 +9,7 @@ import {
   type GameManifestsRepository,
   type StoredGameManifest,
 } from './game-manifests.repository';
-import { GAME_MANIFEST_PURPOSES } from './game-manifests.types';
+import { GAME_MANIFEST_PURPOSES, GAME_MANIFEST_STATES } from './game-manifests.types';
 
 interface Row {
   manifest: GameManifestRecord;
@@ -29,9 +29,10 @@ export function createMockGameManifestsRepository(
   const lock = createKeyedLock();
   let seq = 0;
 
-  /** The table's purpose check, so the mock refuses what Postgres refuses. */
+  /** The table's purpose and state checks, so the mock refuses what Postgres refuses. */
   const checked = (manifest: GameManifestRecord): GameManifestRecord => {
     if (!(GAME_MANIFEST_PURPOSES as readonly string[]).includes(manifest.purpose)) throw new Error(`Invalid purpose "${manifest.purpose}"`);
+    if (!(GAME_MANIFEST_STATES as readonly string[]).includes(manifest.state)) throw new Error(`Invalid state "${manifest.state}"`);
     return structuredClone(manifest);
   };
   const languageTaken = (manifest: GameManifestRecord): boolean =>
@@ -49,7 +50,12 @@ export function createMockGameManifestsRepository(
     findAll: (filter = {}) =>
       Promise.resolve(
         [...manifests.values()]
-          .filter(({ manifest }) => (filter.langCode === undefined || manifest.langCode === filter.langCode) && (filter.purpose === undefined || manifest.purpose === filter.purpose))
+          .filter(
+            ({ manifest }) =>
+              (filter.langCode === undefined || manifest.langCode === filter.langCode) &&
+              (filter.purpose === undefined || manifest.purpose === filter.purpose) &&
+              (filter.state === undefined || manifest.state === filter.state),
+          )
           .sort((a, b) => byListOrder({ ...a.manifest, seq: a.seq }, { ...b.manifest, seq: b.seq }))
           .map(({ manifest }) => structuredClone(manifest)),
       ),

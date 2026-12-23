@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { DrizzleQueryError } from 'drizzle-orm';
 import type { Request, RequestHandler } from 'express';
 import { findCurrentUser } from '@/shared/auth/auth';
 
@@ -40,6 +41,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 
+/** An MCP tool name (`NAME` in `mcp.registry.ts`): snake_case, at most 64 characters. */
+const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
+
 const redactSecrets = (text: string): string =>
   SECRETS.reduce((current, [pattern, replacement]) => current.replace(pattern, replacement), text);
 
@@ -59,6 +63,9 @@ const FIELD_RULES: Record<string, (text: string) => string> = {
   path: (text) => redactText(text, true),
   // A language app key (`<engine>:<book>`) in an MCP write line (CLT-236): its slugs may be 64 characters long.
   appKey: (text) => redactText(text, true),
+  // An MCP tool name (`mcp tool write`, `denied`, `failed`; Git Issue #55): names are checked against the registry's
+  // name rule, so one of 32+ characters stays readable. Anything else in the field is redacted as other text is.
+  tool: (text) => (TOOL_NAME.test(text) ? redactSecrets(text) : redactText(text)),
 };
 
 /** Decoding passes before giving up on a path that keeps changing (double, triple … encoding). */
@@ -100,7 +107,8 @@ export function redactPath(raw: string): string {
 export function redact(value: unknown): unknown {
   if (typeof value === 'string') return redactText(value);
   if (Array.isArray(value)) return value.map(redact);
-  if (value instanceof Error) return redact({ name: value.name, message: value.message });
+  // An error in any field is logged as `errorFields` gives it, so a database error never shows its message (Git Issue #149).
+  if (value instanceof Error) return redact(errorFields(value, false)['err']);
   if (typeof value === 'object' && value !== null) {
     return Object.fromEntries(
       Object.entries(value).map(([key, inner]) => {
@@ -115,14 +123,43 @@ export function redact(value: unknown): unknown {
   return value;
 }
 
+/** The pg driver's error (named after the protocol message, `error`) and the fields the server sends with it. */
+interface DriverError extends Error {
+  severity?: unknown;
+  routine?: unknown;
+  code?: unknown;
+  table?: unknown;
+  column?: unknown;
+  constraint?: unknown;
+}
+
+const isDriverError = (value: unknown): value is DriverError =>
+  value instanceof Error && (typeof (value as DriverError).severity === 'string' || typeof (value as DriverError).routine === 'string');
+
 /**
- * An error from the database driver or the query builder: its message quotes the statement with its parameters
- * (emails, asset text), so it is never logged. The driver's own errors carry a `severity`, a `routine` or a SQLSTATE
- * `code`; the builder's wrap them as `DrizzleQueryError`.
+ * An error from the database driver or the query builder. The builder's message quotes the statement with its
+ * parameters (emails, asset text), and a driver's message or detail can quote a value, so neither is ever logged. The
+ * driver's own errors carry a `severity` or a `routine`; the builder wraps them (and connection failures) in
+ * `DrizzleQueryError`, which never sets its own name in drizzle-orm 0.45 (so it reads `Error`, Git Issue #149): it is
+ * recognised by its class, and any error by a driver error as its cause.
  */
-const isDatabaseError = (error: Error): boolean => {
-  const fields = error as Error & { severity?: unknown; routine?: unknown };
-  return error.name === 'DrizzleQueryError' || error.name === 'DatabaseError' || typeof fields.severity === 'string' || typeof fields.routine === 'string';
+const isDatabaseError = (error: Error): boolean =>
+  error instanceof DrizzleQueryError || error.name === 'DrizzleQueryError' || error.name === 'DatabaseError' || isDriverError(error) || isDriverError(error.cause);
+
+/** What identifies a database failure without any value: the SQLSTATE code, the routine and the names involved. */
+const DRIVER_FIELDS = ['code', 'routine', 'table', 'column', 'constraint'] as const;
+
+const databaseFields = (error: Error): LogFields => {
+  const driver = isDriverError(error) ? error : isDriverError(error.cause) ? error.cause : undefined;
+  const fields: LogFields = { name: error instanceof DrizzleQueryError ? 'DrizzleQueryError' : error.name };
+  for (const field of DRIVER_FIELDS) {
+    const value = driver?.[field];
+    if (typeof value === 'string') fields[field] = value;
+  }
+  // No driver error (a connection failure the builder wrapped): the error's or its cause's own code, such as ECONNREFUSED.
+  const code = (error as { code?: unknown }).code ?? (error.cause as { code?: unknown } | undefined)?.code;
+  if (fields['code'] === undefined && typeof code === 'string') fields['code'] = code;
+  return fields;
 };
 
 /** A stack without its message lines: from the first `    at ` frame on (nothing when there is none). */
@@ -131,15 +168,17 @@ const framesOf = (stack: string): string => {
   return first < 0 ? '' : stack.slice(first);
 };
 
-/** Errors become `{ name, message }` (a database error: `{ name, code }`, never its message); the stack only at debug level. */
+/**
+ * Errors become `{ name, message }`; a database error becomes its name, SQLSTATE `code`, `routine`, `table`, `column`
+ * and `constraint` (those it has), never a message, detail or parameter (Git Issue #149). The stack only at debug level.
+ */
 export const errorFields = (error: unknown, withStack: boolean): LogFields => {
   if (!(error instanceof Error)) return { err: { message: String(error) } };
   const stack = withStack && error.stack ? { stack: error.stack } : {};
   if (isDatabaseError(error)) {
     // The stack's first line(s) repeat the message, which is never logged for these errors: keep the frames only.
     const frames = withStack && error.stack ? { stack: framesOf(error.stack) } : {};
-    const code = (error as Error & { code?: unknown }).code ?? (error.cause as { code?: unknown } | undefined)?.code;
-    return { err: { name: error.name, ...(typeof code === 'string' ? { code } : {}), ...frames } };
+    return { err: { ...databaseFields(error), ...frames } };
   }
   return { err: { name: error.name, message: error.message, ...stack } };
 };

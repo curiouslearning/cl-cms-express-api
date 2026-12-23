@@ -4,9 +4,13 @@ import {
   countAppContentRows,
   countReferencesIn,
   createMockAppsRepository,
+  createMockSchemaProposalsRepository,
   createPostgresAppsRepository,
+  createPostgresSchemaProposalsRepository,
   type AppsRepository,
+  type SchemaProposalsRepository,
 } from '@/features/apps';
+import { createMockAuditLogRepository, createPostgresAuditLogRepository, type AuditLogRepository } from '@/features/audit-log';
 import {
   contentItemBlobs,
   createMockContentItemsRepository,
@@ -48,7 +52,10 @@ import {
   createPostgresRegistryWriter,
   lockLibraryReferenceTargets,
   mockLibraryReferenceLocker,
+  createMockMediaDraftsRepository,
+  createPostgresMediaDraftsRepository,
   type LibraryRepository,
+  type MediaDraftsRepository,
 } from '@/features/library';
 import {
   createMockManifestsRepository,
@@ -121,6 +128,8 @@ export interface Repositories {
   uploadClaims: UploadClaimsRepository;
   /** Deleted versions whose public files are not all deleted yet (spec 035). */
   pendingPackDeletions: PendingPackDeletionsRepository;
+  /** Each schema app's proposal: the schema its engine's newest upload carried (Git Issue #119). */
+  schemaProposals: SchemaProposalsRepository;
   manifests: ManifestsRepository;
   users: UsersRepository;
   mcpTokens: McpTokensRepository;
@@ -135,10 +144,14 @@ export interface Repositories {
   apps: AppsRepository;
   /** The library's asset registry, read side (spec 019). */
   library: LibraryRepository;
+  /** Pictures and recordings a token wrote, waiting for a signed-in editor (Git Issue #83). */
+  mediaDrafts: MediaDraftsRepository;
   /** Saved game asset requirement lists (CLT-129 POC). */
   requirements: RequirementsRepository;
   /** v2 publish attempts (spec 032): the publish lock and the live revision. */
   revisions: RevisionsRepository;
+  /** The audit log of Publish, rollback, promote and demote (Git Issue #63); append-only. */
+  auditLog: AuditLogRepository;
   /** The registry writer of the library's own table, for the one workflow that writes registry entries in a unit (spec 021 R18). */
   registryWriter: AssetRegistryWriter<UnitHandle>;
   /** All-or-nothing units over several repositories (spec 021): the transaction a bulk write owns. */
@@ -209,6 +222,7 @@ export const createMockRepositories = (): Repositories => {
     gameManifests,
     uploadClaims: createMockUploadClaimsRepository(),
     pendingPackDeletions: createMockPendingPackDeletionsRepository(),
+    schemaProposals: createMockSchemaProposalsRepository(),
     manifests: createMockManifestsRepository(),
     users: createMockUsersRepository(),
     mcpTokens: createMockMcpTokensRepository(),
@@ -219,8 +233,10 @@ export const createMockRepositories = (): Repositories => {
     phonics,
     apps,
     library: registry.repository,
+    mediaDrafts: createMockMediaDraftsRepository(),
     requirements: createMockRequirementsRepository(),
     revisions: createMockRevisionsRepository(),
+    auditLog: createMockAuditLogRepository(),
     unitOfWork: createMockUnitOfWork(lockLanguage),
     registryWriter: registry.writer as unknown as AssetRegistryWriter<UnitHandle>,
     objects: createMemoryObjectStore(contentItemBlobs()),
@@ -251,6 +267,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   gameManifests: createPostgresGameManifestsRepository(db, { lockPins: lockContentItemsIn }),
   uploadClaims: createPostgresUploadClaimsRepository(db),
   pendingPackDeletions: createPostgresPendingPackDeletionsRepository(db),
+  schemaProposals: createPostgresSchemaProposalsRepository(db),
   manifests: createPostgresManifestsRepository(db),
   users: createPostgresUsersRepository(db),
   mcpTokens: createPostgresMcpTokensRepository(db),
@@ -275,8 +292,10 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
     lockLanguage: lockLanguageForShare,
     countReferences: countReferencesIn,
   }),
+  mediaDrafts: createPostgresMediaDraftsRepository(db),
   requirements: createPostgresRequirementsRepository(db),
   revisions: createPostgresRevisionsRepository(db),
+  auditLog: createPostgresAuditLogRepository(db),
   unitOfWork: createPostgresUnitOfWork(db),
   registryWriter: createPostgresRegistryWriter() as unknown as AssetRegistryWriter<UnitHandle>,
   objects: createMemoryObjectStore(contentItemBlobs()),

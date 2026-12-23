@@ -52,7 +52,10 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   },
   { tool: 'app_contents_update', input: { appId: FTM_APP_ID, contentId: '$appContent', path: '/title', value: 'MCP sample' } },
   { tool: 'app_contents_prepare_version', input: { appId: FTM_APP_ID, contentId: '$appContent', schemaRevision: 1 } },
-  { tool: 'app_contents_resolve', input: { appId: FTM_APP_ID, contentId: '$appContent' } },
+  // A token's document has only a draft until a person accepts it (Git Issue #120), so there is no live version to
+  // re-resolve: the seeded document is re-resolved, which leaves a draft and changes nothing the game is served.
+  { tool: 'app_contents_resolve', input: { appId: FTM_APP_ID, contentId: '50000000-0000-4000-8000-000000000001' } },
+  { tool: 'app_contents_copy_to_language', input: { appId: FTM_APP_ID, contentId: '50000000-0000-4000-8000-000000000001', language: 'fr', dryRun: true } },
   { tool: 'app_contents_delete', input: { appId: FTM_APP_ID, contentId: '$appContent' } },
   // The language app tools (CLT-236): the cat book in English, so FTM's seeded title and order are not changed.
   { tool: 'language_apps_set_state', input: { language: 'en', appKey: 'crwp:the-cat', state: 'off' } },
@@ -64,8 +67,8 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   { tool: 'apps_update', input: { appId: '$adminApp', engineSlug: 'crwp' } },
   { tool: 'apps_check_schema', input: { appId: '$adminApp', definition: ftmDefinitionFixture() } },
   { tool: 'apps_import_schema', input: { appId: '$adminApp', from: 'upload', schema: ftmSchemaFixture() } },
-  { tool: 'apps_save_schema_version', input: { appId: '$adminApp', definition: ftmDefinitionFixture(), baseRevision: null } },
-  { tool: 'apps_activate_schema_version', input: { appId: '$adminApp', revision: 1 } },
+  // A token saves no first version, which is active at once (Git Issue #83): FTM's own definition again saves nothing.
+  { tool: 'apps_save_schema_version', input: { appId: FTM_APP_ID, definition: ftmDefinitionFixture(), baseRevision: 1 } },
   { tool: 'apps_delete', input: { appId: '$adminApp' } },
   // A book's lists, so the engines' own lists (ftm's draft, crwp's none) are not changed.
   { tool: 'requirements_dry_run', input: { engineSlug: 'crwp', coreSlug: 'the-cat', language: 'en', rules: [] } },

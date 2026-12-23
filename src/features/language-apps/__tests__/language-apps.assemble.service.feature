@@ -519,3 +519,23 @@ Feature: Assembling a language's app list (spec 029, CLT-206)
         { "code": "pack-not-ready", "pack": { "id": "lang-ftm-en-v1", "kind": "lang", "version": 1 } }
       ]
       """
+
+  Scenario: The games not in the manifest show their default title and no order, whatever an old override row says (#124)
+    Given the packs:
+      | kind   | engine | book    | lang | version | ready | icon  |
+      | engine | ftm    |         |      | 1       | 10    |       |
+      | lang   | ftm    |         | en   | 1       | 30    | 5:abc |
+      | engine | crwp   |         |      | 1       | 40    |       |
+      | core   | crwp   | the-cat |      | 1       | 50    |       |
+      | lang   | crwp   | the-cat | en   | 1       | 60    | 6:def |
+    And the overrides:
+      | lang | appKey       | state | title     | order |
+      | en   | crwp:the-cat | on    | Old title | 1     |
+    When the published list of "en" is built from a manifest with the entries:
+      | appKey | position | engine        | core | lang           | title | enabled |
+      | ftm    | 1        | engine-ftm-v1 |      | lang-ftm-en-v1 |       | true    |
+    Then the apps should be "ftm, crwp:the-cat"
+    And the app "crwp:the-cat" should match:
+      """
+      { "state": "removed", "title": "The Cat", "isDefaultTitle": true, "order": null, "visible": false }
+      """

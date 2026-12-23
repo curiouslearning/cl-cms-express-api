@@ -135,12 +135,20 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     scratch = undefined;
   });
 
+  /** The first bytes of an upload: a real header of its format, which the content check reads (Git Issue #149). */
+  const HEADS: Record<string, number[]> = {
+    'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0],
+    'image/jpeg': [0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0],
+    'image/webp': [0x52, 0x49, 0x46, 0x46, 0x24, 0, 0, 0, 0x57, 0x45, 0x42, 0x50],
+  };
+  const ID3_HEAD = [0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 0, 0];
+
   /** A temporary upload of the given type (the in-memory store reads it). */
   const upload = (mimeType: string): UploadedFile => {
     scratch ??= mkdtempSync(path.join(tmpdir(), 'cl-media-'));
     const file = path.join(scratch, `upload-${String(Date.now())}-${mimeType.replace('/', '-')}`);
     writeFileSync(file, 'bytes');
-    return { field: 'file', path: file, size: 5, originalName: 'f', mimeType, head: new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 0, 0]) };
+    return { field: 'file', path: file, size: 5, originalName: 'f', mimeType, head: new Uint8Array(HEADS[mimeType] ?? ID3_HEAD) };
   };
 
   const media = () =>

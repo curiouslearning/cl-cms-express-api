@@ -49,6 +49,13 @@ Feature: Apps service rules
     Then the app should have the schema version "4.0.0"
     And the app should have the schema fetch time "2026-11-03T00:00:00.000Z"
 
+  Scenario: A token's save of an app's first version is refused, as a first version is active at once (Git Issue #83)
+    Given "https://garden.example.org/content-schema.json" serves a schema at version "4.0.0"
+    And "admin@curiouslearning.org" creates the app "Word Garden" without a schema
+    When a token tries to import the app's schema from its URL and save it as its first version
+    Then the save should be refused with 403 "first schema version is active at once"
+    And the app should have no schema version and the status "needs-import"
+
   Scenario: Activating a version sets the fetch time from it: a fetched one gives its save time, an uploaded one none (Git Issue #73)
     Given "admin@curiouslearning.org" creates the app "Word Garden" with a schema at version "1.0.0"
     And "https://garden.example.org/content-schema.json" serves a schema at version "1.5.0"

@@ -1,7 +1,7 @@
 // Phonics: graphemes, phonemes, sounds (grapheme–phoneme correspondences) and words (spec 009).
 import type { Router } from 'express';
 import type { ObjectStore } from '@/shared/storage/object-store';
-import { createPhonicsMedia, DEFAULT_MEDIA_LIMIT, type PhonicsMedia } from './phonics.media';
+import { createPhonicsDraftTargets, createPhonicsMedia, DEFAULT_MEDIA_LIMIT, type PhonicsDraftTarget, type PhonicsMedia, type PhonicsMediaDrafts } from './phonics.media';
 import {
   createGraphemesRouter,
   createPhonemesRouter,
@@ -82,6 +82,8 @@ export interface PhonicsModuleDeps extends PhonicsServiceDeps {
   mediaLimits?: { media?: number | undefined; tempRoot?: string | undefined } | undefined;
   /** PUBLIC_API_BASE: the origin of every `publicAudioUrl` (default: the request's origin). */
   publicApiBase?: string | undefined;
+  /** The library's media drafts: a token's picture or recording waits for a person (Git Issue #83; wired in app.ts). */
+  mediaDrafts?: PhonicsMediaDrafts | undefined;
 }
 
 /** The services the library's MCP tools call (wired by src/app.ts). */
@@ -111,12 +113,14 @@ export interface PhonicsModule {
   librarySource: PhonicsLibrarySource;
   /** Words as the "seed a language from a template" workflow reads and writes them (spec 020; wired in app.ts). */
   templateWords: TemplateWords;
+  /** Grapheme and word media as a person's accept of a token's media draft writes them (Git Issue #83; wired in app.ts). */
+  draftTargets: { grapheme: PhonicsDraftTarget; word: PhonicsDraftTarget };
 }
 
 /** Composition root for the phonics feature. */
-export function phonicsModule({ objects, mediaLimits = {}, publicApiBase, ...deps }: PhonicsModuleDeps): PhonicsModule {
+export function phonicsModule({ objects, mediaLimits = {}, publicApiBase, mediaDrafts, ...deps }: PhonicsModuleDeps): PhonicsModule {
   const service = createPhonicsService(deps);
-  const media = createPhonicsMedia({ repository: deps.repository, objects, service, ...(deps.now ? { now: deps.now } : {}) });
+  const media = createPhonicsMedia({ repository: deps.repository, objects, service, drafts: mediaDrafts, ...(deps.now ? { now: deps.now } : {}) });
   const limits: MediaLimits = { media: mediaLimits.media ?? DEFAULT_MEDIA_LIMIT, tempRoot: mediaLimits.tempRoot };
   return {
     services: { phonics: service, media, batch: createPhonicsBatchWriter({ repository: deps.repository, ...(deps.now ? { now: deps.now } : {}), ...(deps.generateId ? { generateId: deps.generateId } : {}) }) },
@@ -129,5 +133,6 @@ export function phonicsModule({ objects, mediaLimits = {}, publicApiBase, ...dep
     projectReferences: (languageCode, refs, base) => projectReferences(deps.repository, languageCode, refs, base),
     librarySource: phonicsLibrarySource(deps.repository),
     templateWords: createTemplateWords(deps.repository, service),
+    draftTargets: createPhonicsDraftTargets(deps.repository, deps.now),
   };
 }

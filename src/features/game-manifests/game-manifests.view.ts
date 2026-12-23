@@ -127,6 +127,7 @@ const summaryFrom = (stored: StoredGameManifest, entries: readonly GameManifestE
   return {
     id: manifest.id,
     purpose: manifest.purpose,
+    state: manifest.state,
     langCode: manifest.langCode,
     name: manifest.name,
     description: manifest.description,

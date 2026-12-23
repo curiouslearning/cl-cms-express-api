@@ -17,7 +17,10 @@ info:
 
     **Conventions.** Collections are bare JSON arrays. Fields that do not apply are `null` (never `""`); request
     bodies accept `""` or `null` for them. Creates answer 201 with `Location`, deletes 204 with no body, and
-    background work 202. Every error uses the `Error` envelope. JSON bodies are limited to 100 kB.
+    background work 202. Every error uses the `Error` envelope. JSON bodies are limited to 100 kB. No text may hold
+    U+0000 (NUL): a request with it in its path, query, JSON body or a multipart text field or file name is refused
+    with 400 `VALIDATION_ERROR`, `details` naming where (the OAuth endpoints, and `/api/mcp` with a `VALIDATION` tool
+    error, refuse it in their own format).
 
     **Uploads and previews.** `POST /api/content-items` takes multipart uploads (optional `Idempotency-Key` header).
     Session-dependent `/api` responses carry `Cache-Control: private, no-store` (routes with their own policy, and
@@ -72,6 +75,8 @@ tags:
     description: 'The per-language asset library (spec 019): counts, filtered lists and detail over graphemes, phonemes, syllables, words and sentences, and snapshots.'
   - name: requirements
     description: 'Game asset requirements (POC, CLT-129): what a game, or one of its books, needs from a language library, with versions, activation, a change log and checks of one language.'
+  - name: audit-log
+    description: 'The audit log (Git Issue #63): who published or rolled back, when, what went out and the outcome. Append-only; admins read it.'
   - name: revisions
     description: 'Publishing the v2 files to the content bucket and the live revision (spec 032).'
   - name: developer-spec
@@ -327,8 +332,8 @@ paths:
       summary: 'CLT-132 (F6): every engine, book and language tier as a three-tier tree'
       description: >-
         Engines (records, reserved slugs and uploads) by title; a book player's books by title; each language tier by
-        language name. Each tier gives its version count and newest version (the one the next Publish uses). Reads
-        only; every signed-in role.
+        language name. Each tier gives its version count and newest version (the highest; a Publish ships the version
+        each language manifest pins, which can be older, #121). Reads only; every signed-in role.
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -550,7 +555,10 @@ paths:
               properties:
                 code: { $ref: '#/components/schemas/LanguageCode' }
                 displayName: { type: string, minLength: 1, maxLength: 100 }
-                displayNameNative: { type: string, maxLength: 100, default: '' }
+                displayNameNative:
+                  type: string
+                  maxLength: 100
+                  description: Trimmed; when empty or missing, the display name is copied into it.
                 description: { type: string, maxLength: 1000, default: '' }
                 script: { $ref: '#/components/schemas/LanguageScript' }
                 direction: { $ref: '#/components/schemas/LanguageDirection' }
@@ -711,7 +719,9 @@ paths:
       description: >-
         Since #121 the list is the language manifest: its games in their order, with the versions it pins (each pack
         with the newest version of its part), then the games that have a language pack in the language but are not in
-        the manifest, as `removed`. A language with no manifest gets its empty one. An unknown language is 404.
+        the manifest, as `removed` (#124: with their default title and no saved order). A language with no manifest
+        gets its empty one. An unknown language is 404. Every write below changes the language manifest and nothing
+        else (#124).
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -733,10 +743,10 @@ paths:
       operationId: setLanguageAppOrder
       summary: "CLT-213: save the order of the language's apps that are not removed"
       description: >-
-        `appKeys` names each of the language's apps that are not removed exactly once; they get the saved orders 1, 2,
-        3 … (only rows whose order changes are written). A missing, unknown, removed or repeated key is a 400
-        `VALIDATION_ERROR` and nothing changes. Removed apps keep their saved order. #121: the language manifest's
-        games take this order (a new manifest version). Answers the app list.
+        `appKeys` names each of the language's apps that are not removed exactly once. A missing, unknown, removed or
+        repeated key is a 400 `VALIDATION_ERROR` and nothing changes. #121: the language manifest's games take this
+        order (a new manifest version); a game the order does not name keeps its place after them. Answers the app
+        list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -758,6 +768,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '#122: `MANIFEST_IN_QA`: the language manifest is in QA and cannot be changed; move it back first.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/languages/{code}/apps/{appKey}/state:
     parameters:
       - name: code
@@ -770,12 +785,10 @@ paths:
       operationId: setLanguageAppState
       summary: "CLT-213: turn an app on or off, or remove it, in one language"
       description: >-
-        Overrides are kept by language and app key, so new pack versions keep them. Setting `on` on an app with no
-        title and no saved order deletes its override. A key that is neither in the list nor has an override is 404;
-        a removed app can always be set back to `on`. #121: the change goes to the language manifest (a new version):
+        A key that is not in the list is 404. #121: the change goes to the language manifest (a new version):
         `on`/`off` sets the game's `enabled`, and a game not in the manifest is added at the end, pinned to the newest
-        stored version of each part (else the newest), with the title its override kept; `removed` takes it out. An
-        app with no language pack changes only its override. Answers the app list.
+        ready version of each part (else the newest), with its default title (#124); `removed` takes it out, its title
+        with it. New pack versions change no pin. Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -797,6 +810,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '#122: `MANIFEST_IN_QA`: the language manifest is in QA and cannot be changed; move it back first.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/languages/{code}/apps/{appKey}/title:
     parameters:
       - name: code
@@ -811,8 +829,7 @@ paths:
       description: >-
         The title is trimmed; null, empty or whitespace only clears it and the default title (the book's or engine's)
         applies. #121: the language manifest's game takes the title (a new version); an app that is not a game of the
-        manifest (shown as removed) is 404: switch it on first (before #121 the title was saved on the app's override;
-        the web app offers no title edit on a removed app). Answers the app list.
+        manifest (shown as removed) is 404: switch it on first. Answers the app list.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -834,6 +851,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '#122: `MANIFEST_IN_QA`: the language manifest is in QA and cannot be changed; move it back first.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/languages/{code}/apps/{appKey}/override:
     parameters:
       - name: code
@@ -844,17 +866,23 @@ paths:
     delete:
       tags: [languages]
       operationId: resetLanguageApp
-      summary: "CLT-213: reset an app to automatic in one language (deletes its override)"
+      summary: "CLT-213: reset an app in one language: on, with its default title"
       description: >-
         #121: in the language manifest the game is switched on with its default title and keeps its place (a new
-        version); a game not in it is added at the end. The override row keeps the place as its saved order.
+        version); a game not in it is added at the end. Nothing else is written (#124). A key that is not in the list
+        is 404.
       x-roles: [admin, user]
       responses:
-        '204': { description: The app is automatic. }
+        '204': { description: The app is back on with its default title and keeps its place. }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '#122: `MANIFEST_IN_QA`: the language manifest is in QA and cannot be changed; move it back first.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/languages/{code}:
     parameters:
       - name: code
@@ -888,7 +916,7 @@ paths:
               additionalProperties: false
               properties:
                 displayName: { type: string, maxLength: 100, description: Empty is ignored. }
-                displayNameNative: { type: string, maxLength: 100 }
+                displayNameNative: { type: string, maxLength: 100, description: Empty is ignored (it cannot be cleared). }
                 description: { type: string, maxLength: 1000 }
                 script: { $ref: '#/components/schemas/LanguageScript' }
                 direction: { $ref: '#/components/schemas/LanguageDirection' }
@@ -927,13 +955,14 @@ paths:
       operationId: listGameManifests
       summary: "#121: every manifest (each language's language manifest, then its study, pilot and other manifests), as summaries"
       description: >-
-        In list order: by language, the language manifest first, then by name. `language` and `purpose` filter. Every
+        In list order: by language, the language manifest first, then by name. `language`, `purpose` and `state` (#122) filter. Every
         language has its language manifest from the first start on (the start-up step makes it from the language's
         app list).
       x-roles: [admin, user, contributor]
       parameters:
         - { name: language, in: query, required: false, schema: { $ref: '#/components/schemas/LanguageCode' } }
         - { name: purpose, in: query, required: false, schema: { $ref: '#/components/schemas/GameManifestPurpose' } }
+        - { name: state, in: query, required: false, schema: { $ref: '#/components/schemas/GameManifestState' } }
       responses:
         '200':
           description: OK.
@@ -953,7 +982,7 @@ paths:
       description: >-
         The name is trimmed (1 to 200 characters); the description is at most 2000. An unknown language is 404; a
         retired language is 409 `LANGUAGE_RETIRED`; the purpose `language` is 422 `LANGUAGE_PURPOSE` (a language has
-        exactly one, made with it). Answers 201 with `Location` and the manifest.
+        exactly one, made with it). Answers 201 with `Location` and the manifest, in the state `development` (#122).
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -1257,6 +1286,96 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/ManifestConflict' }
+  /api/game-manifests/{id}/promotion:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [game-manifests]
+      operationId: promoteGameManifest
+      summary: "#122: move a manifest from Development to QA"
+      description: >-
+        Session only (a bearer token gets 403 `FORBIDDEN`, checked before the role): moving a manifest on is a person's
+        act. Refused while a game that would ship (on, no problem) fails its asset check (`blocking`) or the check cannot
+        run (`check-failed`): 409 `CROSS_CHECK_FAILED`. 422 `NOTHING_TO_PROMOTE` when no game would ship; 409
+        `MANIFEST_NOT_IN_DEVELOPMENT` from QA or Production. Writes the manifest's file to the QA location
+        (`static/qa/manifests/{id}.json`, a v2 language file made from the manifest, `revision` = its version), then
+        stores the state, then rewrites `static/qa/index.json`. Nothing under `static/v2/` (the live files) is written:
+        only Publish (`POST /api/revisions`) reaches Production. The version does not change. Send no body, `{}` or
+        `{ "expectedVersion": n }`.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: The manifest, in `qa`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+        '422': { $ref: '#/components/responses/ManifestRefused' }
+        '503':
+          description: '`SERVICE_UNAVAILABLE`: the QA location could not be written; nothing changed.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/game-manifests/{id}/demotion:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [game-manifests]
+      operationId: demoteGameManifest
+      summary: "#122: move a manifest back from QA to Development"
+      description: >-
+        Session only, as promotion. 409 `MANIFEST_NOT_IN_QA` unless the manifest is in QA. Removes its file from the QA
+        location, then stores the state, then rewrites `static/qa/index.json`. Send no body, `{}` or
+        `{ "expectedVersion": n }`.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: The manifest, in `development`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GameManifest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ManifestConflict' }
+        '503':
+          description: '`SERVICE_UNAVAILABLE`: the QA location could not be cleared; nothing changed.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/content-items:
     get:
       tags: [content]
@@ -1284,13 +1403,17 @@ paths:
         Streams `file` (≤ 200 MB) to temporary storage and stores it as the next `development` version. Reservation
         rules: the engine slug is reserved; `core`/`lang` need an initialized engine; core-level engines need a
         reserved `bookSlug`. The first `engine` upload creates the engine (needs `title` + `urlTemplate`).
-        Contributors cannot send engine settings for an initialized engine or change an existing book's title (403).
+        Contributors cannot send engine settings for an initialized engine or change an existing book's title (403); an
+        `upload` token acts as a contributor. Git Issue #83 (decided 22 Dec 2026): a contributor signed in to the CMS
+        (a session) gets 403 before the body is read; editors and admins upload with a session or a token, and any
+        `upload` token uploads, whoever owns it, so game developers' tokens keep working.
         The ZIP is also extracted file by file into the public content store (`static/packs/<id>/files/`, then
         `manifest.json`), and a language icon copied to `static/icons/<id>.png` (spec 028). A ZIP with an unsafe or
         invalid entry, files differing only by case, or over `PACK_MAX_FILES` / `PACK_MAX_BYTES` is refused (400) before
         anything is stored. At most 2 extractions run at once per API instance; further uploads wait their turn.
         An upload changes no manifest and schedules no rebuild (spec 028): new versions reach devices through Publish.
-        `autoAddedTo` is always null (kept for compatibility).
+        `autoAddedTo` is always null (kept for compatibility). The extraction at upload time, before any Publish, is an
+        accepted risk (Git Issue #83, decided 22 Dec 2026): the files are reachable only by their content item id.
       x-roles: [admin, user, contributor]
       parameters:
         - name: Idempotency-Key
@@ -1748,6 +1871,55 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PublishState' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/audit-log:
+    get:
+      tags: [audit-log]
+      operationId: listAuditEntries
+      summary: The audit log, newest first, a page at a time (Git Issue #63)
+      description: >-
+        One entry per Publish and per rollback (and, with #122, per promote and demote), and one `change` entry per other
+        write that changed something through REST or MCP (#118, with `change`: how, what and which records): who (user id and email), when,
+        the revision, the revision rolled back to, the languages sent with the manifest and manifest version of each,
+        and the outcome (`succeeded`, `failed`, or `refused` for a bearer token stopped on publish or rollback), with the reason when it did not succeed. Entries are never changed or deleted: the log has no other
+        route. Ties in time list the later-recorded entry first. Admins only, and session only: a bearer token gets 403
+        `FORBIDDEN` ("This action requires a signed-in session"), whoever owns it.
+      security:
+        - cookieAuth: []
+      x-roles: [admin]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 2147483647, default: 0 }
+        - name: kind
+          in: query
+          schema: { type: string, enum: [publish, rollback, promote, demote, change] }
+        - name: from
+          in: query
+          description: Entries at or after this instant (ISO 8601 with an offset or `Z`); not after `to`.
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          description: Entries before this instant (ISO 8601 with an offset or `Z`).
+          schema: { type: string, format: date-time }
+        - name: record
+          in: query
+          description: >-
+            #118: a record's id; the entries whose `change.records` include it (a record's history). Ids are untyped: a
+            language code or slug also finds the changes under it.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: The page; `total` counts every entry the filter matches.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditEntryList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -2838,6 +3010,10 @@ paths:
         - name: audio
           in: query
           schema: { type: string, enum: [missing, linked] }
+        - name: mediaDrafts
+          in: query
+          description: '#83: `pending` lists the items with a picture or recording a token sent that waits for review; `none` the others.'
+          schema: { type: string, enum: [pending, none] }
         - name: usedBy
           in: query
           description: '`any` (used by some app), `none`, or an app id. An id that is not an existing app is `400 VALIDATION_ERROR` on `usedBy`.'
@@ -2863,6 +3039,86 @@ paths:
               schema: { $ref: '#/components/schemas/LibraryPage' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/library/media-drafts/{draftId}/file:
+    parameters:
+      - $ref: '#/components/parameters/DraftId'
+    get:
+      tags: [library]
+      operationId: getLibraryMediaDraftFile
+      summary: "#83: a pending media draft's file, for review (never public)"
+      description: >-
+        The bytes of a picture or recording a token wrote, with its type; 404 once the draft is no longer pending (an
+        accepted draft's file is the asset's, served by its own routes). Any signed-in caller may read it, as the asset
+        detail lists the draft to every role; accepting and discarding stay with an editor's session.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The file, with its stored content type.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoCache' }
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            audio/mpeg: { schema: { type: string, format: binary } }
+            audio/wav: { schema: { type: string, format: binary } }
+            audio/ogg: { schema: { type: string, format: binary } }
+            audio/webm: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/media-drafts/{draftId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/DraftId'
+    post:
+      tags: [library]
+      operationId: acceptLibraryMediaDraft
+      summary: "#83: accept a pending media draft; the asset serves its file"
+      description: >-
+        Session only (a bearer token gets 403 `FORBIDDEN`, checked before the role): a picture or recording a token wrote
+        reaches what the apps are served only through a person. Checked again (the asset, or the grapheme's sound, and
+        the draft's file must still exist: 404 / 409), then in one write the draft is marked `accepted` with
+        `reviewedBy`/`reviewedAt`, the asset's row points at the draft's file and its registry entry follows; the file it
+        served before is removed. 409 `CONFLICT` when the draft is not pending. No body.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      responses:
+        '200':
+          description: The draft, accepted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDraft' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/library/media-drafts/{draftId}/discard:
+    parameters:
+      - $ref: '#/components/parameters/DraftId'
+    post:
+      tags: [library]
+      operationId: discardLibraryMediaDraft
+      summary: "#83: discard a pending media draft; its file is removed"
+      description: >-
+        Session only, as accept. The draft is marked `discarded` with `reviewedBy`/`reviewedAt`; the asset is unchanged.
+        409 `CONFLICT` when the draft is not pending. No body.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      responses:
+        '200':
+          description: The draft, discarded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDraft' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/library/assets/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -3214,6 +3470,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Syllable' }
+        '202':
+          description: >-
+            Git Issue #83: written with a bearer token, the file is a pending media draft (`library_media_drafts`), never
+            served until an editor signed in with a session accepts it (`POST /api/library/media-drafts/{draftId}/accept`);
+            the asset keeps its own file. A newer draft of the same field supersedes it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDraft' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3287,6 +3551,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Sentence' }
+        '202':
+          description: >-
+            Git Issue #83: written with a bearer token, the file is a pending media draft (`library_media_drafts`), never
+            served until an editor signed in with a session accepts it (`POST /api/library/media-drafts/{draftId}/accept`);
+            the asset keeps its own file. A newer draft of the same field supersedes it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDraft' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3769,7 +4041,9 @@ paths:
       tags: [phonics]
       operationId: putGraphemeImage
       summary: Upload or replace the grapheme's image (a replaced file of another type is deleted)
-      description: Multipart field `file` (≤ 5 MB), declared type `image/png`, `image/jpeg` or `image/webp`.
+      description: >-
+        Multipart field `file` (≤ 5 MB), declared type `image/png`, `image/jpeg` or `image/webp`; its first bytes must
+        be those of that type, else 415.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -3784,6 +4058,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Grapheme' }
+        '202':
+          description: >-
+            Git Issue #83: written with a bearer token, the file is a pending media draft (`library_media_drafts`), never
+            served until an editor signed in with a session accepts it (`POST /api/library/media-drafts/{draftId}/accept`);
+            the asset keeps its own file. A newer draft of the same field supersedes it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDraft' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3844,6 +4126,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Sound' }
+        '202':
+          description: >-
+            Git Issue #83: written with a bearer token, the file is a pending media draft (`library_media_drafts`), never
+            served until an editor signed in with a session accepts it (`POST /api/library/media-drafts/{draftId}/accept`);
+            the asset keeps its own file. A newer draft of the same field supersedes it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDraft' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3900,6 +4190,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Word' }
+        '202':
+          description: >-
+            Git Issue #83: written with a bearer token, the file is a pending media draft (`library_media_drafts`), never
+            served until an editor signed in with a session accepts it (`POST /api/library/media-drafts/{draftId}/accept`);
+            the asset keeps its own file. A newer draft of the same field supersedes it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDraft' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -4088,7 +4386,11 @@ paths:
         version. An unchanged schema saves nothing. `schemaFetchedAt` follows the version in force: this version's
         save time once it is active, null while an uploaded or built version is. Answers carry
         `Deprecation: @1792627200` and `Link: </api/apps/{id}/schema/versions>; rel="successor-version"`; use
-        `POST …/schema/import` with `{ "from": "app-url" }` and `POST …/schema/versions`.
+        `POST …/schema/import` with `{ "from": "app-url" }` and `POST …/schema/versions`. Session only (Git Issue #83:
+        it activates an app's first version, and only a person changes the active version): a bearer token gets 403
+        `FORBIDDEN`, checked before the role.
+      security:
+        - cookieAuth: []
       x-roles: [admin]
       responses:
         '200':
@@ -4223,7 +4525,11 @@ paths:
         Contract §8.1a: refused (409 `ACTIVATION_BLOCKED`, `details: { revision, blocking: [BlockingContent] }`, nothing
         changes) while a content has no live content version for it or an unadopted previous-release edit. Otherwise,
         atomically: the active version, `apps.schema`/`schemaVersion` and every content's mirror move to it and an
-        activation is recorded; no content version is written. Already active: 200, nothing recorded.
+        activation is recorded; no content version is written. Already active: 200, nothing recorded. Session only (Git
+        Issue #83: it changes what the apps are served at once, so only a person does it): a bearer token gets 403
+        `FORBIDDEN`, checked before the role.
+      security:
+        - cookieAuth: []
       x-roles: [admin]
       responses:
         '200':
@@ -4304,6 +4610,55 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+  /api/apps/{id}/schema/proposal:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [apps]
+      operationId: getAppSchemaProposal
+      summary: The schema the newest engine upload proposed for this app, as an import result
+      description: >-
+        Git Issue #119: an engine upload whose ZIP carries `content-schema.json` (root or one folder down) keeps it,
+        converted, as the proposal of the app linked to the engine; a newer upload's replaces it. No upload saves a
+        schema version: an admin saves the proposal's `definition` with `POST …/schema/versions` (`importedFrom`
+        `import-upload`), then dismisses it, naming its `contentItemId`. The check runs when it is read. 404 for an
+        unknown app or no proposal; a proposal from an engine the app is no longer linked to is ignored (404).
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The proposal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchemaProposal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [apps]
+      operationId: dismissAppSchemaProposal
+      summary: Dismiss the app's schema proposal
+      description: >-
+        `contentItemId` names the proposal being dismissed: the `contentItemId` of the proposal the admin read. When a
+        newer upload has replaced it since, nothing is deleted and the answer is 409 `SCHEMA_PROPOSAL_REPLACED`; read
+        the proposal again. 400 when `contentItemId` is missing or not a UUID; 404 for an unknown app or no proposal.
+      x-roles: [admin]
+      parameters:
+        - name: contentItemId
+          in: query
+          required: true
+          description: The `contentItemId` of the proposal the admin read.
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Dismissed. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`SCHEMA_PROPOSAL_REPLACED` (`details.contentItemId`, the stored proposal''s upload): a newer upload replaced the proposal named; nothing was deleted.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/apps/{id}/schema/import:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -4359,6 +4714,13 @@ paths:
           required: false
           description: Only this language (an unknown one lists nothing).
           schema: { type: string, minLength: 1, maxLength: 64 }
+        - name: proposed
+          in: query
+          required: false
+          description: >-
+            `true`: the proposed documents too (Git Issue #120), with `proposed: true`, in the same order; any other value
+            is false.
+          schema: { type: string }
       responses:
         '200':
           description: Contents.
@@ -4378,7 +4740,10 @@ paths:
         references (`{ type, id }` at `reference` fields) must exist and belong to `langCode` (422 `CONTENT_INVALID`
         with `code` `REFERENCE_NOT_FOUND` / `REFERENCE_WRONG_LANGUAGE` per path); the content version stores the
         document, its references and the resolved document. An app without any schema version (legacy) validates
-        against its stored schema and stores no content version.
+        against its stored schema and stores no content version. Git Issue #120: with a bearer token the document is a
+        proposed document instead (`proposed: true`): one pending draft and no content (no version, not listed unless
+        `proposed=true`, not counted, its public URL answers 409 `CONTENT_VERSION_MISSING`) until an editor signed in
+        with a session accepts the draft; 403 for an app without schema versions.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -4419,7 +4784,8 @@ paths:
       description: >-
         Contract §8.3: without `schemaRevision`, the served version, else the newest live version of any revision, else
         (unversioned) the stored document with `version: null`. With `schemaRevision`, the content's live version for
-        that revision (404 when it has none).
+        that revision (404 when it has none). With `draft=true`, the pending draft for the revision (default the active
+        one; 404 when it has none; Git Issue #120). A proposed document is read only with `draft=true` (404 otherwise).
       x-roles: [admin, user, contributor]
       parameters:
         - name: schemaRevision
@@ -4427,6 +4793,11 @@ paths:
           required: false
           description: Show the live version for this revision (integer ≥ 1; 400 otherwise).
           schema: { type: integer, minimum: 1 }
+        - name: draft
+          in: query
+          required: false
+          description: '`true`: show the pending draft for the revision instead (Git Issue #120); any other value is false.'
+          schema: { type: string }
       responses:
         '200':
           description: The content.
@@ -4447,7 +4818,10 @@ paths:
         version from the target's live version, its references re-checked in the new language (409
         `CONTENT_VERSION_MISSING` when the content has no live version for the target). A rename alone writes no
         content version; an empty body changes nothing. `schemaRevision` or `basedOnVersionId` without `data` and
-        without a language change is 400.
+        without a language change is 400. Git Issue #120: with a bearer token, `data` writes a pending draft (never
+        live or served; a newer draft for the revision supersedes it), a rename is applied, and a language change or a
+        `data` write to an app without schema versions is 403 `FORBIDDEN`. A token adopts nothing: an unversioned
+        content stays served as legacy, and a previous-release edit stays to be seen (`previousReleaseEdit`).
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -4479,6 +4853,9 @@ paths:
       tags: [apps]
       operationId: deleteAppContent
       summary: Delete a content
+      description: >-
+        Git Issue #120: a bearer token may delete only a proposed document (its drafts); a content (a live version, or
+        its stored document served as legacy) is 403 `FORBIDDEN`. A session deletes either.
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -4500,7 +4877,9 @@ paths:
         `updatedAt`/`updatedBy` change. A content the previous release wrote is adopted instead (`source: adopted`).
         409 `CONTENT_VERSION_MISSING` when the content has no live version for the revision; 422 `CONTENT_INVALID` when
         a target is now missing or of another language; 422 `SCHEMA_REVISION_UNKNOWN`. One content per call. An empty
-        body is allowed.
+        body is allowed. Git Issue #120: with a bearer token the new version is a pending draft and nothing is adopted:
+        an unversioned content, or one with a previous-release edit, is re-resolved from its stored document
+        (`basedOnVersionId` null).
       x-roles: [admin, user]
       requestBody:
         required: false
@@ -4523,6 +4902,75 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: '`CONTENT_VERSION_MISSING` (`details.schemaRevision`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/ContentInvalid' }
+  /api/apps/{id}/contents/{contentId}/language-version:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+    post:
+      tags: [apps]
+      operationId: createLanguageVersion
+      summary: "#55: create another language's version of a document, filled from that language's library, as a draft"
+      description: >-
+        Copies the document's live version for the schema revision (default the active one) and fills each library
+        reference with the target language's item of the same type whose library key has the same slug (a sound: the
+        target sound of the same-key letter and phoneme), or with the caller's choice for that source item. When every
+        reference is filled and it is not a dry run, the filled document is validated and resolved in the target
+        language as a save is (422 `CONTENT_INVALID`, nothing stored) and stored as a pending draft (`source:
+        generated`, by the caller) of the target language's document of that name, or of a proposed document when
+        there is none (#120): 201 with `Location` of that document. Whoever asks, session or bearer token, the result
+        is a draft; nothing is served until an editor with a session accepts it. Otherwise 200 and nothing is stored:
+        `missing` lists every reference that could not be filled, `missingByType` counts them per kind. 400 when the
+        target language is unknown or is the source's own; 404 for a proposed document as the source; 409
+        `CONTENT_VERSION_MISSING` when the source has no live version for the revision (a legacy app has none).
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [langCode]
+              properties:
+                langCode: { type: string, minLength: 1, maxLength: 64, description: The target language (not the source's). }
+                name: { type: string, minLength: 1, maxLength: 100, description: The target document's name; default the source's. }
+                schemaRevision: { type: integer, minimum: 1 }
+                dryRun: { type: boolean, default: false, description: Answer the same and store nothing. }
+                choices:
+                  type: array
+                  maxItems: 1000
+                  description: The target item for a source item, for every reference to it; it overrides the match.
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [type, sourceId, targetId]
+                    properties:
+                      type: { type: string, enum: [grapheme, word, sound, syllable, sentence] }
+                      sourceId: { type: string, format: uuid }
+                      targetId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Nothing stored (something is missing, or a dry run); `content` is null.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LanguageVersionResult' }
+        '201':
+          description: The draft was stored; `content` is the target document showing it.
+          headers:
+            Location: { schema: { type: string }, description: "The target document; for a proposed document its draft's address (?draft=true&schemaRevision=<n>), as it is read only as its draft." }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LanguageVersionResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`CONTENT_VERSION_MISSING` (`details.schemaRevision`); `CONFLICT` when the name was taken meanwhile.'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -4604,6 +5052,70 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/apps/{id}/contents/{contentId}/versions/{versionId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+      - name: versionId
+        in: path
+        required: true
+        description: A content version id (UUID; 400 when malformed).
+        schema: { type: string, format: uuid }
+    post:
+      tags: [apps]
+      operationId: acceptAppContentDraft
+      summary: "#120: accept a pending draft, which becomes the live version"
+      description: >-
+        Session only (a bearer token gets 403 `FORBIDDEN`, checked before the role): a draft an AI client wrote reaches
+        what the games are served only through a person. The draft's document is validated against its schema version
+        and its references resolved again (422 `CONTENT_INVALID` when a target is gone; nothing changes), then stored as
+        a new live version (`source: accepted`, `basedOnVersionId` = the draft) and the draft is marked `accepted` with
+        `reviewedBy`/`reviewedAt`, in one write. 409 `CONFLICT` when the version is not a pending draft. No body.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      responses:
+        '200':
+          description: The content, showing its new live version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AppContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ContentInvalid' }
+  /api/apps/{id}/contents/{contentId}/versions/{versionId}/discard:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+      - name: versionId
+        in: path
+        required: true
+        description: A content version id (UUID; 400 when malformed).
+        schema: { type: string, format: uuid }
+    post:
+      tags: [apps]
+      operationId: discardAppContentDraft
+      summary: "#120: discard a pending draft"
+      description: >-
+        Session only, as accept. Marks the draft `discarded` with `reviewedBy`/`reviewedAt`; nothing else changes (the
+        version is kept, never live). 409 `CONFLICT` when the version is not a pending draft. No body.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user]
+      responses:
+        '200':
+          description: The discarded draft.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContentVersionSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /api/public/contents/{contentId}:
     parameters:
       - $ref: '#/components/parameters/PublicContentId'
@@ -5208,6 +5720,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    DraftId:
+      name: draftId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     Revision:
       name: revision
       in: path
@@ -5297,7 +5814,7 @@ components:
               error: { type: string, description: 'e.g. invalid_request, invalid_client, invalid_grant, unsupported_grant_type, invalid_target, invalid_redirect_uri, invalid_client_metadata; temporarily_unavailable with 429 (with Retry-After and RateLimit-* headers)' }
               error_description: { type: string }
     BadRequest:
-      description: '`VALIDATION_ERROR` (with `details`), `MALFORMED_JSON`, `MALFORMED_BODY` (body that cannot be read, e.g. corrupt compression) or `BAD_REQUEST`.'
+      description: '`VALIDATION_ERROR` (with `details`; also for U+0000 anywhere in the path, query, JSON body or a multipart text field or file name), `MALFORMED_JSON`, `MALFORMED_BODY` (body that cannot be read, e.g. corrupt compression) or `BAD_REQUEST`.'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -5349,14 +5866,18 @@ components:
       description: >-
         #121: `MANIFEST_CHANGED` (`details.version`, the current version: load the manifest again and redo the change),
         `LANGUAGE_RETIRED`, `LANGUAGE_MANIFEST` (a language manifest cannot be deleted), `ENTRY_EXISTS` or
-        `MANIFEST_FULL` (500 games).
+        `MANIFEST_FULL` (500 games). #122: `MANIFEST_IN_QA` (any change of a manifest in QA: move it back first),
+        `MANIFEST_NOT_IN_DEVELOPMENT` and `MANIFEST_NOT_IN_QA` (`details.state`, the
+        manifest's state), `CROSS_CHECK_FAILED` (`details.games`: `{ appKey, status, message }` of each game that would
+        ship and is `blocking` or `check-failed`).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     ManifestRefused:
       description: >-
         #121: `LANGUAGE_PURPOSE`; adding a game: `NO_LANGUAGE_PACK`, `NO_ENGINE_PACK`, `NO_BOOK_PACK`, `PACK_NOT_READY`;
-        moving a pin: `UNKNOWN_VERSION`, `PIN_WRONG_SLOT`, `PACK_NOT_READY`.
+        moving a pin: `UNKNOWN_VERSION`, `PIN_WRONG_SLOT`, `PACK_NOT_READY`. #122, promoting: `NOTHING_TO_PROMOTE` (no
+        game would ship), `V2_INVALID_FILE` (the QA file could not be made; `details.file`, `details.issues`).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -5416,7 +5937,7 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     UnsupportedMediaType:
-      description: '`UNSUPPORTED_MEDIA_TYPE`: wrong body type (e.g. not `multipart/form-data` for uploads) or charset.'
+      description: '`UNSUPPORTED_MEDIA_TYPE`: wrong body type (e.g. not `multipart/form-data` for uploads) or charset, or an uploaded audio file or picture whose first bytes are not those of its declared type.'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -5509,7 +6030,7 @@ components:
             the app is not linked. An engine has at most one app. Existing apps start unlinked; an admin links them.
     AppContentSummary:
       type: object
-      required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl, schemaRevision, versions, schemaOutdated, referencesOutdated, previousReleaseEdit, publicStatus]
+      required: [id, appId, name, langCode, schemaVersion, createdAt, updatedAt, publicUrl, schemaRevision, versions, schemaOutdated, referencesOutdated, previousReleaseEdit, publicStatus, drafts, proposed]
       properties:
         id: { type: string, format: uuid }
         appId: { type: string, format: uuid }
@@ -5536,7 +6057,30 @@ components:
         publicStatus:
           type: string
           enum: [served, legacy, not-resolved, missing-version]
-          description: 'What the public endpoint answers: 200 from a version, 200 stored document, 409 `CONTENT_NOT_RESOLVED`, 409 `CONTENT_VERSION_MISSING`.'
+          description: 'What the public endpoint answers: 200 from a version, 200 stored document, 409 `CONTENT_NOT_RESOLVED`, 409 `CONTENT_VERSION_MISSING` (also for a proposed document).'
+        drafts:
+          type: array
+          description: >-
+            Git Issue #120: the pending drafts, at most one per revision, by revision ascending: versions written with a
+            bearer token that a person signed in with a session has not accepted or discarded yet. Never served.
+          items: { $ref: '#/components/schemas/DraftContentVersion' }
+        proposed:
+          type: boolean
+          description: >-
+            Git Issue #120: a proposed document, created with a bearer token and not accepted yet. It has drafts only (no
+            content row, no version), is listed only with `proposed=true`, read only with `draft=true`, and never counts
+            as a content of the app (counts, activation readiness, schema version usage). Accepting its draft makes it a
+            content with the same id.
+    DraftContentVersion:
+      type: object
+      required: [id, schemaRevision, schemaVersion, createdAt, createdBy, source]
+      properties:
+        id: { type: string, format: uuid }
+        schemaRevision: { type: integer }
+        schemaVersion: { type: string }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, description: "Who wrote it: the token's owner, or the person who generated it (#55)." }
+        source: { type: string, enum: [editor, re-resolve, adopted, accepted, generated], description: "#55: generated from another language's version, else written with an AI client's token." }
     LiveContentVersion:
       type: object
       required: [id, schemaRevision, schemaVersion, createdAt, createdBy, active, schemaOutdated, referencesOutdated]
@@ -5551,21 +6095,30 @@ components:
         referencesOutdated: { type: boolean }
     ContentVersionSummary:
       type: object
-      required: [id, contentId, schemaRevision, schemaVersion, source, basedOnVersionId, createdAt, createdBy, live, served, schemaOutdated, hasReferences, resolvedAt]
+      required: [id, contentId, schemaRevision, schemaVersion, source, basedOnVersionId, createdAt, createdBy, live, served, schemaOutdated, hasReferences, resolvedAt, draftStatus, reviewedBy, reviewedAt]
       properties:
         id: { type: string, format: uuid }
         contentId: { type: string, format: uuid }
         schemaRevision: { type: integer }
         schemaVersion: { type: string }
-        source: { type: string, enum: [editor, re-resolve, adopted] }
+        source: { type: string, enum: [editor, re-resolve, adopted, accepted, generated], description: '`accepted`: stored from an accepted draft (`basedOnVersionId` = the draft). `generated`: a draft filled from another language''s document (#55).' }
         basedOnVersionId: { type: [string, 'null'], format: uuid }
         createdAt: { type: string, format: date-time }
         createdBy: { type: string }
-        live: { type: boolean, description: The newest for its schema version. }
+        live: { type: boolean, description: The newest non-draft version for its schema version. }
         served: { type: boolean, description: Live and its schema version is active. }
         schemaOutdated: { type: boolean, description: Its schema version is not the active one. }
         hasReferences: { type: boolean }
         resolvedAt: { type: [string, 'null'], format: date-time, description: Its createdAt when it has a snapshot. }
+        draftStatus:
+          type: [string, 'null']
+          enum: [pending, accepted, discarded, superseded, null]
+          description: >-
+            Git Issue #120: null for a version written with a session; a version written with a bearer token is a draft,
+            `pending` until accepted or discarded, `superseded` when a newer draft for its revision replaced it. A
+            draft is never live or served.
+        reviewedBy: { type: [string, 'null'], description: Who accepted or discarded the draft. }
+        reviewedAt: { type: [string, 'null'], format: date-time }
     ContentVersion:
       allOf:
         - $ref: '#/components/schemas/ContentVersionSummary'
@@ -5583,6 +6136,92 @@ components:
         type: { type: string, enum: [grapheme, word, sound, syllable, sentence] }
         id: { type: string, format: uuid }
         reason: { type: string, enum: [changed, missing, wrong-language, snapshot-stale] }
+    LanguageVersionResult:
+      type: object
+      description: "#55: what a language version filled and what it could not, and the stored draft."
+      required: [sourceContentId, sourceVersionId, langCode, name, schemaRevision, schemaVersion, references, filled, matched, missing, missingByType, needsChoice, ready, dryRun, pendingDraft, supersededDraftId, content]
+      properties:
+        sourceContentId: { type: string, format: uuid }
+        sourceVersionId: { type: string, format: uuid, description: The source's live version that was copied. }
+        langCode: { type: string }
+        name: { type: string, description: The target document's name. }
+        schemaRevision: { type: integer }
+        schemaVersion: { type: string }
+        references: { type: integer, description: References in the document. }
+        filled: { type: integer, description: References filled (matched or chosen). }
+        matched:
+          type: array
+          description: The filled references in document order, with both texts so a reviewer can check each pairing.
+          items:
+            type: object
+            required: [path, type, sourceId, targetId, label, targetLabel, chosen]
+            properties:
+              path: { type: string, description: JSON Pointer of the reference. }
+              type: { type: string, enum: [grapheme, word, sound, syllable, sentence] }
+              sourceId: { type: string, format: uuid }
+              targetId: { type: string, format: uuid }
+              label: { type: [string, 'null'], description: "The source item's text (a sound: its letter and phoneme)." }
+              targetLabel: { type: [string, 'null'], description: "The target item's text; null when the target library does not have it." }
+              chosen: { type: boolean, description: Filled by a choice rather than matched by key. }
+        missing:
+          type: array
+          description: In document order.
+          items:
+            type: object
+            required: [path, type, sourceId, label]
+            properties:
+              path: { type: string, description: JSON Pointer of the reference. }
+              type: { type: string, enum: [grapheme, word, sound, syllable, sentence] }
+              sourceId: { type: string, format: uuid }
+              label: { type: [string, 'null'], description: "The source item's text (a sound: its letter and phoneme); null when the source library no longer has it." }
+        missingByType:
+          type: object
+          required: [grapheme, word, sound, syllable, sentence]
+          properties:
+            grapheme: { type: integer }
+            word: { type: integer }
+            sound: { type: integer }
+            syllable: { type: integer }
+            sentence: { type: integer }
+        needsChoice:
+          type: array
+          description: "The references only a choice can fill, in document order: a key with a collision suffix (-2, -3, …) on either side, or a slug several target items share."
+          items:
+            type: object
+            required: [path, type, sourceId, label, candidates]
+            properties:
+              path: { type: string, description: JSON Pointer of the reference. }
+              type: { type: string, enum: [grapheme, word, sound, syllable, sentence] }
+              sourceId: { type: string, format: uuid }
+              label: { type: string, description: "The source item's text." }
+              candidates:
+                type: array
+                description: The target items it could be, by key.
+                items:
+                  type: object
+                  required: [id, label]
+                  properties:
+                    id: { type: string, format: uuid }
+                    label: { type: string }
+        ready: { type: boolean, description: Nothing is missing and nothing needs a choice. }
+        dryRun: { type: boolean }
+        pendingDraft:
+          description: The target document's draft waiting for review for the revision, which creating supersedes; null when there is none.
+          oneOf:
+            - type: object
+              required: [id, createdBy, createdAt, source]
+              properties:
+                id: { type: string, format: uuid }
+                createdBy: { type: string }
+                createdAt: { type: string, format: date-time }
+                source: { type: string, enum: [editor, re-resolve, adopted, accepted, generated] }
+            - type: 'null'
+        supersededDraftId: { type: [string, 'null'], format: uuid, description: The draft the stored one superseded; null when nothing was stored or none was waiting. }
+        content:
+          description: The target document showing its new pending draft; null when nothing was stored.
+          oneOf:
+            - $ref: '#/components/schemas/AppContent'
+            - type: 'null'
     PreparedContentVersion:
       type: object
       required: [schemaRevision, schemaVersion, basedOnVersionId, data, ok, issues]
@@ -5781,6 +6420,17 @@ components:
             definition: { $ref: '#/components/schemas/Definition' }
             source: { type: string, enum: [import-upload, import-app-url] }
             sourceUrl: { type: [string, 'null'] }
+    SchemaProposal:
+      allOf:
+        - $ref: '#/components/schemas/ImportResult'
+        - type: object
+          required: [appId, contentItemId, engineSlug, uploadedBy, createdAt]
+          properties:
+            appId: { type: string, format: uuid }
+            contentItemId: { type: string, description: The engine upload that carried it. }
+            engineSlug: { type: string }
+            uploadedBy: { type: string, description: The uploader's email. }
+            createdAt: { type: string, format: date-time }
     MediaUpload:
       type: object
       required: [file]
@@ -6038,7 +6688,7 @@ components:
       enum: [grapheme, phoneme, syllable, word, sentence, ui_text]
     LibraryAssetSummary:
       type: object
-      required: [id, key, type, languageCode, text, gloss, pronunciation, tags, audioState, audioUrl, soundsWithAudio, soundsTotal, usedByApps, createdAt, updatedAt]
+      required: [id, key, type, languageCode, text, gloss, pronunciation, tags, audioState, audioUrl, soundsWithAudio, soundsTotal, usedByApps, pendingMediaDrafts, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid, description: The registry id, which is the asset's own id. }
         key: { type: string, description: 'Stable identifier such as `sw.word.kitabu`; never changes when the text is edited.' }
@@ -6064,6 +6714,10 @@ components:
             properties:
               appId: { type: string, format: uuid }
               appName: { type: string }
+        pendingMediaDrafts:
+          type: integer
+          minimum: 0
+          description: '#83: how many pictures or recordings a token sent wait for a person to accept or discard them (a letter counts its sounds'' recordings).'
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time, description: 'Changes with text, gloss, tags, segments, sounds or audio.' }
     LibrarySoundView:
@@ -6152,10 +6806,31 @@ components:
       allOf:
         - $ref: '#/components/schemas/LibraryAssetSummary'
         - type: object
-          required: [detail, usedBy]
+          required: [detail, usedBy, mediaDrafts]
           properties:
             detail: { $ref: '#/components/schemas/LibraryAssetDetailPart' }
             usedBy: { type: array, items: { $ref: '#/components/schemas/LibraryUsedByApp' }, description: 'By app name, then content name; empty when unused.' }
+            mediaDrafts: { type: array, items: { $ref: '#/components/schemas/MediaDraft' }, description: 'Git Issue #83: the pending pictures and recordings a token wrote, newest first; empty when none.' }
+    MediaDraft:
+      type: object
+      description: >-
+        Git Issue #83: a picture or recording written with a bearer token, never served until an editor signed in with a
+        session accepts it. One pending draft per asset, field and (for a grapheme's recording) sound.
+      required: [id, assetId, assetType, field, soundId, contentType, bytes, status, createdAt, createdBy, reviewedBy, reviewedAt, fileUrl]
+      properties:
+        id: { type: string, format: uuid }
+        assetId: { type: string, format: uuid }
+        assetType: { type: string, enum: [grapheme, word, syllable, sentence] }
+        field: { type: string, enum: [image, audio] }
+        soundId: { type: [string, 'null'], format: uuid, description: "The grapheme's sound that holds the recording; null otherwise." }
+        contentType: { type: string }
+        bytes: { type: integer, minimum: 1 }
+        status: { type: string, enum: [pending, superseded, discarded, accepted] }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, description: "The token owner's email." }
+        reviewedBy: { type: [string, 'null'] }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        fileUrl: { type: string, description: 'The signed-in route of the file (`/api/library/media-drafts/{id}/file`); never public.' }
     LibraryCounts:
       type: object
       required: [total, missingAudio]
@@ -6279,9 +6954,10 @@ components:
                      ROLLBACK_TARGET_NOT_PUBLISHED, ENGINE_ALREADY_LINKED,
                      CONTENT_INVALID, CONTENT_NOT_RESOLVED, CONTENT_VERSION_MISSING, CONTENT_VERSION_UNKNOWN, IMPORT_FAILED,
                      SCHEMA_FETCH_FAILED, SCHEMA_DEFINITION_INVALID, SCHEMA_REVISION_UNKNOWN, SCHEMA_REVISION_CONFLICT,
-                     SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT,
+                     SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, SCHEMA_PROPOSAL_REPLACED, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT,
                      LANGUAGE_RETIRED, LANGUAGE_PURPOSE, LANGUAGE_MANIFEST, MANIFEST_CHANGED, ENTRY_EXISTS, MANIFEST_FULL,
-                     NO_LANGUAGE_PACK, NO_ENGINE_PACK, NO_BOOK_PACK, PACK_NOT_READY, UNKNOWN_VERSION, PIN_WRONG_SLOT]
+                     NO_LANGUAGE_PACK, NO_ENGINE_PACK, NO_BOOK_PACK, PACK_NOT_READY, UNKNOWN_VERSION, PIN_WRONG_SLOT,
+                     MANIFEST_NOT_IN_DEVELOPMENT, MANIFEST_NOT_IN_QA, CROSS_CHECK_FAILED, NOTHING_TO_PROMOTE, MANIFEST_IN_QA]
             message: { type: string }
             details:
               description: >-
@@ -6349,6 +7025,70 @@ components:
                     code: { type: string }
                     message: { type: string }
                 - type: 'null'
+    AuditEntry:
+      type: object
+      required: [id, kind, outcome, at, actor, revision, rollbackOf, languages, manifests, reason, change]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [publish, rollback, promote, demote, change] }
+        outcome: { type: string, enum: [succeeded, failed, refused] }
+        at: { type: string, format: date-time }
+        actor:
+          type: object
+          required: [userId, email]
+          properties:
+            userId: { type: string }
+            email: { type: string }
+        revision: { type: [integer, 'null'], description: The revision recorded; null when none was started. }
+        rollbackOf: { type: [integer, 'null'], description: The revision a rollback put back; null otherwise. }
+        languages: { type: array, items: { type: string }, description: The language codes of the files sent, in file order. }
+        manifests:
+          type: array
+          description: The manifest and manifest version behind each language, when known.
+          items:
+            type: object
+            required: [langCode, manifestId, version]
+            properties:
+              langCode: { type: string }
+              manifestId: { type: string }
+              version: { type: integer }
+        reason:
+          type: [object, 'null']
+          description: Failed only; the code and message the caller got.
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+        change:
+          description: '#118: a `change` entry''s how, what and which records; null for the other kinds.'
+          oneOf:
+            - $ref: '#/components/schemas/AuditChange'
+            - type: 'null'
+    AuditChange:
+      type: object
+      description: What a change did (#118). Never a request body, a token or a file.
+      required: [via, operation, path, records, status, tokenId]
+      properties:
+        via:
+          type: string
+          enum: [session, bearer, mcp]
+          description: A signed-in session, a bearer token on REST, or an MCP tool call.
+        operation: { type: string, description: '`<METHOD> <contract path>` (`PATCH /api/words/{id}`), or the MCP tool''s name.' }
+        path: { type: [string, 'null'], description: 'The request path (REST; for a person''s change the contract''s path, `/api/users/{email}`); null for MCP.' }
+        records:
+          type: array
+          items: { type: string }
+          description: The ids it touched; the path's parameters and a created record's id (REST), or what the tool reported (MCP). A person changed through `/api/users` is named by their user id, never their email.
+        status: { type: [integer, 'null'], description: The HTTP status (REST); null for MCP. }
+        tokenId: { type: [string, 'null'], description: The id of the token that made it (a bearer change on REST, or MCP; never its value); null for a session. }
+    AuditEntryList:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 1 }
+        offset: { type: integer, minimum: 0 }
     RevisionList:
       type: object
       required: [items, total, limit, offset]
@@ -6420,7 +7160,7 @@ components:
         reason:
           description: Why a dropped language leaves the index; null otherwise.
           oneOf:
-            - { type: string, enum: [not-active, no-visible-apps, deleted] }
+            - { type: string, enum: [not-active, no-visible-apps, deleted, manifest-in-development] }
             - type: 'null'
         fields:
           type: array
@@ -6605,7 +7345,7 @@ components:
                           change: { type: string, enum: [added, dropped, changed] }
                           reason:
                             oneOf:
-                              - { type: string, enum: [not-active, no-visible-apps, deleted] }
+                              - { type: string, enum: [not-active, no-visible-apps, deleted, manifest-in-development] }
                               - type: 'null'
                           apps: { type: integer, minimum: 0, description: The number of app changes. }
                 - type: 'null'
@@ -6734,17 +7474,20 @@ components:
       type: object
       description: >-
         Spec 029, since #121 built from the language manifest: its games in position order, then the games with a
-        language pack that are not in it (`removed`, in the automatic list's order).
+        language pack that are not in it (`removed`, by title then key, with their default title).
       required: [langCode, apps, visibleCount]
       properties:
         langCode: { $ref: '#/components/schemas/LanguageCode' }
         manifest:
           type: [object, 'null']
-          description: '#121: the language manifest the list was built from, and its version; null when the language has none.'
-          required: [id, version]
+          description: >-
+            #121: the language manifest the list was built from, and its version; null when the language has none.
+            #122: its state; a language whose manifest is in `development` is not published.
+          required: [id, version, state]
           properties:
             id: { type: string }
             version: { type: integer, minimum: 1 }
+            state: { $ref: '#/components/schemas/GameManifestState' }
         visibleCount: { type: integer, minimum: 0, description: Apps Publish will ship (state on and no problem). }
         apps:
           type: array
@@ -6804,13 +7547,21 @@ components:
       type: string
       enum: [language, study, pilot, other]
       description: '#121: `language` is the one manifest each language has (what Publish will ship); the others are for studies and pilots.'
+    GameManifestState:
+      type: string
+      enum: [development, qa, production]
+      description: >-
+        #122: `development` (new manifests; can be changed), `qa` (promoted: cannot be changed, its files are in the QA
+        location), `production` (published by Publish, or there before #122; can be changed, the change ships at the
+        next Publish). Only Publish moves a manifest to `production`.
     GameManifestSummary:
       type: object
       description: '#121: a manifest without its games. People are emails, as in other REST reads.'
-      required: [id, purpose, langCode, name, description, version, entryCount, visibleCount, problemCount, createdAt, createdBy, updatedAt, updatedBy]
+      required: [id, purpose, state, langCode, name, description, version, entryCount, visibleCount, problemCount, createdAt, createdBy, updatedAt, updatedBy]
       properties:
         id: { type: string, format: uuid }
         purpose: { $ref: '#/components/schemas/GameManifestPurpose' }
+        state: { $ref: '#/components/schemas/GameManifestState' }
         langCode: { $ref: '#/components/schemas/LanguageCode' }
         name: { type: string, maxLength: 200 }
         description: { type: string, maxLength: 2000 }
@@ -7015,7 +7766,9 @@ components:
       properties:
         count: { type: integer, minimum: 0 }
         newest:
-          description: The highest version (what the next Publish uses); null when the tier has none.
+          description: >-
+            The highest version, whatever its status; null when the tier has none. #121: a Publish ships the version
+            each language manifest pins, not this one; a newer upload ships only once someone moves the pin.
           oneOf:
             - $ref: '#/components/schemas/TierVersion'
             - type: 'null'
@@ -7680,6 +8433,20 @@ components:
         requirements:
           type: [object, 'null']
           description: 'POC (CLT-129): what became of an engine or book ZIP asset-requirements.json. `outcome` is none, saved or unchanged (with `revision`), or invalid or error (with `message`); null for language packs and replays.'
+        schema:
+          description: 'Git Issue #119: what became of an engine ZIP content-schema.json (root or one folder down, at most 5 MB). Never saved as a schema version; null for book and language packs and replays.'
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [outcome]
+              properties:
+                outcome:
+                  type: string
+                  enum: [none, proposed, unchanged, unlinked, invalid, error]
+                  description: none (no file), proposed (kept as the linked app's proposal), unchanged (equals the app's latest version; nothing kept), unlinked (no app is linked to the engine), invalid or error (refused, or keeping it failed; nothing kept).
+                appId: { type: string, format: uuid, description: With proposed and unchanged. }
+                revision: { type: integer, description: With unchanged, the app's latest schema revision. }
+                message: { type: string, description: With invalid and error. }
     Preview:
       type: object
       required: [token, title, engineTitle, bookSlug, langCode, channel, orientation, entryQuery, entryUrl, expiresAt, zips]

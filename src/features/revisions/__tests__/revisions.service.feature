@@ -269,6 +269,7 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     Then the publish should fail with the unexpected error "database is down"
     And revision 1 should be "failed"
     And revision 1 should have the error "INTERNAL_ERROR"
+    And the one audit entry should be a "publish" that failed with "INTERNAL_ERROR", without "database is down"
 
   Scenario: A write that fails part-way leaves index.json old and tells the editor what is live (AC6, AC13 partial write failure)
     Given revisions exist:
@@ -393,6 +394,7 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     And revision 1 should be "failed"
     And revision 1 should have recorded the same error details
     And revision 1 should hold the files "static/v2/languages/es.json, static/v2/index.json" with 1 language and 1 app
+    And the one audit entry should be a "publish" that failed with "PUBLISH_NOT_RECORDED"
     When "editor@curiouslearning.org" publishes again, the database working again
     Then the publish should answer revision 2 "published" with 1 language and 1 app
 
@@ -417,6 +419,7 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     When "editor@curiouslearning.org" publishes
     Then the publish should answer revision 1 "published" with 1 language and 1 app
     And revision 1 should be "published"
+    And the one audit entry should be a "publish" that succeeded with revision 1
 
   Scenario: A revision taken over while its record failed answers that it was taken over after its files (Git Issue #71)
     Given no revision exists
@@ -431,6 +434,7 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
       { "revision": 1, "written": ["static/v2/languages/es.json"], "indexWritten": true }
       """
     And revision 1 should have the error "PUBLISH_TIMED_OUT"
+    And the one audit entry should be a "publish" that failed with "PUBLISH_TAKEN_OVER"
 
   Scenario: A shutdown seen before index.json stops there and says what is live (FR-017)
     Given no revision exists
@@ -495,6 +499,15 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     And the bucket file "static/v2/languages/en.json" should be revision 1's stored file with revision 3
     And the bucket file "static/v2/languages/es.json" should be revision 1's stored file with revision 3
     And the bucket file "static/v2/index.json" should be revision 1's stored file with revision 3
+
+  Scenario: A rollback to a revision that did not publish is refused and logged as failed (Git Issue #63)
+    Given revisions exist:
+      | number | state     |
+      | 1      | published |
+      | 2      | failed    |
+    When "editor@curiouslearning.org" rolls back to revision 2
+    Then the publish should be refused with 409 "ROLLBACK_TARGET_NOT_PUBLISHED"
+    And the one audit entry should be a "rollback" that failed with "ROLLBACK_TARGET_NOT_PUBLISHED"
 
   Scenario: A rollback whose revision cannot be recorded says to roll back to that revision again, not to publish (Git Issue #71)
     Given no revision exists
@@ -595,3 +608,35 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     When the preview is asked for
     Then the rollback warning should list 200 apps of 201, the first for "l001"
 
+
+  # #122: Publish tells the manifests feature which manifests it wrote, after the revision is recorded; a rollback does not.
+  Scenario: A recorded publish reports the manifests it wrote and who published (#122 Story 4)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps | manifest    |
+      | en   | active | ftm  | m-en 3 qa   |
+      | es   | active | ftm  | m-es 1 production |
+    When "editor@curiouslearning.org" publishes
+    Then the bucket file "static/v2/index.json" should have revision 1
+    And the published manifests should have been reported as "en m-en v3, es m-es v1" by "editor@curiouslearning.org" at 09:30
+
+  Scenario: A report that fails is logged; the publish stands (#122)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps | manifest  |
+      | en   | active | ftm  | m-en 3 qa |
+    And reporting the published manifests fails with "database down"
+    When "editor@curiouslearning.org" publishes
+    Then the bucket file "static/v2/index.json" should have revision 1
+    And the logger should have the error "the published manifests could not be moved to production" with "database down"
+
+  Scenario: Without manifests, and on a rollback, nothing is reported (#122)
+    Given no revision exists
+    And revision 1 published the languages "en"
+    And the CMS has the languages:
+      | code | status | apps |
+      | en   | active | ftm  |
+    When "editor@curiouslearning.org" publishes
+    Then nothing should have been reported as published
+    When "editor@curiouslearning.org" rolls back to revision 1
+    Then nothing should have been reported as published

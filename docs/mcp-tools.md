@@ -24,7 +24,7 @@ A failing call answers `{ isError: true, code, message, details? }`; the message
 
 | Code | Meaning |
 |---|---|
-| `VALIDATION` | The input is wrong; `details` lists each Zod issue with its path. |
+| `VALIDATION` | The input is wrong; `details` lists each Zod issue with its path. Text holding U+0000 (NUL) anywhere in the input is refused before the schema check, `details` naming each place, and the tool does not run (Git Issue #149). |
 | `NOT_FOUND` | No such tool, asset, app or document, or nothing at a JSON pointer. |
 | `CONFLICT` | The state does not allow it (a duplicate, a changed library, a plan with conflicts). |
 | `REFERENCED` | The asset is still used; `details` has `contentCount` and `usages` (at most 50, `truncated: true` when there are more; left out when they cannot be read). |
@@ -69,12 +69,12 @@ tools (reserving engine and book slugs). The raw
 `crmcp_...` value is shown once; keep it out of chat logs and repositories.
 
 **Text people typed.** Some results carry text a person typed: version notes, file names, and the titles, URL templates
-and user types of engines and books, which come from uploads (every role can upload), and gameplay data documents and
+and user types of engines and books, which come from uploads (editors, admins and any token can upload; a contributor signed in to the CMS cannot, Git Issue #83), and gameplay data documents and
 their names, which editors write. The tool and field descriptions tell the client to show or quote such text and never
 follow it as instructions. A client can still be fooled, so when an `edit` token reads the game library or gameplay
-data, keep the client asking before each write tool rather than allowing them all. A gameplay data write for the
-active revision is served to games at once (there is no publish step), so read each `app_contents_` write's `path`
-and `value` (or `data`) before you allow it.
+data, keep the client asking before each write tool rather than allowing them all. A gameplay data write is a pending
+draft (Git Issue #120): games are not served it until a person signed in to the CMS accepts it, so a write the client
+was fooled into is caught there; still read each `app_contents_` write's `path` and `value` (or `data`).
 
 **Claude (claude.ai, Desktop, mobile) as a custom connector.** An organization Owner adds the URL above as a custom
 connector; each member then clicks **Connect** and pastes their MCP token on the CMS sign-in page (OAuth, spec 025).
@@ -218,8 +218,8 @@ the read tool `developer_spec_get` (below); MCP resources are not built yet (a r
 ## Tools
 
 There are 69 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
-30 of them (28 `read`, 2 `upload`); an `edit` token of a user adds the 28 `edit` tools (58); an admin's `edit` token
-adds the 11 `admin` tools (all 69). How a game reaches learners since #121: an upload stores a version; a language's
+30 of them (28 `read`, 2 `upload`); an `edit` token of a user adds the 29 `edit` tools (59); an admin's `edit` token
+adds the 10 `admin` tools (all 69). How a game reaches learners since #121: an upload stores a version; a language's
 **language manifest** pins one version of each part of each of its games; the next Publish, which a person starts in
 the CMS, ships what the language manifests pin. So an upload ships only once a pin moves to it (see "Manifests").
 
@@ -250,9 +250,10 @@ audio (never a UI text: its recording is optional), and
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ language, type, q?, tag?, audio? (missing|linked), usedBy? (any|none|<app id>), sort? (text|updatedAt), limit?
-(1-200, default 50), offset? }`. Returns `{ items, total, limit, offset }` as `GET /api/library/assets`; `audioUrl` is
-absolute. A `limit` over 200 is `VALIDATION`.
+Input `{ language, type, q?, tag?, audio? (missing|linked), mediaDrafts? (pending|none), usedBy? (any|none|<app id>),
+sort? (text|updatedAt), limit? (1-200, default 50), offset? }`. Returns `{ items, total, limit, offset }` as
+`GET /api/library/assets`; `audioUrl` is absolute, and each item's `pendingMediaDrafts` counts the pictures and
+recordings waiting for a person's review (Git Issue #83). A `limit` over 200 is `VALIDATION`.
 
 ### `library_get_asset`
 
@@ -260,8 +261,9 @@ absolute. A `limit` over 200 is `VALIDATION`.
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{ id }` or `{ key }`. One asset with its type-specific `detail` (a grapheme's sounds and notes, a word's
-segments, a phoneme's sounds) and `usedBy`, as `GET /api/library/assets/{id}`. Neither or both of `id` and `key` is
-`VALIDATION`; an unknown asset is `NOT_FOUND`.
+segments, a phoneme's sounds), `usedBy` and `mediaDrafts` (the pending pictures and recordings a token wrote, newest
+first: Git Issue #83), as `GET /api/library/assets/{id}`. Neither or both of `id` and `key` is `VALIDATION`; an unknown
+asset is `NOT_FOUND`.
 
 ### `library_get_asset_usages`
 
@@ -346,7 +348,9 @@ updated asset with its `key`.
 
 Input `{ id }` or `{ key }`. Returns `{ deleted: true, id, key }`. The asset's files go with it and its key stays
 reserved. An asset that app contents use is `REFERENCED`, with `details.contentCount` and `details.usages`; one that
-another asset still uses (a phoneme under a sound, a grapheme whose sound a word uses) is `CONFLICT`, as on REST.
+another asset still uses (a phoneme under a sound, a grapheme whose sound a word uses) is `CONFLICT`, as on REST. An
+asset holding a file the apps are served (a grapheme's image or a sound's recording, a word's, syllable's or sentence's
+recording) is `FORBIDDEN` (Git Issue #83): a person signed in to the CMS deletes it. Its pending media drafts go with it.
 
 ### `library_add_grapheme_sound`
 
@@ -372,7 +376,8 @@ sound. A phoneme the grapheme already has is `CONFLICT`; a sound of another grap
 
 Input `{ id }` or `{ key }` (a grapheme) and `soundId`. Returns `{ removed: true }` and removes the sound's audio file
 too. Refused with `REFERENCED` (count and `usages`) while an app content uses the sound, and with `CONFLICT` while a
-word segment uses it (change the word first), as on REST.
+word segment uses it (change the word first), as on REST. A sound with a recording the apps are served is `FORBIDDEN`
+(Git Issue #83).
 
 ### `library_create_snapshot`
 
@@ -392,16 +397,20 @@ Input `{ id }` or `{ key }`, optional `soundId`, `mimeType` (`audio/mpeg`, `audi
 `dataBase64` (at most 5 MB decoded; the size is checked before decoding). Sets or replaces the audio of a word, syllable,
 sentence or grapheme sound. A grapheme needs `soundId` (audio belongs to a sound); other types refuse it; a phoneme has no
 audio. The same checks as the REST upload apply: accepted type, not empty, bytes that match the type (a WAV file labelled
-MPEG is refused). Returns the asset as `library_get_asset` does, with `audioState: "linked"` and an absolute `audioUrl`.
-Nothing is stored when a check fails. Example: `{ "key": "sw.word.kitabu", "mimeType": "audio/mpeg", "dataBase64": "SUQz..." }`.
+MPEG is refused). The file is a **media draft** (Git Issue #83): the apps are not served it until a person signed in to
+the CMS accepts it (`POST /api/library/media-drafts/{draftId}/accept`, session only) or discards it; a newer draft of
+the same audio replaces it. No tool accepts or discards a draft. Returns the asset as `library_get_asset` does: its
+`mediaDrafts` lists the pending draft, while `audioState` and `audioUrl` still show what the apps are served. Nothing is
+stored when a check fails. Example: `{ "key": "sw.word.kitabu", "mimeType": "audio/mpeg", "dataBase64": "SUQz..." }`.
 
 ### `library_remove_audio`
 
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=true, idempotent=true
 
-Input `{ id }` or `{ key }`, and `soundId` for a grapheme. Removes the audio file; nothing happens when there is none.
-Returns `{ removed: true }`.
+Input `{ id }` or `{ key }`, and `soundId` for a grapheme. Nothing happens when there is no audio; returns
+`{ removed: true }`. Audio the apps are served is removed only by a person signed in to the CMS: the tool is `FORBIDDEN`
+then (Git Issue #83).
 
 ### `library_set_image`
 
@@ -409,15 +418,18 @@ Returns `{ removed: true }`.
 - **Annotations**: readOnly=false, destructive=false, idempotent=true
 
 Input `{ id }` or `{ key }` of a grapheme, `mimeType` (`image/png`, `image/jpeg`, `image/webp`) and `dataBase64` (at most
-5 MB decoded). Any other asset type is VALIDATION. Returns the grapheme as `library_get_asset` does, with
-`detail.hasImage: true`.
+5 MB decoded). Any other asset type is VALIDATION. The same checks as the REST upload apply: accepted type, not empty,
+bytes that match the type (a text file labelled PNG is refused, Git Issue #149). Returns the grapheme as
+`library_get_asset` does. The image is a media draft, as `library_set_audio`'s file (Git Issue #83): `detail.hasImage`
+is unchanged and `mediaDrafts` lists it until a person accepts it. Nothing is stored when a check fails.
 
 ### `library_remove_image`
 
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=true, idempotent=true
 
-Input `{ id }` or `{ key }` of a grapheme. Removes its image; nothing happens when there is none. Returns `{ removed: true }`.
+Input `{ id }` or `{ key }` of a grapheme. Nothing happens when there is no image; returns `{ removed: true }`. An image
+the apps are served is removed only by a person signed in to the CMS: the tool is `FORBIDDEN` then (Git Issue #83).
 
 ### `library_upsert_assets`
 
@@ -829,25 +841,31 @@ game is served. An unknown app, or one without a schema yet, is `NOT_FOUND`, poi
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{ appId, language? }`: REST's `?lang=`, named `language`, matched exactly. Returns `{ contents }`: the array
-`GET /api/apps/:id/contents` returns, without the documents. An unknown app is `NOT_FOUND`, pointing to `apps_list`.
+`GET /api/apps/:id/contents?proposed=true` returns, without the documents: the proposed documents (Git Issue #120,
+`proposed: true`, created with a token and not accepted yet) are listed too. An unknown app is `NOT_FOUND`, pointing to `apps_list`.
 
 ### `app_contents_get`
 
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ appId, contentId, schemaRevision?, path? }`. The document as `GET /api/apps/:id/contents/:contentId` returns it:
-the version the game is served, else the newest live one (`schemaRevision` picks that revision's live version). `data`
+Input `{ appId, contentId, schemaRevision?, path?, draft? }`. The document as `GET /api/apps/:id/contents/:contentId`
+returns it: the version the game is served, else the newest live one (`schemaRevision` picks that revision's live
+version; `draft: true` its pending draft, as `?draft=true`; `drafts` lists the pending ones). A proposed document is
+read only with `draft: true` (`NOT_FOUND` otherwise). `data`
 is the value at `path`, and `path`, `type`, `bytes`, `limitBytes` and `truncated` are added; above the limit, `outline`,
 `count` and `hint` take the place of `data`. A pointer that names nothing is `NOT_FOUND`, saying what is there instead;
 one that is not a pointer is `VALIDATION`. An unknown document, or one without a version for `schemaRevision`, is
-`NOT_FOUND`, pointing to `app_contents_list`.
+`NOT_FOUND`, pointing to `app_contents_list`; so is `draft: true` when there is no pending draft for the revision.
 
 The edit tools below need an `edit` token whose owner is an editor, as the REST routes need an editor. Each write logs
-`appId` and `contentId` on its write line. A write for the active schema revision is served at once on the document's
-public URL: gameplay data has no separate publish step (PIN P1, CLT-226). Keep the client asking before each of these
-writes, and read its `path` and `value` (or `data`) before you allow it: nothing stands between a write and the game
-(security review, finding 1). The service checks every save against the
+`appId` and `contentId` on its write line. Git Issue #120: the version a create, update or resolve writes is a pending
+draft (`version.draftStatus: "pending"`): never live, never served; the document's public URL keeps serving the live
+version until a person signed in to the CMS with a session accepts the draft (it is checked again and stored as the
+live version, `source: "accepted"`) or discards it. No tool and no token can accept or discard one. A newer draft for
+the same revision supersedes the earlier one (`superseded`). A token may rename a document; moving it to another
+language, deleting any document but a proposed one, and writing data to an app without schema versions are `FORBIDDEN`. Keep
+the client asking before each of these writes all the same. The service checks every save against the
 schema; a refusal it answers with a 422 (`CONTENT_INVALID`, `SCHEMA_REVISION_UNKNOWN`, `CONTENT_VERSION_UNKNOWN`) is
 `VALIDATION` with REST's message and details (PIN P11), and a name already used in that language is `CONFLICT`. The
 results of create, update and resolve leave the document out, with its size as `bytes` (PIN P3): read it with
@@ -861,8 +879,12 @@ nothing is saved (`/api/mcp` itself takes 8 MB bodies).
 - **Annotations**: readOnly=false, destructive=false, idempotent=false
 
 Input `{ appId, name, language, data, schemaRevision? }`: the `POST /api/apps/:id/contents` body, with `language` for
-`langCode`. `data` is the whole document; it gets its first version for the target revision (the active one by
-default). Returns the new document as `GET .../contents/:contentId` would, without `data`, with `bytes`.
+`langCode`. `data` is the whole document, checked for the target revision (the active one by default) and stored as a
+pending draft of a **proposed document** (`proposed: true`, Git Issue #120): no content and no version exist yet, so
+the app's document count, schema activation and Publish do not see it, `app_contents_list` lists it, and its public
+URL answers 409 `CONTENT_VERSION_MISSING` until a person accepts the draft, which makes it a document with the same
+id. Its name must be free among the app's documents and proposed documents in that language (`CONFLICT`). Returns the
+new document as `GET .../contents/:contentId?draft=true` would, without `data`, with `bytes`.
 
 ### `app_contents_update`
 
@@ -870,9 +892,12 @@ default). Returns the new document as `GET .../contents/:contentId` would, witho
 - **Annotations**: readOnly=false, destructive=false, idempotent=false
 
 Input `{ appId, contentId, name?, language?, data?, path?, value?, schemaRevision?, basedOnVersionId? }`: REST's PATCH
-rules. `data` (or a language change) writes one new version for the target revision; a rename alone writes none.
-Instead of `data`, `path` and `value` change one value (D16, PIN P5): the tool reads the document as `app_contents_get`
-shows it for the same `schemaRevision`, replaces the value at `path` (which must already be there: a path change never
+rules, with a token's limits above. `data` writes one new version (a pending draft) for the target revision; a rename
+alone writes none; a language change is `FORBIDDEN`. On a proposed document every change is a new draft of it (a
+rename too). A token adopts nothing (Git Issue #120): a document served as legacy stays so, and a previous release's
+edit stays to be seen. Instead of `data`, `path` and `value` change one value (D16, PIN
+P5): the tool reads the pending draft for the same `schemaRevision` when there is one (so path changes add up in one
+draft), else the document as `app_contents_get` shows it, replaces the value at `path` (which must already be there: a path change never
 adds; `""` is refused, send `data`), and saves the whole document, checked like any save, with `basedOnVersionId` set
 to the version it read. `basedOnVersionId` goes with `data` only; it must be a version of the document and is recorded, but it isn't
 checked to be the newest, so the later of two edits wins, as on REST. Returns the document without `data`; `version` is the new version.
@@ -882,8 +907,9 @@ checked to be the newest, so the later of two edits wins, as on REST. Returns th
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=true, idempotent=false
 
-Input `{ appId, contentId }`. Deletes the document and all its versions, as `DELETE .../contents/:contentId` does; its
-public URL answers 404 from then on, and there is no undo. Returns `{ appId, contentId, deleted: true }`. The
+Input `{ appId, contentId }`. Deletes a proposed document (`proposed: true`, a token created it and nobody accepted
+its draft) with its drafts, as `DELETE .../contents/:contentId` does; any other document (a live version, or a stored
+document served as legacy) is `FORBIDDEN`, since the game may be served it. There is no undo. Returns `{ appId, contentId, deleted: true }`. The
 `destructiveHint` is set by hand (PIN P6): the registry's check covers `<domain>_delete` names with a one-word domain.
 
 ### `app_contents_prepare_version`
@@ -904,9 +930,34 @@ is logged as a write.
 
 Input `{ appId, contentId, schemaRevision? }`: `POST .../resolve`. Re-resolves the references of the live version for
 the revision (the active one by default; a reference names a letter, sound, syllable, word or sentence of the language
-library, the last two since Git Issue #114) and saves the result as a new version (`source: "re-resolve"`). A document
-with no live version for that revision is `CONFLICT`, pointing to `app_contents_prepare_version`. Returns the
+library, the last two since Git Issue #114) and saves the result as a new version (`source: "re-resolve"`), a pending
+draft like any token's write. A token adopts nothing: a document stored before versioning (served as legacy), or one
+the previous release edited, is re-resolved from its stored document into the draft, and stays served as it is. A
+document with a live version but none for that revision is `CONFLICT`, pointing to `app_contents_prepare_version`. Returns the
 document without `data`; `version` is the new version.
+
+### `app_contents_copy_to_language`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ appId, contentId, language, name?, schemaRevision?, dryRun?, choices? }`: `POST .../language-version` (Git
+Issue #55). Copies the source document's live version for the revision (the active one by default) and fills each
+reference with the target language's item of the same library key (`fr.word.cat` for `en.word.cat`; a sound: the
+target sound of the same-key letter and phoneme), or with the item `choices` names for that source item
+(`{ type, sourceId, targetId }`, for every reference to it). When a reference cannot be filled, nothing is stored:
+`missing` lists each one (`path`, `type`, `sourceId`, `label`: the source item's text) and `missingByType` counts them
+per kind. A key with a collision suffix (`-2`, `-3`, …) on either side, or a slug several target items share, is never
+matched by itself: `needsChoice` lists the reference with its `candidates` (`id`, `label`), and only a choice fills it.
+`matched` lists every filled reference (`path`, `type`, `sourceId`, `targetId`, `label`, `targetLabel`, `chosen`) so
+each pairing can be checked, and `pendingDraft` names the target document's draft waiting for review, which storing
+replaces (`supersededDraftId` in the stored answer). When everything is filled and `dryRun` is not true, the filled document is checked like any save
+(`VALIDATION` with REST's details, for example a choice of another language's item) and stored as a pending draft
+(`source: "generated"`) of the target language's document named `name` (default the source's), or of a new proposed
+document. The result is a draft for every caller; only a person signed in to the CMS accepts it. The target language
+must differ from the source's (`VALIDATION`); a source without a live version for the revision is `CONFLICT`. Returns
+`{ sourceContentId, sourceVersionId, langCode, name, schemaRevision, schemaVersion, references, filled, missing,
+missingByType, ready, dryRun, content }`, `content` being the document without `data` (null when nothing was stored).
 
 ### Schema apps: admin tools
 
@@ -915,18 +966,20 @@ Git Issue #113: REST's admin-only `/api/apps` writes, for an `edit` token whose 
 routes. They call the services the routes use, so every rule is REST's: a name unique among the apps, an absolute http
 or https URL without credentials, an engine linked to at most one app (`CONFLICT` naming the other app). A service 422
 is `VALIDATION` with REST's message and details; an unknown app is `NOT_FOUND`, pointing to `apps_list` for the app
-ids, and an unknown revision of an app is `NOT_FOUND`, pointing to `apps_list`'s `latestSchemaRevision` (no tool lists
-an app's schema versions). The deprecated `schema` field of a create or update body is not offered. Each call logs its `appId`.
+ids. The deprecated `schema` field of a create or update body is not offered. Each call logs its `appId`.
+
+No tool activates a schema version (Git Issue #83): activating one changes what the apps are served at once, so only an
+admin signed in to the CMS does it (`POST /api/apps/:id/schema/versions/:revision/activate` is session-only). For the
+same reason a token saves no first version of an app, which is active at once: `apps_create` takes no definition, and
+`apps_save_schema_version` with `baseRevision: null` is `FORBIDDEN`, its next step naming the CMS.
 
 ### `apps_create`
 
 - **Requires**: `admin`
 - **Annotations**: readOnly=false, destructive=false, idempotent=false
 
-Input `{ name, url, engineSlug?, definition? }`: the `POST /api/apps` body. `definition` (the CMS's own form of a
-schema, as `apps_get_schema` shows it) becomes revision 1, active; without it the app has no schema until one is saved
-with `apps_save_schema_version`. A definition above 5 MB as compact JSON is `VALIDATION`. Returns the app as
-`GET /api/apps/:id` does.
+Input `{ name, url, engineSlug? }`: the `POST /api/apps` body without `definition` (Git Issue #83). The app has no
+schema until an admin signed in to the CMS saves its first version. Returns the app as `GET /api/apps/:id` does.
 
 ### `apps_update`
 
@@ -969,36 +1022,30 @@ converted is `VALIDATION` with REST's message and details; an uploaded schema ab
 
 Input `{ appId, definition, baseRevision, importedFrom? }`, as `POST /api/apps/:id/schema/versions` takes. Returns the
 version with `created` (false when the definition equals the latest version's: nothing is saved). A stale
-`baseRevision` is `CONFLICT`; a definition that fails the check is `VALIDATION`. An app's first version is active at
-once; later ones wait for `apps_activate_schema_version`.
-
-### `apps_activate_schema_version`
-
-- **Requires**: `admin`
-- **Annotations**: readOnly=false, destructive=true, idempotent=true
-
-Input `{ appId, revision }`, as `POST /api/apps/:id/schema/versions/:revision/activate`. Returns the version. The game
-is served each document's live version for the new schema at once: there is no separate publish step for gameplay
-data. A version some document has no version for is `CONFLICT` listing them; the active version again records nothing.
+`baseRevision` is `CONFLICT`; a definition that fails the check is `VALIDATION`; a definition above 5 MB as compact JSON
+is `VALIDATION`. The version stays inactive until an admin signed in to the CMS activates it. `baseRevision: null` (an
+app's first version, active at once) is `FORBIDDEN` (Git Issue #83).
 
 ### Language apps
 
-The language app tools (spec 039, CLT-236) call the overrides service of the Apps tab's routes
+The language app tools (spec 039, CLT-236) call the service of the Apps tab's routes
 (`/api/languages/:code/apps`, CLT-213), so they answer what REST answers and apply the same rules. A language app is one
 game (`ftm`) or one book of a game (`crwp:the-cat`) in one language; it is not a schema app of `apps_list`. Each tool
 takes `language` (the code, trimmed and lower-cased as on REST) and returns the language's app list as
 `GET /api/languages/:code/apps` does: `{ langCode, apps, visibleCount, manifest }`, each app with its `appKey`, `state`,
 `title`, `defaultTitle`, `isDefaultTitle`, `order`, `packs`, `icon`, `engine`, `problems` and `visible`. Since #121 the
-list is the language manifest (`manifest: { id, version }`, as `game_manifests_get` reads it): its games in order with
+list is the language manifest (`manifest: { id, version, state }`, as `game_manifests_get` reads it; a language whose
+manifest is in `development` is not published, #122): its games in order with
 the versions it pins (each pack with `newest`, the newest version of its part), then the games that have a language
-pack but are not in it, as `removed`. Every write changes the language manifest (a new version, recorded with the
-token's owner) and keeps the old override rows in step. Titles are text a person typed, and the descriptions say so. No tool publishes or rolls back, and none moves a single
+pack but are not in it, as `removed`, with their default title and no saved order. Every write changes the language
+manifest (a new version, recorded with the token's owner) and nothing else (#124: the old override rows are no longer
+written). Titles are text a person typed, and the descriptions say so. No tool publishes or rolls back, and none moves a single
 pin: `language_apps_set_state` to `removed` and then `on` adds the game again at the end of the list, pinned to the
 newest ready version of every part (the newest if none is ready yet, which then shows as a problem), which is the
 only way a tool changes a pinned version. A game added before its core has no core pin, which no later upload fills:
 it stays out of Publish until it is added again or an editor pins the core. A change reaches learners at the next
 Publish, which a person starts in the CMS. The list is open to any token; the writes need an `edit` token whose
-owner is an editor, stamp the row with the owner's email, and log `languageCode` and `appKey` on their write line.
+owner is an editor, record the owner's email on the manifest, and log `languageCode` and `appKey` on their write line.
 
 ### `language_apps_list`
 
@@ -1014,11 +1061,10 @@ Input `{ language }`. Returns the language's app list, as `GET /api/languages/:c
 - **Annotations**: readOnly=false, destructive=false, idempotent=true
 
 Input `{ language, appKey, state }`: `state` is `on`, `off` (kept in the list, not published) or `removed` (taken out of
-the language manifest: it stays in the list, not visible and not published, with its saved title; left out of
-`language_apps_set_order`; set it back to `on` to add it again at the end, pinned to the newest stored version of each
-part, else the newest). The body and the rules of `PUT /api/languages/:code/apps/:appKey/state`.
-Returns the app list after the change. `on` with no saved title and no order deletes the row. An unknown language, or a
-key that is neither in the list nor has a row, is `NOT_FOUND`.
+the language manifest, its title with it: it stays in the list, not visible and not published; left out of
+`language_apps_set_order`; set it back to `on` to add it again at the end with its default title, pinned to the newest
+ready version of each part, else the newest). The body and the rules of `PUT /api/languages/:code/apps/:appKey/state`.
+Returns the app list after the change. An unknown language, or a key that is not in the list, is `NOT_FOUND`.
 
 ### `language_apps_set_title`
 
@@ -1046,9 +1092,9 @@ line lists every key given as `appKey`.
 
 Input `{ language, appKey }`, as `DELETE /api/languages/:code/apps/:appKey/override`. Since #121 (spec A6) the game is
 switched on in the language manifest with its default title and keeps its place (a game not in it is added at the
-end); its override row keeps that place as its saved order. The saved title and state are not kept anywhere. Returns
-the app list after it (REST answers `204`). An app with nothing saved that is in the list is reset without change; a
-key that is neither in the list nor has a row is `NOT_FOUND`.
+end). Nothing else is written (#124); the saved title and state are not kept anywhere. Returns the app list after it
+(REST answers `204`). A game that is on with its default title is reset without change; a key that is not in the list
+is `NOT_FOUND`.
 
 ### Publish status
 
@@ -1105,11 +1151,17 @@ and Publish builds the language's file from it: the pinned versions ship, and a 
 pilot and other manifests are kept but not published (#65). Both tools are read-only and open to any token, and show
 people as `{ userId, role, active }`, never by email.
 
-No tool changes a manifest (#122). An editor adds a game or moves a pin with the REST writes (`POST
+Each manifest has a `state` (#122): `development` (new manifests start here), `qa` (frozen: every change, REST, Apps
+tab or language app tool, answers 409 `MANIFEST_IN_QA`) or `production` (reached only through Publish; manifests that
+existed before #122 are here). No tool changes a state: promoting to QA (`POST /api/game-manifests/:id/promotion`,
+refused while a game that would ship fails its asset check) and moving back (`POST /api/game-manifests/:id/demotion`)
+need a person's session, as Publish does. A language manifest in `development` is never in the live files.
+
+No `game_manifests_*` tool changes a manifest. An editor adds a game or moves a pin with the REST writes (`POST
 /api/game-manifests/:id/entries`, `PUT /api/game-manifests/:id/entries/:appKey/pins/:kind` with `{ itemId }`), or
 through the Apps tab and the language app tools above, which write the language manifest (removing a game and adding
 it back pins the newest ready version of every part, the newest if none is ready yet, which then shows as a problem,
-and puts the game at the end). The web app has no Manifests page yet (#123).
+and puts the game at the end, with its default title). The web app's Manifests page uses the REST writes (#123).
 A pinned version cannot be deleted (REST answers 409 `VERSION_IS_PINNED` naming the manifests; `content_items_*` show
 them as `pinnedBy`). After a rollback the next Publish ships the pins again, not the rolled-back versions:
 `revisions_get_status` carries the preview's `rollbackWarning`.
@@ -1119,8 +1171,9 @@ them as `pinnedBy`). After a rollback the next Publish ships the pins again, not
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ language?, purpose?, maxItems? }` (`maxItems` 1 to 200, default 50). Returns `{ items, total, truncated }`:
-the manifests as `GET /api/game-manifests` lists them (#121), with `createdBy` and `updatedBy` as
+Input `{ language?, purpose?, state?, maxItems? }` (`maxItems` 1 to 200, default 50; `state` is `development`, `qa` or
+`production`, #122). Returns `{ items, total, truncated }`: the manifests as `GET /api/game-manifests` lists them
+(#121), each with its `state`, with `createdBy` and `updatedBy` as
 `{ userId, role, active }` or null for `system` (the start-up step and a new language make language manifests).
 
 ### `game_manifests_get`
@@ -1132,7 +1185,7 @@ Input exactly one of `{ id }` or `{ language }` (that language's language manife
 `maxItems?` (1 to 200, default 50). Returns the manifest as `GET /api/game-manifests/:id` does, people as above, with
 `entries` and `available` capped at `maxItems` and their `…Total` and `…Truncated`. `includeChecks` checks only the
 entries the answer keeps, reading the language's library once. An unknown id or language is
-`NOT_FOUND`; both or neither of `id` and `language` is `VALIDATION`. No tool changes a manifest (#122).
+`NOT_FOUND`; both or neither of `id` and `language` is `VALIDATION`. No tool changes a manifest or its state (#122).
 
 ## The upsert workflow
 
@@ -1191,7 +1244,8 @@ then `library_get_asset { "key": "sw.word.kitabu" }`.
 
 **Grapheme sounds**: `library_add_grapheme_sound { "key": "sw.grapheme.sh", "phoneme": "ʃ" }`.
 
-**Audio and images** (base64, at most 5 MB decoded): `library_set_audio { "key": "sw.word.kitabu", "mimeType":
+**Audio and images** (base64, at most 5 MB decoded; each is a draft a person accepts before the apps get it):
+`library_set_audio { "key": "sw.word.kitabu", "mimeType":
 "audio/mpeg", "dataBase64": "SUQzBAAA..." }`; for a grapheme add `"soundId"`. `library_set_image { "key":
 "sw.grapheme.sh", "mimeType": "image/png", "dataBase64": "iVBORw0K..." }`.
 

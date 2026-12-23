@@ -67,7 +67,7 @@ export const wordAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps, 'p
         },
         ctx.publicBase,
       ), ctx.publicBase),
-    remove: (_ctx, id) => phonics.removeWord(id),
+    remove: (ctx, id) => phonics.removeWord(id, ctx.user),
     upsert: {
       itemFields: { text, segments, gloss: gloss.optional(), tags: tags.optional() },
       keyField: 'text',
@@ -99,11 +99,11 @@ export const wordAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps, 'p
     audio: {
       set: async (ctx, { id }, soundId, file) => {
         if (soundId !== undefined) throw invalidField('soundId', 'A word has one audio file: do not give "soundId"');
-        await phonics.setWordAudio(id, file, ctx.publicBase);
+        await phonics.setWordAudio(id, file, ctx.publicBase, ctx.user);
       },
-      remove: async (_ctx, { id }, soundId) => {
+      remove: async (ctx, { id }, soundId) => {
         if (soundId !== undefined) throw invalidField('soundId', 'A word has one audio file: do not give "soundId"');
-        await phonics.removeWordAudio(id);
+        await phonics.removeWordAudio(id, ctx.user);
       },
     },
   });

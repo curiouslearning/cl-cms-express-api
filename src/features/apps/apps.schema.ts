@@ -1,4 +1,5 @@
-import { boolean, index, integer, json, pgTable, primaryKey, text, unique } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { boolean, index, integer, json, pgTable, primaryKey, text, unique, uniqueIndex } from 'drizzle-orm/pg-core';
 import { instant } from '@/shared/db/columns';
 import type { Definition, Problem } from './apps.definition';
 import type { VersionSuggestion } from './apps.versioning';
@@ -131,7 +132,7 @@ export const appContentVersionsTable = pgTable(
     resolved: json('resolved').$type<Record<string, unknown>>(),
     /** The document holds at least one reference. */
     hasReferences: boolean('has_references').notNull(),
-    /** `editor` | `re-resolve` | `adopted`. */
+    /** `editor` | `re-resolve` | `adopted` | `accepted` (from a draft, Git Issue #120). */
     source: text('source').notNull(),
     /** The version the editor started from (prepare), or the one re-resolved. */
     basedOnVersionId: text('based_on_version_id'),
@@ -143,6 +144,59 @@ export const appContentVersionsTable = pgTable(
   (table) => [
     index('app_content_versions_content_schema_idx').on(table.contentId, table.schemaId, table.seq),
     index('app_content_versions_app_schema_idx').on(table.appId, table.schemaId),
+  ],
+);
+
+/**
+ * A draft's status (Git Issue #120): `pending` until a signed-in editor accepts or discards it; `superseded` when a
+ * newer pending draft of the same content and schema version replaced it.
+ */
+export type DraftStatus = 'pending' | 'accepted' | 'discarded' | 'superseded';
+
+/**
+ * Drafts of gameplay documents (Git Issue #120): a document written with a bearer token (an MCP tool, or REST with a
+ * token) waits here until a signed-in editor accepts it (a live version is stored in `app_content_versions` from it)
+ * or discards it. Their own table, so that no reader of the versions (the previous image's included) can see a draft:
+ * a draft is never live, never served, never the mirror and has no reference rows.
+ */
+export const appContentDraftsTable = pgTable(
+  'app_content_drafts',
+  {
+    id: text('id').primaryKey(),
+    /** The document's id; for a proposed document (`name` set) the id it gets when its first draft is accepted. */
+    contentId: text('content_id').notNull(),
+    appId: text('app_id').notNull(),
+    /** The schema version the draft was checked against. */
+    schemaId: text('schema_id').notNull(),
+    /** Its `x-schema-version`. */
+    schemaVersion: text('schema_version').notNull(),
+    /** The authoring document, checked like any save. */
+    data: json('data').$type<Record<string, unknown>>().notNull(),
+    /** The document holds at least one reference (resolved again on accept). */
+    hasReferences: boolean('has_references').notNull(),
+    /** `editor` | `re-resolve`: the write that made it. */
+    source: text('source').notNull(),
+    /** The version (or draft) the writer started from; null for a new document. */
+    basedOnVersionId: text('based_on_version_id'),
+    /** A proposed document's name and language (a token's create, no `app_contents` row yet); null otherwise. */
+    name: text('name'),
+    langCode: text('lang_code'),
+    status: text('status').$type<DraftStatus>().notNull(),
+    createdAt: instant('created_at').notNull(),
+    /** Email of the token's owner. */
+    createdBy: text('created_by').notNull(),
+    /** Email of the editor who accepted or discarded it, and when; null otherwise. */
+    reviewedBy: text('reviewed_by'),
+    reviewedAt: instant('reviewed_at'),
+    /** Insertion order: the newest is the highest. */
+    seq: integer('seq').generatedAlwaysAsIdentity().notNull(),
+  },
+  (table) => [
+    // At most one pending draft per document and schema version; a newer one supersedes it in the same write.
+    uniqueIndex('app_content_drafts_one_pending').on(table.contentId, table.schemaId).where(sql`${table.status} = 'pending'`),
+    index('app_content_drafts_content_idx').on(table.contentId, table.seq),
+    // An app's proposed documents.
+    index('app_content_drafts_app_idx').on(table.appId),
   ],
 );
 
@@ -167,3 +221,21 @@ export const appContentReferencesTable = pgTable(
     index('app_content_references_content_idx').on(table.contentId, table.schemaId),
   ],
 );
+
+/**
+ * The schema the newest engine upload of an app's engine carried, converted, waiting for an admin to save it as a version
+ * (Git Issue #119). One per app; a newer upload's replaces it. No upload writes a schema version.
+ */
+export const appSchemaProposalsTable = pgTable('app_schema_proposals', {
+  appId: text('app_id').primaryKey(),
+  /** The engine upload (content item) that carried it. */
+  contentItemId: text('content_item_id').notNull(),
+  /** The engine the app was linked to when it was stored. */
+  engineSlug: text('engine_slug').notNull(),
+  definition: json('definition').$type<Definition>().notNull(),
+  /** The import's warnings. */
+  warnings: json('warnings').$type<Problem[]>().notNull(),
+  /** The uploader's email. */
+  uploadedBy: text('uploaded_by').notNull(),
+  createdAt: instant('created_at').notNull(),
+});

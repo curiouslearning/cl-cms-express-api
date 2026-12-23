@@ -1,0 +1,48 @@
+Feature: The audit log repository contract (Git Issue #63, change entries #118)
+  The mock and Postgres store audit entries the same way: append-only, newest first, ties in reverse insertion order.
+
+  Background:
+    Given an empty audit log repository
+
+  Scenario: An appended entry reads back as it was stored
+    When the entry "e1" is appended: a "rollback" that "failed" at "2026-12-19T10:00:00.000Z"
+    Then the page of 50 from 0 should be "e1" of 1
+    And the entry "e1" should read back whole
+
+  Scenario: Entries come newest first; entries at the same time, the later-stored first
+    When the entry "e1" is appended: a "publish" that "succeeded" at "2026-12-19T10:00:00.000Z"
+    And the entry "e2" is appended: a "publish" that "succeeded" at "2026-12-19T12:00:00.000Z"
+    And the entry "e3" is appended: a "rollback" that "succeeded" at "2026-12-19T10:00:00.000Z"
+    Then the page of 50 from 0 should be "e2, e3, e1" of 3
+    And the page of 2 from 1 should be "e3, e1" of 3
+
+  Scenario: A filter by kind and a time range (from inclusive, to exclusive)
+    When the entry "e1" is appended: a "publish" that "succeeded" at "2026-12-18T23:59:59.999Z"
+    And the entry "e2" is appended: a "publish" that "failed" at "2026-12-19T00:00:00.000Z"
+    And the entry "e3" is appended: a "rollback" that "succeeded" at "2026-12-19T12:00:00.000Z"
+    And the entry "e4" is appended: a "publish" that "succeeded" at "2026-12-20T00:00:00.000Z"
+    Then the "publish" page of 50 from 0 should be "e4, e2, e1" of 3
+    And the page from "2026-12-19T00:00:00.000Z" to "2026-12-20T00:00:00.000Z" should be "e3, e2" of 2
+    And the "publish" page from "2026-12-19T00:00:00.000Z" to "2026-12-20T00:00:00.000Z" should be "e2" of 1
+
+  Scenario: Appending an id already stored keeps the first entry
+    When the entry "e1" is appended: a "publish" that "succeeded" at "2026-12-19T10:00:00.000Z"
+    And the entry "e1" is appended: a "rollback" that "failed" at "2026-12-19T11:00:00.000Z"
+    Then the page of 50 from 0 should be "e1" of 1
+    And the entry "e1" should be a "publish" that "succeeded"
+
+  Scenario: A change entry reads back with what it changed (#118)
+    When the change "c1" is appended: "PATCH /api/words/{id}" via "session" touching "w1" at "2026-12-19T10:00:00.000Z"
+    Then the "change" page of 50 from 0 should be "c1" of 1
+    And the entry "c1" should read back whole
+    When the change "c3" is appended: "DELETE /api/words/{id}" via "bearer" touching "w2" at "2026-12-19T12:00:00.000Z"
+    Then the entry "c3" should read back whole
+
+  Scenario: A filter by record finds the entries whose records include it (#118)
+    When the change "c1" is appended: "PATCH /api/words/{id}" via "session" touching "w1" at "2026-12-19T10:00:00.000Z"
+    And the change "c2" is appended: "library_upsert_assets" via "mcp" touching "w2, w1" at "2026-12-19T11:00:00.000Z"
+    And the change "c3" is appended: "DELETE /api/words/{id}" via "bearer" touching "w2" at "2026-12-19T12:00:00.000Z"
+    And the entry "e1" is appended: a "publish" that "succeeded" at "2026-12-19T13:00:00.000Z"
+    Then the page for the record "w1" should be "c2, c1" of 2
+    And the page for the record "w2" should be "c3, c2" of 2
+    And the page for the record "w" should be "" of 0

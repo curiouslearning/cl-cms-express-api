@@ -1,6 +1,8 @@
 import { Router, type Request, type Response } from 'express';
-import { ADMIN_ROLES, currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import { ADMIN_ROLES, currentUser, EDITOR_ROLES, requireRole, requireSession } from '@/shared/auth/auth';
 import { publicBaseOf } from '@/shared/http/public-base';
+import { addStoredRecords, markNothingStored } from '@/shared/http/stored';
+import type { SchemaProposalsService } from './apps.proposals.service';
 import type { SchemaVersionsService } from './apps.schema-versions.service';
 import type { AppsService } from './apps.service';
 import {
@@ -11,6 +13,8 @@ import {
   contentVersionParamsSchema,
   createAppSchema,
   createContentSchema,
+  createLanguageVersionSchema,
+  dismissProposalQuerySchema,
   idParamsSchema,
   importSchemaSchema,
   prepareContentVersionSchema,
@@ -35,11 +39,19 @@ function deprecated(res: Response, appPath: string): void {
 }
 
 /** Mounted at /api/apps (signed-in; JSON bodies up to 5 MB, parsed after authentication). */
-export function createAppsRouter(service: AppsService, versions: SchemaVersionsService, publicApiBase?: string): Router {
+export function createAppsRouter(
+  service: AppsService,
+  versions: SchemaVersionsService,
+  proposals: SchemaProposalsService,
+  publicApiBase?: string,
+): Router {
   const router = Router();
   const base = (req: Request): string => publicBaseOf(req, publicApiBase);
   const adminOnly = requireRole(ADMIN_ROLES);
   const editorOnly = requireRole(EDITOR_ROLES);
+  // Git Issue #120: accepting or discarding a token's draft is a person's act, so a bearer token is refused first. So
+  // is changing which schema version is active (Git Issue #83): activating one, or the deprecated reload.
+  const sessionOnly = requireSession();
 
   router.get('/', async (_req, res) => {
     res.json(await service.listApps());
@@ -64,7 +76,7 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
     res.json(updated);
   });
 
-  router.post('/:id/schema/reload', adminOnly, async (req, res) => {
+  router.post('/:id/schema/reload', sessionOnly, adminOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
     const reloaded = await service.reloadSchema(id, currentUser(req).email);
     deprecated(res, `${req.baseUrl}/${id}`);
@@ -93,7 +105,8 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
 
   router.post('/:id/schema/versions', adminOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    const saved = await versions.save(id, saveSchemaVersionSchema.parse(req.body), currentUser(req).email);
+    const user = currentUser(req);
+    const saved = await versions.save(id, saveSchemaVersionSchema.parse(req.body), user.email, user.credential);
     if (!saved.created) {
       res.json(saved.version);
       return;
@@ -101,7 +114,7 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
     res.status(201).location(`${req.baseUrl}/${id}/schema/versions/${String(saved.version.revision)}`).json(saved.version);
   });
 
-  router.post('/:id/schema/versions/:revision/activate', adminOnly, async (req, res) => {
+  router.post('/:id/schema/versions/:revision/activate', sessionOnly, adminOnly, async (req, res) => {
     const { id, revision } = revisionParamsSchema.parse(req.params);
     res.json(await versions.activate(id, revision, currentUser(req).email));
   });
@@ -125,23 +138,51 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
     res.json(await versions.importSchema(id, importSchemaSchema.parse(req.body)));
   });
 
+  // Git Issue #119: the schema an engine upload proposed; an admin saves it through the versions route, then dismisses it.
+  router.get('/:id/schema/proposal', async (req, res) => {
+    res.json(await proposals.get(idParamsSchema.parse(req.params).id));
+  });
+
+  router.delete('/:id/schema/proposal', adminOnly, async (req, res) => {
+    const { id } = idParamsSchema.parse(req.params);
+    await proposals.dismiss(id, dismissProposalQuerySchema.parse(req.query).contentItemId);
+    res.status(204).end();
+  });
+
   // Contents ------------------------------------------------------------------------------------------------------
 
   router.get('/:id/contents', async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    res.json(await service.listContents(id, contentListQuerySchema.parse(req.query).lang, base(req)));
+    const { lang, proposed } = contentListQuerySchema.parse(req.query);
+    res.json(await service.listContents(id, lang, base(req), { proposed }));
   });
 
   router.post('/:id/contents', editorOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    const created = await service.createContent(id, createContentSchema.parse(req.body), currentUser(req).email, base(req));
+    const created = await service.createContent(id, createContentSchema.parse(req.body), currentUser(req), base(req));
     res.status(201).location(`${req.baseUrl}/${id}/contents/${created.id}`).json(created);
   });
 
   router.get('/:id/contents/:contentId', async (req, res) => {
     const { id, contentId } = contentParamsSchema.parse(req.params);
-    const { schemaRevision } = contentDetailQuerySchema.parse(req.query);
-    res.json(await service.getContent(id, contentId, base(req), schemaRevision));
+    const { schemaRevision, draft } = contentDetailQuerySchema.parse(req.query);
+    res.json(await service.getContent(id, contentId, base(req), schemaRevision, { draft }));
+  });
+
+  // Git Issue #55: another language's version, filled from its library; stored as a draft only when nothing is missing.
+  router.post('/:id/contents/:contentId/language-version', editorOnly, async (req, res) => {
+    const { id, contentId } = contentParamsSchema.parse(req.params);
+    const input = createLanguageVersionSchema.parse(req.body);
+    const result = await service.createLanguageVersion(id, contentId, input, currentUser(req), base(req));
+    if (result.content === null) {
+      markNothingStored(res);
+      res.json(result);
+      return;
+    }
+    if (result.content.version !== null) addStoredRecords(res, [result.content.version.id]);
+    // A proposed document is read only as its draft (Git Issue #120), so its address asks for the draft.
+    const url = `${req.baseUrl}/${id}/contents/${result.content.id}`;
+    res.status(201).location(result.content.proposed ? `${url}?draft=true&schemaRevision=${String(result.schemaRevision)}` : url).json(result);
   });
 
   router.get('/:id/contents/:contentId/versions', async (req, res) => {
@@ -158,7 +199,7 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
     const { id, contentId } = contentParamsSchema.parse(req.params);
     // An empty body (no JSON at all) is allowed.
     const input = resolveContentSchema.parse(req.body ?? {});
-    res.json(await service.resolveContent(id, contentId, input, currentUser(req).email, base(req)));
+    res.json(await service.resolveContent(id, contentId, input, currentUser(req), base(req)));
   });
 
   router.get('/:id/contents/:contentId/versions/:versionId', async (req, res) => {
@@ -166,15 +207,25 @@ export function createAppsRouter(service: AppsService, versions: SchemaVersionsS
     res.json(await service.getContentVersion(id, contentId, versionId));
   });
 
+  router.post('/:id/contents/:contentId/versions/:versionId/accept', sessionOnly, editorOnly, async (req, res) => {
+    const { id, contentId, versionId } = contentVersionParamsSchema.parse(req.params);
+    res.json(await service.acceptDraft(id, contentId, versionId, currentUser(req).email, base(req)));
+  });
+
+  router.post('/:id/contents/:contentId/versions/:versionId/discard', sessionOnly, editorOnly, async (req, res) => {
+    const { id, contentId, versionId } = contentVersionParamsSchema.parse(req.params);
+    res.json(await service.discardDraft(id, contentId, versionId, currentUser(req).email));
+  });
+
   router.patch('/:id/contents/:contentId', editorOnly, async (req, res) => {
     const { id, contentId } = contentParamsSchema.parse(req.params);
     const input = updateContentSchema.parse(req.body);
-    res.json(await service.updateContent(id, contentId, input, currentUser(req).email, base(req)));
+    res.json(await service.updateContent(id, contentId, input, currentUser(req), base(req)));
   });
 
   router.delete('/:id/contents/:contentId', editorOnly, async (req, res) => {
     const { id, contentId } = contentParamsSchema.parse(req.params);
-    await service.deleteContent(id, contentId);
+    await service.deleteContent(id, contentId, currentUser(req));
     res.status(204).end();
   });
 

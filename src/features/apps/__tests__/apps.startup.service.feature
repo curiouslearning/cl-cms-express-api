@@ -15,6 +15,12 @@ Feature: Start-up sync rules (spec 017, research R16)
     And the app "Fine" should have an active version
     And a warning should have been logged for "Broken"
 
+  Scenario: An app that fails with a database error is logged by its name and code, not the query's values (Git Issue #149)
+    Given the seeded apps repository with two legacy apps "Broken" and "Fine", where reading "Broken"'s contents fails with the query builder's error for "alice@example.org"
+    When the start-up sync runs
+    Then the report should name "Broken" as failed and count 2 imported apps
+    And the warning for "Broken" should name "DrizzleQueryError" and not contain "alice@example.org"
+
   Scenario: Content whose referenced assets are gone is skipped and the skip is logged without its content
     Given the seeded apps repository where every adoption finds its referenced assets gone
     When the start-up sync runs

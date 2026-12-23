@@ -1,0 +1,137 @@
+Feature: Reading the audit log through the API (Git Issue #63)
+  Signed-in admins (a session; a bearer token is refused) read the audit log a page at a time, newest first, narrowed by kind, time and record (#118). Nothing edits or deletes an
+  entry: the log has no write route.
+
+  Background:
+    Given the audit log holds:
+      | id | kind     | outcome   | at                       | revision | rollbackOf |
+      | e1 | publish  | succeeded | 2026-12-18T09:00:00.000Z | 1        |            |
+      | e2 | publish  | failed    | 2026-12-19T09:00:00.000Z | 2        |            |
+      | e3 | rollback | succeeded | 2026-12-19T10:00:00.000Z | 3        | 1          |
+
+  Scenario: An admin reads the log, newest first
+    Given I am signed in as an admin
+    When I GET "/api/audit-log"
+    Then the response status should be 200
+    And the response field "items" should be a list whose "id" values are "e3, e2, e1"
+    And the response should match:
+      """
+      { "total": 3, "limit": 50, "offset": 0 }
+      """
+    And the response field "items.0" should equal { "id": "e3", "kind": "rollback", "outcome": "succeeded", "at": "2026-12-19T10:00:00.000Z", "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" }, "revision": 3, "rollbackOf": 1, "languages": ["es"], "manifests": [], "reason": null, "change": null }
+
+  Scenario: A page of the log
+    Given I am signed in as an admin
+    When I GET "/api/audit-log?limit=1&offset=1"
+    Then the response field "items" should be a list whose "id" values are "e2"
+    And the response should match:
+      """
+      { "total": 3, "limit": 1, "offset": 1 }
+      """
+
+  Scenario: Narrowed to one kind
+    Given I am signed in as an admin
+    When I GET "/api/audit-log?kind=publish"
+    Then the response field "items" should be a list whose "id" values are "e2, e1"
+    And the response field "total" should equal 2
+
+  Scenario: Narrowed to a time range: from inclusive, to exclusive
+    Given I am signed in as an admin
+    When I GET "/api/audit-log?from=2026-12-19T09:00:00.000Z&to=2026-12-19T10:00:00.000Z"
+    Then the response field "items" should be a list whose "id" values are "e2"
+    And the response field "total" should equal 1
+
+  Scenario Outline: A malformed query is refused (<case>)
+    Given I am signed in as an admin
+    When I GET "/api/audit-log?<query>"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+
+    Examples:
+      | case               | query                                                 |
+      | unknown kind       | kind=delete                                           |
+      | not a date-time    | from=yesterday                                        |
+      | from after to      | from=2026-12-20T00:00:00.000Z&to=2026-12-19T00:00:00Z |
+      | limit too large    | limit=201                                             |
+      | empty record       | record=                                               |
+      | negative offset    | offset=-1                                             |
+
+  Scenario: Narrowed to one record: the entries whose records include it, change entries with what they changed (#118)
+    Given the audit log holds:
+      | id | kind   | outcome   | at                       | operation               | records |
+      | c1 | change | succeeded | 2026-12-20T09:00:00.000Z | PATCH /api/words/{id}   | w1      |
+      | c2 | change | succeeded | 2026-12-20T10:00:00.000Z | DELETE /api/words/{id}  | w2      |
+    And I am signed in as an admin
+    When I GET "/api/audit-log?record=w1"
+    Then the response status should be 200
+    And the response field "items" should be a list whose "id" values are "c1"
+    And the response field "items.0.change" should equal { "via": "session", "operation": "PATCH /api/words/{id}", "path": "/api/words/w1", "records": ["w1"], "status": 200, "tokenId": null }
+    When I GET "/api/audit-log?kind=change"
+    Then the response field "items" should be a list whose "id" values are "c2, c1"
+
+  Scenario: A write on a path mounted three times is one entry (review of #118: /api/languages)
+    Given the language app overrides of the mock data are stored
+    And I am signed in as an editor
+    When I send PUT "/api/languages/en/apps/order" with the body { "appKeys": ["crwp:the-cat", "ftm"] }
+    Then the response status should be 200
+    Given I am signed in as an admin
+    When I GET "/api/audit-log?kind=change"
+    Then the response field "total" should equal 1
+    And the response field "items.0.change.operation" should equal "PUT /api/languages/{code}/apps/order"
+
+  Scenario: A change to a person keeps their user id, never their email (review of #118)
+    Given I am signed in as an admin
+    When I send POST "/api/users" with the body { "email": "new.person@curiouslearning.org", "role": "contributor" }
+    Then the response status should be 201
+    When I send PATCH "/api/users/new.person@curiouslearning.org" with the body { "role": "user" }
+    Then the response status should be 200
+    When I send DELETE "/api/users/new.person@curiouslearning.org" with the body {}
+    Then the response status should be 204
+    And every change entry should name "new.person@curiouslearning.org" by their user id
+    When I GET "/api/audit-log?kind=change"
+    Then the response field "total" should equal 3
+    And the response field "items.0.change.path" should equal "/api/users/{email}"
+    And the response field "items.2.change.path" should equal "/api/users"
+    And the response body should not contain "new.person"
+
+  Scenario Outline: Only admins read the log (<role>)
+    Given I am signed in as <role>
+    When I GET "/api/audit-log"
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+
+    Examples:
+      | role          |
+      | an editor     |
+      | a contributor |
+
+  Scenario Outline: A bearer token cannot read the log, whoever owns it (decided 2026-12-19: signed-in persons only)
+    Given I use a bearer "<scope>" token owned by "admin@curiouslearning.org"
+    When I GET "/api/audit-log"
+    Then the response status should be 403
+    And the error code should be "FORBIDDEN"
+    And the error message should mention "requires a signed-in session"
+
+    Examples:
+      | scope  |
+      | edit   |
+      | upload |
+
+  Scenario: Nobody signed in cannot read the log
+    Given I am not signed in
+    When I GET "/api/audit-log"
+    Then the response status should be 401
+
+  Scenario Outline: Nothing edits or deletes an entry (<method>)
+    Given I am signed in as an admin
+    When I send <method> "<path>" with the body {}
+    Then the response status should be 404
+    When I GET "/api/audit-log"
+    Then the response field "items" should be a list whose "id" values are "e3, e2, e1"
+
+    Examples:
+      | method | path              |
+      | POST   | /api/audit-log    |
+      | PUT    | /api/audit-log/e1 |
+      | PATCH  | /api/audit-log/e1 |
+      | DELETE | /api/audit-log/e1 |

@@ -1,5 +1,8 @@
 import { fileFingerprint } from '@/shared/data/fingerprint';
-import { BadRequestError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
+import { BatchError } from '@/shared/data/unit-of-work';
+import type { RegistryFacts } from './library.facts';
+import { isDraftWriter, type MediaDraft, type MediaDraftAssetType, type MediaDraftsService, type MediaDraftWriteTarget, type MediaWriter } from './library.media-drafts.service';
+import { BadRequestError, ForbiddenError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
 import { acceptedTypes, checkAudioContent, mediaType, type MediaType } from '@/shared/http/media-types';
 import type { UploadedFile } from '@/shared/http/multipart';
 import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
@@ -19,16 +22,26 @@ export interface TextAssetMediaDeps<R extends AudioRow, V> {
   store: TextAssetRepository<R & { languageCode: string; text: string }>;
   service: TextAssetService<V, never, never, R>;
   objects: ObjectStore;
+  /** Syllables and sentences: a token's recording is a media draft (Git Issue #83). UI text has none: its writes stay live. */
+  drafts?: { assetType: MediaDraftAssetType; service: () => MediaDraftsService } | undefined;
   now?: () => Date;
 }
 
-/** Uploads, downloads and removal of one kind's audio files, and the delete that removes the file too. */
+/** A served file is removed only by a person (Git Issue #83). */
+export const SERVED_FILE_NEEDS_A_PERSON =
+  'A token cannot remove a picture or recording the apps are served: a person signed in to the CMS removes it';
+
+/**
+ * Uploads, downloads and removal of one kind's audio files, and the delete that removes the file too. `by` = who
+ * writes: with drafts, a token's recording becomes a media draft (answered `{ draft }`) and a token never removes a
+ * served file (403).
+ */
 export interface TextAssetMedia<V, R> {
-  putAudio: (id: string, file: UploadedFile) => Promise<V>;
+  putAudio: (id: string, file: UploadedFile, by?: MediaWriter) => Promise<V | { draft: MediaDraft }>;
   audio: (id: string) => Promise<StoredObject>;
-  deleteAudio: (id: string) => Promise<void>;
-  /** Deletes the asset (refused while referenced), then its audio object. */
-  deleteAsset: (id: string) => Promise<R>;
+  deleteAudio: (id: string, by?: MediaWriter) => Promise<void>;
+  /** Deletes the asset (refused while referenced), then its audio object and its drafts. */
+  deleteAsset: (id: string, by?: MediaWriter) => Promise<R>;
 }
 
 export function createTextAssetMedia<R extends AudioRow, V>({
@@ -37,8 +50,12 @@ export function createTextAssetMedia<R extends AudioRow, V>({
   store,
   service,
   objects,
+  drafts,
   now = () => new Date(),
 }: TextAssetMediaDeps<R, V>): TextAssetMedia<V, R> {
+  const guardServed = (by: MediaWriter | undefined, key: string | null): void => {
+    if (drafts && by !== undefined && isDraftWriter(by) && key !== null) throw new ForbiddenError(SERVED_FILE_NEEDS_A_PERSON);
+  };
   const accept = (file: UploadedFile): MediaType => {
     const type = mediaType('audio', file.mimeType);
     if (!type) throw new UnsupportedMediaTypeError(`"${file.mimeType}" is not an accepted audio type (${acceptedTypes('audio')})`);
@@ -62,9 +79,12 @@ export function createTextAssetMedia<R extends AudioRow, V>({
     value as TextAssetPatch<R & { languageCode: string; text: string }>;
 
   return {
-    putAudio: async (id, file) => {
+    putAudio: async (id, file, by) => {
       const type = accept(file);
       const row = await requireRow(id);
+      if (drafts && by !== undefined && isDraftWriter(by)) {
+        return { draft: await drafts.service().propose({ assetType: drafts.assetType, assetId: id, field: 'audio', soundId: null, languageCode: row.languageCode, dir: `${prefix}/${id}` }, file, by) };
+      }
       const key = `${prefix}/${id}/audio.${type.extension}`;
       const { size, checksum } = await objects.putFile(key, file.path, type.contentType);
       // The fingerprint and the size (CLT-130) come from the object store's metadata (never from reading the file back)
@@ -86,17 +106,40 @@ export function createTextAssetMedia<R extends AudioRow, V>({
       return { bytes: object.bytes, contentType: row.audioType ?? object.contentType };
     },
 
-    deleteAudio: async (id) => {
+    deleteAudio: async (id, by) => {
       const row = await requireRow(id);
       if (row.audioKey === null) return;
+      guardServed(by, row.audioKey);
       await store.update(id, patch({ audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, updatedAt: now() }));
       await discard([row.audioKey]);
     },
 
-    deleteAsset: async (id) => {
+    deleteAsset: async (id, by) => {
+      if (drafts && by !== undefined && isDraftWriter(by)) guardServed(by, (await requireRow(id)).audioKey);
       const row = await service.delete(id);
       await discard([row.audioKey]);
+      await drafts?.service().forget(id);
       return row;
+    },
+  };
+}
+
+/** A syllable's or sentence's audio as a person's accept of a token's media draft writes it (Git Issue #83). */
+export function textAssetDraftTarget<R extends AudioRow & { languageCode: string; text: string }>(
+  store: TextAssetRepository<R>,
+  facts: (row: R) => RegistryFacts,
+  now: () => Date = () => new Date(),
+): MediaDraftWriteTarget {
+  return {
+    servedKey: async (id) => (await store.find(id))?.audioKey,
+    write: async (unit, id, _field, _soundId, stored) => {
+      const [row] = await store.updateMany(
+        [{ id, patch: { audioKey: stored.key, audioType: stored.contentType, audioFingerprint: stored.fingerprint, audioBytes: stored.bytes, updatedAt: now() } as unknown as TextAssetPatch<R> }],
+        unit,
+      );
+      if (!row) throw new BatchError(0, 'not-found');
+      const { text, contentFingerprint, audioFingerprint } = facts(row);
+      return { text, contentFingerprint, audioFingerprint };
     },
   };
 }

@@ -102,6 +102,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       manifest: {
         id,
         purpose: 'language',
+        state: 'production',
         langCode: code,
         name: 'Swahili',
         description: '',
@@ -365,6 +366,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   then(/^pinning the "(.*)" of "(.*)" in "(.*)" to "(.*)" should raise an? (\w+)$/, async (kind: string, key: string, id: string, item: string, name: string) => {
     expectErrorNamed(await captureError(() => service.pin(id, key, kind as GameManifestPackKind, item, undefined, 'e@x.org')), name);
+  });
+
+  // #122: the state as stored.
+  then(/^the stored manifest "(.*)" should be in the state "(.*)"$/, async (id: string, state: string) => {
+    expect((await repository.findById(id))?.state).toBe(state);
   });
 
   // T047: a language that lost its language manifest gets it back when it is read.

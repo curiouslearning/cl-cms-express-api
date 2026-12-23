@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { activityLibraryModule } from '@/features/activity-library';
+import { auditLogModule, recordChanges, toolChangeRecorder, type AuditChangeRecorder } from '@/features/audit-log';
 import { homeModule } from '@/features/home';
 import {
   appsAdminTools,
@@ -20,7 +21,7 @@ import { requirementsModule, requirementsTools, requirementsWriteTools } from '@
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
-import { createGameManifestsService, ensureLanguageManifests, gameManifestsModule, gameManifestsTools } from '@/features/game-manifests';
+import { createGameManifestsService, createQaLocation, ensureLanguageManifests, gameManifestsModule, gameManifestsTools } from '@/features/game-manifests';
 import {
   createMcpRegistry,
   DEFAULT_MAX_RESULT_BYTES,
@@ -46,6 +47,7 @@ import {
   libraryModule,
   libraryReferenceProjector,
   libraryTools,
+  matchReferencesByKey,
   PUBLIC_SENTENCE_AUDIO_PATH,
   PUBLIC_SYLLABLE_AUDIO_PATH,
   type LibraryAssetRecord,
@@ -80,6 +82,7 @@ import type { AssetType } from '@/shared/data/asset-registry';
 import type { Repositories } from '@/shared/data/repositories';
 import { createNoopCdnPurger, type CdnPurger } from '@/shared/cdn/cdn-purger';
 import { createCors, type CorsOptions } from '@/shared/http/cors';
+import { refuseNul } from '@/shared/http/nul';
 import { requireTrustedOrigin } from '@/shared/http/origin-check';
 import { errorHandler, notFoundHandler } from '@/shared/http/error-handler';
 import { createLogger, requestLogger, type Logger } from '@/shared/http/logging';
@@ -146,7 +149,8 @@ export interface AppDeps {
    * one) and the name recorded as each revision's bucket (`contentTarget`: the GCS content bucket, `local`, or the
    * default `memory`). Never decides where files go: that is `repositories.contentObjects`.
    */
-  revisions?: { purger?: CdnPurger; now?: () => Date; contentTarget?: string } | undefined;
+  /** `qaRoot` (#122): where promote writes QA files in the content bucket; default `static/qa`, never inside `static/v2`. */
+  revisions?: { purger?: CdnPurger; now?: () => Date; contentTarget?: string; qaRoot?: string } | undefined;
 }
 
 export interface RateLimits {
@@ -240,7 +244,19 @@ export interface Mount {
   cacheControl?: string;
   /** false: the mount stays (and stays documented) but answers 404 to every method, before any guard. */
   enabled?: boolean;
+  /**
+   * false: the mount refuses U+0000 in its own answer format (MCP's JSON-RPC tool errors, OAuth's RFC bodies and page),
+   * so the shared check (`refuseNul`, Git Issue #149) does not run on it. Default true.
+   */
+  nulCheck?: boolean;
 }
+
+/**
+ * Git Issue #118: the mounts whose writes are audit entries (`change`), recorded once per request in front of the
+ * router. Public mounts change no content (sign-in, OAuth, previews), and the token mount is MCP, whose write tools the
+ * registry records one by one (`onWrite`). audit-log.coverage.feature checks every documented write against this.
+ */
+export const recordsChanges = (access: Access): boolean => access === 'signed-in' || access === 'session';
 
 /** Whether `path` is `prefix` or under it; routing ignores case, so this does too. */
 const isUnder = (path: string, prefix: string): boolean => {
@@ -285,6 +301,10 @@ export interface Cms {
   sessionRenewal: RequestHandler;
   /** Who stored user ids stand for, removed users included (spec 037-user-ids): the port CLT-180 and CLT-187 wire. */
   usersById: UsersById;
+  /** Git Issue #118: the audit log's `change` port, which `createAppWithCms` puts in front of the mounts that record changes. */
+  changes: AuditChangeRecorder;
+  /** A person's user id by email, removed people included: the audit log keeps it instead of their email (#118 review). */
+  userIdOf: (email: string) => Promise<string | undefined>;
 }
 
 type Projector<T extends { type: string; id: string }, P> = (languageCode: string, refs: readonly T[], base: string) => Promise<Map<string, P>>;
@@ -356,6 +376,9 @@ export function buildCms({
     mcpTokenActive: tokenVerifier.isActive,
     publicApiBase,
   });
+  // Git Issue #63: the audit log; its `record` port is given to the features whose actions it records, and its change
+  // port (#118) to the REST mounts (`createAppWithCms`) and to the MCP registry, for every other write.
+  const auditLog = auditLogModule({ repository: repos.auditLog, logger });
   const mcp = createMcpRegistry({
     // A raw MCP token, or an OAuth access token of the Claude connector standing for one (spec 025). Only this
     // resolver knows the delegated tokens: the REST bearer strategy above keeps refusing them.
@@ -365,6 +388,7 @@ export function buildCms({
       delegated: { prefix: OAUTH_ACCESS_PREFIX, tokenIdOf: mcpOAuth.accessTokenOwner },
     }),
     logger,
+    onWrite: toolChangeRecorder(auditLog.changes),
   });
   const sessionRouters = session.routers(auth);
 
@@ -409,6 +433,11 @@ export function buildCms({
     publicApiBase,
     // The apps feature is built below with phonics' projector; these ports are only called once both exist.
     references: { usages: (targets) => apps.references.usages(targets) },
+    // Git Issue #83: a token's picture or recording is a library media draft; the library is built next.
+    mediaDrafts: {
+      propose: (target, file, by) => library.services.mediaDrafts.propose(target, file, by),
+      forget: (assetId, soundId) => library.services.mediaDrafts.forget(assetId, soundId),
+    },
   });
   const library = libraryModule({
     repository: repos.library,
@@ -425,6 +454,8 @@ export function buildCms({
     unitOfWork: repos.unitOfWork,
     registryWriter: repos.registryWriter,
     listLanguages: async () => (await repos.languages.findAll()).map(({ code, displayName, status }) => ({ code, displayName, status })),
+    mediaDrafts: repos.mediaDrafts,
+    draftTargets: phonics.draftTargets,
   });
   mcp.register(
     libraryTools({
@@ -469,11 +500,15 @@ export function buildCms({
   );
   const apps = appsModule({
     repository: repos.apps,
+    proposals: repos.schemaProposals,
+    logger,
     fetchSchema: schemaFetcher,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     // Spec 040: only initialized engines can hold a gameplay data schema.
     engineExists: async (slug) => (await repos.engines.findBySlug(slug)) !== undefined,
     projectReferences: referenceProjector(phonics.projectReferences, library.projectReferences),
+    // Git Issue #55: a language version's references, matched by library key; sounds through phonics' rows.
+    matchReferences: matchReferencesByKey(repos.library, { ofGraphemes: (graphemeIds) => repos.phonics.listSounds(graphemeIds) }),
     publicApiBase,
   });
   // CLT-158: the gameplay data tools, on the services the REST routes use (PIN P9), with the read limit (PIN P2).
@@ -511,14 +546,41 @@ export function buildCms({
     sentences: library.templateSentences,
   });
   // #121: manifests, per language lists of games with a pinned version of each part.
+  const manifestSlots = (langCodes: readonly string[]) =>
+    loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes);
   const gameManifests = createGameManifestsService({
     repository: repos.gameManifests,
     language: (code) => repos.languages.findByCode(code),
-    slots: (langCodes) =>
-      loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes),
+    slots: manifestSlots,
+    // #122: promote writes the manifest's file here, for QA builds of the parent app; the root is checked at build time.
+    qa: createQaLocation({
+      objects: repos.contentObjects,
+      ...(revisionsDeps?.qaRoot === undefined ? {} : { root: revisionsDeps.qaRoot }),
+      language: (code) => repos.languages.findByCode(code),
+      slots: manifestSlots,
+      inQa: () => repos.gameManifests.findAll({ state: 'qa' }),
+    }),
+    logger,
     findItem: (id) => repos.contentItems.findById(id),
     // The language assets' batch check (built below; only called on a request): one library read per manifest read.
     checkApps: async (apps, code) => (await languageAssets.checkMany(apps, code)).map(({ status, message }) => ({ status, message })),
+    // #122 with #63: each promote and move back, refused and failed ones included, is an audit entry. A Publish to
+    // Production is not: the Publish records its own entry. The recorder never throws.
+    onStateChange: async (change) => {
+      if (change.action === 'publish') return;
+      const { langCode, manifestId, version, actor } = change;
+      await auditLog.recorder.record({
+        kind: change.action === 'promote' ? 'promote' : 'demote',
+        outcome: change.outcome,
+        at: change.at,
+        actor: { userId: actor.userId, email: actor.email },
+        revision: null,
+        rollbackOf: null,
+        languages: [langCode],
+        manifests: [{ langCode, manifestId, version }],
+        reason: change.reason,
+      });
+    },
   });
   const languagesDeps: LanguagesServiceDeps = {
     repository: repos.languages,
@@ -562,27 +624,19 @@ export function buildCms({
   const languageApps = createLanguageAppsBuilder({
     contentItems: repos.contentItems,
     engines: repos.engines,
-    overrides: repos.languageAppOverrides,
     manifests: (codes) => gameManifests.publishedManifests(codes),
   });
   // CLT-159 and spec 086: the requirements read tools; the gaps tool adds the language's app entry for the game.
   mcp.register(requirementsTools(requirements, { appOf: async (code, appKey) => (await languageApps.build(code)).apps.find((app) => app.appKey === appKey) }));
   // Git Issue #113: REST's admin-only requirements writes, for an edit token whose owner is an admin.
   mcp.register(requirementsWriteTools(requirements));
-  // Spec 035 (CLT-213): the overrides of each language's apps. The REST routes and the MCP tools (spec 039, CLT-236)
-  // share these deps, so both apply the same rules.
-  // #121 T022: each change also goes to the language manifest; the old choices are kept in step with it, so the
-  // previous image (which builds its lists from them alone, the automatic rule) publishes the same games, titles and order.
-  const previousImageApps = createLanguageAppsBuilder({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides });
+  // Spec 035 (CLT-213): the changes of each language's apps. The REST routes and the MCP tools (spec 039, CLT-236)
+  // share these deps, so both apply the same rules. #121 T022: each change is a change of the language manifest; #124:
+  // and of nothing else (the old override rows are no longer kept in step: the previous image reads the manifests too).
   const languageAppsDeps: LanguageAppOverridesDeps = {
-    repository: repos.languageAppOverrides,
     builder: languageApps,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
-    now: revisionsDeps?.now ?? (() => new Date()),
-    manifest: {
-      change: (code, by, edit) => gameManifests.changeLanguageEntries(code, by, edit),
-      previousList: (code) => previousImageApps.build(code),
-    },
+    manifest: { change: (code, by, edit) => gameManifests.changeLanguageEntries(code, by, edit) },
   };
   mcp.register(languageAppsTools(languageAppsDeps));
   // #121: the manifest read tools; writes stay on REST until #122.
@@ -634,6 +688,18 @@ export function buildCms({
         return outcome;
       };
     },
+    // Git Issue #119: an engine ZIP's content-schema.json, read at the same moment and kept once the upload is recorded,
+    // as the linked app's proposal; an admin saves it as a version. The upload's answer says what became of it.
+    readSchema: async (pkg) => {
+      const keep = await apps.openPackage({ engineSlug: pkg.engineSlug, itemId: pkg.itemId, zipPath: pkg.zipPath, uploadedBy: pkg.uploadedBy });
+      return async () => {
+        const outcome = await keep();
+        if (outcome.outcome === 'invalid' || outcome.outcome === 'error') {
+          logger.warn('content-schema.json in an upload was not used', { outcome: outcome.outcome, message: outcome.message });
+        }
+        return outcome;
+      };
+    },
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     uploadLimits,
     // Content moving between channels changes what the all-development manifest lists. Uploads no longer call it
@@ -658,6 +724,8 @@ export function buildCms({
     now: revisionsDeps?.now ?? (() => new Date()),
     shutdownSignal,
     logger,
+    // #122: the manifests a recorded publish wrote move to Production.
+    onPublished: ({ manifests, by }) => gameManifests.markPublished(manifests, by),
     loadSnapshot: createV2SnapshotLoader({
       languages: repos.languages,
       apps: languageApps,
@@ -665,6 +733,7 @@ export function buildCms({
       assets: { forList: languageAssets.forList, logger },
     }),
     validator: createV2Validator(),
+    audit: auditLog.recorder,
   };
   // One service on the routes' deps for the reads outside the routes: the publish status tool and the Home summary.
   const revisionsService = createRevisionsService(revisionsServiceDeps);
@@ -779,11 +848,14 @@ export function buildCms({
       beforeBody: [mcpRequestLimiter({ config: mcpConfig, logger })],
       jsonInflate: false,
       enabled: mcpConfig.enabled,
+      // A tool's input is checked for NUL by the registry, which answers it as a tool error (Git Issue #149).
+      nulCheck: false,
     },
     // The Claude connector (spec 025): discovery documents at their RFC paths, and the OAuth endpoints. Off with MCP.
-    { path: '/.well-known/oauth-protected-resource', access: 'public', router: mcpOAuth.protectedResource, cacheControl: 'no-store', enabled: mcpConfig.enabled },
-    { path: '/.well-known/oauth-authorization-server', access: 'public', router: mcpOAuth.authorizationServer, cacheControl: 'no-store', enabled: mcpConfig.enabled },
-    { path: '/api/oauth', access: 'public', router: mcpOAuth.oauth, enabled: mcpConfig.enabled },
+    // They answer in RFC shapes, so the OAuth schemas refuse NUL themselves; the documents read no input (Git Issue #149).
+    { path: '/.well-known/oauth-protected-resource', access: 'public', router: mcpOAuth.protectedResource, cacheControl: 'no-store', enabled: mcpConfig.enabled, nulCheck: false },
+    { path: '/.well-known/oauth-authorization-server', access: 'public', router: mcpOAuth.authorizationServer, cacheControl: 'no-store', enabled: mcpConfig.enabled, nulCheck: false },
+    { path: '/api/oauth', access: 'public', router: mcpOAuth.oauth, enabled: mcpConfig.enabled, nulCheck: false },
     { path: '/api/apps', access: 'signed-in', router: apps.apps, jsonLimit: APPS_JSON_LIMIT },
     // Public: launched apps fetch their content from their own origin, without the CMS session (spec 010).
     { path: PUBLIC_CONTENTS_PATH, access: 'public', router: apps.publicContents, anyOrigin: true },
@@ -808,6 +880,9 @@ export function buildCms({
       access: 'signed-in',
       router: revisionsModule(revisionsServiceDeps),
     },
+    // Git Issue #63: the audit log, read only, for admins (the role check is on the route); a signed-in person only,
+    // so a bearer token is refused (decided 2026-12-19).
+    { path: '/api/audit-log', access: 'session', router: auditLog.router },
     // Public: the unguessable token is the capability, and sandboxed previews cannot send the session.
     { path: '/api/previews', access: 'public', router: previews.router },
     // Public (CLT-131): the game developer spec, for anyone, revalidated on every read so a deploy shows at once.
@@ -819,7 +894,15 @@ export function buildCms({
       cacheControl: 'no-cache',
     },
   ];
-  return { mounts, auth, mcp, sessionRenewal: session.renewal, usersById: userDirectory.usersById };
+  return {
+    mounts,
+    auth,
+    mcp,
+    sessionRenewal: session.renewal,
+    usersById: userDirectory.usersById,
+    changes: auditLog.changes,
+    userIdOf: async (email) => (await repos.users.findByEmail(email))?.id,
+  };
 }
 
 /**
@@ -974,7 +1057,9 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
     if (sessionRequest) await cms.sessionRenewal(req, res, next);
     else next();
   });
-  for (const { path, access, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true } of mounts) {
+  // Text input that holds U+0000 is refused after a mount's guards and body parser, before its router (Git Issue #149).
+  const nulGuard = refuseNul();
+  for (const { path, access, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true, nulCheck = true } of mounts) {
     if (!enabled) {
       app.use(path, (req, _res, next) => {
         next(new NotFoundError(`Route ${req.method} ${req.baseUrl}${req.path} not found`));
@@ -982,7 +1067,10 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
       continue;
     }
     const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit, ...(jsonInflate === undefined ? {} : { inflate: jsonInflate }) })];
-    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals, trustedOrigin), ...beforeBody, ...bodyParser, router);
+    const textCheck = nulCheck ? [nulGuard] : [];
+    // After the guards (it needs the caller), before the body: a change answered 2xx is recorded before its answer (#118).
+    const changeLog = recordsChanges(access) ? [recordChanges({ changes: cms.changes, mountPath: path, userIdOf: cms.userIdOf })] : [];
+    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals, trustedOrigin), ...changeLog, ...beforeBody, ...bodyParser, ...textCheck, router);
   }
 
   app.use(notFoundHandler);

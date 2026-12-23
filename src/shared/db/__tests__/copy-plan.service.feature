@@ -14,9 +14,12 @@ Feature: The content copy plan and its table port (spec 084, Git Issue #84)
       | mcp_oauth_grants            |
       | upload_claims               |
       | pending_pack_deletions      |
+      | app_schema_proposals        |
       | previews                    |
       | revisions                   |
       | game_manifest_steps         |
+      | app_content_drafts          |
+      | library_media_drafts        |
 
   Scenario: The requirement lists move, after the engines and books (Git Issue #105, finding (c))
     Then the tables "engine_requirement_versions, requirement_activations" should be moved after "engines, cores", with no language and no files

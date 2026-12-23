@@ -1,6 +1,7 @@
 Feature: Admin tools for schema apps and their schema versions (Git Issue #113)
   An `edit` token whose owner is an admin can do through MCP what REST keeps to admins: register, change and delete a
-  schema app, and check, import, save and activate its schema versions. The tools call the services the `/api/apps`
+  schema app, and check, import and save its schema versions. Activating one is a person's act (Git Issue #83): no tool
+  activates, and a token saves no first version, which is active at once. The tools call the services the `/api/apps`
   routes use, so every rule is REST's; a user's or a contributor's token neither sees nor can call them, and REST still
   refuses every bearer token on its admin-only routes. The seed: Feed The Monster
   (40000000-0000-4000-8000-000000000001, schema revision 1, not linked to an engine) with one document; the engines
@@ -20,15 +21,12 @@ Feature: Admin tools for schema apps and their schema versions (Git Issue #113)
     And the app should have logged 1 "mcp tool write" line for "apps_create" with "appId" equal to "{{app}}" and ok true
 
   @tool:apps_create
-  Scenario: An app created with a definition gets it as its first, active schema version
+  Scenario: An app is created without a definition: a first version is active at once, so a person saves it (Git Issue #83)
     Given an "edit" token owned by an "admin"
     And I remember FTM's schema definition as "definition"
     When I call the tool "apps_create" with {"name":"FTM copy","url":"https://games.example.org/ftm-copy","definition":{{definition}}}
-    Then the result is not an error
-    And the result "schemaRevision" equals 1
-    And the result "latestSchemaRevision" equals 1
-    And I remember the result field "id" as "app"
-    And the result equals the REST response of GET "/api/apps/{{app}}"
+    Then the result is an error "VALIDATION"
+    And the REST response of GET "/api/apps" has 1 item
 
   @tool:apps_create
   Scenario: A name already in use is a CONFLICT with REST's message, and nothing is created
@@ -212,57 +210,19 @@ Feature: Admin tools for schema apps and their schema versions (Git Issue #113)
     And the REST answer to POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/versions" with {"definition":{{definition}},"baseRevision":1} is a 422 with the error's message and details
     And the REST response of GET "/api/apps/40000000-0000-4000-8000-000000000001/schema/versions" has 1 item
 
-  @tool:apps_activate_schema_version
-  Scenario: A version every document has a version for is activated, as REST activates it
+  @tool:apps_save_schema_version
+  Scenario: A token's save of an app's first schema version is refused and stores nothing (Git Issue #83)
     Given an "edit" token owned by an "admin"
     And I remember FTM's schema definition as "first"
-    And I remember FTM's schema definition with the title "Second" at "2.2.0" as "second"
-    When I call the tool "apps_create" with {"name":"Empty game","url":"https://games.example.org/empty","definition":{{first}}}
+    When I call the tool "apps_create" with {"name":"Empty game","url":"https://games.example.org/empty"}
     And I remember the result field "id" as "app"
-    And I call the tool "apps_save_schema_version" with {"appId":"{{app}}","definition":{{second}},"baseRevision":1}
-    And I call the tool "apps_activate_schema_version" with {"appId":"{{app}}","revision":2}
-    Then the result is not an error
-    And the result "active" equals true
-    And the result equals the REST response of GET "/api/apps/{{app}}/schema/versions/2"
-    And the REST response of GET "/api/apps/{{app}}/schema/activations" has 2 items
-    And the app should have logged 1 "mcp tool write" line for "apps_activate_schema_version" with "appId" equal to "{{app}}" and ok true
+    And I call the tool "apps_save_schema_version" with {"appId":"{{app}}","definition":{{first}},"baseRevision":null}
+    Then the result is an error "FORBIDDEN"
+    And the error message should include "signed in"
+    And the REST response of GET "/api/apps/{{app}}/schema/versions" has 0 items
 
-  @tool:apps_activate_schema_version
-  Scenario: A version a document lacks is a CONFLICT listing it, and the active version stays
-    Given an "edit" token owned by an "admin"
-    And an admin saves FTM's schema with a new title at "2.2.0" as revision 2
-    When I call the tool "apps_activate_schema_version" with {"appId":"40000000-0000-4000-8000-000000000001","revision":2}
-    Then the result is an error "CONFLICT"
-    And the error details should include "50000000-0000-4000-8000-000000000001"
-    And the REST answer to POST "/api/apps/40000000-0000-4000-8000-000000000001/schema/versions/2/activate" with {} is a 409 with the error's message and details
-    And the REST response of GET "/api/apps/40000000-0000-4000-8000-000000000001" has "schemaRevision" equal to 1
-
-  @tool:apps_activate_schema_version
-  Scenario: The activate tool is listed as destructive, as it changes what the apps are served at once, and as idempotent
+  Scenario: No tool activates a schema version, so an admin's token cannot change what the apps are served (Git Issue #83)
     Given an "edit" token owned by an "admin"
     When I list the tools
-    Then the listed tool "apps_activate_schema_version" should be annotated destructive
-    And the listed tool "apps_activate_schema_version" should be annotated idempotent
-
-  @tool:apps_activate_schema_version
-  Scenario: The active version again answers it and records nothing; an unknown revision is NOT_FOUND
-    Given an "edit" token owned by an "admin"
-    When I call the tool "apps_activate_schema_version" with {"appId":"40000000-0000-4000-8000-000000000001","revision":1}
-    Then the result "active" equals true
-    And the result "revision" equals 1
-    And the REST response of GET "/api/apps/40000000-0000-4000-8000-000000000001/schema/activations" has 1 item
-    When I call the tool "apps_activate_schema_version" with {"appId":"40000000-0000-4000-8000-000000000001","revision":9}
-    Then the result is an error "NOT_FOUND"
-
-  @tool:apps_activate_schema_version
-  Scenario: An unknown revision of a real app points to the app's latestSchemaRevision, not to the app ids
-    Given an "edit" token owned by an "admin"
-    When I call the tool "apps_activate_schema_version" with {"appId":"40000000-0000-4000-8000-000000000001","revision":9}
-    Then the result is an error "NOT_FOUND"
-    And the error message should include "has no schema revision 9"
-    And the error message should include "latestSchemaRevision"
-    And the error message should not include "for the schema app ids"
-    When I call the tool "apps_activate_schema_version" with {"appId":"40000000-0000-4000-8000-0000000000ff","revision":1}
-    Then the result is an error "NOT_FOUND"
-    And the error message should include "Call apps_list for the schema app ids"
-    And the error message should not include "latestSchemaRevision"
+    Then the listed tools should include "apps_save_schema_version"
+    And the listed tools should not include "apps_activate_schema_version"

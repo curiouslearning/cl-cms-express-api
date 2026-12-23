@@ -14,6 +14,7 @@ export { previewsTable } from '@/features/previews';
 export { graphemesTable, phonemesTable, graphemeSoundsTable, wordsTable, wordSegmentsTable } from '@/features/phonics';
 export {
   libraryAssetsTable,
+  libraryMediaDraftsTable,
   librarySnapshotItemsTable,
   librarySnapshotsTable,
   sentencesTable,
@@ -27,6 +28,8 @@ export {
   appSchemaActivationsTable,
   appContentVersionsTable,
   appContentReferencesTable,
+  appContentDraftsTable,
+  appSchemaProposalsTable,
 } from '@/features/apps';
 // POC (CLT-129): saved game asset requirement lists.
 export { engineRequirementVersionsTable, requirementActivationsTable } from '@/features/requirements';
@@ -34,3 +37,5 @@ export { engineRequirementVersionsTable, requirementActivationsTable } from '@/f
 export { revisionsTable } from '@/features/revisions';
 // Manifests with pinned versions (#121).
 export { gameManifestEntriesTable, gameManifestStepsTable, gameManifestsTable } from '@/features/game-manifests';
+// The audit log (Git Issue #63).
+export { auditEntriesTable } from '@/features/audit-log';

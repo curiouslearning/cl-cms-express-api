@@ -29,6 +29,7 @@ export type {
   LanguageApp,
   LanguageAppList,
   ManifestEntryPins,
+  ManifestState,
   PackRef,
   PublishedManifest,
 } from './language-apps.types';

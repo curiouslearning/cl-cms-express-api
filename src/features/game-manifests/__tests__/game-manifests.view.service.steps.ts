@@ -28,6 +28,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       manifest: {
         id: 'm-sw',
         purpose: 'language',
+        state: 'production',
         langCode: 'sw',
         name: 'Swahili',
         description: '',

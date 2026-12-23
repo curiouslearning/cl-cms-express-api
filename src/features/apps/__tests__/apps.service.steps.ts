@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
+import { AppError } from '@/shared/http/errors';
 import type { AppsRepository } from '../apps.repository';
 import { createMockAppsRepository } from '../apps.repository.mock';
 import { SchemaFetchError } from '../apps.schema-fetcher';
@@ -97,8 +98,21 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   when("an admin imports the app's schema from its URL and saves it as its first version", async () => {
     const imported = await versions.importSchema(app.id, { from: 'app-url' });
     const importedFrom = imported.sourceUrl === null ? { source: imported.source } : { source: imported.source, sourceUrl: imported.sourceUrl };
-    await versions.save(app.id, { definition: imported.definition, baseRevision: null, importedFrom }, 'admin@curiouslearning.org');
+    await versions.save(app.id, { definition: imported.definition, baseRevision: null, importedFrom }, 'admin@curiouslearning.org', 'session');
     app = await service.getApp(app.id);
+  });
+
+  // Git Issue #83: only a person makes a schema version active, and a first version is active at once.
+  when("a token tries to import the app's schema from its URL and save it as its first version", async () => {
+    const imported = await versions.importSchema(app.id, { from: 'app-url' });
+    thrown = await captureError(() => versions.save(app.id, { definition: imported.definition, baseRevision: null }, 'admin@curiouslearning.org', 'bearer'));
+    app = await service.getApp(app.id);
+  });
+
+  then(/^the save should be refused with (\d+) "(.*)"$/, (status: string, text: string) => {
+    expect(thrown).toBeInstanceOf(AppError);
+    expect((thrown as AppError).status).toBe(Number(status));
+    expect((thrown as AppError).message).toContain(text);
   });
 
   when(/^an admin activates revision (\d+) of the app "(.*)"$/, async (revision: string, name: string) => {
@@ -130,16 +144,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^an editor tries to add the content "(.*)" in "(.*)" to the app "(.*)"$/, async (name: string, lang: string, appName: string) => {
     thrown = await captureError(() =>
-      service.createContent(idOf(appName), { name, langCode: lang, data: {} }, 'editor@curiouslearning.org', BASE),
+      service.createContent(idOf(appName), { name, langCode: lang, data: {} }, { email: 'editor@curiouslearning.org', credential: 'session' }, BASE),
     );
   });
 
   given(/^"(.*)" added the content "(.*)" in "(.*)" to the app "(.*)"$/, async (by: string, name: string, lang: string, appName: string) => {
-    content = await service.createContent(idOf(appName), { name, langCode: lang, data: {} }, by, BASE);
+    content = await service.createContent(idOf(appName), { name, langCode: lang, data: {} }, { email: by, credential: 'session' }, BASE);
   });
 
   when(/^"(.*)" renames the content to "(.*)"$/, async (by: string, name: string) => {
-    content = await service.updateContent(content.appId, content.id, { name }, by, BASE);
+    content = await service.updateContent(content.appId, content.id, { name }, { email: by, credential: 'session' }, BASE);
   });
 
   then(/^a (\w+) should be raised$/, (name: string) => {

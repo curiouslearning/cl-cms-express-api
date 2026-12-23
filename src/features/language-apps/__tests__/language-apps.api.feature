@@ -1,8 +1,8 @@
-Feature: A language's apps and their overrides through HTTP (spec 035, CLT-213)
-  /api/languages/{code}/apps. In the mock data English has the apps "ftm" (saved title "Feed The Monster (English)",
-  order 1) and "crwp:the-cat" (order 2); Spanish has "ftm" and a removed "crwp:old-book" whose packs are gone;
-  Haitian Creole has an "ftm" override (off) but no pack. The overrides are stored by the Background, so the scenarios
-  run the same on Postgres (`db:seed` loads no override).
+Feature: A language's apps through HTTP (spec 035, CLT-213; #121; #124)
+  /api/languages/{code}/apps: the list is the language manifest, and every change is a change of it (#124: of nothing
+  else). The Background stores the mock data's old override rows and makes the language manifests from them, as the
+  change-over does, so the scenarios run the same on Postgres (`db:seed` loads no override): English's manifest lists
+  "ftm" (titled "Feed The Monster (English)") then "crwp:the-cat", by "system".
 
   Background:
     Given the language app overrides of the mock data are stored
@@ -20,19 +20,19 @@ Feature: A language's apps and their overrides through HTTP (spec 035, CLT-213)
     When I GET "/api/languages/en/apps"
     Then the response status should be 401
 
-  Scenario: An editor hides an app; the row records who and when (AC2, AC9)
+  Scenario: An editor hides an app; the language manifest records who (AC2, AC9)
     Given I am signed in as an editor
     When I send PUT "/api/languages/en/apps/crwp:the-cat/state" with the body { "state": "off" }
     Then the response status should be 200
     And the response field "apps.1.state" should equal "off"
     And the response field "apps.1.visible" should equal false
-    And the stored override "en/crwp:the-cat" should be state "off", no title, order 2, by "editor@curiouslearning.org"
+    And the stored language manifest of "en" should list "ftm (Feed The Monster (English)), crwp:the-cat (off)", by "editor@curiouslearning.org"
 
   Scenario Outline: A contributor may not change apps (AC2)
     Given I am signed in as a contributor
     When I send <method> "<url>" with the body <body>
     Then the response status should be 403
-    And the stored override "en/ftm" should be state "on", title "Feed The Monster (English)", order 1, by "editor@curiouslearning.org"
+    And the stored language manifest of "en" should list "ftm (Feed The Monster (English)), crwp:the-cat", by "system"
 
     Examples:
       | method | url                                 | body               |
@@ -50,7 +50,7 @@ Feature: A language's apps and their overrides through HTTP (spec 035, CLT-213)
     Given I use a bearer "edit" token owned by "admin@curiouslearning.org"
     When I send PUT "/api/languages/en/apps/ftm/state" with the body { "state": "removed" }
     Then the response status should be 200
-    And the stored override "en/ftm" should be state "removed", title "Feed The Monster (English)", order 1, by "admin@curiouslearning.org"
+    And the stored language manifest of "en" should list "crwp:the-cat", by "admin@curiouslearning.org"
 
   Scenario: A title is stored trimmed; an empty title brings the default back (AC3)
     Given I am signed in as an editor
@@ -62,19 +62,13 @@ Feature: A language's apps and their overrides through HTTP (spec 035, CLT-213)
     Then the response status should be 200
     And the response field "apps.1.title" should equal "The Cat"
     And the response field "apps.1.isDefaultTitle" should equal true
-    And the stored override "en/crwp:the-cat" should be state "on", no title, order 2, by "editor@curiouslearning.org"
-
-  Scenario: Setting on with no title and no order deletes the row (AC8)
-    Given I am signed in as an editor
-    When I send PUT "/api/languages/haitian-creole/apps/ftm/state" with the body { "state": "on" }
-    Then the response status should be 200
-    And there should be no stored override "haitian-creole/ftm"
+    And the stored language manifest of "en" should list "ftm (Feed The Monster (English)), crwp:the-cat", by "editor@curiouslearning.org"
 
   Scenario: Reset switches an app on with its default title; it keeps its place (AC5; #121 A6)
     Given I am signed in as an editor
     When I DELETE "/api/languages/en/apps/ftm/override"
     Then the response status should be 204
-    And the stored override "en/ftm" should be state "on", no title, order 1, by "editor@curiouslearning.org"
+    And the stored language manifest of "en" should list "ftm, crwp:the-cat", by "editor@curiouslearning.org"
     When I GET "/api/languages/en/apps"
     Then the response field "apps" should be a list whose "appKey" values are "ftm, crwp:the-cat"
     And the response field "apps.0.isDefaultTitle" should equal true
@@ -92,11 +86,11 @@ Feature: A language's apps and their overrides through HTTP (spec 035, CLT-213)
       | PUT    | /api/languages/zz/apps/order         | { "appKeys": [] }  |
       | DELETE | /api/languages/zz/apps/ftm/override  | {}                 |
 
-  Scenario Outline: An app key with no app and no override is not found (AC6)
+  Scenario Outline: An app key that is not in the list is not found (AC6)
     Given I am signed in as an editor
     When I send <method> "<url>" with the body <body>
     Then the response status should be 404
-    And there should be no stored override "en/letter-trace"
+    And the stored language manifest of "en" should list "ftm (Feed The Monster (English)), crwp:the-cat", by "system"
 
     Examples:
       | method | url                                          | body               |
@@ -104,19 +98,12 @@ Feature: A language's apps and their overrides through HTTP (spec 035, CLT-213)
       | PUT    | /api/languages/en/apps/letter-trace/title    | { "title": "X" }   |
       | DELETE | /api/languages/en/apps/letter-trace/override | {}                 |
 
-  Scenario: A removed app whose packs are gone can be set back to on (AC6)
-    Given I am signed in as an editor
-    When I send PUT "/api/languages/es/apps/crwp:old-book/state" with the body { "state": "on" }
-    Then the response status should be 200
-    And there should be no stored override "es/crwp:old-book"
-
   Scenario: An order is saved for the non-removed apps (AC4)
     Given I am signed in as an editor
     When I send PUT "/api/languages/en/apps/order" with the body { "appKeys": ["crwp:the-cat", "ftm"] }
     Then the response status should be 200
     And the response field "apps" should be a list whose "appKey" values are "crwp:the-cat, ftm"
-    And the stored override "en/crwp:the-cat" should be state "on", no title, order 1, by "editor@curiouslearning.org"
-    And the stored override "en/ftm" should be state "on", title "Feed The Monster (English)", order 2, by "editor@curiouslearning.org"
+    And the stored language manifest of "en" should list "crwp:the-cat, ftm (Feed The Monster (English))", by "editor@curiouslearning.org"
 
   Scenario Outline: An order that misses, repeats or invents an app is refused and nothing changes (AC4)
     Given I am signed in as an editor
@@ -124,7 +111,7 @@ Feature: A language's apps and their overrides through HTTP (spec 035, CLT-213)
     Then the response status should be 400
     And the error code should be "VALIDATION_ERROR"
     And the error message should mention "exactly once"
-    And the stored override "en/ftm" should be state "on", title "Feed The Monster (English)", order 1, by "editor@curiouslearning.org"
+    And the stored language manifest of "en" should list "ftm (Feed The Monster (English)), crwp:the-cat", by "system"
 
     Examples:
       | keys                                       |
@@ -167,7 +154,7 @@ Feature: A language's apps and their overrides through HTTP (spec 035, CLT-213)
     And the response field "apps.1.state" should equal "removed"
     And the response field "apps.1.packs.2.version" should equal 2
 
-  Scenario: Apps tab changes go to the language manifest too, one version each, by who made them (#121 Story 8, scenario 2)
+  Scenario: Apps tab changes go to the language manifest, one version each, by who made them (#121 Story 8, scenario 2)
     Given I am signed in as an editor
     When I send PUT "/api/languages/en/apps/crwp:the-cat/state" with the body { "state": "off" }
     And I send PUT "/api/languages/en/apps/ftm/title" with the body { "title": "Feed" }
@@ -179,7 +166,7 @@ Feature: A language's apps and their overrides through HTTP (spec 035, CLT-213)
     And the response field "version" should equal 4
     And the response field "updatedBy" should equal "editor@curiouslearning.org"
 
-  Scenario: Set to removed an app leaves the manifest; switched on it comes back at the end, pinned to the newest ready versions (#121 Story 8, scenarios 3 and 4)
+  Scenario: Set to removed an app leaves the manifest; switched on it comes back at the end with its default title, pinned to the newest ready versions (#121 Story 8, scenarios 3 and 4; #124)
     Given the language "en" can be published with the app "ftm"
     And I am signed in as an editor
     When I GET "/api/game-manifests/language/en"
@@ -192,10 +179,8 @@ Feature: A language's apps and their overrides through HTTP (spec 035, CLT-213)
     And I GET "/api/game-manifests/language/en"
     Then the response field "entries" should be a list whose "appKey" values are "crwp:the-cat, ftm"
     And the pinned "lang" version of the game "ftm" in the response should be the remembered "ready"
-    And the response field "entries.1.title" should equal "Feed The Monster (English)"
+    And the response field "entries.1.isDefaultTitle" should equal true
     And the response field "version" should equal 3
-    And the stored override "en/ftm" should be state "on", title "Feed The Monster (English)", order 2, by "editor@curiouslearning.org"
-    And the stored override "en/crwp:the-cat" should be state "on", no title, order 1, by "editor@curiouslearning.org"
 
   # #121 Story 8, scenario 1 (T018): the list is the language manifest. A change made on the manifest itself (not
   # through the Apps tab) shows at once; the packs are the pinned versions, each with the newest of its part.

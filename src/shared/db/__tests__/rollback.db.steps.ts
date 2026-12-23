@@ -377,9 +377,52 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
+  // #122: a manifest out of the column's default (the down of 0039 guards it).
+  and(/^the game manifest "(.*)" is put in the state "(.*)"$/, async (id: string, state: string) => {
+    await db().execute(sql`update game_manifests set state = ${state} where id = ${id}`);
+  });
+
+  // Git Issue #120: a draft (the down of 0041 guards its table).
+  and(/^a pending draft of the content "(.*)" is stored$/, async (contentId: string) => {
+    await db().execute(
+      sql`insert into app_content_drafts (id, content_id, app_id, schema_id, schema_version, data, has_references, source, status, created_at, created_by)
+          select gen_random_uuid()::text, v.content_id, v.app_id, v.schema_id, v.schema_version, v.data, false, 'editor', 'pending', now(), 'ai@curiouslearning.org'
+          from app_content_versions v where v.content_id = ${contentId} limit 1`,
+    );
+  });
+
+  // Git Issue #83: a media draft (the down of 0042 guards its table).
+  and(/^a pending media draft of the grapheme "(.*)" is stored$/, async (graphemeId: string) => {
+    await db().execute(
+      sql`insert into library_media_drafts (id, asset_id, asset_type, field, slot, language_code, object_key, content_type, fingerprint, bytes, status, created_at, created_by)
+          values (gen_random_uuid()::text, ${graphemeId}, 'grapheme', 'image', ${`${graphemeId}:image`}, 'en', ${`graphemes/${graphemeId}/drafts/d.png`}, 'image/png', 'fp', 64, 'pending', now(), 'ai@curiouslearning.org')`,
+    );
+  });
+
   // #121 T042: the manifests' one-time start-up step, recorded as done.
   and(/^the manifests' start-up step "(.*)" is recorded$/, async (name: string) => {
     await db().execute(sql`insert into game_manifest_steps (name, done_at) values (${name}, now())`);
+  });
+
+  // Git Issue #63: one line of the audit log.
+  and('an audit entry is stored', async () => {
+    await db().execute(
+      sql`insert into audit_entries (id, kind, outcome, at, actor_user_id, actor_email, languages, manifests) values ('a1', 'publish', 'succeeded', now(), 'u1', 'editor@curiouslearning.org', '[]', '[]')`,
+    );
+  });
+
+  // Git Issue #118: one change through REST.
+  and('a change entry is stored', async () => {
+    await db().execute(
+      sql`insert into audit_entries (id, kind, outcome, at, actor_user_id, actor_email, languages, manifests, via, operation, path, status, records, token_id) values ('c1', 'change', 'succeeded', now(), 'u1', 'editor@curiouslearning.org', '[]', '[]', 'bearer', 'PATCH /api/words/{id}', '/api/words/w1', 200, array['w1'], 't1')`,
+    );
+  });
+
+  // Git Issue #119: one schema an upload proposed.
+  and('a schema proposal is stored', async () => {
+    await db().execute(
+      sql`insert into app_schema_proposals (app_id, content_item_id, engine_slug, definition, warnings, uploaded_by, created_at) values ('ftm', 'item-1', 'ftm', '{}', '[]', 'admin@curiouslearning.org', now())`,
+    );
   });
 
   and(/^an OAuth client "(.*)" is registered$/, async (id: string) => {

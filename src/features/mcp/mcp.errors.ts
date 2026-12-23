@@ -1,5 +1,5 @@
 import type { ZodError } from 'zod';
-import { AppError } from '@/shared/http/errors';
+import { AppError, type ValidationIssue } from '@/shared/http/errors';
 
 export const TOOL_ERROR_CODES = ['VALIDATION', 'NOT_FOUND', 'CONFLICT', 'REFERENCED', 'FORBIDDEN', 'INTERNAL'] as const;
 export type ToolErrorCode = (typeof TOOL_ERROR_CODES)[number];
@@ -76,6 +76,10 @@ export const unknownTool = (name: string): ToolError => toolError('NOT_FOUND', `
 
 export const invalidInput = (error: ZodError): ToolError =>
   toolError('VALIDATION', 'The input does not match the tool schema', error.issues.map(({ path, message }) => ({ path, message })));
+
+/** U+0000 in a tool's input (Git Issue #149): Postgres text cannot hold it, so the tool is not called. */
+export const nulInput = (issues: readonly ValidationIssue[]): ToolError =>
+  toolError('VALIDATION', 'The input contains the NUL character (U+0000), which text cannot hold', issues);
 
 /**
  * Maps a thrown value. `cause` is set when the answer is `INTERNAL`, so the caller can log it: that is a failure

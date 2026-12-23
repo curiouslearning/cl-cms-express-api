@@ -1,13 +1,13 @@
 ---
 id: parent-app-contract
 title: Reading the published content (Manifest v2) - contract for the parent app
-version: 1.2
-updated: 2026-12-18
+version: 1.3
+updated: 2026-12-19
 ---
 
 # Reading the published content (Manifest v2): contract for the parent app
 
-**Version 1.2 · 2026-12-18** · Companion to the **Curious Learning game developer specification**
+**Version 1.3 · 2026-12-19** · Companion to the **Curious Learning game developer specification**
 (`game-developer-spec`, section 11.8) · Public copy: `GET /api/public/developer-spec/parent-app-contract` · MCP tool:
 `developer_spec_get` with `{ "id": "parent-app-contract" }`
 
@@ -38,6 +38,10 @@ part of the contract.
   manifest pins. A new upload changes no published file until staff add its game to the manifest or move a pin to it.
   The CMS also keeps other manifests (for a study or a pilot); they are not published in this version. A language
   manifest is not a pack's `manifest.json` (section 7), and the files do not name it.
+- **Manifest state**: each manifest is in **Development** (staff are working on it), **QA** (frozen, being tested) or
+  **Production** (published). Only a language manifest in QA or Production is ever written to the files in sections 3
+  and 4, and only by a Publish; one in Development never is. A QA build can read a manifest in QA earlier, from the
+  QA location (section 17).
 
 ## 2. The files at a glance
 
@@ -584,7 +588,7 @@ How the parts of the current parent app (`lib/manifest.ts`, `lib/manifestSlots.t
 | Pack file check: size, then MD5 | Unchanged (MD5 and SHA-256 are both in the manifest) |
 | Icon check with `iconArtifact.md5` | **Must change**: the icon has no MD5 in v2; check its size and SHA-256 (`icon.size`, `icon.sha256`) |
 | Core marker `pack:<packId>` | Still valid: a pack id still names files that never change |
-| `development` flag, alternate manifests behind a developer switch | Not in v2: only what staff published is listed |
+| `development` flag, alternate manifests behind a developer switch | Not in v2: only what staff published is listed. A QA build reads manifests in QA from the QA location instead (section 17, to be confirmed) |
 | CMS bucket or PUBLIC bucket chosen by a switch | One bucket base URL per environment; every path is relative to it |
 | Bundled fallback (`games-index.json`) | Not part of this format; the app decides what it bundles |
 
@@ -593,6 +597,8 @@ How the parts of the current parent app (`lib/manifest.ts`, `lib/manifestSlots.t
 1. The bucket base URL of each environment is the app's configuration; this page does not list them.
 2. The CDN is not cleared after a publish yet, so the JSON files can be up to 60 seconds old (section 9.1).
 3. When and how often the app checks for a new publish is the app team's choice (section 9.3 is a recommendation).
+4. The QA location (section 17) is to be confirmed with the parent app team: its paths, its index, how a QA build
+   is pointed at it, and whether its files and index may stay publicly readable may change.
 
 ## 16. Maintaining this page
 
@@ -603,9 +609,37 @@ How the parts of the current parent app (`lib/manifest.ts`, `lib/manifestSlots.t
 - After an intended change to the format or the test data, regenerate the samples with
   `UPDATE_PARENT_APP_SAMPLES=1 npx jest developer-spec.samples`, review the diff, and update the samples shown here.
 
+## 17. QA builds: the QA location (to be confirmed)
+
+**To be confirmed with the parent app team.** This section describes what the CMS writes today (Git Issue #122); it
+is not yet agreed with the team that builds the parent app, and it may change before it is.
+
+When staff **promote** a manifest from Development to QA, the CMS writes it to the **QA location**, a separate folder
+of the same bucket (default `static/qa/`; each environment may set another, never inside `static/v2/`). When staff
+move it back to Development, or a Publish makes it Production, its file is deleted. A live (production) build of the
+app **MUST NOT** read the QA location: it reads only `static/v2/` (sections 3 and 4).
+
+| Path | What it holds |
+|---|---|
+| `static/qa/index.json` | `{ "updatedAt", "manifests": [{ "id", "purpose", "langCode", "name", "version", "path" }] }`: every manifest in QA now, any purpose (`language`, `study`, `pilot`, `other`); `path` is its file below |
+| `static/qa/manifests/<id>.json` | One manifest, as a language file (section 4, `schemaVersion` 2): its apps that are switched on and complete, with the packs it pins. `revision` is the manifest's own version, not a publish revision, and there is no `assets` field |
+
+- Both are served with `Cache-Control: no-cache`, so a QA build sees a promote at once.
+- The packs a QA file points to are ordinary packs (sections 6 to 8), with the same checks.
+- A manifest of a language that was deleted while in QA can stay listed until the next promote, move back or Publish.
+- The QA location is in the same public bucket as the live files: anyone who knows the paths can read the QA files,
+  and the index lists every manifest in QA (any purpose, with its name). Whether that public visibility is acceptable,
+  or the QA location moves somewhere not public, is part of what is to be confirmed with the parent app team before
+  the release.
+
 ---
 
 ## Changelog
+
+- **1.3 — 2026-12-19** — Manifest states (Git Issue #122): section 1 defines Development, QA and Production, and says
+  a manifest in Development or QA is never in the published files before a Publish; section 17 describes the QA
+  location a QA build may read, publicly readable today, to be confirmed with the parent app team (section 15); section 14 points to it. The
+  published files, their fields and the samples are unchanged; `schemaVersion` stays 2.
 
 - **1.2 — 2026-12-18** — The CMS now builds each language file from that language's manifest, which pins the version
   of each pack (Git Issue #121): section 1 defines the language manifest (other manifests are not published in this

@@ -20,12 +20,13 @@ export async function mintToken(
   permission: TokenPermission,
   owner: TokenOwner,
   options: { upperCaseEmail?: boolean } = {},
-): Promise<{ raw: string; ownerEmail: string }> {
+): Promise<{ raw: string; ownerEmail: string; id: string }> {
   serial += 1;
   const raw = `${MCP_TOKEN_PREFIX}${String(serial).padStart(48, 'b')}`;
   const ownerEmail = options.upperCaseEmail === true ? TOKEN_OWNERS[owner].toUpperCase() : TOKEN_OWNERS[owner];
+  const id = randomUUID();
   await ctx.repositories.mcpTokens.insert({
-    id: randomUUID(),
+    id,
     ownerEmail,
     name: `mcp test token ${String(serial)}`,
     permission,
@@ -35,7 +36,7 @@ export async function mintToken(
     // Far ahead, so scenarios on the real clock never see it end (spec 070).
     expiresAt: TEST_TOKEN_END,
   });
-  return { raw, ownerEmail };
+  return { raw, ownerEmail, id };
 }
 
 /** Registers a probe tool `name` that echoes its input and the owner's key; annotations fit `requires`. */

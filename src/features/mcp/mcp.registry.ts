@@ -1,7 +1,8 @@
 import type { ZodType } from 'zod';
 import { ADMIN_ROLES, EDITOR_ROLES, type CurrentUser, type RequestHeaders, type Role } from '@/shared/auth/auth';
 import { errorFields, type Logger } from '@/shared/http/logging';
-import { forbiddenTool, INTERNAL_REASON, invalidInput, mapThrown, toolError, unknownTool, type ToolError } from './mcp.errors';
+import { findNul } from '@/shared/http/nul';
+import { forbiddenTool, INTERNAL_REASON, invalidInput, mapThrown, nulInput, toolError, unknownTool, type ToolError } from './mcp.errors';
 import { toJsonSchema, type JsonSchema } from './mcp.schema';
 
 /**
@@ -52,6 +53,8 @@ export interface ToolContext {
    * any other name throws (a programming error).
    */
   touched: (ids: readonly string[], as?: TouchedField) => void;
+  /** A write that stored nothing this time says so (a dry run), for the audit log (Git Issue #118). */
+  nothingStored?: () => void;
 }
 
 /**
@@ -137,9 +140,26 @@ export interface McpRegistry {
   tools: () => readonly RegisteredTool[];
 }
 
+/** A write tool call that succeeded (Git Issue #118): the tool, its caller and the ids it reported through `ctx.touched`. */
+export interface McpWrite {
+  tool: string;
+  user: CurrentUser;
+  /** The calling token's id (never its value). */
+  tokenId: string;
+  /** Asset ids first, then each named subject's ids, in the order recorded. */
+  ids: readonly string[];
+  /** The handler said it stored nothing this time (`ctx.nothingStored`). */
+  nothingStored: boolean;
+}
+
 export interface McpRegistryDeps {
   resolvePrincipal: PrincipalResolver;
   logger: Logger;
+  /**
+   * Git Issue #118: told of each write call that succeeded, and awaited before the tool answers (`buildCms` gives the
+   * audit log's change port, which never throws). Not told of reads, refusals or errors.
+   */
+  onWrite?: (write: McpWrite) => Promise<void>;
 }
 
 const NAME = /^[a-z][a-z0-9_]{0,63}$/;
@@ -158,6 +178,7 @@ export function mayCall(ctx: Pick<ToolContext, 'permission' | 'role' | 'ownerRol
 interface Touched {
   assetIds: Set<string>;
   subjects: Map<TouchedField, Set<string>>;
+  nothingStored?: boolean;
 }
 
 /** Records `ids` under `as` (asset ids when absent); throws for a field name the write line cannot carry. */
@@ -204,7 +225,7 @@ function compile(tool: RegisteredTool): Entry {
   return { tool, listed: { name, title, description, inputSchema, outputSchema, annotations } };
 }
 
-export function createMcpRegistry({ resolvePrincipal, logger }: McpRegistryDeps): McpRegistry {
+export function createMcpRegistry({ resolvePrincipal, logger, onWrite }: McpRegistryDeps): McpRegistry {
   const entries = new Map<string, Entry>();
 
   /** One `mcp tool write` line per call of a tool that is not `requires: read`, failure included. Never the input, the email or a token. */
@@ -226,12 +247,17 @@ export function createMcpRegistry({ resolvePrincipal, logger }: McpRegistryDeps)
 
   const run = async (entry: Entry, ctx: ToolContext, input: unknown, touched: Touched): Promise<ToolResult> => {
     const { tool } = entry;
+    // Postgres text cannot hold U+0000: refused wherever it sits, before the parse and the handler (Git Issue #149).
+    const nul = findNul(input);
+    if (nul.length > 0) return nulInput(nul);
     const parsed = tool.inputSchema.safeParse(input);
     if (!parsed.success) return invalidInput(parsed.error);
     try {
       const output = await tool.handler({ ...ctx, touched: (ids, as) => {
         record(touched, ids, as);
         ctx.touched(ids, as);
+      }, nothingStored: () => {
+        touched.nothingStored = true;
       } }, parsed.data);
       // A handler's result is checked against its declared shape: a mismatch is a server bug, and fields the schema
       // does not declare (an internal column) never reach the client.
@@ -287,7 +313,13 @@ export function createMcpRegistry({ resolvePrincipal, logger }: McpRegistryDeps)
       }
       const touched: Touched = { assetIds: new Set(), subjects: new Map() };
       const result = await run(entry, ctx, input, touched);
-      if (entry.tool.requires !== 'read') logWrite(entry.tool, ctx, touched, result.isError !== true);
+      if (entry.tool.requires !== 'read') {
+        logWrite(entry.tool, ctx, touched, result.isError !== true);
+        if (result.isError !== true && onWrite) {
+          const ids = [...touched.assetIds, ...[...touched.subjects.values()].flatMap((set) => [...set])];
+          await onWrite({ tool: entry.tool.name, user: ctx.user, tokenId: ctx.tokenId, ids: [...new Set(ids)], nothingStored: touched.nothingStored === true });
+        }
+      }
       return result;
     },
   };

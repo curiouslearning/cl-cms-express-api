@@ -4,7 +4,7 @@ import type { FileBytes } from '@/shared/data/file-bytes';
 import { compareText } from '@/shared/data/collation';
 import type { LibraryAssetRecord, LibraryRepository } from './library.repository';
 import type { AssetSource, SourceItem, SourceTarget } from './library.source';
-import type { LibraryAssetDetail, LibraryAssetSummary, LibraryCounts, LibraryPage, LibrarySummary, UsedByApp } from './library.types';
+import type { LibraryAssetDetail, LibraryAssetSummary, LibraryCounts, LibraryPage, LibrarySummary, PendingMediaDraft, UsedByApp } from './library.types';
 import type { ListQuery } from './library.validation';
 
 /** One live content version that references an asset (the fields the library groups; apps' `Usage` has more). */
@@ -35,6 +35,10 @@ export interface LibraryReadDeps {
   sources: readonly AssetSource[];
   /** The newest snapshot id of a language (spec 019 T015); none before snapshots exist. */
   latestSnapshotId?: (languageCode: string) => Promise<string | null>;
+  /** The pending media drafts of an asset (Git Issue #83); none without it. */
+  pendingMediaDrafts?: (assetIds: readonly string[]) => Promise<PendingMediaDraft[]>;
+  /** How many pending media drafts each asset of a language has, in one read (Git Issue #83); none without it. */
+  pendingMediaDraftCounts?: (languageCode: string) => Promise<Map<string, number>>;
 }
 
 export interface LibraryReadService {
@@ -98,7 +102,7 @@ function groupUsages(usages: readonly UsageLike[]): UsedByApp[] {
     }));
 }
 
-export function createLibraryReadService({ registry, sources, references, latestSnapshotId = () => Promise.resolve(null) }: LibraryReadDeps): LibraryReadService {
+export function createLibraryReadService({ registry, sources, references, latestSnapshotId = () => Promise.resolve(null), pendingMediaDrafts = () => Promise.resolve([]), pendingMediaDraftCounts = () => Promise.resolve(new Map<string, number>()) }: LibraryReadDeps): LibraryReadService {
   /** Every asset of one type, as the sources report it, in no particular order. */
   const itemsOf = async (languageCode: string, type: AssetType): Promise<SourceItem[]> => {
     const lists = await Promise.all(sources.filter((source) => source.types.includes(type)).map((source) => source.list(languageCode)));
@@ -134,6 +138,8 @@ export function createLibraryReadService({ registry, sources, references, latest
     rows: Map<string, LibraryAssetRecord>;
     index: AppIndex;
     items: SourceItem[];
+    /** Pending media drafts by asset id (absent: none). */
+    drafts: Map<string, number>;
   }
 
   /** A "used by" that names an app which doesn't exist is a 400, before anything is read. */
@@ -152,7 +158,7 @@ export function createLibraryReadService({ registry, sources, references, latest
       }),
     );
 
-  const summaryOf = ({ asset }: SourceItem, rows: Map<string, LibraryAssetRecord>, usedByApps: { appId: string; appName: string }[]): LibraryAssetSummary => {
+  const summaryOf = ({ asset }: SourceItem, rows: Map<string, LibraryAssetRecord>, usedByApps: { appId: string; appName: string }[], pendingMediaDrafts: number): LibraryAssetSummary => {
     const row = rows.get(asset.id);
     // An asset without a registry row is a defect (written outside the transactional path): fail loudly, never hide it.
     if (!row) throw new Error(`Library asset ${asset.id} (${asset.type}) has no live registry row; reset and re-seed the database`);
@@ -170,20 +176,22 @@ export function createLibraryReadService({ registry, sources, references, latest
       soundsWithAudio: asset.soundsWithAudio,
       soundsTotal: asset.soundsTotal,
       usedByApps,
+      pendingMediaDrafts,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
   };
 
   /** One page of a list, filtered, sorted and paged in memory from what was read (no reads of its own). */
-  const listFrom = ({ rows, index, items }: Loaded, { type, q, tag, audio, usedBy, sort, limit, offset }: ListQuery): LibraryPage => {
+  const listFrom = ({ rows, index, items, drafts }: Loaded, { type, q, tag, audio, mediaDrafts, usedBy, sort, limit, offset }: ListQuery): LibraryPage => {
     const needle = q?.normalize('NFC').toLowerCase();
     const matches = items
       .filter(({ asset }) => asset.type === type)
       .filter(({ asset }) => needle === undefined || needle === '' || asset.text.normalize('NFC').toLowerCase().includes(needle))
       .filter(({ asset }) => type !== 'word' || tag === undefined || tag === '' || asset.tags.some((t) => t.normalize('NFC') === tag))
       .filter(({ asset }) => audio === undefined || asset.audioState === audio)
-      .map((item) => summaryOf(item, rows, appsUsing(index, item.asset.targets)))
+      .map((item) => summaryOf(item, rows, appsUsing(index, item.asset.targets), drafts.get(item.asset.id) ?? 0))
+      .filter((summary) => mediaDrafts === undefined || (mediaDrafts === 'pending') === summary.pendingMediaDrafts > 0)
       .filter((summary) => usedBy === undefined || (usedBy === 'any' ? summary.usedByApps.length > 0 : usedBy === 'none' ? summary.usedByApps.length === 0 : summary.usedByApps.some((app) => app.appId === usedBy)))
       .sort(sort === 'updatedAt' ? byUpdated : byText);
     return { items: matches.slice(offset, offset + limit), total: matches.length, limit, offset };
@@ -220,18 +228,21 @@ export function createLibraryReadService({ registry, sources, references, latest
       await checkUsedBy(query.usedBy);
       const rows = await liveRows(query.language);
       const index = await appIndex();
-      return listFrom({ rows, index, items: await itemsOf(query.language, query.type) }, query);
+      const drafts = await pendingMediaDraftCounts(query.language);
+      return listFrom({ rows, index, drafts, items: await itemsOf(query.language, query.type) }, query);
     },
 
     open: async (languageCode) => {
       const rows = await liveRows(languageCode);
       const index = await appIndex();
       const items = (await Promise.all(sources.map((source) => source.list(languageCode)))).flat();
-      const loaded: Loaded = { rows, index, items };
+      const loaded: Loaded = { rows, index, items, drafts: await pendingMediaDraftCounts(languageCode) };
       return {
         list: async (query) => {
           await checkUsedBy(query.usedBy);
-          if (query.language !== languageCode) return listFrom({ rows: await liveRows(query.language), index, items: await itemsOf(query.language, query.type) }, query);
+          if (query.language !== languageCode) {
+            return listFrom({ rows: await liveRows(query.language), index, drafts: await pendingMediaDraftCounts(query.language), items: await itemsOf(query.language, query.type) }, query);
+          }
           return listFrom(loaded, query);
         },
         files: () => filesOf(rows, items),
@@ -243,10 +254,12 @@ export function createLibraryReadService({ registry, sources, references, latest
     detail: async (id) => {
       const { row, item } = await liveItem(id);
       const usages = await references.usages(item.asset.targets);
+      const mediaDrafts = await pendingMediaDrafts([id]);
       return {
-        ...summaryOf(item, new Map([[id, row]]), appsUsing(await appIndex(), item.asset.targets)),
+        ...summaryOf(item, new Map([[id, row]]), appsUsing(await appIndex(), item.asset.targets), mediaDrafts.length),
         detail: item.detail,
         usedBy: groupUsages(usages),
+        mediaDrafts,
       };
     },
 

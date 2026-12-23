@@ -3,7 +3,7 @@ import { AppError, ConflictError, NotFoundError, ValidationError } from '@/share
 import type { SchemaVersionsService } from '../apps.schema-versions.service';
 import type { AppsService } from '../apps.service';
 import type { AppContent } from '../apps.types';
-import type { UpdateContentInput } from '../apps.validation';
+import type { CreateLanguageVersionInput, UpdateContentInput } from '../apps.validation';
 import { jsonBytes, replacedIn, sliceOf } from './apps.slice';
 import {
   appIdInput,
@@ -14,6 +14,7 @@ import {
   contentsOutput,
   contentWrittenOutputSchema,
   createContentInput,
+  createLanguageVersionInput,
   getContentInput,
   listContentsInput,
   noInput,
@@ -22,7 +23,8 @@ import {
   prepareContentVersionInput,
   resolveContentInput,
   schemaVersionOutputSchema,
-  SERVED_AT_ONCE,
+  LANDS_AS_DRAFT,
+  languageVersionOutputSchema,
   updateContentInput,
 } from './apps.tool-schemas';
 
@@ -30,7 +32,15 @@ export interface AppsToolsDeps {
   /** The apps service the REST routes use (PIN P9: one service, so one validator cache and one write path). */
   apps: Pick<
     AppsService,
-    'listApps' | 'listContents' | 'getContent' | 'createContent' | 'updateContent' | 'deleteContent' | 'prepareContentVersion' | 'resolveContent'
+    | 'listApps'
+    | 'listContents'
+    | 'getContent'
+    | 'createContent'
+    | 'updateContent'
+    | 'deleteContent'
+    | 'prepareContentVersion'
+    | 'resolveContent'
+    | 'createLanguageVersion'
   >;
   /** The schema versions service the REST routes use. */
   versions: Pick<SchemaVersionsService, 'getActive'>;
@@ -112,6 +122,16 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
     throw new ValidationError(message, [{ path: ['data'], message }]);
   };
 
+  /** The pending draft for the revision (Git Issue #120), else what app_contents_get shows. */
+  const pendingDraftElseShown = async (appId: string, contentId: string, base: string, schemaRevision: number | undefined): Promise<AppContent> => {
+    try {
+      return await apps.getContent(appId, contentId, base, schemaRevision, { draft: true });
+    } catch (error: unknown) {
+      if (!(error instanceof NotFoundError)) throw error;
+      return apps.getContent(appId, contentId, base, schemaRevision);
+    }
+  };
+
   return {
     tools: [
       defineTool({
@@ -137,32 +157,32 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
       defineTool({
         name: 'app_contents_list',
         title: "List a schema app's gameplay data documents",
-        description: `The gameplay data documents of one schema app, without their data: each one's id, name, language (langCode), the schema revisions it has a live version for, and its publicUrl, where the game reads it with no sign-in. language narrows the list to one language code. Read a document with app_contents_get. ${NOT_A_LANGUAGE_APP} ${TYPED}`,
+        description: `The gameplay data documents of one schema app, without their data: each one's id, name, language (langCode), the schema revisions it has a live version for, and its publicUrl, where the game reads it with no sign-in; proposed documents (created with a token, not accepted yet) are listed too, with proposed true. language narrows the list to one language code. Read a document with app_contents_get. ${NOT_A_LANGUAGE_APP} ${TYPED}`,
         inputSchema: listContentsInput,
         outputSchema: contentsOutput,
         annotations: READ,
         requires: 'read',
         handler: async (ctx, { appId, language }) => ({
-          contents: await refused(apps.listContents(appId, language, ctx.publicBase), APP_IDS),
+          contents: await refused(apps.listContents(appId, language, ctx.publicBase, { proposed: true }), APP_IDS),
         }),
       }),
       defineTool({
         name: 'app_contents_get',
         title: 'Get a gameplay data document',
-        description: `One gameplay data document of a schema app, with its data. It shows the version the game is served (the live version for the active schema revision), else the newest live one; schemaRevision picks the live version for that revision instead. path, a JSON pointer, reads one part: "/Levels/0" is the first level; no path (or "") is the whole document. A value above ${String(maxResultBytes)} bytes (limitBytes) is not returned whole: truncated is true, data is left out, and outline lists its children, each with the path to read it and its size. Call again with one of those paths. ${NOT_A_LANGUAGE_APP} ${TYPED}`,
+        description: `One gameplay data document of a schema app, with its data. It shows the version the game is served (the live version for the active schema revision), else the newest live one; schemaRevision picks the live version for that revision instead, and draft true the pending draft (drafts lists them). A proposed document (proposed true) is read only with draft true. path, a JSON pointer, reads one part: "/Levels/0" is the first level; no path (or "") is the whole document. A value above ${String(maxResultBytes)} bytes (limitBytes) is not returned whole: truncated is true, data is left out, and outline lists its children, each with the path to read it and its size. Call again with one of those paths. ${NOT_A_LANGUAGE_APP} ${TYPED}`,
         inputSchema: getContentInput,
         outputSchema: contentOutputSchema,
         annotations: READ,
         requires: 'read',
-        handler: async (ctx, { appId, contentId, schemaRevision, path = '' }) => {
-          const { data, ...content } = await refused(apps.getContent(appId, contentId, ctx.publicBase, schemaRevision), CONTENT_IDS);
+        handler: async (ctx, { appId, contentId, schemaRevision, path = '', draft }) => {
+          const { data, ...content } = await refused(apps.getContent(appId, contentId, ctx.publicBase, schemaRevision, { draft: draft === true }), CONTENT_IDS);
           return { ...content, ...sliceOf(data, path, maxResultBytes) };
         },
       }),
       defineTool({
         name: 'app_contents_create',
         title: 'Create a gameplay data document',
-        description: `Creates a gameplay data document for a schema app, as POST /api/apps/:id/contents does: a name (unique per app and language), a language code and the whole document as data, checked against the app's schema (apps_get_schema gives it as compiled; schemaRevision picks another revision than the active one). A document that does not match is refused with VALIDATION, its first 50 problems listed (the message gives how many there are). ${SERVED_AT_ONCE} The answer is the new document without its data (read it with app_contents_get). ${NOT_A_LANGUAGE_APP} ${TYPED}`,
+        description: `Creates a gameplay data document for a schema app, as POST /api/apps/:id/contents does: a name (unique per app and language), a language code and the whole document as data, checked against the app's schema (apps_get_schema gives it as compiled; schemaRevision picks another revision than the active one). A document that does not match is refused with VALIDATION, its first 50 problems listed (the message gives how many there are). ${LANDS_AS_DRAFT} The new document is a proposed document (proposed true): it has only that draft, no version, is not a content of the app and its publicUrl answers CONTENT_VERSION_MISSING until a person accepts the draft. The answer is the new document without its data (read it with app_contents_get and draft true). ${NOT_A_LANGUAGE_APP} ${TYPED}`,
         inputSchema: createContentInput,
         outputSchema: contentWrittenOutputSchema,
         annotations: WRITE,
@@ -170,7 +190,7 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
         handler: async (ctx, { appId, name, language, data, schemaRevision }) => {
           touch(ctx, appId);
           const input = { name, langCode: language, data: withinLimit(data), ...(schemaRevision === undefined ? {} : { schemaRevision }) };
-          const created = await refused(apps.createContent(appId, input, ctx.user.email, ctx.publicBase), APP_IDS);
+          const created = await refused(apps.createContent(appId, input, ctx.user, ctx.publicBase), APP_IDS);
           touch(ctx, appId, created.id);
           return written(created);
         },
@@ -178,7 +198,7 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
       defineTool({
         name: 'app_contents_update',
         title: 'Change a gameplay data document',
-        description: `Changes a gameplay data document, as PATCH /api/apps/:id/contents/:contentId does. Send the whole new document as data, or change one value with path (a JSON pointer to a value that is already there) and value: the tool reads the document as app_contents_get shows it, replaces that value and saves the whole document. Without schemaRevision the change is saved for the active revision, even when app_contents_get shows an older revision's version (schemaOutdated). Either way the document is checked against the schema and saved as one new version; a document that does not match is refused with VALIDATION, its first 50 problems listed, and nothing is saved. A rename alone writes no version. There is no lock: the later of two edits wins. ${SERVED_AT_ONCE} The answer is the document without its data; version is the new version. ${NOT_A_LANGUAGE_APP} ${TYPED}`,
+        description: `Changes a gameplay data document, as PATCH /api/apps/:id/contents/:contentId does. Send the whole new document as data, or change one value with path (a JSON pointer to a value that is already there) and value: the tool reads the pending draft for the revision when there is one, else the document as app_contents_get shows it, replaces that value and saves the whole document, so path changes add up in one draft. Without schemaRevision the change is saved for the active revision, even when app_contents_get shows an older revision's version (schemaOutdated). Either way the document is checked against the schema and saved as one new version; a document that does not match is refused with VALIDATION, its first 50 problems listed, and nothing is saved. A rename alone writes no version and is applied at once; moving the document to another language is refused with FORBIDDEN (a person does it in the CMS). There is no lock: the later of two edits wins. ${LANDS_AS_DRAFT} The answer is the document without its data; version is the new version. ${NOT_A_LANGUAGE_APP} ${TYPED}`,
         inputSchema: updateContentInput,
         outputSchema: contentWrittenOutputSchema,
         annotations: WRITE,
@@ -188,9 +208,10 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
           let document = data;
           let basedOn = basedOnVersionId;
           if (path !== undefined) {
-            // PIN P5: the change starts from what app_contents_get shows for the same revision, and records that version.
+            // PIN P5: the change starts from what app_contents_get shows for the same revision, and records that version;
+            // Git Issue #120: from the pending draft for the revision when there is one, so changes add up in one draft.
             const notFound = schemaRevision === undefined ? CONTENT_IDS : CONTENT_IDS_OR_PREPARE;
-            const shown = await refused(apps.getContent(appId, contentId, ctx.publicBase, schemaRevision), notFound);
+            const shown = await refused(pendingDraftElseShown(appId, contentId, ctx.publicBase, schemaRevision), notFound);
             document = replacedIn(shown.data, path, value);
             basedOn = shown.version?.id;
           }
@@ -201,13 +222,13 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
             ...(schemaRevision === undefined ? {} : { schemaRevision }),
             ...(basedOn === undefined ? {} : { basedOnVersionId: basedOn }),
           };
-          return written(await refused(apps.updateContent(appId, contentId, input, ctx.user.email, ctx.publicBase), CONTENT_IDS));
+          return written(await refused(apps.updateContent(appId, contentId, input, ctx.user, ctx.publicBase), CONTENT_IDS));
         },
       }),
       defineTool({
         name: 'app_contents_delete',
         title: 'Delete a gameplay data document',
-        description: `Deletes a gameplay data document with all its versions, as DELETE /api/apps/:id/contents/:contentId does. Its publicUrl stops serving it at once (a game that reads it gets an error from then on), and there is no undo. Check the document with app_contents_get first. ${NOT_A_LANGUAGE_APP}`,
+        description: `Deletes a gameplay data document with all its versions, as DELETE /api/apps/:id/contents/:contentId does, only when it is a proposed document (proposed true: created with a token, not accepted yet); any other document, which the game may be served, is refused with FORBIDDEN (a person deletes it in the CMS), and there is no undo. ${NOT_A_LANGUAGE_APP}`,
         inputSchema: contentIdsInput,
         outputSchema: contentDeletedOutputSchema,
         // PIN P6: set by hand. The registry asks for it only for `<one-word domain>_delete` names, and app_contents_ is two.
@@ -215,7 +236,7 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
         requires: 'edit',
         handler: async (ctx, { appId, contentId }) => {
           touch(ctx, appId, contentId);
-          await refused(apps.deleteContent(appId, contentId), CONTENT_IDS);
+          await refused(apps.deleteContent(appId, contentId, ctx.user), CONTENT_IDS);
           return { appId, contentId, deleted: true as const };
         },
       }),
@@ -238,7 +259,7 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
       defineTool({
         name: 'app_contents_resolve',
         title: "Re-resolve a document's references",
-        description: `Re-resolves the references of a gameplay data document's live version (the letters, sounds, syllables, words and sentences of the language library it names) and saves the result as a new version, as POST …/resolve does: for the active revision unless schemaRevision names another. Use it when app_contents_get shows referencesOutdated. ${SERVED_AT_ONCE} The answer is the document without its data; version is the new version. ${NOT_A_LANGUAGE_APP} ${TYPED}`,
+        description: `Re-resolves the references of a gameplay data document's live version (the letters, sounds, syllables, words and sentences of the language library it names) and saves the result as a new version, as POST …/resolve does: for the active revision unless schemaRevision names another. Use it when app_contents_get shows referencesOutdated. A document without a version (served as legacy) or with an edit of the previous release is re-resolved from its stored document; nothing is adopted. ${LANDS_AS_DRAFT} The answer is the document without its data; version is the new version. ${NOT_A_LANGUAGE_APP} ${TYPED}`,
         inputSchema: resolveContentInput,
         outputSchema: contentWrittenOutputSchema,
         annotations: WRITE,
@@ -246,7 +267,33 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
         handler: async (ctx, { appId, contentId, schemaRevision }) => {
           touch(ctx, appId, contentId);
           const input = schemaRevision === undefined ? {} : { schemaRevision };
-          return written(await refused(apps.resolveContent(appId, contentId, input, ctx.user.email, ctx.publicBase), CONTENT_IDS));
+          return written(await refused(apps.resolveContent(appId, contentId, input, ctx.user, ctx.publicBase), CONTENT_IDS));
+        },
+      }),
+      defineTool({
+        name: 'app_contents_copy_to_language',
+        title: "Create another language's version of a document",
+        description: `Creates another language's version of a gameplay data document from that language's library, as POST …/language-version does (Git Issue #55). The source document's live version (for the active revision unless schemaRevision names another) is copied, and each reference to a letter, sound, word, syllable or sentence is filled with the target language's item of the same library key (a sound: the target sound of the same-key letter and phoneme), or with your choice for that source item (choices). When something cannot be filled, nothing is stored: missing lists each such reference (path, type, sourceId and the source item's text) and missingByType counts them per kind, which is what the target library still needs. A reference whose library key has a collision suffix (-2, -3, …) on either side, or whose slug several target items share, is never filled by itself: needsChoice lists it with its candidates, and only your choice fills it. matched lists every filled reference with the source and target texts, to check each pairing. pendingDraft names the target document's draft waiting for review, which storing replaces (supersededDraftId in the stored answer). When everything is filled and dryRun is not true, the filled document is checked like any save and stored as a pending draft (version.source "generated") of the target language's document with that name, or of a new proposed document. Whoever calls it, the result is a draft: the game is not served it until a person signed in to the CMS accepts it, and no tool can accept one. The answer gives the counts and the document without its data (read it with app_contents_get and draft true). ${NOT_A_LANGUAGE_APP} ${TYPED}`,
+        inputSchema: createLanguageVersionInput,
+        outputSchema: languageVersionOutputSchema,
+        annotations: WRITE,
+        requires: 'edit',
+        handler: async (ctx, { appId, contentId, language, name, schemaRevision, dryRun, choices }) => {
+          touch(ctx, appId, contentId);
+          const input: CreateLanguageVersionInput = {
+            langCode: language,
+            ...(name === undefined ? {} : { name }),
+            ...(schemaRevision === undefined ? {} : { schemaRevision }),
+            ...(dryRun === undefined ? {} : { dryRun }),
+            ...(choices === undefined ? {} : { choices }),
+          };
+          const result = await refused(apps.createLanguageVersion(appId, contentId, input, ctx.user, ctx.publicBase), CONTENT_IDS);
+          if (result.content === null) ctx.nothingStored?.();
+          else {
+            touch(ctx, appId, result.content.id);
+            if (result.content.version !== null) ctx.touched([result.content.version.id], 'draftId');
+          }
+          return { ...result, content: result.content === null ? null : written(result.content) };
         },
       }),
     ],
