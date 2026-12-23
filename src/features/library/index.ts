@@ -36,6 +36,7 @@ export { libraryTools } from './mcp/library.tools';
 export { createApplyGate } from './mcp/library.upsert.gate';
 export type { LibraryToolDeps, RegistryAsset } from './mcp/library.tool-support';
 export { baseKeyOf, slugOf } from './library.keys';
+export { matchReferencesByKey, type ReferenceMatch, type SoundsPort } from './library.match';
 export { seedLibrary } from './library.seed';
 export { sentenceFacts, syllableFacts } from './library.facts';
 export { LIBRARY_OBJECT_PREFIXES } from './library.media';

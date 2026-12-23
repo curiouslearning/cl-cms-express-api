@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { definitionSchema } from './apps.definition';
+import { definitionSchema, REFERENCE_KINDS } from './apps.definition';
 
 /** Ids are UUIDs; a malformed one is a 400, never a lookup. */
 export const idParamsSchema = z.object({ id: z.uuid() });
@@ -114,10 +114,29 @@ export const prepareContentVersionSchema = z.object({ schemaRevision, fromVersio
 /** Re-resolve (contract §8.3.3): the revision whose live version is re-resolved (default active); `{}` is allowed. */
 export const resolveContentSchema = z.object({ schemaRevision: schemaRevision.optional() }).strict();
 
+/**
+ * A language version of a document (Git Issue #55): the target language, its document's name (default the source's),
+ * the schema revision whose live version is copied (default active), a dry run, and the caller's target items for
+ * source items (each applies to every reference to that item).
+ */
+export const createLanguageVersionSchema = z
+  .object({
+    langCode,
+    name: name.optional(),
+    schemaRevision: schemaRevision.optional(),
+    dryRun: z.boolean().optional(),
+    choices: z
+      .array(z.object({ type: z.enum(REFERENCE_KINDS), sourceId: z.uuid(), targetId: z.uuid() }).strict())
+      .max(1000)
+      .optional(),
+  })
+  .strict();
+
 export type CreateContentInput = z.infer<typeof createContentSchema>;
 export type ResolveContentInput = z.infer<typeof resolveContentSchema>;
 export type PrepareContentVersionInput = z.infer<typeof prepareContentVersionSchema>;
 export type UpdateContentInput = z.infer<typeof updateContentSchema>;
+export type CreateLanguageVersionInput = z.infer<typeof createLanguageVersionSchema>;
 
 // Schema versions (spec 017, contract §8.1) -----------------------------------------------------------------------
 
