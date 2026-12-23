@@ -970,7 +970,8 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   file is removed. Accept (session, editor): the asset and the draft's file are checked again (404, 409), then one unit
   marks the draft `accepted` with `reviewedBy`/`reviewedAt`, points the asset's row at the draft's file (key, type,
   fingerprint, bytes) and touches its registry row; the file served before is removed afterwards. Discard marks it
-  `discarded` and removes its file. Any signed-in caller may read a pending draft's file (the asset detail lists it to
+  `discarded` and removes its file. The audit log's `change` entry of an accept or a discard (Git Issue #118) names
+  the asset as well as the draft, so the asset's history shows who accepted or discarded its file. Any signed-in caller may read a pending draft's file (the asset detail lists it to
   every role); accepting and discarding need an editor's session. Deleting the asset (or the sound) deletes its drafts
   and their files; a draft stored while a person deletes its asset is found by propose's check after the insert,
   forgotten with its file, and answered 404. A file stored for a draft whose row cannot be written is removed. Known

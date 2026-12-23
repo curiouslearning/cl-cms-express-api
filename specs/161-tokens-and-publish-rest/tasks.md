@@ -61,3 +61,6 @@ For each part the first scenario written shows a token changing what is served t
 - [X] T017 (browser check) Every library list item carries `pendingMediaDrafts`, counted in one grouped read per list
   (`countPending`, mock and Postgres under the contract), and the list takes `mediaDrafts=pending|none` like `audio`;
   `library_list_assets` follows; OpenAPI, `docs/mcp-tools.md`, PRD R-58, DEVSPEC 14, TESTSPEC.
+- [X] T018 (merge of `develop`, #118) The audit entry of a media draft's accept or discard names the asset as well as
+  the draft (`addStoredRecords`), so the asset's history shows who accepted or discarded its file; a refused discard
+  adds none. Scenarios in `library.media-drafts.api.feature`; DEVSPEC 14, TESTSPEC.

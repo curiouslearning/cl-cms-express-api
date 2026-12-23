@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { currentUser, EDITOR_ROLES, hasRole, requireRole, requireSession } from '@/shared/auth/auth';
 import { sendFile } from '@/shared/http/media-types';
+import { addStoredRecords } from '@/shared/http/stored';
 import type { MediaDraftsService } from './library.media-drafts.service';
 import type { LibraryReadService } from './library.read.service';
 import type { SnapshotsService } from './library.snapshots.service';
@@ -19,12 +20,17 @@ export function createLibraryRouter(read: LibraryReadService, snapshots: Snapsho
     sendFile(res, await mediaDrafts.file(draftParamsSchema.parse(req.params).draftId));
   });
 
+  // The audit entry (#118) names the asset as well as the draft, so the asset's history shows who accepted or discarded.
   router.post('/media-drafts/:draftId/accept', sessionOnly, editorOnly, async (req, res) => {
-    res.json(await mediaDrafts.accept(draftParamsSchema.parse(req.params).draftId, currentUser(req)));
+    const draft = await mediaDrafts.accept(draftParamsSchema.parse(req.params).draftId, currentUser(req));
+    addStoredRecords(res, [draft.assetId]);
+    res.json(draft);
   });
 
   router.post('/media-drafts/:draftId/discard', sessionOnly, editorOnly, async (req, res) => {
-    res.json(await mediaDrafts.discard(draftParamsSchema.parse(req.params).draftId, currentUser(req)));
+    const draft = await mediaDrafts.discard(draftParamsSchema.parse(req.params).draftId, currentUser(req));
+    addStoredRecords(res, [draft.assetId]);
+    res.json(draft);
   });
 
   router.get('/summary', async (req, res) => {

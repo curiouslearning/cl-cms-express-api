@@ -33,7 +33,7 @@ Feature: A token's picture or recording is a draft, through the API (Git Issue #
     Then the response status should be 200
     And the response body should be the uploaded bytes
 
-  Scenario: An editor with a session accepts it: the public URL serves the draft's file
+  Scenario: An editor with a session accepts it: the public URL serves the draft's file; the audit entry names the draft and the asset
     Given I use a bearer "edit" token owned by "editor@curiouslearning.org"
     When I PUT a "audio/mpeg" file of 2000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
     And I remember the response field "id" as "draft"
@@ -43,6 +43,7 @@ Feature: A token's picture or recording is a draft, through the API (Git Issue #
     Then the response status should be 200
     And the response field "status" should equal "accepted"
     And the response field "reviewedBy" should equal "editor@curiouslearning.org"
+    And the audit log should hold one change "POST /api/library/media-drafts/{draftId}/accept" whose records include "{{draft}}", "10000000-0000-4000-8000-000000000001"
     When I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" without credentials
     Then the response body should be the uploaded bytes
     And the response header "ETag" should differ from the remembered "served"
@@ -50,8 +51,9 @@ Feature: A token's picture or recording is a draft, through the API (Git Issue #
     Then the response field "mediaDrafts" should be a list of 0 items
     When I POST "/api/library/media-drafts/{{draft}}/discard"
     Then the response status should be 409
+    And the audit log should hold no change "POST /api/library/media-drafts/{draftId}/discard"
 
-  Scenario: An editor discards a token's picture; the grapheme keeps its own
+  Scenario: An editor discards a token's picture; the grapheme keeps its own; the audit entry names the draft and the grapheme
     Given I use a bearer "edit" token owned by "editor@curiouslearning.org"
     When I PUT a "image/png" file of 500 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000002/image"
     Then the response status should be 202
@@ -63,6 +65,7 @@ Feature: A token's picture or recording is a draft, through the API (Git Issue #
     When I POST "/api/library/media-drafts/{{draft}}/discard"
     Then the response status should be 200
     And the response field "status" should equal "discarded"
+    And the audit log should hold one change "POST /api/library/media-drafts/{draftId}/discard" whose records include "{{draft}}", "10000000-0000-4000-8000-000000000002"
     When I GET the file "/api/public/graphemes/10000000-0000-4000-8000-000000000002/image" without credentials
     Then the response status should be 404
 
