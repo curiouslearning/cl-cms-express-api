@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import express, { type Express, type RequestHandler, type Router } from 'express';
 import { activityLibraryModule } from '@/features/activity-library';
-import { auditLogModule } from '@/features/audit-log';
+import { auditLogModule, recordChanges, toolChangeRecorder, type AuditChangeRecorder } from '@/features/audit-log';
 import { homeModule } from '@/features/home';
 import {
   appsAdminTools,
@@ -47,6 +47,7 @@ import {
   libraryModule,
   libraryReferenceProjector,
   libraryTools,
+  matchReferencesByKey,
   PUBLIC_SENTENCE_AUDIO_PATH,
   PUBLIC_SYLLABLE_AUDIO_PATH,
   type LibraryAssetRecord,
@@ -250,6 +251,13 @@ export interface Mount {
   nulCheck?: boolean;
 }
 
+/**
+ * Git Issue #118: the mounts whose writes are audit entries (`change`), recorded once per request in front of the
+ * router. Public mounts change no content (sign-in, OAuth, previews), and the token mount is MCP, whose write tools the
+ * registry records one by one (`onWrite`). audit-log.coverage.feature checks every documented write against this.
+ */
+export const recordsChanges = (access: Access): boolean => access === 'signed-in' || access === 'session';
+
 /** Whether `path` is `prefix` or under it; routing ignores case, so this does too. */
 const isUnder = (path: string, prefix: string): boolean => {
   const lower = path.toLowerCase();
@@ -293,6 +301,10 @@ export interface Cms {
   sessionRenewal: RequestHandler;
   /** Who stored user ids stand for, removed users included (spec 037-user-ids): the port CLT-180 and CLT-187 wire. */
   usersById: UsersById;
+  /** Git Issue #118: the audit log's `change` port, which `createAppWithCms` puts in front of the mounts that record changes. */
+  changes: AuditChangeRecorder;
+  /** A person's user id by email, removed people included: the audit log keeps it instead of their email (#118 review). */
+  userIdOf: (email: string) => Promise<string | undefined>;
 }
 
 type Projector<T extends { type: string; id: string }, P> = (languageCode: string, refs: readonly T[], base: string) => Promise<Map<string, P>>;
@@ -364,6 +376,9 @@ export function buildCms({
     mcpTokenActive: tokenVerifier.isActive,
     publicApiBase,
   });
+  // Git Issue #63: the audit log; its `record` port is given to the features whose actions it records, and its change
+  // port (#118) to the REST mounts (`createAppWithCms`) and to the MCP registry, for every other write.
+  const auditLog = auditLogModule({ repository: repos.auditLog, logger });
   const mcp = createMcpRegistry({
     // A raw MCP token, or an OAuth access token of the Claude connector standing for one (spec 025). Only this
     // resolver knows the delegated tokens: the REST bearer strategy above keeps refusing them.
@@ -373,6 +388,7 @@ export function buildCms({
       delegated: { prefix: OAUTH_ACCESS_PREFIX, tokenIdOf: mcpOAuth.accessTokenOwner },
     }),
     logger,
+    onWrite: toolChangeRecorder(auditLog.changes),
   });
   const sessionRouters = session.routers(auth);
 
@@ -491,6 +507,8 @@ export function buildCms({
     // Spec 040: only initialized engines can hold a gameplay data schema.
     engineExists: async (slug) => (await repos.engines.findBySlug(slug)) !== undefined,
     projectReferences: referenceProjector(phonics.projectReferences, library.projectReferences),
+    // Git Issue #55: a language version's references, matched by library key; sounds through phonics' rows.
+    matchReferences: matchReferencesByKey(repos.library, { ofGraphemes: (graphemeIds) => repos.phonics.listSounds(graphemeIds) }),
     publicApiBase,
   });
   // CLT-158: the gameplay data tools, on the services the REST routes use (PIN P9), with the read limit (PIN P2).
@@ -527,8 +545,6 @@ export function buildCms({
     words: phonics.templateWords,
     sentences: library.templateSentences,
   });
-  // Git Issue #63: the audit log; its `record` port is given to the features whose actions it records.
-  const auditLog = auditLogModule({ repository: repos.auditLog, logger });
   // #121: manifests, per language lists of games with a pinned version of each part.
   const manifestSlots = (langCodes: readonly string[]) =>
     loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes);
@@ -878,7 +894,15 @@ export function buildCms({
       cacheControl: 'no-cache',
     },
   ];
-  return { mounts, auth, mcp, sessionRenewal: session.renewal, usersById: userDirectory.usersById };
+  return {
+    mounts,
+    auth,
+    mcp,
+    sessionRenewal: session.renewal,
+    usersById: userDirectory.usersById,
+    changes: auditLog.changes,
+    userIdOf: async (email) => (await repos.users.findByEmail(email))?.id,
+  };
 }
 
 /**
@@ -1044,7 +1068,9 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
     }
     const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit, ...(jsonInflate === undefined ? {} : { inflate: jsonInflate }) })];
     const textCheck = nulCheck ? [nulGuard] : [];
-    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals, trustedOrigin), ...beforeBody, ...bodyParser, ...textCheck, router);
+    // After the guards (it needs the caller), before the body: a change answered 2xx is recorded before its answer (#118).
+    const changeLog = recordsChanges(access) ? [recordChanges({ changes: cms.changes, mountPath: path, userIdOf: cms.userIdOf })] : [];
+    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals, trustedOrigin), ...changeLog, ...beforeBody, ...bodyParser, ...textCheck, router);
   }
 
   app.use(notFoundHandler);

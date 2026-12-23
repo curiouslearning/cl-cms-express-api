@@ -21,7 +21,7 @@ stage. Requirements context: R-01, R-04, R-05, R-38, R-56.
 `upload` token no longer uploads), **R-18** (uploads need an editor role), **R-15** and **R-38** (the library media
 tools write drafts and never remove served media; no MCP tool activates a schema version), **R-22**/**R-23** (only a
 person signed in activates a schema version), **R-56** (schema activation by a token is no longer open). New
-**R-57** (a token's change to library media is a draft a signed-in editor accepts or discards).
+**R-58** (a token's change to library media is a draft a signed-in editor accepts or discards).
 
 ## Decisions by the product owner (George, 22 Dec 2026), verbatim
 
@@ -186,7 +186,7 @@ reads `accepted` with who and when. Discard another: it reads `discarded`, the p
 
 ### Key Entities
 
-- **Media draft** (new `library_media_drafts`, migration `0042_library-media-drafts`): id, asset id and type, field
+- **Media draft** (new `library_media_drafts`, migration `0043_library-media-drafts`): id, asset id and type, field
   (`image`|`audio`), sound id (a grapheme's recording), language, the draft file's key, type, fingerprint and size,
   `status` (`pending`, `superseded`, `discarded`, `accepted`), who wrote it and when, who reviewed it and when, `seq`.
   A unique partial index allows one pending draft per `slot` (asset, field, sound).
@@ -237,7 +237,7 @@ reads `accepted` with who and when. Discard another: it reads `discarded`, the p
 
 - Q: Migration number? → A: `0042_library-media-drafts`, the next free after develop's 0041. #118 and #55 may take
   0042 too; whichever merges later is renumbered (named in `drizzle/`, `docs/migrations.md`, `rollback.db.feature`,
-  `scripts.db.feature`, DEVSPEC 33, TESTSPEC 34).
+  `scripts.db.feature`, DEVSPEC 33, TESTSPEC 34). At the merge of `develop` (#118 took `0042_audit-log-changes`) it became `0043_library-media-drafts`, SQL unchanged; #55 added no migration.
 - Q: Where do drafts live, with phonics owning graphemes and words? → A: in the library feature, which owns the
   library media tools and the registry; phonics and the text assets reach it through a port wired in `src/app.ts`, and
   accept applies each kind's file through a target port in one unit of work, as the bulk import does.

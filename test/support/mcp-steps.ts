@@ -8,6 +8,7 @@ import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import { MOCK_USER_HEADER, MOCK_USER_IDS, MOCK_USERS } from '@/features/users';
 import { storedLanguageManifest } from './language-manifest';
+import { NOT_RECORDED_TOOLS, RECORDED_WHEN_STORED_TOOLS } from '@/features/audit-log';
 import { SAMPLE_UPLOADS, WRITE_SAMPLES } from './mcp-write-samples';
 import { eventually, testDatabase } from './database';
 import { as, createTestContext, featurePath, OWN_POOL_APPLICATION_NAME, type TestContext, type TestContextOptions } from './test-app';
@@ -624,6 +625,16 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
       expect({ tool: name, ids: ids.length > 0 || subjects.length > 0 }).toEqual({ tool: name, ids: true });
     }
   });
+  then("each write tool that stores something left one change entry naming it and the token's owner, and the check-only tools none (Git Issue #118)", async () => {
+    const rows = (await ctx.repositories.auditLog.findPage({ kind: 'change', limit: 200, offset: 0 })).rows;
+    const counts = sampleResults.map(({ tool: name }) => ({ tool: name, entries: rows.filter((row) => row.operation === name).length }));
+    // The samples of the tools that store only sometimes are dry runs (apps.write.mcp.feature checks a stored one).
+    expect(counts).toEqual(sampleResults.map(({ tool: name }) => ({ tool: name, entries: name in NOT_RECORDED_TOOLS || name in RECORDED_WHEN_STORED_TOOLS ? 0 : 1 })));
+    for (const row of rows) {
+      expect(row).toMatchObject({ via: 'mcp', actorEmail: tool?.user.email, actorUserId: tool?.user.id, path: null, status: null });
+      expect(row.records.length).toBeGreaterThan(0);
+    }
+  });
   then('no log line contains the token or an uploaded file', () => {
     const raw = headers?.replace('Bearer ', '') ?? '';
     for (const secret of [raw, ...SAMPLE_UPLOADS]) expect(ctx.logs.filter((l) => l.includes(secret))).toEqual([]);
@@ -727,6 +738,16 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the result is an error "(.*)"$/, (code: string) => {
     expect(result).toMatchObject({ isError: true, code });
+  });
+
+  // Git Issue #118: the `change` entries of one tool; records may name remembered ids.
+  then(/^the audit log should hold (no|one) change "([^"]*)"(?: whose records include (.*))?$/, async (count: string, operation: string, ids: string | undefined) => {
+    const rows = (await ctx.repositories.auditLog.findPage({ kind: 'change', limit: 200, offset: 0 })).rows.filter((row) => row.operation === operation);
+    expect(rows).toHaveLength(count === 'no' ? 0 : 1);
+    if (ids !== undefined) {
+      const expected = [...ids.matchAll(/"([^"]*)"/g)].map((match) => fill(match[1] ?? ''));
+      expect(rows[0]?.records).toEqual(expect.arrayContaining(expected));
+    }
   });
 
   then('the result is not an error', () => {

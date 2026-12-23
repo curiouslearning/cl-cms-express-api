@@ -1,4 +1,4 @@
-Feature: Media drafts: a token's picture or recording waits for a person (Git Issue #83, R-57)
+Feature: Media drafts: a token's picture or recording waits for a person (Git Issue #83, R-58)
   A picture or recording written with a token is a media draft: its file is stored under the asset's `drafts/` folder,
   which no row points at, so nothing serves it. A person signed in with a session accepts it (in one unit the draft is
   marked accepted, the asset's row points at the draft's file and its registry entry follows; then the file served

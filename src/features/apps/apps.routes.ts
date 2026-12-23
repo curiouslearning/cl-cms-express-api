@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { ADMIN_ROLES, currentUser, EDITOR_ROLES, requireRole, requireSession } from '@/shared/auth/auth';
 import { publicBaseOf } from '@/shared/http/public-base';
+import { addStoredRecords, markNothingStored } from '@/shared/http/stored';
 import type { SchemaProposalsService } from './apps.proposals.service';
 import type { SchemaVersionsService } from './apps.schema-versions.service';
 import type { AppsService } from './apps.service';
@@ -12,6 +13,7 @@ import {
   contentVersionParamsSchema,
   createAppSchema,
   createContentSchema,
+  createLanguageVersionSchema,
   dismissProposalQuerySchema,
   idParamsSchema,
   importSchemaSchema,
@@ -165,6 +167,22 @@ export function createAppsRouter(
     const { id, contentId } = contentParamsSchema.parse(req.params);
     const { schemaRevision, draft } = contentDetailQuerySchema.parse(req.query);
     res.json(await service.getContent(id, contentId, base(req), schemaRevision, { draft }));
+  });
+
+  // Git Issue #55: another language's version, filled from its library; stored as a draft only when nothing is missing.
+  router.post('/:id/contents/:contentId/language-version', editorOnly, async (req, res) => {
+    const { id, contentId } = contentParamsSchema.parse(req.params);
+    const input = createLanguageVersionSchema.parse(req.body);
+    const result = await service.createLanguageVersion(id, contentId, input, currentUser(req), base(req));
+    if (result.content === null) {
+      markNothingStored(res);
+      res.json(result);
+      return;
+    }
+    if (result.content.version !== null) addStoredRecords(res, [result.content.version.id]);
+    // A proposed document is read only as its draft (Git Issue #120), so its address asks for the draft.
+    const url = `${req.baseUrl}/${id}/contents/${result.content.id}`;
+    res.status(201).location(result.content.proposed ? `${url}?draft=true&schemaRevision=${String(result.schemaRevision)}` : url).json(result);
   });
 
   router.get('/:id/contents/:contentId/versions', async (req, res) => {

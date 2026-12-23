@@ -31,7 +31,7 @@ TypeScript 5 (strict), Node 22, Express 5, Zod, Drizzle on PostgreSQL 16, Jest +
 
 ## Design
 
-### Data (`library.schema.ts`, migration `0042_library-media-drafts`)
+### Data (`library.schema.ts`, migration `0043_library-media-drafts`)
 
 `library_media_drafts`: `id`, `asset_id`, `asset_type` (`grapheme` | `word` | `syllable` | `sentence`), `field`
 (`image` | `audio`), `sound_id?`, `slot` (`<asset>:<field>[:<sound>]`), `language_code`, `object_key`,
@@ -104,7 +104,7 @@ src/features/library/
 src/features/phonics/ phonics.media.ts, phonics.routes.ts, phonics.batch.ts, phonics.repository*.ts, index.ts
 src/features/apps/ apps.routes.ts, apps.schema-versions.service.ts, mcp/apps.admin-tools.ts
 src/features/content-items/content-items.routes.ts
-drizzle/0042_library-media-drafts.sql, drizzle/down/0042_library-media-drafts.sql, drizzle/meta/*
+drizzle/0043_library-media-drafts.sql, drizzle/down/0043_library-media-drafts.sql, drizzle/meta/*
 docs/openapi.yaml, docs/mcp-tools.md, docs/migrations.md, docs/specs/{PRD,DEVSPEC,TESTSPEC}.md, docs/specs/changes/83-*.md
 ```
 

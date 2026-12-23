@@ -17,10 +17,11 @@ const INPUTS: Record<string, Record<string, unknown>> = {
   app_contents_delete: { appId: APP, contentId: CONTENT },
   app_contents_prepare_version: { appId: APP, contentId: CONTENT, schemaRevision: 1 },
   app_contents_resolve: { appId: APP, contentId: CONTENT },
+  app_contents_copy_to_language: { appId: APP, contentId: CONTENT, language: 'fr' },
 };
 
 /** What every recorded method answers: enough of a document for any handler. */
-const ANSWER = { id: CONTENT, data: { title: 'Guard' }, version: { id: '70000000-0000-4000-8000-000000000001' } };
+const ANSWER = { id: CONTENT, data: { title: 'Guard' }, version: { id: '70000000-0000-4000-8000-000000000001' }, content: null };
 
 /** A service whose every method is recorded under `calls` and answers `ANSWER`. */
 const recording = (calls: string[]): unknown =>

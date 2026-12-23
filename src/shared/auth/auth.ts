@@ -24,6 +24,8 @@ export interface CurrentUser {
   email: string;
   role: Role;
   credential: Credential;
+  /** A bearer token's id (never its value), for the audit log (#118); sessions and the test header have none. */
+  tokenId?: string;
   /** Set by the session strategy; bearer tokens and the test header have none. */
   profile?: UserProfile;
 }

@@ -1,10 +1,10 @@
 import { sql } from 'drizzle-orm';
 import { bigserial, check, index, integer, json, pgTable, text } from 'drizzle-orm/pg-core';
 import { instant } from '@/shared/db/columns';
-import type { AuditKind, AuditManifestRef, AuditOutcome, AuditReason } from './audit-log.types';
+import type { AuditKind, AuditManifestRef, AuditOutcome, AuditReason, AuditVia } from './audit-log.types';
 
 /**
- * The audit log (Git Issue #63): one row per Publish, rollback, promote or demote, append-only (no route or repository
+ * The audit log (Git Issue #63): one row per Publish, rollback, promote, demote or other change (#118), append-only (no route or repository
  * method updates or deletes a row). No foreign keys.
  */
 export const auditEntriesTable = pgTable(
@@ -28,12 +28,21 @@ export const auditEntriesTable = pgTable(
     manifests: json('manifests').$type<AuditManifestRef[]>().notNull(),
     /** Failed only: the code and message the caller got. */
     reason: json('reason').$type<AuditReason>(),
+    /** `change` entries (#118): how, what and which records; null (records empty) for the other kinds. */
+    via: text('via').$type<AuditVia>(),
+    operation: text('operation'),
+    path: text('path'),
+    status: integer('status'),
+    records: text('records').array().notNull().default(sql`'{}'::text[]`),
+    tokenId: text('token_id'),
     /** Insertion order, for ties in the list order. */
     seq: bigserial('seq', { mode: 'number' }).notNull(),
   },
   (table) => [
-    check('audit_entries_kind_check', sql`${table.kind} in ('publish', 'rollback', 'promote', 'demote')`),
+    check('audit_entries_kind_check', sql`${table.kind} in ('publish', 'rollback', 'promote', 'demote', 'change')`),
     check('audit_entries_outcome_check', sql`${table.outcome} in ('succeeded', 'failed', 'refused')`),
     index('audit_entries_at').on(table.at),
+    // A record's history (`?record=`, #118).
+    index('audit_entries_records').using('gin', table.records),
   ],
 );

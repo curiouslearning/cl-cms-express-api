@@ -459,12 +459,42 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
         languages: ['es'],
         manifests: [],
         reason: row['outcome'] === 'failed' ? { code: 'MISSING_FILES', message: 'A file is missing' } : null,
+        // #118: a `change` row names its operation and records (a session's change of `/api/words/<first record>`).
+        ...(row['kind'] === 'change'
+          ? {
+              via: 'session' as const,
+              operation: row['operation'] ?? '',
+              path: `/api/words/${(row['records'] ?? '').split(', ')[0] ?? ''}`,
+              status: 200,
+              records: (row['records'] ?? '').split(', '),
+              tokenId: null,
+            }
+          : { via: null, operation: null, path: null, status: null, records: [], tokenId: null }),
       });
     }
   });
 
   given('the audit store refuses every write', () => {
     ctx.repositories.auditLog.append = () => Promise.reject(new Error('the audit store failed on purpose'));
+  });
+
+  // Git Issue #118: the `change` entries of one operation (or tool); records may name remembered ids.
+  then(/^the audit log should hold (no|one) change "([^"]*)"(?: whose records include (.*))?$/, async (count: string, operation: string, ids: string | undefined) => {
+    const rows = (await ctx.repositories.auditLog.findPage({ kind: 'change', limit: 200, offset: 0 })).rows.filter((row) => row.operation === operation);
+    expect(rows).toHaveLength(count === 'no' ? 0 : 1);
+    if (ids !== undefined) {
+      const expected = [...ids.matchAll(/"([^"]*)"/g)].map((match) => fill(match[1] ?? ''));
+      expect(rows[0]?.records).toEqual(expect.arrayContaining(expected));
+    }
+  });
+
+  // Git Issue #118 review: a change to a person names them by user id; their email is not kept.
+  then(/^every change entry should name "(.*)" by their user id$/, async (email: string) => {
+    const user = await ctx.repositories.users.findByEmail(email);
+    expect(user).toBeDefined();
+    const rows = (await ctx.repositories.auditLog.findPage({ kind: 'change', limit: 50, offset: 0 })).rows;
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.map((row) => row.records)).toEqual(rows.map(() => [user?.id]));
   });
 
   given('the audit store never answers', () => {

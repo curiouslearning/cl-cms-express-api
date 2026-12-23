@@ -1,4 +1,4 @@
-Feature: A token's picture or recording is a draft, through the API (Git Issue #83, R-57)
+Feature: A token's picture or recording is a draft, through the API (Git Issue #83, R-58)
   A grapheme picture, a grapheme sound's recording, or a word's, syllable's or sentence's recording sent with a bearer
   token is a media draft (202): the public URL keeps serving the asset's own file. A person signed in to the CMS with
   a session and an editor role accepts it (the public URL then serves it) or discards it. A token never removes a

@@ -40,7 +40,7 @@ For each part the first scenario written shows a token changing what is served t
 ## Phase 4: Living documents (fragments in `docs/specs/changes/`)
 
 - [X] T008 DEVSPEC: 6.3, 6.3.1, 6.4, 8.2, 13, 14, 16.1, 19, 28.5, 33; fragment `83-devspec.md`.
-- [X] T009 PRD: R-04, R-05, R-15, R-18, R-22, R-23, R-38, R-56, new R-57, the roles table and the traceability rows;
+- [X] T009 PRD: R-04, R-05, R-15, R-18, R-22, R-23, R-38, R-56, new R-58, the roles table and the traceability rows;
   fragment `83-prd.md`.
 - [X] T010 TESTSPEC: the new feature files' rows and the changed suites; fragment `83-testspec.md`.
 - [X] T011 Fix found by the branch's `npm run test:db`: `rollback.db.feature`'s failing-migration scenario counts the 43 migrations (0042 added one).
@@ -60,4 +60,4 @@ For each part the first scenario written shows a token changing what is served t
   asset (or sound) a person deleted meanwhile (404); the accept-against-upload race is noted in DEVSPEC 14.
 - [X] T017 (browser check) Every library list item carries `pendingMediaDrafts`, counted in one grouped read per list
   (`countPending`, mock and Postgres under the contract), and the list takes `mediaDrafts=pending|none` like `audio`;
-  `library_list_assets` follows; OpenAPI, `docs/mcp-tools.md`, PRD R-57, DEVSPEC 14, TESTSPEC.
+  `library_list_assets` follows; OpenAPI, `docs/mcp-tools.md`, PRD R-58, DEVSPEC 14, TESTSPEC.

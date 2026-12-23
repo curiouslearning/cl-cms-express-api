@@ -217,9 +217,9 @@ the read tool `developer_spec_get` (below); MCP resources are not built yet (a r
 
 ## Tools
 
-There are 68 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
-30 of them (28 `read`, 2 `upload`); an `edit` token of a user adds the 28 `edit` tools (58); an admin's `edit` token
-adds the 10 `admin` tools (all 68). How a game reaches learners since #121: an upload stores a version; a language's
+There are 69 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
+30 of them (28 `read`, 2 `upload`); an `edit` token of a user adds the 29 `edit` tools (59); an admin's `edit` token
+adds the 10 `admin` tools (all 69). How a game reaches learners since #121: an upload stores a version; a language's
 **language manifest** pins one version of each part of each of its games; the next Publish, which a person starts in
 the CMS, ships what the language manifests pin. So an upload ships only once a pin moves to it (see "Manifests").
 
@@ -935,6 +935,29 @@ draft like any token's write. A token adopts nothing: a document stored before v
 the previous release edited, is re-resolved from its stored document into the draft, and stays served as it is. A
 document with a live version but none for that revision is `CONFLICT`, pointing to `app_contents_prepare_version`. Returns the
 document without `data`; `version` is the new version.
+
+### `app_contents_copy_to_language`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ appId, contentId, language, name?, schemaRevision?, dryRun?, choices? }`: `POST .../language-version` (Git
+Issue #55). Copies the source document's live version for the revision (the active one by default) and fills each
+reference with the target language's item of the same library key (`fr.word.cat` for `en.word.cat`; a sound: the
+target sound of the same-key letter and phoneme), or with the item `choices` names for that source item
+(`{ type, sourceId, targetId }`, for every reference to it). When a reference cannot be filled, nothing is stored:
+`missing` lists each one (`path`, `type`, `sourceId`, `label`: the source item's text) and `missingByType` counts them
+per kind. A key with a collision suffix (`-2`, `-3`, …) on either side, or a slug several target items share, is never
+matched by itself: `needsChoice` lists the reference with its `candidates` (`id`, `label`), and only a choice fills it.
+`matched` lists every filled reference (`path`, `type`, `sourceId`, `targetId`, `label`, `targetLabel`, `chosen`) so
+each pairing can be checked, and `pendingDraft` names the target document's draft waiting for review, which storing
+replaces (`supersededDraftId` in the stored answer). When everything is filled and `dryRun` is not true, the filled document is checked like any save
+(`VALIDATION` with REST's details, for example a choice of another language's item) and stored as a pending draft
+(`source: "generated"`) of the target language's document named `name` (default the source's), or of a new proposed
+document. The result is a draft for every caller; only a person signed in to the CMS accepts it. The target language
+must differ from the source's (`VALIDATION`); a source without a live version for the revision is `CONFLICT`. Returns
+`{ sourceContentId, sourceVersionId, langCode, name, schemaRevision, schemaVersion, references, filled, missing,
+missingByType, ready, dryRun, content }`, `content` being the document without `data` (null when nothing was stored).
 
 ### Schema apps: admin tools
 

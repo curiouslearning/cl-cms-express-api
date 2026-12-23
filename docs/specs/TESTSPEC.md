@@ -1,10 +1,10 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.48 (Git Issue #120) · **Last updated:** 2026-12-22
-**Trace targets:** PRD v0.28 · DEVSPEC v0.44 · UISPEC v0.1
+**Status:** v0.50 (Git Issue #118) · **Last updated:** 2026-12-23
+**Trace targets:** PRD v0.30 · DEVSPEC v0.46 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
-how to run them, which requirement (R-01 to R-56, defined in the PRD) each test group checks, which checks are done by
+how to run them, which requirement (R-01 to R-58, defined in the PRD) each test group checks, which checks are done by
 hand, and what counts as passing. It introduces no behaviour: behaviour is in the DEVSPEC, requirements in the PRD.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the tests or the app, except where a
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 301 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3438, of which 471 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 330 `*.steps.ts`: 284 run in `npm test`, 160 run in `npm run test:db` (some run in both) |
+| Feature files | 306 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3503, of which 477 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 335 `*.steps.ts`: 289 run in `npm test`, 162 run in `npm run test:db` (some run in both) |
 | MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -280,19 +280,20 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `phonics.template.service.feature` | 3 | test | R-08 |
 | `phonics.usages.api.feature` | 7 | test, db | R-12, R-24 |
 
-## 13. Language library (R-10 to R-15, R-47 to R-49) · 368 scenarios [auto]
+## 13. Language library (R-10 to R-15, R-47 to R-49, R-57, R-58) · 382 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `library.adapters.service.feature` | 8 | test | R-10, R-38 |
 | `library.api.feature` | 2 | test, db | R-10, R-13 |
-| `library.audio.mcp.feature` | 11 (2 outlines) | test, db | R-11, R-38, R-57 (a token's recording is a draft until an editor accepts it; a served one is not removed, Git Issue #83) |
+| `library.audio.mcp.feature` | 11 (2 outlines) | test, db | R-11, R-38, R-58 (a token's recording is a draft until an editor accepts it; a served one is not removed, Git Issue #83) |
 | `library.detail.api.feature` | 5 | test, db | R-13 |
-| `library.image.mcp.feature` | 5 (2 outlines) | test, db | R-11, R-38, R-57 (a token's picture is a draft, Git Issue #83) |
+| `library.image.mcp.feature` | 5 (2 outlines) | test, db | R-11, R-38, R-58 (a token's picture is a draft, Git Issue #83) |
 | `library.keys.service.feature` | 5 (2 outlines) | test | R-10 |
-| `library.media-drafts.api.feature` | 9 (2 outlines) | test, db | R-05, R-57 (a token's PUT answers 202 and serves nothing new; the lists count each item's waiting drafts and filter on them; accept and discard session-only for editors; the draft's file; a token's removal of a served file refused; Git Issue #83) |
-| `library.media-drafts.repository.feature` | 6 | test, db | R-57 (one pending draft per slot, a newer one supersedes; review; delete with the asset; the pending drafts of a language counted per asset) |
-| `library.media-drafts.service.feature` | 12 (2 outlines) | test | R-57 (propose, supersede, accept in one unit after checking the asset and the file again, discard, forget; no orphaned file or unreachable draft) |
+| `library.media-drafts.api.feature` | 9 (2 outlines) | test, db | R-05, R-58 (a token's PUT answers 202 and serves nothing new; the lists count each item's waiting drafts and filter on them; accept and discard session-only for editors; the draft's file; a token's removal of a served file refused; Git Issue #83) |
+| `library.media-drafts.repository.feature` | 6 | test, db | R-58 (one pending draft per slot, a newer one supersedes; review; delete with the asset; the pending drafts of a language counted per asset) |
+| `library.media-drafts.service.feature` | 12 (2 outlines) | test | R-58 (propose, supersede, accept in one unit after checking the asset and the file again, discard, forget; no orphaned file or unreachable draft) |
+| `library.match.service.feature` | 14 (1 outline) | test | R-57 (a reference matched in another language by library key, a sound by its letter and phoneme, missing ones labelled with one pair of slashes around a phoneme, each language's registry and sounds read once; the review: both texts of a pairing, a collision suffix on either side or a slug several target items share needing a choice with its candidates, a choice taken as given; Git Issue #55) |
 | `library.module.service.feature` | 2 | test | R-38 |
 | `library.projection.service.feature` | 6 | test | R-24, R-12 (syllable and sentence projections and the mock lock, Git Issue #114) |
 | `library.public-audio.api.feature` | 6 (2 outlines) | test, db | R-11 (public syllable and sentence audio, Git Issue #114) |
@@ -401,7 +402,7 @@ Promote and demote are the old publish model (R-35).
 | `activity-library.api.feature` | 11 (2 outlines) | test, db | R-21 |
 | `activity-library.service.feature` | 20 (1 outline) | test | R-21 |
 
-## 18. Schema apps and gameplay data (R-22 to R-25, R-56) · 485 scenarios [auto]
+## 18. Schema apps and gameplay data (R-22 to R-25, R-56, R-57) · 509 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -413,13 +414,15 @@ Promote and demote are the old publish model (R-35).
 | `apps.content-versions.api.feature` | 27 (2 outlines) | test, db | R-24, R-25 |
 | `apps.content-versions.service.feature` | 4 (1 outline) | test | R-24, R-25 |
 | `apps.definition.service.feature` | 20 (4 outlines) | test | R-23 |
-| `apps.drafts.api.feature` | 8 (2 outlines) | test, db | R-05, R-56 (accept and discard: session only, editors; `?draft=true`; a token's delete of a served document; a proposed document through REST; Git Issue #120) |
+| `apps.drafts.api.feature` | 8 (2 outlines) | test, db | R-05, R-56 (accept and discard: session only, editors; `?draft=true`; a token's delete of a served document; a proposed document through REST; Git Issue #120; a draft summary's `source`, Git Issue #55) |
 | `apps.drafts.service.feature` | 20 | test | R-24, R-25, R-56 (a token's writes are pending drafts and adopt nothing; proposed documents; accept checks again; discard; the views; Git Issue #120) |
 | `apps.engine-link.api.feature` | 12 (2 outlines) | test, db | R-22 |
 | `apps.ftm-public-schema.service.feature` | 3 | test | R-23 |
 | `apps.guardrails.service.feature` | 9 | test | R-23 |
 | `apps.import.service.feature` | 10 (3 outlines) | test | R-23 |
 | `apps.json-schema.service.feature` | 13 (2 outlines) | test | R-24 |
+| `apps.language-version.api.feature` | 5 (1 outline) | test, db | R-24, R-56, R-57 (the route: what is missing, 201 with a proposed document's `Location` asking for its draft (read back, 200) and a generated pending draft the public URL does not serve, a dry run with choices, editors only, 400 and 404; Git Issue #55) |
+| `apps.language-version.service.feature` | 17 (1 outline) | test | R-56, R-57 (the rules: filled, missing and counted per type, choices, dry run, the target document or a proposed one, a draft for a person too, refusals; the review: every pairing listed, a reference needing a choice listed with its candidates and resolved by one, the target's draft waiting for review named and the superseded one given, a generated draft's summary with its source; Git Issue #55) |
 | `apps.large.mcp.feature` | 3 | test, db | R-24, R-38 |
 | `apps.mcp.feature` | 22 (11 outlines) | test, db | R-22, R-24, R-38 |
 | `apps.mirror.api.feature` | 2 | test, db | R-23, R-44 |
@@ -441,7 +444,7 @@ Promote and demote are the old publish model (R-35).
 | `apps.tools.guard.service.feature` | 1 | test | R-38 (the editors' tools never reach the admin methods) |
 | `apps.update.service.feature` | 4 | test | R-22, R-23 (the app PATCH with `schema` writes both or neither, Git Issue #71) |
 | `apps.versioning.service.feature` | 17 (6 outlines) | test | R-23 |
-| `apps.write.mcp.feature` | 25 (8 outlines) | test, db | R-24, R-38, R-56 |
+| `apps.write.mcp.feature` | 27 (8 outlines) | test, db | R-24, R-38, R-56, R-57 |
 
 `apps.ftm-public-schema.service.feature` compares against fixture copies of ftm-cms's schema files in
 `__tests__/fixtures/`, not against the ftm-cms repository itself. App schema URLs are answered by the stub schema
@@ -582,7 +585,7 @@ back to revision 1 again records revision 4; the publish scenario asserts "Publi
 | `publishing.repository.feature` | 6 (1 outline) | test, db | R-37 |
 | `publishing.service.feature` | 6 | test | R-37 |
 
-## 27. MCP server (R-02, R-38) · 123 scenarios [auto]
+## 27. MCP server (R-02, R-38) · 125 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -590,7 +593,7 @@ back to revision 1 again records revision 4; the publish scenario asserts "Publi
 | `mcp.authorization.mcp.feature` | 7 (1 outline) | test, db | R-02, R-04, R-38 |
 | `mcp.contract.feature` | 13 | test | R-38 |
 | `mcp.dependencies.feature` | 3 (1 outline) | test | R-38 |
-| `mcp.errors.service.feature` | 32 (3 outlines) | test | R-38, R-41 |
+| `mcp.errors.service.feature` | 34 (3 outlines) | test | R-38, R-41 |
 | `mcp.guard.api.feature` | 7 (1 outline) | test, db | R-04, R-38 |
 | `mcp.http.api.feature` | 20 (3 outlines) | test, db | R-04, R-38 |
 | `mcp.ratelimit.api.feature` | 16 (1 outline) | test, db | R-38 |
@@ -602,7 +605,7 @@ back to revision 1 again records revision 4; the publish scenario asserts "Publi
 `mcp.wiring.mcp.feature` also shows a tool's input holding U+0000 refused as `VALIDATION` before the tool runs, with
 nothing stored (`languages_create`, Git Issue #149).
 
-`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (68) and a scenario
+`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (69) and a scenario
 tagged `@tool:<name>`, and the reverse; no tool may promote, demote, publish, upload a pack, reload a schema or activate a schema version (Git Issue #83), and
 only `admin` tools write schema apps (Git Issue #113). The `admin` level (an `edit` token whose owner is an admin)
 is checked in `mcp.registry.service` (who sees what), `mcp.errors.service` (an admin tool is `FORBIDDEN` to a user's
@@ -663,7 +666,7 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 | `error-handling.service.feature` | 15 | test | R-41 |
 | `logging.api.feature` | 13 (7 outlines) | test, db | R-45 |
 | `logging.db.feature` | 1 | db | R-45 |
-| `logging.service.feature` | 19 (10 outlines) | test | R-45 |
+| `logging.service.feature` | 20 (11 outlines) | test | R-45 (an MCP tool name kept readable in the `tool` field, Git Issue #55) |
 | `media-types.service.feature` | 2 (2 outlines) | test | R-11 |
 | `multipart.service.feature` | 7 | test | R-11, R-18, R-41 |
 | `nul.api.feature` | 6 | test, db | R-41 |
@@ -722,7 +725,7 @@ active there may be unread, and the documented local setup must use containers o
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 306 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 307 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -746,7 +749,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
-| `rollback.db.feature` | 49 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-57 (the down of 0042, Git Issue #83) |
+| `rollback.db.feature` | 51 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-58 (the down of 0043, Git Issue #83) |
 | `rollback.service.feature` | 11 (3 outlines) | test, db | R-44 |
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
@@ -926,11 +929,11 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
 | R-36 | §25 `manifests.*` |
 | R-37 | §26 `publishing.*` |
-| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (68 tools; the admin tools in `apps.admin.mcp` and `requirements.write.mcp`); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
+| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (69 tools; the admin tools in `apps.admin.mcp` and `requirements.write.mcp`); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature; U+0000 refused (Git Issue #149): `nul.service`, `nul.api`, `mcp.wiring.mcp`, `mcp-oauth.api` |
-| R-42 | Partly: per-feature scenarios that check who and when fields (uploads, snapshots, overrides, activations, revisions, requirements versions, user removal); the audit log of Publish and rollback in §47 (R-54). No test that every write is logged (Git Issue #118) |
+| R-42 | Partly: per-feature scenarios that check who and when fields (uploads, snapshots, overrides, activations, revisions, requirements versions, user removal); the audit log in §47 (R-54); every REST write and MCP write tool recorded or listed with its reason, `audit-log.changes.api` and `audit-log.coverage` in §47 and the every-write-tool scenario of `mcp.authorization.mcp` (§27) (Git Issue #118). The `*_by` fields' move to user ids is not built |
 | R-43 | Not automated |
 | R-44 | §34 migrations, rollback, scripts, client, start-up (with the manifests change-over, `startup.db`); §46 `game-manifests.adopt.service`; `repositories.*`, `data-source.service`; `apps.mirror.api`, `apps.startup.api`, `languages.defaults.db` |
 | R-45 | §30 health; §31 CORS, the `Origin` check (`origin.api`), security headers, logging (database errors without values: `logging.service`, `logging.db`, Git Issue #149), rate limits; §32 config; §35 container, shutdown, CI scripts, workflows; CI jobs (section 5). The deploy itself: cl-cms-infra-tofu, not this repo |
@@ -942,9 +945,10 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-51 | §45 `home.api` (through HTTP, on mocks and on Postgres: access, the seeded summary, after a publish, UI text, a running publish, a retired language), `home.service` (every count, row and table rule with fakes, the preview's error). The Home page itself: web repo |
 | R-52 | §46 `game-manifests.repository` (mock and Postgres), `.service`, `.adopt.service`, `.api`, `.mcp`; §11 `languages.api` and `languages.service` (a new language's manifest, a deleted language's manifests); §34 `startup.db`, `rollback.db` (the down of 0036) |
 | R-53 | §46 `game-manifests.view.service`, `.service`, `.api`; §21 `language-apps.assemble.service` (`assembleManifestApps`) |
-| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `audit-log.states.api` (promote and demote, #122); `rollback.db` (0038) |
+| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `audit-log.states.api` (promote and demote, #122); `audit-log.changes.api` and `audit-log.coverage` (change entries, #118); `rollback.db` (0038, 0042) |
 | R-56 | §18 `apps.drafts.service` (the rules), `apps.drafts.api` (the routes, session only), `apps.repository` (the drafts table and proposed documents on the mock and on Postgres), `apps.write.mcp` (the tools' writes are drafts); `rollback.db` (0040) |
-| R-57 | §13 `library.media-drafts.service` (the rules), `library.media-drafts.repository` (the table on the mock and on Postgres), `library.media-drafts.api` (the routes, session only), `library.audio.mcp` and `library.image.mcp` (the tools' writes are drafts); `rollback.db` (0042) |
+| R-58 | §13 `library.media-drafts.service` (the rules), `library.media-drafts.repository` (the table on the mock and on Postgres), `library.media-drafts.api` (the routes, session only), `library.audio.mcp` and `library.image.mcp` (the tools' writes are drafts); `rollback.db` (0042) |
+| R-57 | §13 `library.match.service` (the match by library key), §18 `apps.language-version.service` (the rules), `apps.language-version.api` (the route), `apps.write.mcp` (the tool `app_contents_copy_to_language`) |
 
 ## 40. Checks done by hand [manual]
 
@@ -1359,18 +1363,20 @@ open for several apps, none for no apps, other errors thrown), `startup.db` and 
 #121: 84 scenarios (73 here, 11 in other sections), 10 of them by the review of pull request #130; none removed. Checked by hand later: SC-007 (speed on a copy of real data,
 before `develop` goes into `main`).
 
-## 47. Audit log (R-54) · 32 scenarios [auto]
+## 47. Audit log (R-54) · 55 scenarios [auto]
 
 Git Issue #63, `specs/063-publish-audit-log`. Placed after section 46 because sections are never renumbered; the
 change log stays last.
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `src/features/audit-log/__tests__/audit-log.repository.feature` | 4 | test, db | R-54 |
-| `src/features/audit-log/__tests__/audit-log.service.feature` | 4 | test | R-54 |
-| `src/features/audit-log/__tests__/audit-log.api.feature` | 9 (4 outlines) | test, db | R-02, R-41, R-54 |
+| `src/features/audit-log/__tests__/audit-log.repository.feature` | 6 | test, db | R-54 |
+| `src/features/audit-log/__tests__/audit-log.service.feature` | 9 (1 outline) | test | R-54 |
+| `src/features/audit-log/__tests__/audit-log.api.feature` | 12 (4 outlines) | test, db | R-02, R-41, R-54 |
 | `src/features/audit-log/__tests__/audit-log.publish.api.feature` | 11 | test, db | R-05, R-34, R-54 |
 | `src/features/audit-log/__tests__/audit-log.states.api.feature` | 4 | test, db | R-54, R-55 |
+| `src/features/audit-log/__tests__/audit-log.changes.api.feature` | 11 (1 outline) | test, db | R-42, R-54 (every REST change is an entry; Git Issue #118) |
+| `src/features/audit-log/__tests__/audit-log.coverage.feature` | 2 | test | R-42, R-54 (every documented write and write tool recorded or listed; Git Issue #118) |
 
 Checks: the repository contract on the mock and on Postgres (an entry reads back whole; newest first, ties the
 later-stored first; paging; kind and time-range filters with `from` inclusive and `to` exclusive; a repeated id keeps
@@ -1388,7 +1394,36 @@ and one scenario (a rollback to a revision that did not publish is logged as fai
 rollback of 0038 need the flag). The promote and move back wiring (Git Issue #122, `audit-log.states.api`): a
 promote (who, the language, the manifest and its version), a move back (`demote`) and a promote refused by the
 cross-check (`refused`, `CROSS_CHECK_FAILED`) each leave one entry, and a Publish of a promoted language manifest
-leaves one publish and one promote entry, nothing for its move to Production. Tests added by #63: the scenarios of the four files here, one in `revisions.service.feature` (§24) and one in `rollback.db.feature` (§34); none removed.
+leaves one publish and one promote entry, nothing for its move to Production (the scenarios read one kind at a time,
+as the Background's manifest writes are `change` entries). Tests added by #63: the scenarios of the four files here, one in `revisions.service.feature` (§24) and one in `rollback.db.feature` (§34); none removed.
+
+Change entries (Git Issue #118, `specs/118-audit-log-every-change`): the repository reads a `change` entry back whole
+and filters by record; the service stores a change with the same tries and error-log fallback, lists entries with
+`change` (null for the other kinds), and records an MCP write via `mcp` unless the tool is check-only or touched
+nothing; over HTTP an admin narrows the log to one record and to `kind=change`, and an empty `record` is 400.
+`audit-log.changes.api` drives probe routes behind the real guards: a 200, a 204 with every path parameter as a
+record, a 201 naming the `Location` id, a session-only mount, and a bearer token (`via: bearer`, its owner, no token
+text) are recorded; a read, a 400, a 500, an unmatched route, a public mount, a signed-out request and a listed check
+(`POST /api/manifests/validation`) are not. `audit-log.coverage` fails when a documented write on a mount that records
+nothing is not in `NOT_RECORDED`, or a listed operation or tool does not exist or gives no reason. Elsewhere:
+`mcp.authorization.mcp.feature` (§27) checks that each write tool's sample call leaves one entry naming it and its
+owner, none for the check-only tools; `mcp.errors.service.feature` (§27) two scenarios of the registry's `onWrite`
+(told of a successful write with its ids, before the answer; not told of errors, refusals, invalid input or reads);
+`rollback.db.feature` (§34) one scenario (a change entry makes the rollback of 0042 need the flag). After review: a path
+mounted twice and a real `PUT /api/languages/{code}/apps/order` (three mounts) are one entry each; a store that never
+answers gives up after 2 s a try and the entry reaches the error log; a person created, changed and removed through
+`/api/users` is named by user id, the path as the contract writes it, and no other email is in the log; a bearer
+change and an MCP write name the token's id (and the repository reads a bearer change back whole); a `Location` that
+cannot be decoded is recorded without that id; a handler that answers and then throws, while a slow store holds the
+answer, sends its answer once and leaves one entry. After the merge-up with #55: `apps.language-version.api` checks that a
+call with a missing reference and a dry run leave no entry and a stored draft one entry naming the source document, the
+new document and its draft; `apps.write.mcp` checks the same for `app_contents_copy_to_language` (a new dry-run
+scenario); `audit-log.coverage` checks the lists of writes recorded only when they store something; the every-write-tool
+scenario expects no entry for that tool's dry-run sample. Tests added by #118: the two files above (13 scenarios), one
+scenario in `apps.write.mcp`, 2
+scenarios in `audit-log.repository`, 5 in `audit-log.service`, 3 in `audit-log.api` (and one more row of its
+malformed-query outline), 2 in `mcp.errors.service`, 1 in `rollback.db`, and one step in the every-write-tool
+scenario; none removed.
 
 ## 44. Change log
 
@@ -1529,3 +1564,6 @@ leaves one publish and one promote entry, nothing for its move to Production. Te
 - 2026-12-22 — George Dzavashvili — Schema from an uploaded game, review (Git Issue #119): section 15's `content-items.uploads.api.feature` keeps one scenario for the upload's schema wiring and drops the 2 that repeated the outcomes `apps.proposals.service.feature` and `content-items.package.service.feature` prove (2 scenarios removed, with the broken-schema ZIP fixture).
 - 2026-12-22 — George Dzavashvili — AI pre-fill lands as a draft (Git Issue #120): section 18 adds the rows of `apps.drafts.service` (the rules, a token adopting nothing and proposed documents among them) and `apps.drafts.api` (the routes, session only, and a proposed document end to end), cites R-56 on them and on `apps.repository` (the drafts table and proposed documents on the mock and on Postgres) and `apps.write.mcp` (the tools' writes are drafts, a create is a proposed document, read with `draft`), and says what each proves; section 34's rollback scenarios know migration `0041_content-drafts`, and a new one shows a written draft makes its rollback need the flag; the R-25 row names `apps.drafts.service`, a new R-56 row lists its tests, and the introduction counts R-01 to R-56.
 - 2026-12-22 — George Dzavashvili — AI pre-fill lands as a draft, second review (Git Issue #120): section 18 says `apps.repository` also proves a proposed document refused on accept once a person's document took its name and deleted with its app, and that the name and count rules of proposed documents are proved there only, the service feature's copies removed (two scenarios added, one removed).
+- 2026-12-22 — George Dzavashvili — Create a language version from the library (Git Issue #55, R-57): section 13 adds `library.match.service.feature`, section 18 adds `apps.language-version.service.feature` and `apps.language-version.api.feature` and one scenario to `apps.write.mcp.feature` (the tool `app_contents_copy_to_language`), and section 39 maps R-57 to them.
+- 2026-12-22 — George Dzavashvili — The review of Git Issue #55: 13 scenarios added and none removed; section 13's `library.match.service.feature` has 14 (pairings, the collision-suffix rule, a phoneme's slashes, one read of the sounds), section 18's `apps.language-version.service.feature` 17 (pairings, a choice needed and given, the pending draft named and superseded, a generated draft's source) with `apps.language-version.api.feature` (a proposed document's Location) and `apps.drafts.api.feature` (a draft summary's source) changed, and section 31's `logging.service.feature` 20 (an MCP tool name kept readable).
+- 2026-12-23 — George Dzavashvili — Audit log of every change (Git Issue #118): section 47 adds `audit-log.changes.api.feature` and `audit-log.coverage.feature` and describes the change-entry scenarios of the repository, service and API files; section 27's `mcp.errors.service` gains two `onWrite` scenarios and the every-write-tool scenario checks one entry per storing tool; section 34's `rollback.db` gains the 0042 flag scenario; the R-42 and R-54 rows name them; after review, section 47 adds the one-entry-per-request, hung-store, people-by-user-id, token-id and timing-edge scenarios. After the merge-up with #55, section 47 describes the language-version audit checks in `apps.language-version.api`, `apps.write.mcp` and `audit-log.coverage`.
