@@ -309,7 +309,7 @@ Feature: Rolling migrations back on Postgres (spec 016)
     When I roll back to "0043_library-media-drafts" with that folder
     Then it should be refused with exit code 1 and "rolling back 0090_probe failed, so nothing was changed"
     And the schema should equal the remembered schema
-    And the tracking table should hold 45 rows
+    And the tracking table should hold 46 rows
 
   Scenario: A database migrated by a newer image is refused, and its status head is unknown
     Given a migrations folder with an extra migration "0090_probe" whose down works

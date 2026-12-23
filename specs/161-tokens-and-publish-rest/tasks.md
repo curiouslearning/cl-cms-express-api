@@ -64,3 +64,5 @@ For each part the first scenario written shows a token changing what is served t
 - [X] T018 (merge of `develop`, #118) The audit entry of a media draft's accept or discard names the asset as well as
   the draft (`addStoredRecords`), so the asset's history shows who accepted or discarded its file; a refused discard
   adds none. Scenarios in `library.media-drafts.api.feature`; DEVSPEC 14, TESTSPEC.
+- [X] T019 Fix found by the merge's `npm run test:db`: `rollback.db.feature`'s failing-down scenario counts 46
+  tracking rows (44 migrations and its two probes), not develop's 45.
