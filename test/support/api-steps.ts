@@ -478,6 +478,16 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     ctx.repositories.auditLog.append = () => Promise.reject(new Error('the audit store failed on purpose'));
   });
 
+  // Git Issue #118: the `change` entries of one operation (or tool); records may name remembered ids.
+  then(/^the audit log should hold (no|one) change "([^"]*)"(?: whose records include (.*))?$/, async (count: string, operation: string, ids: string | undefined) => {
+    const rows = (await ctx.repositories.auditLog.findPage({ kind: 'change', limit: 200, offset: 0 })).rows.filter((row) => row.operation === operation);
+    expect(rows).toHaveLength(count === 'no' ? 0 : 1);
+    if (ids !== undefined) {
+      const expected = [...ids.matchAll(/"([^"]*)"/g)].map((match) => fill(match[1] ?? ''));
+      expect(rows[0]?.records).toEqual(expect.arrayContaining(expected));
+    }
+  });
+
   // Git Issue #118 review: a change to a person names them by user id; their email is not kept.
   then(/^every change entry should name "(.*)" by their user id$/, async (email: string) => {
     const user = await ctx.repositories.users.findByEmail(email);

@@ -288,7 +288,11 @@ export function appsTools({ apps, versions, maxResultBytes, maxDocumentBytes }: 
             ...(choices === undefined ? {} : { choices }),
           };
           const result = await refused(apps.createLanguageVersion(appId, contentId, input, ctx.user, ctx.publicBase), CONTENT_IDS);
-          if (result.content !== null) touch(ctx, appId, result.content.id);
+          if (result.content === null) ctx.nothingStored?.();
+          else {
+            touch(ctx, appId, result.content.id);
+            if (result.content.version !== null) ctx.touched([result.content.version.id], 'draftId');
+          }
           return { ...result, content: result.content === null ? null : written(result.content) };
         },
       }),

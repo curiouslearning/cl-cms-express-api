@@ -2654,6 +2654,15 @@ so a new route or tool is recorded without feature code.
   nothing. A path mounted more than once (`/api/languages`, three mounts) is wrapped by the first mount only
   (`res.locals`), so a request is one entry. While the answer is held, a second answer (a handler that answered and
   then threw, and the error handler's 500) is dropped and nothing changes the held status or headers.
+- **Stored only sometimes** (merge-up with #55): a write listed in `RECORDED_WHEN_STORED` (`POST
+  /api/apps/{id}/contents/{contentId}/language-version`) or `RECORDED_WHEN_STORED_TOOLS` (`app_contents_copy_to_language`)
+  is not recorded when its handler marks that nothing was stored (`markNothingStored(res)` from
+  `src/shared/http/stored.ts`, or the tool context's `nothingStored()`, which reaches `onWrite` as `nothingStored`): a
+  dry run, or references missing or needing a choice (200). A stored draft (201) is one entry whose records also hold
+  the new document and its draft (`addStoredRecords(res, ids)`; the tool reports `draftId`). The mark counts only for a
+  listed write, so another write that sets it is still recorded; `audit-log.coverage.feature` checks every listed
+  operation is a documented write on a recording mount and every listed tool a registered write tool, each with its
+  reason.
 - **People**: for `POST /api/users`, `PATCH` and `DELETE /api/users/{email}` (`BY_EMAIL`) the entry keeps the
   contract's path (`/api/users/{email}`) and the person's user id as the record (`Cms.userIdOf`; users keep their id,
   spec 037), never another person's email; a failed lookup keeps no record.

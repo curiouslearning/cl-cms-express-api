@@ -53,6 +53,8 @@ export interface ToolContext {
    * any other name throws (a programming error).
    */
   touched: (ids: readonly string[], as?: TouchedField) => void;
+  /** A write that stored nothing this time says so (a dry run), for the audit log (Git Issue #118). */
+  nothingStored?: () => void;
 }
 
 /**
@@ -146,6 +148,8 @@ export interface McpWrite {
   tokenId: string;
   /** Asset ids first, then each named subject's ids, in the order recorded. */
   ids: readonly string[];
+  /** The handler said it stored nothing this time (`ctx.nothingStored`). */
+  nothingStored: boolean;
 }
 
 export interface McpRegistryDeps {
@@ -174,6 +178,7 @@ export function mayCall(ctx: Pick<ToolContext, 'permission' | 'role' | 'ownerRol
 interface Touched {
   assetIds: Set<string>;
   subjects: Map<TouchedField, Set<string>>;
+  nothingStored?: boolean;
 }
 
 /** Records `ids` under `as` (asset ids when absent); throws for a field name the write line cannot carry. */
@@ -251,6 +256,8 @@ export function createMcpRegistry({ resolvePrincipal, logger, onWrite }: McpRegi
       const output = await tool.handler({ ...ctx, touched: (ids, as) => {
         record(touched, ids, as);
         ctx.touched(ids, as);
+      }, nothingStored: () => {
+        touched.nothingStored = true;
       } }, parsed.data);
       // A handler's result is checked against its declared shape: a mismatch is a server bug, and fields the schema
       // does not declare (an internal column) never reach the client.
@@ -310,7 +317,7 @@ export function createMcpRegistry({ resolvePrincipal, logger, onWrite }: McpRegi
         logWrite(entry.tool, ctx, touched, result.isError !== true);
         if (result.isError !== true && onWrite) {
           const ids = [...touched.assetIds, ...[...touched.subjects.values()].flatMap((set) => [...set])];
-          await onWrite({ tool: entry.tool.name, user: ctx.user, tokenId: ctx.tokenId, ids: [...new Set(ids)] });
+          await onWrite({ tool: entry.tool.name, user: ctx.user, tokenId: ctx.tokenId, ids: [...new Set(ids)], nothingStored: touched.nothingStored === true });
         }
       }
       return result;

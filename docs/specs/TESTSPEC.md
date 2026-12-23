@@ -1401,7 +1401,12 @@ answers gives up after 2 s a try and the entry reaches the error log; a person c
 `/api/users` is named by user id, the path as the contract writes it, and no other email is in the log; a bearer
 change and an MCP write name the token's id (and the repository reads a bearer change back whole); a `Location` that
 cannot be decoded is recorded without that id; a handler that answers and then throws, while a slow store holds the
-answer, sends its answer once and leaves one entry. Tests added by #118: the two files above (13 scenarios), 2
+answer, sends its answer once and leaves one entry. After the merge-up with #55: `apps.language-version.api` checks that a
+call with a missing reference and a dry run leave no entry and a stored draft one entry naming the source document, the
+new document and its draft; `apps.write.mcp` checks the same for `app_contents_copy_to_language` (a new dry-run
+scenario); `audit-log.coverage` checks the lists of writes recorded only when they store something; the every-write-tool
+scenario expects no entry for that tool's dry-run sample. Tests added by #118: the two files above (13 scenarios), one
+scenario in `apps.write.mcp`, 2
 scenarios in `audit-log.repository`, 5 in `audit-log.service`, 3 in `audit-log.api` (and one more row of its
 malformed-query outline), 2 in `mcp.errors.service`, 1 in `rollback.db`, and one step in the every-write-tool
 scenario; none removed.

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { errorFields, type Logger } from '@/shared/http/logging';
-import { NOT_RECORDED_TOOLS } from './audit-log.coverage';
+import { NOT_RECORDED_TOOLS, RECORDED_WHEN_STORED_TOOLS } from './audit-log.coverage';
 import type { AuditEntryFilter, AuditEntryRecord, AuditLogRepository } from './audit-log.repository';
 import type { AuditActor, AuditChange, AuditEntry, AuditEntryList, AuditKind, AuditManifestRef, AuditOutcome, AuditReason } from './audit-log.types';
 
@@ -153,6 +153,8 @@ export interface AuditToolWrite {
   /** The calling token's id (never its value). */
   tokenId: string;
   ids: readonly string[];
+  /** The tool said it stored nothing this time; honoured for `RECORDED_WHEN_STORED_TOOLS` only. */
+  nothingStored?: boolean;
 }
 
 /**
@@ -162,7 +164,8 @@ export interface AuditToolWrite {
  */
 export const toolChangeRecorder =
   (changes: AuditChangeRecorder, now: () => Date = () => new Date()) =>
-  async ({ tool, user, tokenId, ids }: AuditToolWrite): Promise<void> => {
+  async ({ tool, user, tokenId, ids, nothingStored = false }: AuditToolWrite): Promise<void> => {
     if (tool in NOT_RECORDED_TOOLS || ids.length === 0) return;
+    if (tool in RECORDED_WHEN_STORED_TOOLS && nothingStored) return;
     await changes.recordChange({ at: now(), actor: { userId: user.id, email: user.email }, via: 'mcp', operation: tool, path: null, records: [...ids], status: null, tokenId });
   };

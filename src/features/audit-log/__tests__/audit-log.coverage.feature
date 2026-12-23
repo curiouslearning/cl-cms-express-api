@@ -8,8 +8,10 @@ Feature: Every documented write is recorded in the audit log, or listed with why
     Then every documented write on a mount that records nothing should be listed as not recorded
     And every operation listed as not recorded should be a documented write
     And every operation listed as not recorded should say why
+    And every operation listed as recorded only when it stores something should be a documented write on a mount that records changes, and say why
 
   Scenario: Every MCP tool listed as not recorded is a registered write tool, and says why
     Given the registered MCP tools
     Then every tool listed as not recorded should be a registered write tool
     And every tool listed as not recorded should say why
+    And every tool listed as recorded only when it stores something should be a registered write tool, and say why

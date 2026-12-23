@@ -79,3 +79,12 @@ full run.
 - [X] T018 `docs/specs/TESTSPEC.md`: the review's scenarios; fragment `118-testspec.md`.
 - [X] T019 `docs/specs/PRD.md`: R-54's change entries name the token by its id, keep a person's user id rather than
   their email, are one per request, and each try is limited; fragment `118-prd.md`.
+
+## Phase 7: Merge-up with develop (#55)
+
+- [X] T020 A write that stored nothing is not a change. `POST …/language-version` and `app_contents_copy_to_language`
+  answer a dry run and a call with references missing or needing a choice without storing anything: their handlers
+  mark it (`markNothingStored`, `ctx.nothingStored`), and the audit log honours the mark for the writes listed in
+  `RECORDED_WHEN_STORED` / `RECORDED_WHEN_STORED_TOOLS` with their reasons. A stored draft is one entry naming the
+  source document, the new document and its draft. Scenarios in `apps.language-version.api`, `apps.write.mcp` and
+  `audit-log.coverage`; DEVSPEC 40.3 and TESTSPEC section 47 through the fragments.

@@ -36,6 +36,20 @@ export const NOT_RECORDED_TOOLS: Readonly<Record<string, string>> = {
 };
 
 /**
+ * Writes that store something only sometimes (Git Issue #118, merge-up with #55): an answer whose handler marks that
+ * nothing was stored (`markNothingStored`, an MCP tool's `ctx.nothingStored`) is not recorded; every other answer is.
+ */
+export const RECORDED_WHEN_STORED: Readonly<Record<string, string>> = {
+  'POST /api/apps/{id}/contents/{contentId}/language-version':
+    'a dry run, and a call with references missing or needing a choice, answer 200 and store nothing; a stored draft answers 201',
+};
+
+/** The MCP write tools that store something only sometimes, as `RECORDED_WHEN_STORED`. */
+export const RECORDED_WHEN_STORED_TOOLS: Readonly<Record<string, string>> = {
+  app_contents_copy_to_language: 'a dry run, and a call with references missing or needing a choice, store nothing',
+};
+
+/**
  * Operations whose ids are people's emails (Git Issue #118 review): their entries keep the person's user id as the
  * record and the path as the contract writes it (`/api/users/{email}`), never another person's email.
  */

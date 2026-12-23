@@ -1,6 +1,7 @@
 import type { Request, RequestHandler, Response } from 'express';
 import { findCurrentUser } from '@/shared/auth/auth';
-import { BY_EMAIL, contractOperation, NOT_RECORDED } from './audit-log.coverage';
+import { nothingWasStored, storedRecords } from '@/shared/http/stored';
+import { BY_EMAIL, contractOperation, NOT_RECORDED, RECORDED_WHEN_STORED } from './audit-log.coverage';
 import type { AuditChangeInput, AuditChangeRecorder } from './audit-log.service';
 
 const WRITE_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -40,6 +41,7 @@ function changeOf(req: Request, res: Response, mountPath: string, now: () => Dat
   if (typeof routePath !== 'string') return undefined;
   const operation = contractOperation(req.method, mountPath, routePath);
   if (operation in NOT_RECORDED) return undefined;
+  if (operation in RECORDED_WHEN_STORED && nothingWasStored(res)) return undefined;
   const user = findCurrentUser(req);
   if (user === undefined) return undefined;
   // Express 5 gives a wildcard parameter as its segments.
@@ -50,7 +52,7 @@ function changeOf(req: Request, res: Response, mountPath: string, now: () => Dat
     via: user.credential,
     operation,
     path: (req.originalUrl.split('?')[0] ?? '').slice(0, MAX_PATH),
-    records: [...new Set([...params, ...createdId(res)])],
+    records: [...new Set([...params, ...createdId(res), ...storedRecords(res)])],
     status: res.statusCode,
     tokenId: user.tokenId ?? null,
   };

@@ -6,7 +6,7 @@ import { parse } from 'yaml';
 import { featurePath } from '@test/support/test-app';
 import { buildCms, recordsChanges, type Access } from '@/app';
 import { createMockRepositories } from '@/shared/data/repositories';
-import { contractOperation, NOT_RECORDED, NOT_RECORDED_TOOLS } from '../audit-log.coverage';
+import { contractOperation, NOT_RECORDED, NOT_RECORDED_TOOLS, RECORDED_WHEN_STORED, RECORDED_WHEN_STORED_TOOLS } from '../audit-log.coverage';
 
 const WRITE_METHODS = ['post', 'put', 'patch', 'delete'] as const;
 
@@ -62,6 +62,14 @@ const steps: StepDefinitions = ({ given, then, and }) => {
     expect(Object.entries(NOT_RECORDED).filter(([, reason]) => reason.trim().length < 10)).toEqual([]);
   });
 
+  // Git Issue #118 (merge-up with #55): a write that stores only sometimes is decided, documented and recorded otherwise.
+  and('every operation listed as recorded only when it stores something should be a documented write on a mount that records changes, and say why', () => {
+    const entries = Object.entries(RECORDED_WHEN_STORED);
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries.filter(([operation]) => !documented.includes(operation) || !recordsChanges(accessOf.get(operation) ?? 'public'))).toEqual([]);
+    expect(entries.filter(([, reason]) => reason.trim().length < 10)).toEqual([]);
+  });
+
   // The other half (each write tool's sample call leaves one entry, unless listed) is mcp.authorization.mcp.feature.
   given('the registered MCP tools', () => {
     writeTools = buildCms({ repositories: createMockRepositories(), authProvider: 'mock' })
@@ -77,6 +85,12 @@ const steps: StepDefinitions = ({ given, then, and }) => {
 
   and('every tool listed as not recorded should say why', () => {
     expect(Object.entries(NOT_RECORDED_TOOLS).filter(([, reason]) => reason.trim().length < 10)).toEqual([]);
+  });
+
+  and('every tool listed as recorded only when it stores something should be a registered write tool, and say why', () => {
+    const entries = Object.entries(RECORDED_WHEN_STORED_TOOLS);
+    expect(entries.length).toBeGreaterThan(0);
+    expect(entries.filter(([tool, reason]) => !writeTools.includes(tool) || reason.trim().length < 10)).toEqual([]);
   });
 };
 

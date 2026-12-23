@@ -58,6 +58,7 @@ Feature: Create a language version of a document from the library, through the A
     And the response field "missing" should equal [ { "path": "/syllables/1", "type": "syllable", "sourceId": "{{ba}}", "label": "ba" } ]
     And the response field "missingByType" should equal { "grapheme": 0, "word": 0, "sound": 0, "syllable": 1, "sentence": 0 }
     And the response field "content" should equal null
+    And the audit log should hold no change "POST /api/apps/{id}/contents/{contentId}/language-version"
     When I GET "/api/apps/{{game}}/contents?lang=fr&proposed=true"
     Then the response should be a list of 0 items
 
@@ -80,6 +81,8 @@ Feature: Create a language version of a document from the library, through the A
     And the response field "content.version.source" should equal "generated"
     And the response field "content.data.syllables" should equal [ { "type": "syllable", "id": "{{frka}}" }, { "type": "syllable", "id": "{{frba}}" } ]
     And I remember the response field "content.id" as "french"
+    And I remember the response field "content.version.id" as "draft"
+    And the audit log should hold one change "POST /api/apps/{id}/contents/{contentId}/language-version" whose records include "{{level}}", "{{french}}", "{{draft}}"
     When I GET "/api/apps/{{game}}/contents/{{french}}?draft=true&schemaRevision=1"
     Then the response status should be 200
     And the response field "proposed" should equal true
@@ -96,6 +99,7 @@ Feature: Create a language version of a document from the library, through the A
     And the response field "ready" should equal true
     And the response field "dryRun" should equal true
     And the response field "content" should equal null
+    And the audit log should hold no change "POST /api/apps/{id}/contents/{contentId}/language-version"
 
   Scenario: A contributor may not create a language version
     Given I am signed in as a contributor

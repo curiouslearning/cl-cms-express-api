@@ -22,4 +22,4 @@ export type { AuditActor, AuditEntry, AuditEntryList } from './audit-log.types';
 export { createAuditLogService, NOT_RECORDED_MESSAGE, RECORD_ATTEMPTS, toolChangeRecorder } from './audit-log.service';
 export type { AuditChangeInput, AuditChangeRecorder, AuditToolWrite, AuditEntryInput, AuditLogService, AuditRecorder } from './audit-log.service';
 export { recordChanges } from './audit-log.changes';
-export { NOT_RECORDED, NOT_RECORDED_TOOLS } from './audit-log.coverage';
+export { NOT_RECORDED, NOT_RECORDED_TOOLS, RECORDED_WHEN_STORED, RECORDED_WHEN_STORED_TOOLS } from './audit-log.coverage';
