@@ -2,7 +2,7 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { featurePath } from '@test/support/test-app';
 import type { AuditLogRepository } from '../audit-log.repository';
 import { createMockAuditLogRepository } from '../audit-log.repository.mock';
-import { createAuditLogService, type AuditEntryInput, type AuditLogService } from '../audit-log.service';
+import { createAuditLogService, toolChangeRecorder, type AuditEntryInput, type AuditLogService } from '../audit-log.service';
 import type { AuditKind } from '../audit-log.types';
 
 const EDITOR = { userId: 'b1000000-0000-4000-8000-000000000002', email: 'editor@curiouslearning.org' };
@@ -28,6 +28,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let service: AuditLogService;
   let resolved: boolean;
   let waits: number[];
+  let hung: boolean;
+  let timeouts: number[];
 
   given(/^an audit log service whose next id is "(.*)"$/, (id: string) => {
     base = createMockAuditLogRepository();
@@ -37,11 +39,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     errors = [];
     resolved = false;
     waits = [];
+    hung = false;
+    timeouts = [];
     service = createAuditLogService({
       repository: {
         ...base,
         append: (entry) => {
           asked += 1;
+          if (hung) return new Promise(() => undefined);
           if (asked <= failures) return Promise.reject(new Error('the database went away'));
           return base.append(entry);
         },
@@ -52,7 +57,25 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         waits.push(ms);
         return Promise.resolve();
       },
+      // A try's time runs out at once while the store hangs, and never otherwise.
+      timeout: (ms) => {
+        timeouts.push(ms);
+        return hung ? Promise.resolve() : new Promise(() => undefined);
+      },
     });
+  });
+
+  and('the store never answers', () => {
+    hung = true;
+  });
+
+  and(/^each try should have been given (\d+) ms$/, (ms: string) => {
+    expect(timeouts).toEqual([Number(ms), Number(ms), Number(ms)]);
+  });
+
+  and(/^the error log should have "(.*)" for "(.*)" with the error "(.*)"$/, (msg: string, id: string, message: string) => {
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ msg, fields: { entry: { id }, err: { message } } });
   });
 
   and(/^the store fails (\d+) times?$/, (times: string) => {
@@ -82,6 +105,64 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     });
   });
 
+  when(/^the editor's change "(.*)" of "(.*)" through a session is recorded$/, async (operation: string, record: string) => {
+    await service.recordChange({
+      at: new Date('2026-12-22T09:00:00.000Z'),
+      actor: EDITOR,
+      via: 'session',
+      operation,
+      path: `/api/words/${record}`,
+      records: [record],
+      status: 200,
+      tokenId: null,
+    });
+    resolved = true;
+  });
+
+  and(/^the error log should have "(.*)" with the change "(.*)"$/, (msg: string, id: string) => {
+    expect(errors).toEqual([
+      {
+        msg,
+        fields: {
+          entry: {
+            id,
+            kind: 'change',
+            outcome: 'succeeded',
+            at: '2026-12-22T09:00:00.000Z',
+            actorUserId: EDITOR.userId,
+            actorEmail: EDITOR.email,
+            revision: null,
+            rollbackOf: null,
+            languages: [],
+            manifests: [],
+            reason: null,
+            via: 'session',
+            operation: 'PATCH /api/words/{id}',
+            path: '/api/words/w1',
+            status: 200,
+            records: ['w1'],
+            tokenId: null,
+          },
+          err: { name: 'Error', message: 'the database went away' },
+        },
+      },
+    ]);
+  });
+
+  when(/^the editor's MCP tool "(.*)" touching "(.*)" is recorded$/, async (tool: string, ids: string) => {
+    await toolChangeRecorder(service, () => new Date('2026-12-22T09:00:00.000Z'))({
+      tool,
+      user: { id: EDITOR.userId, email: EDITOR.email },
+      tokenId: 'token-1',
+      ids: ids === '' ? [] : ids.split(', '),
+    });
+  });
+
+  and(/^the stored change "(.*)" should be via "(.*)", the operation "(.*)", the records "(.*)", the token "(.*)", no path and no status$/, async (id: string, via: string, operation: string, records: string, tokenId: string) => {
+    const [row] = (await base.findPage({ limit: 50, offset: 0 })).rows;
+    expect(row).toMatchObject({ id, kind: 'change', outcome: 'succeeded', via, operation, records: records.split(', '), tokenId, path: null, status: null, actorUserId: EDITOR.userId });
+  });
+
   then('recording should have resolved', () => {
     expect(resolved).toBe(true);
   });
@@ -108,6 +189,12 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       languages: ['en', 'es'],
       manifests: publishOf4.manifests,
       reason: null,
+      via: null,
+      operation: null,
+      path: null,
+      status: null,
+      records: [],
+      tokenId: null,
     });
   });
 
@@ -136,6 +223,12 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
             languages: ['en', 'es'],
             manifests: publishOf4.manifests,
             reason: null,
+            via: null,
+            operation: null,
+            path: null,
+            status: null,
+            records: [],
+            tokenId: null,
           },
           err: { name: 'Error', message: 'the database went away' },
         },

@@ -57,7 +57,7 @@ const principalOf = async (
   return {
     tokenId: token.id,
     permission: token.permission,
-    user: { id: owner.id, email: owner.email, role: lowerRole(owner.role, TOKEN_ROLE[token.permission]), credential: 'bearer' },
+    user: { id: owner.id, email: owner.email, role: lowerRole(owner.role, TOKEN_ROLE[token.permission]), credential: 'bearer', tokenId: token.id },
     ownerRole: owner.role,
   };
 };

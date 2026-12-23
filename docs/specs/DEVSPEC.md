@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.45 (Git Issue #55) · **Last updated:** 2026-12-22
-**Trace targets:** PRD v0.29 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.49
+**Status:** v0.46 (Git Issue #118) · **Last updated:** 2026-12-23
+**Trace targets:** PRD v0.30 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.50
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -234,7 +234,8 @@ checks it stays in step with `env.ts` and `.env.example`.
    mounts (`/api/session`, the any-origin public reads, previews, OAuth) never renew, so their responses, which may be
    cached, never carry a `Set-Cookie` (Git Issue #70).
 10. Each mount: disabled mounts answer 404 before any guard; otherwise guards for its access level (for `signed-in`
-   and `session`: `requireAuth`, the `Origin` check of section 6.3, then `requireSession` for `session`), `beforeBody`
+   and `session`: `requireAuth`, the `Origin` check of section 6.3, then `requireSession` for `session`), for
+   `signed-in` and `session` the audit log's change handler (`recordChanges`, section 40.3, Git Issue #118), `beforeBody`
    handlers, its own JSON parser, the NUL check, then the router. The NUL check (`refuseNul` in
    `src/shared/http/nul.ts`, Git Issue #149) refuses U+0000, which Postgres text cannot hold, in the URL path (as
    `%00`), the query (keys and values) and the JSON body (every string and every key, at any depth) with `400
@@ -566,7 +567,7 @@ variable.
 | `game_manifests` | `id`, `purpose` (check `language`/`study`/`pilot`/`other`), `lang_code`, `name`, `description` default `''`, `version` default 1, `state` (check `development`/`qa`/`production`, default `production`, Git Issue #122), `created_at`, `created_by`, `updated_at`, `updated_by`, `seq` | Partial unique index on `lang_code` where `purpose = 'language'` (one language manifest per language); index on `lang_code`. No foreign keys (Git Issue #121, section 39) |
 | `game_manifest_entries` | `manifest_id`, `app_key`, `engine_slug`, `book_slug` default `''`, `position`, `engine_item_id?`, `core_item_id?`, `lang_item_id`, `title?`, `enabled` default true, `updated_at`, `updated_by` | PK (`manifest_id`, `app_key`); indexes on the three item columns (which manifests pin a version) |
 | `game_manifest_steps` | `name`, `done_at` | PK `name`. One row per one-time start-up step of the manifests that is done (39.4) |
-| `audit_entries` | `id` (PK), `kind` (`publish`/`rollback`/`promote`/`demote`), `outcome` (`succeeded`/`failed`/`refused`), `at`, `actor_user_id`, `actor_email`, `revision?`, `rollback_of?`, `languages` (json `string[]`), `manifests` (json `[{langCode, manifestId, version}]`), `reason?` (json `{code, message}`), `seq` | Append-only: no update, no delete; index on `at` (section 40, Git Issue #63) |
+| `audit_entries` | `id` (PK), `kind` (`publish`/`rollback`/`promote`/`demote`/`change`), `outcome` (`succeeded`/`failed`/`refused`), `at`, `actor_user_id`, `actor_email`, `revision?`, `rollback_of?`, `languages` (json `string[]`), `manifests` (json `[{langCode, manifestId, version}]`), `reason?` (json `{code, message}`), `via?` (`session`/`bearer`/`mcp`), `operation?`, `path?`, `status?`, `records` (`text[]`, default `'{}'`), `token_id?`, `seq` | Append-only: no update, no delete; index on `at`, GIN index `audit_entries_records` on `records`; the `change` columns are null (records empty) for the other kinds (section 40, Git Issues #63 and #118) |
 
 **Publishing**
 
@@ -1330,9 +1331,9 @@ resolved snapshot). An unresolved reference is never served. Anyone with the UUI
   accepting it is then 409 (the name is taken, nothing changes; the editor discards it); deleting its app deletes it
   and its drafts in the same transaction. The views add `drafts` (the pending ones, by revision, each with its `source`
   since Git Issue #55, so a client can say who wrote it) and `proposed` to a
-  document and `draftStatus`, `reviewedBy`, `reviewedAt` to a version; `?draft=true` reads the pending draft. Not
-  recorded in the audit log yet (section 40, Git Issue #118): `acceptDraft`, `discardDraft` and the draft-mode writes
-  are where it would plug in.
+  document and `draftStatus`, `reviewedBy`, `reviewedAt` to a version; `?draft=true` reads the pending draft. Accept,
+  discard and the draft-mode writes are `change` entries in the audit log like every other write (section 40.3, Git
+  Issue #118): REST through the mounts' change handler, MCP through the registry's `onWrite`.
 - **Language versions** (R-57, Git Issue #55, `createLanguageVersion`): the source must be a document of the app (a
   proposed document is 404), the target language must exist and differ from the source's (400). The source's live
   version for the revision (default active; none, or a legacy app: 409 `CONTENT_VERSION_MISSING`) is copied; each
@@ -1805,7 +1806,9 @@ Refuse U+0000 anywhere in the input (`VALIDATION`, "The input contains the NUL c
 hold", details as in section 7.2; the handler does not run; Git Issue #149), parse input with the tool's Zod schema
 (`VALIDATION` with `[{path, message}]`), run the handler, parse the output
 (undeclared fields stripped; mismatch is `INTERNAL`). Every non-read call logs `mcp tool write` with tool, token id,
-touched ids and outcome. Registration (`mcp.registry.ts`) refuses duplicate names, names not matching
+touched ids and outcome. A non-read call that succeeded is then reported to `McpRegistryDeps.onWrite` (`{ tool, user,
+tokenId, ids }`, the ids it touched), awaited before the tool answers; `buildCms` gives the audit log's `toolChangeRecorder`
+(section 40.3, Git Issue #118). Registration (`mcp.registry.ts`) refuses duplicate names, names not matching
 `^[a-z][a-z0-9_]{0,63}$`, wrong `readOnlyHint`, `<domain>_delete...` without `destructiveHint`, and schemas that do
 not convert to a top-level JSON object.
 
@@ -2043,8 +2046,11 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44, R-50)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 42 migrations exist, `0000_engines` to
-  `0041_content-drafts` (Git Issue #120: the new table `app_content_drafts`; `app_content_versions` is unchanged; its
+  <change>`; never edited once applied; never `drizzle-kit push`). 43 migrations exist, `0000_engines` to
+  `0042_audit-log-changes` (Git Issue #118: `audit_entries` gains `via`, `operation`, `path`, `status`, `records`
+  (`text[]`, default `'{}'`, a GIN index), `token_id` and the kind `change`; its down deletes the `change` entries, drops the columns
+  and restores the four-kind check, guarded by `-- guard: table audit_entries`, so a rollback needs `--allow-data-loss`
+  once the log holds any entry). `0041_content-drafts` (Git Issue #120: the new table `app_content_drafts`; `app_content_versions` is unchanged; its
   down is guarded by `-- guard: table app_content_drafts`, so a rollback is refused once any draft was written, and with
   `--allow-data-loss` the drafts and their review history are lost; content copy leaves the table behind).
   `0040_app-schema-proposals` (Git Issue #119) adds the table `app_schema_proposals`; its down is guarded by `-- guard:
@@ -2307,8 +2313,9 @@ them when a branch is brought up to date for merging.
 - Delivering UI text to phones: the export is a file a developer adds to the parent app (R-49).
 - OAuth refresh-token reuse detection, and an absolute cap on a session's lifetime (sessions and tokens expire
   server-side since Git Issue #70: section 9.2 and 11.2).
-- An audit log of every write (R-42, Git Issue #118): who and when are per-table fields; the audit log covers Publish,
-  rollback, promote and move back only (section 40). Exporting the audit log, and how long entries are kept (Git Issue #63, to decide).
+- The rest of Git Issue #118: a history panel per record in the web app (the API's `record` filter is built), and moving
+  the `*_by` fields from emails to user ids. Who may see and export the wider audit log, and how long entries are kept
+  (Git Issues #63 and #118, to decide; today admins with a session read it and every entry is kept).
 - Production and dev environments; only test builds and deploys. The content copy (R-50) is built and tested on
   mocks; its first real run (test into prod) is done by a person.
 - Merging content into a target that already has content, or syncing environments: the copy loads into an empty
@@ -2579,17 +2586,19 @@ Git Issue #122, `specs/122-manifest-states`. `state` is `development`, `qa` or `
 ## 40. Audit log (R-54)
 
 Folder `src/features/audit-log` (Git Issue #63, `specs/063-publish-audit-log`). Mount `/api/audit-log` (session only).
-One entry per Publish and per rollback (section 25.2, step 8), and per promote and move back (`demote`) of a manifest, whatever its outcome (section 39.6, Git Issue #122). Entries
+One entry per Publish and per rollback (section 25.2, step 8), and per promote and move back (`demote`) of a manifest, whatever its outcome (section 39.6, Git Issue #122), and one `change` entry per other write that stored something through REST or MCP (section 40.3, Git Issue #118). Entries
 are append-only: no route and no repository method changes or deletes one.
 
 ### 40.1 Route
 
 | Method | Path | Roles | Does |
 |---|---|---|---|
-| GET | `/?limit=1-200&offset=&kind=&from=&to=` | admin | 200 `{ items: AuditEntry[], total, limit, offset }`, newest first (ties: the later-stored first); 400 bad query (unknown `kind`, a `from` or `to` that is not an ISO 8601 date-time with an offset or `Z`, `from` after `to`); 403 other roles, and a bearer token of any owner or scope ("This action requires a signed-in session") |
+| GET | `/?limit=1-200&offset=&kind=&from=&to=&record=` | admin | 200 `{ items: AuditEntry[], total, limit, offset }`, newest first (ties: the later-stored first); 400 bad query (unknown `kind`, a `from` or `to` that is not an ISO 8601 date-time with an offset or `Z`, `from` after `to`, a `record` that is empty or over 200 characters); 403 other roles, and a bearer token of any owner or scope ("This action requires a signed-in session") |
 
-`from` is inclusive, `to` exclusive. `AuditEntry` is `{ id, kind, outcome, at, actor: { userId, email }, revision,
-rollbackOf, languages, manifests, reason }`. No spec named who reads audit data, so it is admins only; the project owner decided on 2026-12-19 that it is read by a signed-in person only, so the mount is session-only and an admin's MCP token is refused like on the other session-only routes. No other
+`from` is inclusive, `to` exclusive; `record` keeps the entries whose `change.records` include it (Postgres:
+`records @> array[record]`, served by the GIN index `audit_entries_records`). `AuditEntry` is `{ id, kind, outcome,
+at, actor: { userId, email }, revision, rollbackOf, languages, manifests, reason, change }`; `change` is `{ via,
+operation, path, records, status, tokenId }` for `change` entries and null for the other kinds. No spec named who reads audit data, so it is admins only; the project owner decided on 2026-12-19 that it is read by a signed-in person only, so the mount is session-only and an admin's MCP token is refused like on the other session-only routes. No other
 method is routed (404). No MCP tool.
 
 ### 40.2 The `record` port
@@ -2621,6 +2630,59 @@ method is routed (404). No MCP tool.
 - For Git Issue #122: `promote` (Development to QA) and `demote` (QA to Development) are already allowed kinds; a call
   passes `revision: null`, `rollbackOf: null`, `languages: [<langCode>]` and `manifests: [{ langCode, manifestId,
   version }]`.
+
+### 40.3 Change entries (Git Issue #118)
+
+Every write that stores something is one `change` entry, recorded once per request at two seams every write passes,
+so a new route or tool is recorded without feature code.
+
+- **Port**: `auditLogModule` also returns `changes` (`AuditChangeRecorder`): `recordChange({ at, actor, via,
+  operation, path, records, status, tokenId })` stores kind `change`, outcome `succeeded`, `revision`/`rollbackOf` null
+  and `languages`/`manifests` empty, with `record`'s three tries and error-log fallback (one `store` for both; never
+  throws). Each try gives up after `RECORD_TRY_TIMEOUT_MS` (2 s) and counts as failed, so a hung store holds a write's
+  answer at most 3 × 2 s plus the 0.2 s and 1 s waits, 7.2 s, before the entry goes to the error log (`append` keeps one
+  row per id, so a try that finishes late is not stored twice).
+- **REST** (`recordChanges` in `audit-log.changes.ts`): `createAppWithCms` puts it after the guards of every mount
+  whose access records changes (`recordsChanges(access)` in `src/app.ts`: `signed-in` and `session`; not `public`, and
+  not `token`, which is MCP). For POST, PUT, PATCH and DELETE it wraps `res.end`: when the status is 2xx, the route
+  matched and its operation is not in `NOT_RECORDED`, the end waits for `recordChange` and then sends the answer. The
+  entry holds the caller (`currentUser`: the person, or a bearer token's owner), `via` (`session` or `bearer`, from the
+  credential), `operation` (`<METHOD> <mount path><route path>` with `{param}`s, the contract's name for it), `path`
+  (the request path without its query, at most 2048 characters), `records` (the path parameters' values, then the last
+  segment of a 201's `Location`, left out when it cannot be decoded), `status` and `tokenId` (a bearer token's id,
+  `CurrentUser.tokenId`, never its value; null for a session). Reads, 4xx and 5xx answers and unmatched routes add
+  nothing. A path mounted more than once (`/api/languages`, three mounts) is wrapped by the first mount only
+  (`res.locals`), so a request is one entry. While the answer is held, a second answer (a handler that answered and
+  then threw, and the error handler's 500) is dropped and nothing changes the held status or headers.
+- **Stored only sometimes** (merge-up with #55): a write listed in `RECORDED_WHEN_STORED` (`POST
+  /api/apps/{id}/contents/{contentId}/language-version`) or `RECORDED_WHEN_STORED_TOOLS` (`app_contents_copy_to_language`)
+  is not recorded when its handler marks that nothing was stored (`markNothingStored(res)` from
+  `src/shared/http/stored.ts`, or the tool context's `nothingStored()`, which reaches `onWrite` as `nothingStored`): a
+  dry run, or references missing or needing a choice (200). A stored draft (201) is one entry whose records also hold
+  the new document and its draft (`addStoredRecords(res, ids)`; the tool reports `draftId`). The mark counts only for a
+  listed write, so another write that sets it is still recorded; `audit-log.coverage.feature` checks every listed
+  operation is a documented write on a recording mount and every listed tool a registered write tool, each with its
+  reason.
+- **People**: for `POST /api/users`, `PATCH` and `DELETE /api/users/{email}` (`BY_EMAIL`) the entry keeps the
+  contract's path (`/api/users/{email}`) and the person's user id as the record (`Cms.userIdOf`; users keep their id,
+  spec 037), never another person's email; a failed lookup keeps no record.
+- **MCP** (`toolChangeRecorder` in `audit-log.service.ts`, the registry's `onWrite`, section 28.3): a write tool call
+  that succeeded and reported ids is an entry `via: mcp`, `operation` the tool's name, `records` the ids, `tokenId` the
+  calling token's id, `path` and `status` null. A check-only tool (`NOT_RECORDED_TOOLS`) and a call that touched nothing (a dry run, an apply that
+  changed nothing) add nothing.
+- **Not recorded** (`audit-log.coverage.ts`, each with its reason): `POST /api/revisions`, its rollback and the
+  manifests' promotion and demotion (their own entries); the checks that store nothing (`POST
+  /api/manifests/validation`, `/api/apps/{id}/schema/check`, a document's `resolve` and `versions/prepare`, the
+  requirements dry runs, `/api/ui-texts/import/preview`; the tools `apps_check_schema`, `app_contents_resolve`,
+  `app_contents_prepare_version`, `requirements_dry_run`); the public and token mounts' writes (sign-in and out, the
+  OAuth endpoints, `POST /api/mcp`). `audit-log.coverage.feature` fails when a documented write on a mount that records
+  nothing is not listed, or a listed operation or tool does not exist.
+- An entry holds no request body, token or file. Records are untyped ids: a language code or slug that is a path
+  parameter also finds the changes under it (a language's apps) in a record's history.
+- Known limits: the entry is written after the change and before the answer, not in the change's transaction (#63's
+  best effort), so in rare cases a change exists without its entry (then the error log holds it); a 2xx answer that
+  stored nothing (an update to the same values) is still an entry; a slow audit store delays every write's answer, by
+  at most 7.2 s; a bulk write records only its path's ids, not each record it changed.
 
 ## 37. Change log
 
@@ -2728,3 +2790,4 @@ method is routed (404). No MCP tool.
 - 2026-12-22 — George Dzavashvili — AI pre-fill lands as a draft, second review (Git Issue #120): 19 says a proposal never blocks a person (a person's document may take its name, and accepting the proposal is then 409; deleting its app deletes it and its drafts in the same transaction), and the app delete and `apps_delete` (28.5) say proposed documents go with the app.
 - 2026-12-22 — George Dzavashvili — Create a language version from the library (Git Issue #55, R-57): 19.1 adds `POST /api/apps/:id/contents/:contentId/language-version`, 19.3 its rules (choices, then the same-key match; nothing stored while anything is missing; otherwise a pending draft with source `generated` for every caller, on the target document of that name or a proposed one) and the `matchReferences` port, 14.2 the cross-language match by library key in `library.match.ts`, and 28.2 and 28.5 the tool `app_contents_copy_to_language` (70 tools, 59 for a user's edit token).
 - 2026-12-22 — George Dzavashvili — The review of Git Issue #55: 14.2's match lists both texts of every pairing, never matches a key with a collision suffix on either side or a slug several target items share (it needs a choice, with the candidates), strips a phoneme's own slashes and reads each language's sounds once; 19.3's answer adds `matched`, `needsChoice`, `pendingDraft` and `supersededDraftId`, a proposed document's `Location` asks for its draft, and draft summaries carry their `source`; the logging section keeps an MCP tool name readable in the `tool` field.
+- 2026-12-23 — George Dzavashvili — Audit log of every change (Git Issue #118): new 40.3 (the `change` entries, recorded once per request by the REST mounts' `recordChanges` and the MCP registry's `onWrite`, with the not-recorded list and its coverage check); 40 and 40.1 add the kind, the `change` field and the `record` filter; 6.1 puts the change handler after the guards; 28.3 reports successful write calls to `onWrite`; 19's draft note says accept, discard and draft writes are entries; 33 counts 43 migrations with `0042_audit-log-changes`; 35 keeps the history panel, the `*_by` move to user ids, export and retention open; after review, 40.3 also has one entry per request on a path mounted more than once, a 2 s limit per try (at most 7.2 s added to an answer), people kept by user id rather than email, the token's id, and the timing edges, and the data model's `audit_entries` row lists the kinds, the change columns and the GIN index. After the merge-up with #55, 40.3 adds the writes recorded only when they store something (the language version route and tool), marked by their handlers.

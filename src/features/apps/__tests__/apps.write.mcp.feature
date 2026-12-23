@@ -363,3 +363,14 @@ Feature: Gameplay data tools: creating, changing, preparing, re-resolving and de
     And I remember the result field "content.id" as "french"
     And the REST status of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{french}}?draft=true" is 200
     And the REST status of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{french}}" is 404
+    And I remember the result field "content.version.id" as "draft"
+    And the audit log should hold one change "app_contents_copy_to_language" whose records include "50000000-0000-4000-8000-000000000001", "{{french}}", "{{draft}}"
+
+  @tool:app_contents_copy_to_language
+  Scenario: A dry run of another language's version stores nothing and leaves no audit entry (Git Issue #118)
+    Given an "edit" token owned by a "user"
+    When I call the tool "app_contents_copy_to_language" with {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","language":"fr","dryRun":true}
+    Then the result is not an error
+    And the result "dryRun" equals true
+    And the result "content" equals null
+    And the audit log should hold no change "app_contents_copy_to_language"

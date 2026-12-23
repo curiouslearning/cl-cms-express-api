@@ -1876,7 +1876,8 @@ paths:
       operationId: listAuditEntries
       summary: The audit log, newest first, a page at a time (Git Issue #63)
       description: >-
-        One entry per Publish and per rollback (and, with #122, per promote and demote): who (user id and email), when,
+        One entry per Publish and per rollback (and, with #122, per promote and demote), and one `change` entry per other
+        write that changed something through REST or MCP (#118, with `change`: how, what and which records): who (user id and email), when,
         the revision, the revision rolled back to, the languages sent with the manifest and manifest version of each,
         and the outcome (`succeeded`, `failed`, or `refused` for a bearer token stopped on publish or rollback), with the reason when it did not succeed. Entries are never changed or deleted: the log has no other
         route. Ties in time list the later-recorded entry first. Admins only, and session only: a bearer token gets 403
@@ -1893,7 +1894,7 @@ paths:
           schema: { type: integer, minimum: 0, maximum: 2147483647, default: 0 }
         - name: kind
           in: query
-          schema: { type: string, enum: [publish, rollback, promote, demote] }
+          schema: { type: string, enum: [publish, rollback, promote, demote, change] }
         - name: from
           in: query
           description: Entries at or after this instant (ISO 8601 with an offset or `Z`); not after `to`.
@@ -1902,6 +1903,12 @@ paths:
           in: query
           description: Entries before this instant (ISO 8601 with an offset or `Z`).
           schema: { type: string, format: date-time }
+        - name: record
+          in: query
+          description: >-
+            #118: a record's id; the entries whose `change.records` include it (a record's history). Ids are untyped: a
+            language code or slug also finds the changes under it.
+          schema: { type: string, minLength: 1, maxLength: 200 }
       responses:
         '200':
           description: The page; `total` counts every entry the filter matches.
@@ -6854,10 +6861,10 @@ components:
                 - type: 'null'
     AuditEntry:
       type: object
-      required: [id, kind, outcome, at, actor, revision, rollbackOf, languages, manifests, reason]
+      required: [id, kind, outcome, at, actor, revision, rollbackOf, languages, manifests, reason, change]
       properties:
         id: { type: string }
-        kind: { type: string, enum: [publish, rollback, promote, demote] }
+        kind: { type: string, enum: [publish, rollback, promote, demote, change] }
         outcome: { type: string, enum: [succeeded, failed, refused] }
         at: { type: string, format: date-time }
         actor:
@@ -6886,6 +6893,28 @@ components:
           properties:
             code: { type: string }
             message: { type: string }
+        change:
+          description: '#118: a `change` entry''s how, what and which records; null for the other kinds.'
+          oneOf:
+            - $ref: '#/components/schemas/AuditChange'
+            - type: 'null'
+    AuditChange:
+      type: object
+      description: What a change did (#118). Never a request body, a token or a file.
+      required: [via, operation, path, records, status, tokenId]
+      properties:
+        via:
+          type: string
+          enum: [session, bearer, mcp]
+          description: A signed-in session, a bearer token on REST, or an MCP tool call.
+        operation: { type: string, description: '`<METHOD> <contract path>` (`PATCH /api/words/{id}`), or the MCP tool''s name.' }
+        path: { type: [string, 'null'], description: 'The request path (REST; for a person''s change the contract''s path, `/api/users/{email}`); null for MCP.' }
+        records:
+          type: array
+          items: { type: string }
+          description: The ids it touched; the path's parameters and a created record's id (REST), or what the tool reported (MCP). A person changed through `/api/users` is named by their user id, never their email.
+        status: { type: [integer, 'null'], description: The HTTP status (REST); null for MCP. }
+        tokenId: { type: [string, 'null'], description: The id of the token that made it (a bearer change on REST, or MCP; never its value); null for a session. }
     AuditEntryList:
       type: object
       required: [items, total, limit, offset]

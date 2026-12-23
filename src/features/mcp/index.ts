@@ -2,6 +2,7 @@ export { createMcpRegistry, defineTool, mayCall, TYPED_TEXT } from './mcp.regist
 export type {
   ListedTool,
   McpRegistry,
+  McpWrite,
   McpRegistryDeps,
   PrincipalResolver,
   RegisteredTool,

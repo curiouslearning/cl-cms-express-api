@@ -51,10 +51,25 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let lastInput: string;
   let lastEmail: string;
   let ctxTouched: string[];
+  let writes: { tool: string; userId: string; email: string; tokenId: unknown; ids: readonly string[] }[];
+  let writeDone: boolean;
+  let doneBeforeAnswer: boolean | undefined;
 
   beforeEach(() => {
     logs = capturingLogger();
-    registry = createMcpRegistry({ resolvePrincipal: () => Promise.resolve(null), logger: logs.logger });
+    writes = [];
+    writeDone = false;
+    doneBeforeAnswer = undefined;
+    registry = createMcpRegistry({
+      resolvePrincipal: () => Promise.resolve(null),
+      logger: logs.logger,
+      // Git Issue #118: the write port finishes a tick later, so a call that did not wait for it would answer first.
+      onWrite: async ({ tool, user, tokenId, ids }) => {
+        await new Promise((resolve) => setImmediate(resolve));
+        writes.push({ tool, userId: user.id, email: user.email, tokenId, ids });
+        writeDone = true;
+      },
+    });
     result = undefined;
     remembered = '';
     runs = 0;
@@ -162,8 +177,23 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       const ctx = makeContext(permission, role, { touched: (ids) => ctxTouched.push(...ids) });
       lastEmail = ctx.user.email;
       result = await registry.callTool(ctx, name, JSON.parse(json));
+      doneBeforeAnswer ??= writes.length > 0 ? writeDone : undefined;
     },
   );
+
+  then(/^the write port should have been told once: tool "(.*)", the token's owner, the token's id and the ids "(.*)"$/, (tool: string, ids: string) => {
+    expect(writes).toHaveLength(1);
+    const ctx = makeContext('edit', 'admin');
+    expect(writes[0]).toEqual({ tool, userId: ctx.user.id, email: ctx.user.email, tokenId: ctx.tokenId, ids: ids.split(',') });
+  });
+
+  then('the write port should have finished before the call answered', () => {
+    expect(doneBeforeAnswer).toBe(true);
+  });
+
+  then('the write port should not have been told', () => {
+    expect(writes).toEqual([]);
+  });
 
   then(/^the call should succeed with (.*)$/, (json: string) => {
     expect(result).toEqual({ structuredContent: JSON.parse(json) as unknown });

@@ -3,7 +3,7 @@ import { AUDIT_KINDS } from './audit-log.types';
 
 const dateTime = z.iso.datetime({ offset: true }).transform((value) => new Date(value));
 
-/** `GET /api/audit-log`: paging like the revisions list; `kind`; `from` (inclusive) and `to` (exclusive). */
+/** `GET /api/audit-log`: paging like the revisions list; `kind`; `from` (inclusive) and `to` (exclusive); `record` (#118). */
 export const auditLogQuerySchema = z
   .object({
     limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -11,6 +11,8 @@ export const auditLogQuerySchema = z
     kind: z.enum(AUDIT_KINDS).optional(),
     from: dateTime.optional(),
     to: dateTime.optional(),
+    /** A record's id: the entries whose records include it. */
+    record: z.string().min(1).max(200).optional(),
   })
   .refine(({ from, to }) => from === undefined || to === undefined || from <= to, { message: 'from must not be after to', path: ['from'] });
 export type AuditLogQuery = z.infer<typeof auditLogQuerySchema>;
