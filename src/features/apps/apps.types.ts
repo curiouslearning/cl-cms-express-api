@@ -93,8 +93,10 @@ export interface DraftContentVersion {
   schemaRevision: number;
   schemaVersion: string;
   createdAt: string;
-  /** The email of the token's owner. */
+  /** Who wrote it: the token's owner, or the person who generated it (Git Issue #55). */
   createdBy: string;
+  /** How it was written (Git Issue #55): `generated` from another language's version, else by an AI client's token. */
+  source: ContentVersionSummary['source'];
 }
 
 /** A content version in a list (contract §8.3). */
@@ -103,8 +105,11 @@ export interface ContentVersionSummary {
   contentId: string;
   schemaRevision: number;
   schemaVersion: string;
-  /** `accepted`: stored from a draft a signed-in editor accepted (`basedOnVersionId` is the draft). */
-  source: 'editor' | 're-resolve' | 'adopted' | 'accepted';
+  /**
+   * `accepted`: stored from a draft a signed-in editor accepted (`basedOnVersionId` is the draft). `generated`: a draft
+   * filled from another language's document and the library (Git Issue #55).
+   */
+  source: 'editor' | 're-resolve' | 'adopted' | 'accepted' | 'generated';
   basedOnVersionId: string | null;
   createdAt: string;
   createdBy: string;
@@ -144,6 +149,76 @@ export interface AppContent extends AppContentSummary {
   outdatedReferences: OutdatedReference[];
   createdBy: string;
   updatedBy: string;
+}
+
+/** A reference a language version could not fill (Git Issue #55). */
+export interface MissingReference {
+  /** JSON Pointer of the reference in the document. */
+  path: string;
+  type: ReferenceKind;
+  /** The source language's item. */
+  sourceId: string;
+  /** Its text (a sound: its letter and phoneme); null when the source library no longer has it. */
+  label: string | null;
+}
+
+/** A reference a language version filled (Git Issue #55), with both texts so a reviewer can check the pairing. */
+export interface MatchedReference {
+  path: string;
+  type: ReferenceKind;
+  sourceId: string;
+  targetId: string;
+  /** The source item's text (a sound: its letter and phoneme); null when the library no longer has it. */
+  label: string | null;
+  /** The target item's text; null when the target library does not have it (a wrong choice, refused when checked). */
+  targetLabel: string | null;
+  /** Filled by the caller's choice rather than matched by key. */
+  chosen: boolean;
+}
+
+/**
+ * A reference only a choice can fill (Git Issue #55): its key has a collision suffix (`-2`, `-3`, …) on either side,
+ * or several target items share its slug, so a match by key could be the wrong item.
+ */
+export interface ChoiceNeeded {
+  path: string;
+  type: ReferenceKind;
+  sourceId: string;
+  label: string;
+  /** The target items it could be, with their texts, by key. */
+  candidates: { id: string; label: string }[];
+}
+
+/** The answer of a language version (Git Issue #55): what was filled and what is missing, and the stored draft. */
+export interface LanguageVersionResult {
+  sourceContentId: string;
+  /** The source's live version that was copied. */
+  sourceVersionId: string;
+  langCode: string;
+  /** The target document's name. */
+  name: string;
+  schemaRevision: number;
+  schemaVersion: string;
+  /** References in the document, and how many were filled (matched or chosen). */
+  references: number;
+  filled: number;
+  /** The filled references, in document order. */
+  matched: MatchedReference[];
+  /** In document order. */
+  missing: MissingReference[];
+  /** Missing references per kind, every kind present. */
+  missingByType: Record<ReferenceKind, number>;
+  /** The references that need a choice, in document order. */
+  needsChoice: ChoiceNeeded[];
+  /** Nothing is missing and nothing needs a choice. */
+  ready: boolean;
+  dryRun: boolean;
+  /** The target document's draft waiting for review for the revision, which creating supersedes; null when none. */
+  pendingDraft: { id: string; createdBy: string; createdAt: string; source: ContentVersionSummary['source'] } | null;
+  /** The draft this one superseded (the pending draft above); null when nothing was stored or none was waiting. */
+  supersededDraftId: string | null;
+  /** The target document with its new pending draft shown; null when nothing was stored. */
+  content: AppContent | null;
 }
 
 /** A copy of a content version's document checked against a target schema revision; nothing is stored. */

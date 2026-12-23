@@ -4770,6 +4770,75 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '422': { $ref: '#/components/responses/ContentInvalid' }
+  /api/apps/{id}/contents/{contentId}/language-version:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/ContentId'
+    post:
+      tags: [apps]
+      operationId: createLanguageVersion
+      summary: "#55: create another language's version of a document, filled from that language's library, as a draft"
+      description: >-
+        Copies the document's live version for the schema revision (default the active one) and fills each library
+        reference with the target language's item of the same type whose library key has the same slug (a sound: the
+        target sound of the same-key letter and phoneme), or with the caller's choice for that source item. When every
+        reference is filled and it is not a dry run, the filled document is validated and resolved in the target
+        language as a save is (422 `CONTENT_INVALID`, nothing stored) and stored as a pending draft (`source:
+        generated`, by the caller) of the target language's document of that name, or of a proposed document when
+        there is none (#120): 201 with `Location` of that document. Whoever asks, session or bearer token, the result
+        is a draft; nothing is served until an editor with a session accepts it. Otherwise 200 and nothing is stored:
+        `missing` lists every reference that could not be filled, `missingByType` counts them per kind. 400 when the
+        target language is unknown or is the source's own; 404 for a proposed document as the source; 409
+        `CONTENT_VERSION_MISSING` when the source has no live version for the revision (a legacy app has none).
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [langCode]
+              properties:
+                langCode: { type: string, minLength: 1, maxLength: 64, description: The target language (not the source's). }
+                name: { type: string, minLength: 1, maxLength: 100, description: The target document's name; default the source's. }
+                schemaRevision: { type: integer, minimum: 1 }
+                dryRun: { type: boolean, default: false, description: Answer the same and store nothing. }
+                choices:
+                  type: array
+                  maxItems: 1000
+                  description: The target item for a source item, for every reference to it; it overrides the match.
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [type, sourceId, targetId]
+                    properties:
+                      type: { type: string, enum: [grapheme, word, sound, syllable, sentence] }
+                      sourceId: { type: string, format: uuid }
+                      targetId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Nothing stored (something is missing, or a dry run); `content` is null.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LanguageVersionResult' }
+        '201':
+          description: The draft was stored; `content` is the target document showing it.
+          headers:
+            Location: { schema: { type: string }, description: "The target document; for a proposed document its draft's address (?draft=true&schemaRevision=<n>), as it is read only as its draft." }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LanguageVersionResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`CONTENT_VERSION_MISSING` (`details.schemaRevision`); `CONFLICT` when the name was taken meanwhile.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/ContentInvalid' }
   /api/apps/{id}/contents/{contentId}/versions:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -5863,13 +5932,14 @@ components:
             content with the same id.
     DraftContentVersion:
       type: object
-      required: [id, schemaRevision, schemaVersion, createdAt, createdBy]
+      required: [id, schemaRevision, schemaVersion, createdAt, createdBy, source]
       properties:
         id: { type: string, format: uuid }
         schemaRevision: { type: integer }
         schemaVersion: { type: string }
         createdAt: { type: string, format: date-time }
-        createdBy: { type: string, description: The email of the token's owner. }
+        createdBy: { type: string, description: "Who wrote it: the token's owner, or the person who generated it (#55)." }
+        source: { type: string, enum: [editor, re-resolve, adopted, accepted, generated], description: "#55: generated from another language's version, else written with an AI client's token." }
     LiveContentVersion:
       type: object
       required: [id, schemaRevision, schemaVersion, createdAt, createdBy, active, schemaOutdated, referencesOutdated]
@@ -5890,7 +5960,7 @@ components:
         contentId: { type: string, format: uuid }
         schemaRevision: { type: integer }
         schemaVersion: { type: string }
-        source: { type: string, enum: [editor, re-resolve, adopted, accepted], description: '`accepted`: stored from an accepted draft (`basedOnVersionId` = the draft).' }
+        source: { type: string, enum: [editor, re-resolve, adopted, accepted, generated], description: '`accepted`: stored from an accepted draft (`basedOnVersionId` = the draft). `generated`: a draft filled from another language''s document (#55).' }
         basedOnVersionId: { type: [string, 'null'], format: uuid }
         createdAt: { type: string, format: date-time }
         createdBy: { type: string }
@@ -5925,6 +5995,92 @@ components:
         type: { type: string, enum: [grapheme, word, sound, syllable, sentence] }
         id: { type: string, format: uuid }
         reason: { type: string, enum: [changed, missing, wrong-language, snapshot-stale] }
+    LanguageVersionResult:
+      type: object
+      description: "#55: what a language version filled and what it could not, and the stored draft."
+      required: [sourceContentId, sourceVersionId, langCode, name, schemaRevision, schemaVersion, references, filled, matched, missing, missingByType, needsChoice, ready, dryRun, pendingDraft, supersededDraftId, content]
+      properties:
+        sourceContentId: { type: string, format: uuid }
+        sourceVersionId: { type: string, format: uuid, description: The source's live version that was copied. }
+        langCode: { type: string }
+        name: { type: string, description: The target document's name. }
+        schemaRevision: { type: integer }
+        schemaVersion: { type: string }
+        references: { type: integer, description: References in the document. }
+        filled: { type: integer, description: References filled (matched or chosen). }
+        matched:
+          type: array
+          description: The filled references in document order, with both texts so a reviewer can check each pairing.
+          items:
+            type: object
+            required: [path, type, sourceId, targetId, label, targetLabel, chosen]
+            properties:
+              path: { type: string, description: JSON Pointer of the reference. }
+              type: { type: string, enum: [grapheme, word, sound, syllable, sentence] }
+              sourceId: { type: string, format: uuid }
+              targetId: { type: string, format: uuid }
+              label: { type: [string, 'null'], description: "The source item's text (a sound: its letter and phoneme)." }
+              targetLabel: { type: [string, 'null'], description: "The target item's text; null when the target library does not have it." }
+              chosen: { type: boolean, description: Filled by a choice rather than matched by key. }
+        missing:
+          type: array
+          description: In document order.
+          items:
+            type: object
+            required: [path, type, sourceId, label]
+            properties:
+              path: { type: string, description: JSON Pointer of the reference. }
+              type: { type: string, enum: [grapheme, word, sound, syllable, sentence] }
+              sourceId: { type: string, format: uuid }
+              label: { type: [string, 'null'], description: "The source item's text (a sound: its letter and phoneme); null when the source library no longer has it." }
+        missingByType:
+          type: object
+          required: [grapheme, word, sound, syllable, sentence]
+          properties:
+            grapheme: { type: integer }
+            word: { type: integer }
+            sound: { type: integer }
+            syllable: { type: integer }
+            sentence: { type: integer }
+        needsChoice:
+          type: array
+          description: "The references only a choice can fill, in document order: a key with a collision suffix (-2, -3, …) on either side, or a slug several target items share."
+          items:
+            type: object
+            required: [path, type, sourceId, label, candidates]
+            properties:
+              path: { type: string, description: JSON Pointer of the reference. }
+              type: { type: string, enum: [grapheme, word, sound, syllable, sentence] }
+              sourceId: { type: string, format: uuid }
+              label: { type: string, description: "The source item's text." }
+              candidates:
+                type: array
+                description: The target items it could be, by key.
+                items:
+                  type: object
+                  required: [id, label]
+                  properties:
+                    id: { type: string, format: uuid }
+                    label: { type: string }
+        ready: { type: boolean, description: Nothing is missing and nothing needs a choice. }
+        dryRun: { type: boolean }
+        pendingDraft:
+          description: The target document's draft waiting for review for the revision, which creating supersedes; null when there is none.
+          oneOf:
+            - type: object
+              required: [id, createdBy, createdAt, source]
+              properties:
+                id: { type: string, format: uuid }
+                createdBy: { type: string }
+                createdAt: { type: string, format: date-time }
+                source: { type: string, enum: [editor, re-resolve, adopted, accepted, generated] }
+            - type: 'null'
+        supersededDraftId: { type: [string, 'null'], format: uuid, description: The draft the stored one superseded; null when nothing was stored or none was waiting. }
+        content:
+          description: The target document showing its new pending draft; null when nothing was stored.
+          oneOf:
+            - $ref: '#/components/schemas/AppContent'
+            - type: 'null'
     PreparedContentVersion:
       type: object
       required: [schemaRevision, schemaVersion, basedOnVersionId, data, ok, issues]

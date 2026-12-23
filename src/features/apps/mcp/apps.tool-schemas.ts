@@ -7,6 +7,7 @@ import {
   contentParamsSchema,
   contentVersionParamsSchema,
   createContentSchema,
+  createLanguageVersionSchema,
   idParamsSchema,
   prepareContentVersionSchema,
   resolveContentSchema,
@@ -159,6 +160,23 @@ export const resolveContentInput = z
   })
   .strict();
 
+/** `POST …/language-version` (Git Issue #55), plus the ids; `language` is REST's `langCode`. */
+export const createLanguageVersionInput = z
+  .object({
+    appId,
+    contentId: contentId.describe('The source document\'s id (a UUID), as app_contents_list gives it: the document whose live version is copied.'),
+    language: createLanguageVersionSchema.shape.langCode.describe(
+      'The target language code, as languages_list gives it (case-sensitive); not the source document\'s own language.',
+    ),
+    name: createLanguageVersionSchema.shape.name.describe('The target document\'s name. Leave it out for the source document\'s name.'),
+    schemaRevision: createLanguageVersionSchema.shape.schemaRevision.describe('The revision whose live version is copied. Leave it out for the active one.'),
+    dryRun: createLanguageVersionSchema.shape.dryRun.describe('true: answer what would be filled and what is missing, and store nothing.'),
+    choices: createLanguageVersionSchema.shape.choices.describe(
+      'The target item for a source item ({ type, sourceId, targetId }), for every reference to it; it overrides the match. Use it for items the target library has under another key (for example a letter of another script).',
+    ),
+  })
+  .strict();
+
 // ---- Outputs: what the REST routes answer ----------------------------------------------------------------------------
 
 /** One schema app, as `GET /api/apps` lists it. */
@@ -259,10 +277,11 @@ export const contentSummaryOutputSchema = z.object({
         schemaRevision: z.number(),
         schemaVersion: z.string(),
         createdAt: z.string(),
-        createdBy: z.string().describe('The email of the token\'s owner.'),
+        createdBy: z.string().describe('Who wrote it: the token\'s owner, or the person who generated it.'),
+        source: z.string().describe('generated: made from another language\'s version (app_contents_copy_to_language); otherwise written with a token.'),
       }),
     )
-    .describe('The pending drafts, one per revision at most: versions written with a token that wait for a person to accept or discard them in the CMS. The game is never served a draft.'),
+    .describe('The pending drafts, one per revision at most: versions written with a token, or generated from another language\'s version, that wait for a person to accept or discard them in the CMS. The game is never served a draft.'),
   proposed: z
     .boolean()
     .describe('True for a proposed document: one a token created and no person accepted yet. It has drafts only, no version, is not a content of the app until a person accepts its draft in the CMS, and its publicUrl answers CONTENT_VERSION_MISSING. Read it with app_contents_get and draft true.'),
@@ -273,7 +292,7 @@ const contentVersionOutputSchema = z.object({
   contentId: z.string(),
   schemaRevision: z.number(),
   schemaVersion: z.string(),
-  source: z.enum(['editor', 're-resolve', 'adopted', 'accepted']),
+  source: z.enum(['editor', 're-resolve', 'adopted', 'accepted', 'generated']),
   basedOnVersionId: z.string().nullable().describe('The version this one was made from, when known.'),
   createdAt: z.string(),
   createdBy: z.string(),
@@ -362,3 +381,58 @@ export const preparedVersionOutputSchema = z.object({
 
 export const appsOutput = z.object({ apps: z.array(appSummaryOutputSchema) });
 export const contentsOutput = z.object({ contents: z.array(contentSummaryOutputSchema) });
+
+/** What `POST …/language-version` answers (Git Issue #55), the stored document without its data. */
+export const languageVersionOutputSchema = z.object({
+  sourceContentId: z.string(),
+  sourceVersionId: z.string().describe('The source\'s live version that was copied.'),
+  langCode: z.string(),
+  name: z.string().describe('The target document\'s name.'),
+  schemaRevision: z.number(),
+  schemaVersion: z.string(),
+  references: z.number().describe('References in the document.'),
+  filled: z.number().describe('References filled from the target library or by a choice.'),
+  matched: z
+    .array(
+      z.object({
+        path: z.string(),
+        type: z.enum(REFERENCE_KINDS),
+        sourceId: z.string(),
+        targetId: z.string(),
+        label: z.string().nullable().describe('The source item\'s text.'),
+        targetLabel: z.string().nullable().describe('The target item\'s text; null when the target library does not have it.'),
+        chosen: z.boolean().describe('Filled by your choice rather than matched by key.'),
+      }),
+    )
+    .describe('Every filled reference in document order, with both texts: check each pairing.'),
+  missing: z
+    .array(
+      z.object({
+        path: z.string().describe('JSON pointer of the reference in the document.'),
+        type: z.enum(REFERENCE_KINDS),
+        sourceId: z.string(),
+        label: z.string().nullable().describe('The source item\'s text (a sound: its letter and phoneme); null when the source library no longer has it.'),
+      }),
+    )
+    .describe('Every reference that could not be filled, in document order: what the target library still needs.'),
+  missingByType: z.object({ grapheme: z.number(), word: z.number(), sound: z.number(), syllable: z.number(), sentence: z.number() }),
+  needsChoice: z
+    .array(
+      z.object({
+        path: z.string(),
+        type: z.enum(REFERENCE_KINDS),
+        sourceId: z.string(),
+        label: z.string(),
+        candidates: z.array(z.object({ id: z.string(), label: z.string() })),
+      }),
+    )
+    .describe('References a match by key could get wrong (a key with a collision suffix -2, -3, … or a slug several target items share): give a choice for each (choices), from its candidates or another item.'),
+  ready: z.boolean().describe('Nothing is missing and nothing needs a choice.'),
+  dryRun: z.boolean(),
+  pendingDraft: z
+    .object({ id: z.string(), createdBy: z.string(), createdAt: z.string(), source: z.string() })
+    .nullable()
+    .describe('The target document\'s draft waiting for review, which creating replaces (supersedes); null when there is none.'),
+  supersededDraftId: z.string().nullable().describe('The draft the stored one replaced; null when nothing was stored or none was waiting.'),
+  content: contentWrittenOutputSchema.nullable().describe('The target document showing its new pending draft, without its data; null when nothing was stored.'),
+});

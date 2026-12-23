@@ -153,5 +153,15 @@ Feature: Log redaction and levels
       | crwp:AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde | crwp:[redacted]                                  |
       | crwmcp_abcdefghijklmnopqrstuvwxyz0123456789abcd  | [redacted]                                       |
 
+  Scenario Outline: An MCP tool name stays readable in a log line however long, but a secret in the field is still hidden (Git Issue #55)
+    Then redacting a record whose field "tool" holds "<value>" should show "<shown>"
+
+    Examples:
+      | value                                          | shown                             |
+      | library_list_ui_text_to_translate              | library_list_ui_text_to_translate |
+      | app_contents_copy_to_language                  | app_contents_copy_to_language     |
+      | AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde    | [redacted]                        |
+      | crmcp_abcdefghijklmnopqrstuvwxyz0123456789abcd | crmcp_[redacted]                  |
+
   Scenario: Every key of a list of language app keys is redacted the same way (CLT-236)
     Then redacting a record whose field "appKey" holds the list ["ftm","crwp:the-very-hungry-caterpillar-goes-home-again","AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde"] should show ["ftm","crwp:the-very-hungry-caterpillar-goes-home-again","[redacted]"]

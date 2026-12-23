@@ -56,7 +56,7 @@ Feature: The tool catalogue and the scenarios cover every registered tool
     Then the registered write tools whose names start with any of "apps_" should be "apps_activate_schema_version,apps_check_schema,apps_create,apps_delete,apps_import_schema,apps_save_schema_version,apps_update"
     And the registered tools that require "admin" and whose names start with any of "apps_" should be "apps_activate_schema_version,apps_check_schema,apps_create,apps_delete,apps_import_schema,apps_save_schema_version,apps_update"
     And the registered tool names containing any of "reload" should be ""
-    And the registered write tools whose names start with any of "app_contents_" should be "app_contents_create,app_contents_delete,app_contents_prepare_version,app_contents_resolve,app_contents_update"
+    And the registered write tools whose names start with any of "app_contents_" should be "app_contents_copy_to_language,app_contents_create,app_contents_delete,app_contents_prepare_version,app_contents_resolve,app_contents_update"
 
   # A language's app list changes only through these four writes, and none publishes, rolls back or touches a pack
   # version: a change reaches learners at the next Publish, which a person starts (CLT-236, AC9).

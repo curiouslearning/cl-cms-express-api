@@ -10,4 +10,4 @@ Feature: The gameplay data tools never manage apps or schemas (CLT-158)
     When each of the tools is called once
     Then each tool called at least one service method
     And none of the admin methods was called: "createApp,updateApp,deleteApp,reloadSchema,save,saveDefinition,activate,check,importSchema"
-    And every method called is one of "listApps,listContents,getContent,createContent,updateContent,deleteContent,prepareContentVersion,resolveContent,getActive"
+    And every method called is one of "listApps,listContents,getContent,createContent,updateContent,deleteContent,prepareContentVersion,resolveContent,createLanguageVersion,getActive"

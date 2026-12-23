@@ -347,3 +347,19 @@ Feature: Gameplay data tools: creating, changing, preparing, re-resolving and de
       | app_contents_update          | the later of two edits wins                                            |
       | app_contents_resolve         | no tool can accept one                                                 |
       | app_contents_prepare_version | it stores nothing                                                      |
+
+  @tool:app_contents_copy_to_language
+  Scenario: An editor's edit token creates another language's version of a document, as a draft the game is not served (Git Issue #55)
+    Given an "edit" token owned by a "user"
+    When I call the tool "app_contents_copy_to_language" with {"appId":"40000000-0000-4000-8000-000000000001","contentId":"50000000-0000-4000-8000-000000000001","language":"fr"}
+    Then the result is not an error
+    And the result "ready" equals true
+    And the result "missing" equals []
+    And the result "content.langCode" equals "fr"
+    And the result "content.proposed" equals true
+    And the result "content.version.draftStatus" equals "pending"
+    And the result "content.version.source" equals "generated"
+    And the result has no "content.data"
+    And I remember the result field "content.id" as "french"
+    And the REST status of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{french}}?draft=true" is 200
+    And the REST status of GET "/api/apps/40000000-0000-4000-8000-000000000001/contents/{{french}}" is 404

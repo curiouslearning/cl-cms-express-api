@@ -29,6 +29,7 @@ Feature: AI pre-fill lands as a draft, through the API (Git Issue #120, R-56)
     Then the response field "data.title" should equal "Feed the Monster"
     And the response field "drafts" should be a list of 1 item
     And the response field "drafts.0.id" should be the remembered "draft"
+    And the response field "drafts.0.source" should equal "editor"
 
   Scenario: An editor signed in with a session accepts the draft, and the game is served it
     Given I sign in with a session as an editor
