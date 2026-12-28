@@ -36,7 +36,7 @@ then implements. One commit per task, fast mode.
 
 - [X] T009 H1 Migration order: `checkMigrations` refuses a journal whose `idx` has a gap or whose `when` goes back, and a
   snapshot that does not follow the one before it; 0045's journal `idx` is 44. Scenarios: `migrations.service.feature`.
-- [ ] T010 H1, M4 `spec.md` "Merging with Git Issue #39": how the second migration to merge is made again, in both orders;
+- [X] T010 H1, M4 `spec.md` "Merging with Git Issue #39": how the second migration to merge is made again, in both orders;
   the DEVSPEC no longer speaks of #39's branch.
 - [ ] T011 S-H1 `REVIEWERS_ENABLED`, off by default: no reviewer role is given while it is off (create, change, re-add);
   `/api/me` tells an admin (`permissions.canAddReviewers`). Scenarios: `users.service`, `users.api`, `session.service`,

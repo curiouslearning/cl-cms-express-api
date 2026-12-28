@@ -105,6 +105,37 @@ recordings; a game reviewer reads the games of their languages. Neither is told 
 - The three artifacts agree; no CRITICAL finding. FR-001 is tested once by enumeration (T004), so per-feature 403
   scenarios for reviewers are not added.
 
+## Merging with Git Issue #39
+
+#39 has `0044_audio-versions` on its branch and this branch has `0045_user-review-languages`. Both follow 0043: this one's
+`when` is the later, and both snapshots name 0043's as the one before. Drizzle applies a migration only when its `when`
+is later than the last one a database has, so with both merged as they are a database already at 0045 would never get
+0044. `checkMigrations` (T009, in `npm test`) refuses that. Whichever branch merges second makes its migration again on
+top of the other's; no database outside a test run has either, so nothing applied is edited.
+
+**#39 merges first** (this branch makes its own again):
+
+1. Delete this branch's `drizzle/0045_user-review-languages.sql` and `drizzle/meta/0045_snapshot.json`; keep a copy of
+   `drizzle/down/0045_user-review-languages.sql`.
+2. Merge `develop`. In `drizzle/meta/_journal.json` keep `develop`'s side whole, without this branch's entry.
+3. `npm run db:generate -- --name user-review-languages`: it writes 0045 with `idx` 45, a new `when` and a snapshot that
+   follows 0044's. The SQL must be the one `ALTER TABLE "users" ADD COLUMN "review_languages" json;`.
+4. The down file keeps its name and text. DEVSPEC 33 then counts 46 migrations, `0000` to `0045`, and so does every count
+   or "last migration" in `scripts/db.ts`'s and `rollback.db.feature`'s scenarios and `docs/migrations.md`.
+5. `npm test -- src/shared/db` (the order check), then `npm run test:db` (up, down, up).
+
+**This branch merges first:** nothing holds 0044 on `develop` then, so this branch takes it before it merges, and #39
+makes its own again as 0045.
+
+1. Here: delete `drizzle/0045_user-review-languages.sql`, `drizzle/meta/0045_snapshot.json` and the journal's last
+   entry; run `npm run db:generate -- --name user-review-languages`, which writes 0044 with `idx` 44; rename the down
+   file to `drizzle/down/0044_user-review-languages.sql` and the number in its header.
+2. Here: change `0045_user-review-languages` to `0044_user-review-languages` in `docs/migrations.md`, DEVSPEC 33 (45
+   migrations, `0000` to `0044`), the TESTSPEC's `rollback.db.feature` row and the scenarios that name it (`grep -rn
+   0045_user src docs test`). Run step 5 above.
+3. #39: steps 1 to 5 above with its own names (`0044_audio-versions` becomes `0045_audio-versions`, the down file
+   renamed with it).
+
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
