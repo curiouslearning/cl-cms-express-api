@@ -60,7 +60,9 @@ Feature: App options derived from the environment
     Examples:
       | value | state |
       | true  | on    |
+      | 1     | on    |
       | false | off   |
+      | 0     | off   |
 
   Scenario: Reviewer accounts are off when the environment says nothing (Git Issue #61)
     Given the environment "NODE_ENV=production", "ALLOW_MOCK_AUTH=true" and "MCP_ENABLED=true"
