@@ -62,6 +62,10 @@ Feature: Languages and the phonics rows and app contents that refer to them stay
     When a language is deleted while a recording is kept in it, 20 times
     Then no round should have both deleted the language and kept the new row
 
+  Scenario: Deletes racing with real uploads to a syllable all finish, and leave no recording without its language (Git Issue #39)
+    When a language is deleted while a recording is uploaded to its syllable, 20 times
+    Then no round should have both deleted the language and kept the new row
+
   Scenario: Deleting a language deletes its app overrides, and only its own (spec 029 FR-011)
     Then the language "haitian-creole" should have 1 app override
     And the language "en" should have 2 app overrides

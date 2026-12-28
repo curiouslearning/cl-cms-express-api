@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { StepDefinitions } from 'jest-cucumber';
 import type { LanguageRecord } from '@/features/languages';
+import { libraryModule } from '@/features/library';
 import { MOCK_USER_IDS } from '@/features/users';
+import { NotFoundError } from '@/shared/http/errors';
 import { BatchError } from '../unit-of-work';
 import type { Repositories } from '../repositories';
 
@@ -168,6 +173,71 @@ export const languageReferencesContract =
         const [deleted, created] = await Promise.all([repos.languages.deleteByCode(code), keepRecording(code), repos.users.insert(reviewer(email, [code]))]);
         if (deleted === true) expect((await repos.users.findByEmail(email))?.reviewLanguages ?? []).toEqual([]);
         rounds.push({ deleted, created, languageLeft: (await repos.languages.findByCode(code)) !== undefined, rowsLeft: await repos.audioVersions.countByLanguage(code) });
+      }
+    });
+
+    /** The library as src/app.ts wires it, for a syllable's upload and delete. */
+    const syllableMedia = (onStored: () => void) => {
+      const phonicsTarget = { servedKey: () => Promise.resolve(undefined), servedAudio: () => Promise.resolve([]), write: () => Promise.reject(new Error('not a phonics asset')) };
+      return libraryModule({
+        repository: repos.library,
+        languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+        objects: {
+          ...repos.objects,
+          putFile: async (...args) => {
+            const put = await repos.objects.putFile(...args);
+            onStored();
+            return put;
+          },
+        },
+        references: { usages: () => Promise.resolve([]), targetApps: () => Promise.resolve([]), appExists: () => Promise.resolve(false) },
+        sources: [],
+        unitOfWork: repos.unitOfWork,
+        registryWriter: repos.registryWriter,
+        listLanguages: () => Promise.resolve([]),
+        mediaDrafts: repos.mediaDrafts,
+        audioVersions: repos.audioVersions,
+        draftTargets: { grapheme: phonicsTarget, word: phonicsTarget },
+      }).services.syllableMedia;
+    };
+    when(/^a language is deleted while a recording is uploaded to its syllable, (\d+) times$/, async (times: string) => {
+      let stored: () => void = () => undefined;
+      const media = syllableMedia(() => {
+        stored();
+      });
+      const dir = mkdtempSync(join(tmpdir(), 'upload-race-'));
+      const bytes = Buffer.from('ID3 a recording');
+      const path = join(dir, 'recording');
+      writeFileSync(path, bytes);
+      const file = { field: 'file', path, size: bytes.length, originalName: 'recording.mp3', mimeType: 'audio/mpeg', head: new Uint8Array(bytes) };
+      const by = { email: 'editor@curiouslearning.org', credential: 'session' as const };
+      try {
+        for (let i = 0; i < Number(times); i += 1) {
+          const code = `upload-race-${String(i)}`;
+          const id = randomUUID();
+          await repos.languages.insert(language(code));
+          await repos.library.syllables.insert({ id, languageCode: code, text: 'ba', audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, createdAt: at, updatedAt: at });
+          // The delete starts when the file is stored, as the upload's unit begins. Every other round it starts at once and
+          // the syllable goes first, so that the language can really be deleted under the upload.
+          const storing = new Promise<void>((resolve) => {
+            stored = resolve;
+          });
+          const remove = async (): Promise<boolean | 'in-use'> => {
+            if (i % 2 === 0) await storing;
+            else await media.deleteAsset(id, by);
+            return repos.languages.deleteByCode(code);
+          };
+          const upload = media.putAudio(id, file, by).catch((error: unknown) => {
+            if (error instanceof NotFoundError) return 'no-language';
+            throw error;
+          });
+          const [deleted, created] = await Promise.all([remove(), upload]);
+          const rowsLeft = await repos.audioVersions.countByLanguage(code);
+          if (i % 2 === 0) expect([deleted, rowsLeft]).toEqual(['in-use', 1]);
+          rounds.push({ deleted, created, languageLeft: (await repos.languages.findByCode(code)) !== undefined, rowsLeft });
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
       }
     });
 
