@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.32 (Git Issue #173) · **Last updated:** 2026-12-28
-**Trace targets:** DEVSPEC v0.48 · UISPEC v0.1 · TESTSPEC v0.52
+**Status:** v0.33 (Git Issue #172) · **Last updated:** 2026-12-28
+**Trace targets:** DEVSPEC v0.49 · UISPEC v0.1 · TESTSPEC v0.53
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -373,3 +373,4 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-28 — George Dzavashvili — Trying a gameplay document in its game (Git Issue #173): new R-62 (anyone signed in opens a document in its app's game from the app page, disabled with a reason when the app would get nothing) with its traceability row.
 - 2026-12-28 — George Dzavashvili — Git Issue #173: R-19 says the superseded clean-up is REST only by decision (#78, 2026-12-28).
 - 2026-12-28 — George Dzavashvili — Git Issue #173: R-14 says listing and reading snapshots has no web screen until after cutover, by decision (#78, 2026-12-28).
+- 2026-12-28 — George Dzavashvili — A token's refused promote and move back (Git Issue #172): R-54 and R-55 say a bearer token refused on promoting a manifest or moving it back is an audit entry, as one refused on Publish or rollback is.

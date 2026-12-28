@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.52 (Git Issue #173) · **Last updated:** 2026-12-28
-**Trace targets:** PRD v0.32 · DEVSPEC v0.48 · UISPEC v0.1
+**Status:** v0.53 (Git Issue #172) · **Last updated:** 2026-12-28
+**Trace targets:** PRD v0.33 · DEVSPEC v0.49 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
@@ -43,7 +43,7 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 309 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3533, of which 483 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 3541, of which 485 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 339 `*.steps.ts`: 292 run in `npm test`, 164 run in `npm run test:db` (some run in both) |
 | MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
@@ -661,7 +661,7 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `origin.api.feature` | 9 (3 outlines) | test, db | R-45, R-05 (the `Origin` check with the request's scheme, and the `Sec-Fetch-Site` allow-list without an `Origin`, Git Issue #68) |
-| `contract.feature` | 12 (2 outlines) | test | R-41, R-05 |
+| `contract.feature` | 14 (3 outlines) | test | R-41, R-05 |
 | `cors-and-security.api.feature` | 13 (1 outline) | test, db | R-45 |
 | `error-handling.service.feature` | 15 | test | R-41 |
 | `logging.api.feature` | 13 (7 outlines) | test, db | R-45 |
@@ -1282,7 +1282,7 @@ language's summary or checks failing, and no languages. An API scenario with no 
 the harness seeds the fixtures, whose languages hold content and cannot be deleted. Tests added by #111: 24 scenarios
 (24 Jest tests), 7 of them after the review of pull request #126; none removed.
 
-## 46. Manifests (R-52, R-53, R-55) · 126 scenarios [auto]
+## 46. Manifests (R-52, R-53, R-55) · 130 scenarios [auto]
 
 Git Issue #121, `specs/121-manifests-api` (pull request 1: manifests exist and change; Publish does not read them
 yet). Placed after section 45 because sections are never renumbered; the change log stays last.
@@ -1298,7 +1298,7 @@ yet). Placed after section 45 because sections are never renumbered; the change 
 | `src/features/game-manifests/__tests__/game-manifests.pin-lock.db.feature` | 4 | db | R-19, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.qa.service.feature` | 6 (1 outline) | test | R-55 |
 | `src/features/game-manifests/__tests__/game-manifests.state.db.feature` | 1 | db | R-44, R-55 |
-| `src/features/game-manifests/__tests__/game-manifests.states.service.feature` | 20 (4 outlines) | test | R-28, R-52, R-55 |
+| `src/features/game-manifests/__tests__/game-manifests.states.service.feature` | 24 (5 outlines) | test | R-28, R-52, R-55 |
 | `src/features/game-manifests/__tests__/game-manifests.states.api.feature` | 8 (2 outlines) | test, db | R-05, R-32, R-55 |
 
 The review of pull request 2 (T050, T052) adds `pin-lock.db` (Postgres only, through the repositories as the app wires
@@ -1368,7 +1368,7 @@ open for several apps, none for no apps, other errors thrown), `startup.db` and 
 #121: 84 scenarios (73 here, 11 in other sections), 10 of them by the review of pull request #130; none removed. Checked by hand later: SC-007 (speed on a copy of real data,
 before `develop` goes into `main`).
 
-## 47. Audit log (R-54) · 55 scenarios [auto]
+## 47. Audit log (R-54) · 57 scenarios [auto]
 
 Git Issue #63, `specs/063-publish-audit-log`. Placed after section 46 because sections are never renumbered; the
 change log stays last.
@@ -1379,7 +1379,7 @@ change log stays last.
 | `src/features/audit-log/__tests__/audit-log.service.feature` | 9 (1 outline) | test | R-54 |
 | `src/features/audit-log/__tests__/audit-log.api.feature` | 12 (4 outlines) | test, db | R-02, R-41, R-54 |
 | `src/features/audit-log/__tests__/audit-log.publish.api.feature` | 11 | test, db | R-05, R-34, R-54 |
-| `src/features/audit-log/__tests__/audit-log.states.api.feature` | 4 | test, db | R-54, R-55 |
+| `src/features/audit-log/__tests__/audit-log.states.api.feature` | 6 | test, db | R-54, R-55 |
 | `src/features/audit-log/__tests__/audit-log.changes.api.feature` | 11 (1 outline) | test, db | R-42, R-54 (every REST change is an entry; Git Issue #118) |
 | `src/features/audit-log/__tests__/audit-log.coverage.feature` | 2 | test | R-42, R-54 (every documented write and write tool recorded or listed; Git Issue #118) |
 
@@ -1576,3 +1576,4 @@ scenario; none removed.
 - 2026-12-23 — George Dzavashvili — Audit log of every change (Git Issue #118): section 47 adds `audit-log.changes.api.feature` and `audit-log.coverage.feature` and describes the change-entry scenarios of the repository, service and API files; section 27's `mcp.errors.service` gains two `onWrite` scenarios and the every-write-tool scenario checks one entry per storing tool; section 34's `rollback.db` gains the 0042 flag scenario; the R-42 and R-54 rows name them; after review, section 47 adds the one-entry-per-request, hung-store, people-by-user-id, token-id and timing-edge scenarios. After the merge-up with #55, section 47 describes the language-version audit checks in `apps.language-version.api`, `apps.write.mcp` and `audit-log.coverage`.
 - 2026-12-23 — George Dzavashvili — Tokens can't change app-facing content without a person, the rest of Git Issue #83 (`specs/161-tokens-and-publish-rest`): section 13 adds `library.media-drafts.api.feature`, `library.media-drafts.repository.feature` and `library.media-drafts.service.feature` with a paragraph on what each proves, and `library.audio.mcp` and `library.image.mcp` expect drafts; section 15's `content-items.uploads.api.feature` refuses a contributor signed in, keeps every `upload` token uploading, and proves a contributor's upload rules with an `upload` token; section 18's `apps.activation.api`, `apps.service` and `apps.admin.mcp` refuse a token's activation and first schema version, the activation tool's scenarios removed; section 34's `rollback.db.feature` round-trips `0043_library-media-drafts`; sections 27 and 39 count 69 tools; section 39 adds R-58 and extends R-05; the media drafts rows count the list scenario, the language count of the repository contract and the propose leftovers; at the merge of `develop` (#118), `library.media-drafts.api.feature` checks that the audit entry of an accept or a discard names the draft and the asset, and a refused discard adds none.
 - 2026-12-28 — George Dzavashvili — Git Issue #173: the traceability table gains R-62, tested in the web repository, and the introduction's range reads R-01 to R-62.
+- 2026-12-28 — George Dzavashvili — A token's refused promote and move back (Git Issue #172): section 47's `audit-log.states.api` gains two scenarios and section 46's `game-manifests.states.service` four, and section 31's `contract` two (every key of the contract is a keyword; what the check finds), none removed; R-54's coverage row names them.
