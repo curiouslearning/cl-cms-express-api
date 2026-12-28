@@ -14,7 +14,7 @@ then implements. One commit per task (constitution VIII), fast mode.
 
 ## Phase 2: The error line
 
-- [ ] T003 [US3] `docs/deploy.md` says which line means an entry was lost, what it holds and how to filter for it. No
+- [X] T003 [US3] `docs/deploy.md` says which line means an entry was lost, what it holds and how to filter for it. No
   code: the line exists since #63 and #118 and its scenarios (`audit-log.service`, `audit-log.publish.api`) stay.
 
 ## Phase 3: Living documents (fragments in `docs/specs/changes/`)
