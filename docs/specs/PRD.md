@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.31 (Git Issue #83) · **Last updated:** 2026-12-23
-**Trace targets:** DEVSPEC v0.47 · UISPEC v0.1 · TESTSPEC v0.51
+**Status:** v0.32 (Git Issue #173) · **Last updated:** 2026-12-28
+**Trace targets:** DEVSPEC v0.48 · UISPEC v0.1 · TESTSPEC v0.52
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -370,3 +370,6 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-22 — George Dzavashvili — The review of Git Issue #55: R-57 says a key with a collision suffix on either side, or a slug several target items share, is filled only by the caller's choice, and that every answer lists each pairing with both texts and names the target's draft waiting for review, which storing replaces.
 - 2026-12-23 — George Dzavashvili — Audit log of every change (Git Issue #118): R-54 adds a `change` entry for every write that stores something through the web app, a bearer token on REST or MCP (who, when, how, the operation, the path, the records touched and the status, never what was sent; checks, refused and failed requests, sign-in and OAuth are not entries; a test fails when a new write is neither recorded nor listed) and the filter by record; R-42 says every write is now also an audit entry, with the `*_by` fields' move to user ids and the history panel still open; R-56's accept, discard and draft writes are entries; the traceability rows of R-42 and R-54 name the two seams. After review, R-54's change entries also name the token by its id, keep a changed person's user id rather than their email, are one per request, and limit each try to a few seconds.
 - 2026-12-23 — George Dzavashvili — Tokens can't change app-facing content without a person, the rest of Git Issue #83 (`specs/161-tokens-and-publish-rest`): R-05 is built except the old-model rebuild a token's edit still schedules (left for Git Issue #45), and names the media draft accept and discard and schema activation as session-only; new R-58 (a token's letter picture or recording is a draft an editor accepts or discards, and a token never removes a served one) with its traceability row; R-18, R-04 and the roles table refuse the upload to a contributor signed in to the CMS while editors, admins and every `upload` token keep uploading, with the extraction at upload accepted by the product owner; R-23 and R-56 say a token cannot activate a schema version or save an app's first one; section 2 counts 69 tools; R-58 also asks that the library list show and filter the items with a draft waiting.
+- 2026-12-28 — George Dzavashvili — Trying a gameplay document in its game (Git Issue #173): new R-62 (anyone signed in opens a document in its app's game from the app page, disabled with a reason when the app would get nothing) with its traceability row.
+- 2026-12-28 — George Dzavashvili — Git Issue #173: R-19 says the superseded clean-up is REST only by decision (#78, 2026-12-28).
+- 2026-12-28 — George Dzavashvili — Git Issue #173: R-14 says listing and reading snapshots has no web screen until after cutover, by decision (#78, 2026-12-28).
