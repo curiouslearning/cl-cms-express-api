@@ -75,12 +75,15 @@ Feature: The published contract matches the server
     Then the unknown keys should be "<unknown>"
 
     Examples:
-      | yaml                                                              | unknown                                 |
-      | paths: { /api/x: { get: { description: Removed, or none. } } }    | paths > /api/x > get > or none.         |
-      | components: { schemas: { A: { items: { title: One, two: 2 } } } } | components > schemas > A > items > two  |
-      | paths: { /api/x: { get: { description: 'Removed, or none.' } } }  |                                         |
-      | components: { schemas: { A: { properties: { two: {} } } } }       |                                         |
-      | components: { schemas: { A: { example: { two: 2 } } } }           |                                         |
+      | yaml                                                              | unknown                                     |
+      | paths: { /api/x: { get: { description: Removed, or none. } } }    | paths > /api/x > get > or none.             |
+      | components: { schemas: { A: { items: { title: One, two: 2 } } } } | components > schemas > A > items > two      |
+      | paths: { /api/x: { get: { description: 'Removed, or none.' } } }  |                                             |
+      | components: { schemas: { A: { properties: { two: {} } } } }       |                                             |
+      | components: { schemas: { A: { example: { two: 2 } } } }           |                                             |
+      | components: { schemas: { A: { example: { two: null } } } }        |                                             |
+      | components: { schemas: { A: { description: Old, deprecated } } }  | components > schemas > A > deprecated       |
+      | components: { schemas: { A: { properties: { b: {}, two } } } }    | components > schemas > A > properties > two |
 
   Scenario: No description or summary is cut at an unquoted number sign (Git Issue #171)
     Then no description or summary of the contract should be cut short

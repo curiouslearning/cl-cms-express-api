@@ -162,8 +162,9 @@ const NAME_MAPS = new Set(['paths', 'securitySchemes', 'schemas', 'parameters', 
 const DATA = new Set(['example', 'examples', 'default', 'const', 'enum']);
 
 /**
- * The keys that are not keywords, by their path. In `{ description: One, two }` the comma ends the text, and YAML reads
- * `two` as a key of its own: the description is cut and a stray key is left.
+ * The keys that are not keywords, or have no value, by their path. In `{ description: One, two }` the comma ends the text, and YAML reads
+ * `two` as a key of its own: the description is cut and a stray key is left. When that key is itself a keyword, or sits
+ * among names of our own, its missing value gives it away.
  */
 const unknownKeys = (value: unknown, at: string[] = [], named = false): string[] => {
   if (Array.isArray(value)) {
@@ -173,9 +174,9 @@ const unknownKeys = (value: unknown, at: string[] = [], named = false): string[]
   if (!isRecord(value)) return [];
   return Object.entries(value).flatMap(([key, child]) => {
     const here = [...at, key];
-    if (named) return unknownKeys(child, here);
-    if (!KEYWORDS.has(key)) return [here.join(' > ')];
-    return DATA.has(key) ? [] : unknownKeys(child, here, NAME_MAPS.has(key));
+    if (!named && DATA.has(key)) return [];
+    if (child === null || (!named && !KEYWORDS.has(key))) return [here.join(' > ')];
+    return unknownKeys(child, here, !named && NAME_MAPS.has(key));
   });
 };
 
