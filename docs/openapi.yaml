@@ -7054,7 +7054,7 @@ components:
               version: { type: integer }
         reason:
           type: [object, 'null']
-          description: Failed only; the code and message the caller got.
+          description: 'Failed or refused; the code and message the caller got, or `TOKEN_NOT_ALLOWED` for a bearer token (the caller got `FORBIDDEN`). Null when it succeeded.'
           required: [code, message]
           properties:
             code: { type: string }
