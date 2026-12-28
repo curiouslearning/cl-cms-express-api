@@ -84,5 +84,5 @@ then implements. One commit per task, fast mode.
   `users.repository.feature`, `users.service.feature`.
 - [X] T035 L-1 `PATCH /api/users/{email}` takes `expectedReviewLanguages`, the languages the admin's page showed; 409 when
   they are others. Scenarios: `users.repository.feature`, `users.service.feature`, `users.api.feature`.
-- [ ] T036 DEVSPEC 10 and `spec.md` (requiring `expectedRole`, L-4, waits for the new web's release).
+- [X] T036 DEVSPEC 10 and `spec.md` (requiring `expectedRole`, L-4, waits for the new web's release).
 - [ ] T037 TESTSPEC: the scenario counts.

@@ -110,10 +110,14 @@ recordings; a game reviewer reads the games of their languages. Neither is told 
 - Q: What happens to a reviewer's list when a language is deleted? → A: the code is taken out of every list in the
   delete's own transaction, so a later language with the same code is nobody's until an admin gives it. Giving a
   reviewer languages locks them, so a language deleted at that moment is refused (400), not kept.
-- Q: Two admins demote or remove each other at the same moment? → A: one of the two is refused (409): the write locks the
-  active admins, and whoever makes it must still be one.
+- Q: Two admins demote or remove each other at the same moment? → A: one of the two is refused (409): writes of the
+  allowlist run one at a time under one lock, and whoever makes one, an add included, must still be an admin.
 - Q: The role changed since the admin's page loaded? → A: the page sends the role it showed (`expectedRole`); 409 when it
   is another. Optional, so an older web keeps working.
+- Q: A role change sent without `expectedRole`? → A: still taken, as the web in use today sends none. Requiring it is a
+  follow-up for after the new web's release (third review, L-4).
+- Q: The languages changed since the admin's page loaded? → A: the page sends the languages it showed
+  (`expectedReviewLanguages`); 409 when they are others, so a language another admin just took away is not given back.
 - Q: Does the audit log record a user's old and new role? → A: No. An entry holds no request body (Git Issue #118's
   design); it says who changed which user, when and with what outcome. Recording roles needs that design changed first.
 - Q: Can a game reviewer start a game? → A: Not yet. Creating a preview is a write and stays staff-only; a staff
