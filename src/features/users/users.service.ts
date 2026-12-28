@@ -28,6 +28,11 @@ export interface UsersServiceDeps {
   manifestExists: (id: string) => Promise<boolean>;
   /** Supplied by the languages feature: whether the CMS has a language with this code. */
   languageExists: (code: string) => Promise<boolean>;
+  /**
+   * REVIEWERS_ENABLED (Git Issue #61): whether anyone may be given a reviewer role here. Default: false. What is stored
+   * stays: a reviewer from before it was switched off keeps their reads, and can be changed to staff or removed.
+   */
+  reviewersEnabled?: boolean;
   /** Auto-add target for new users who do not name one (the all-development manifest). */
   defaultAutoAddManifest?: () => Promise<string | null>;
   /**
@@ -68,6 +73,7 @@ export function createUsersService({
   repository,
   manifestExists,
   languageExists,
+  reviewersEnabled = false,
   defaultAutoAddManifest = () => Promise.resolve(null),
   onRemoved = () => Promise.resolve(),
   onCleanupFailed = () => undefined,
@@ -76,6 +82,11 @@ export function createUsersService({
 }: UsersServiceDeps): UsersService {
   const assertManifest = async (id: string | null | undefined): Promise<void> => {
     if (id && !(await manifestExists(id))) throw new BadRequestError(`Unknown manifest ${id}`);
+  };
+
+  /** Refuses to give a reviewer anything while reviewer accounts are switched off (Git Issue #61). */
+  const assertReviewersEnabled = (): void => {
+    if (!reviewersEnabled) throw new BadRequestError('Reviewer accounts are not switched on in this environment');
   };
 
   /**
@@ -124,6 +135,7 @@ export function createUsersService({
     get: async (email) => toUser(await requireUser(email)),
 
     create: async (input, by) => {
+      if (isReviewer(input.role)) assertReviewersEnabled();
       const autoAddManifest =
         input.autoAddManifest === undefined ? await defaultAutoAddManifest() : input.autoAddManifest;
       await assertManifest(autoAddManifest);
@@ -142,6 +154,9 @@ export function createUsersService({
       if (email === by.email && input.role !== undefined && input.role !== 'admin') {
         throw new BadRequestError('You cannot change your own admin role');
       }
+      // A reviewer role, or another language for a reviewer; taking either away is always allowed.
+      const grants = input.role === undefined ? isReviewer(current.role) && (input.reviewLanguages ?? []).length > 0 : isReviewer(input.role);
+      if (grants) assertReviewersEnabled();
       await assertManifest(input.autoAddManifest);
       const patch: UserPatch = {};
       if (input.role !== undefined) patch.role = input.role;

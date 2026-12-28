@@ -75,9 +75,10 @@ recordings; a game reviewer reads the games of their languages. Neither is told 
 
 - A signed-in staff member made a reviewer loses staff access at their next request (roles are read live).
 - A reviewer turned back into staff: tokens made before work again until they end; they were the person's own.
-- Rolling back to the previous image: it does not know the roles and would treat a reviewer as signed-in staff without
-  editor rights. The migration's guard refuses the schema rollback while a reviewer row exists, and the documentation
-  says to remove reviewers before going back to an older image.
+- Rolling back to the previous image: it does not know the roles and treats a stored reviewer as an editor: a role without
+  a rank counts as `user`, so the reviewer can create an `edit` token and change content (security review, 28 Dec 2026).
+  The rollback starts the older image before it rolls the schema back, so the migration's guard cannot protect. Hence
+  `REVIEWERS_ENABLED`: no reviewer is stored until the previous release knows the roles.
 
 ## Clarifications
 
@@ -86,9 +87,12 @@ recordings; a game reviewer reads the games of their languages. Neither is told 
 - Q: Allowlist or emailed link? → A: The existing Google sign-in and allowlist. The roadmap says "on top of the
   existing login and allowlist"; it needs no new service and an admin stays in control.
 - Q: What does "switched off" mean? → A: No reviewer exists until an admin adds one with `POST /api/users`; no seed,
-  fixture or start-up step adds one. No environment flag: the allowlist is the one place reviewers are let in, and a
-  second switch would be a second place to check. Nothing changes for today's users. An admin could therefore add a
-  reviewer before the owner's go-ahead; that is a rule for people, written in the DEVSPEC.
+  fixture or start-up step adds one. And, since the security review of 28 Dec 2026, no admin can
+  while `REVIEWERS_ENABLED` is off, which is the default: the API answers 400 to a reviewer role on create, change and
+  re-add. (First answer: no flag, a rule for people. The rollback finding under Edge Cases overturned it.) Nothing
+  changes for today's users. Reviewers already stored keep their reads when it is switched off again.
+- Q: How does the web app know? → A: `GET /api/me` answers `permissions.canAddReviewers`, next to the other
+  permissions: true for an admin where the setting is on.
 - Q: What is "assigned" before review assignments exist (#62)? → A: the languages the admin gives the reviewer
   (`reviewLanguages`, usually one). None means they see nothing. #62 narrows this to named assets and games.
 - Q: Which reads? → A: new `/api/review` reads with their own small answers, not the staff routes: the staff library

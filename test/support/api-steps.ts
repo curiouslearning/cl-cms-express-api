@@ -216,6 +216,13 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await ctx.repositories.users.update(email, { role: known });
   });
 
+  /** REVIEWERS_ENABLED is off, as it is by default on a server (Git Issue #61). */
+  given('reviewer accounts are switched off', async () => {
+    ctx.dispose();
+    ctx = createTestContext({ reviewersEnabled: false });
+    await ctx.ready;
+  });
+
   /** An outside reviewer on the allowlist (Git Issue #61); no fixture has one. */
   given(/^a reviewer "(asset-reviewer|game-reviewer)" of "(.*)" is signed in$/, async (role: 'asset-reviewer' | 'game-reviewer', languages: string) => {
     await ctx.ready;

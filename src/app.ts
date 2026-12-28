@@ -138,6 +138,8 @@ export interface AppDeps {
    * one waits for its turn (`waitMs`, default 15 s) before it is refused with CONFLICT (spec 021, research R19).
    */
   libraryUpsert?: { concurrency: number; waitMs?: number };
+  /** REVIEWERS_ENABLED (Git Issue #61): whether an admin may give anyone a reviewer role. Default: false. */
+  reviewersEnabled?: boolean;
   /** PACK_MAX_FILES / PACK_MAX_BYTES: the size and file-count limits of an uploaded pack (spec 028; default 2000, 300 MiB). */
   packLimits?: { maxFiles?: number; maxBytes?: number } | undefined;
   /**
@@ -293,6 +295,7 @@ export type CmsDeps = Pick<
   | 'mcp'
   | 'libraryUpsert'
   | 'packLimits'
+  | 'reviewersEnabled'
   | 'shutdownSignal'
   | 'revisions'
 >;
@@ -340,6 +343,7 @@ const registryAsset = (row: LibraryAssetRecord | undefined): RegistryAsset | und
 export function buildCms({
   repositories: repos,
   authProvider,
+  reviewersEnabled = false,
   firebase,
   testIdentity,
   secureCookies = false,
@@ -364,6 +368,7 @@ export function buildCms({
     provider: authProvider,
     findAllowlisted,
     listAllowlisted: userDirectory.listAllowlisted,
+    reviewersEnabled,
     secureCookies,
     firebase,
   });
@@ -530,6 +535,7 @@ export function buildCms({
   mcp.register(appsAdminTools({ apps: apps.service, versions: apps.versions, maxDocumentBytes: APPS_DOCUMENT_MAX_BYTES }));
   const users = usersModule({
     repository: repos.users,
+    reviewersEnabled,
     manifestExists: manifests.exists,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     defaultAutoAddManifest: manifests.allDevelopmentId,

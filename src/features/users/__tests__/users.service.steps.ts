@@ -38,8 +38,13 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     cleanupFails = false;
     reported = [];
     repository = createMockUsersRepository();
-    service = createUsersService({
+    service = build(true);
+  });
+
+  const build = (reviewersEnabled: boolean): UsersService =>
+    createUsersService({
       repository,
+      reviewersEnabled,
       manifestExists: () => Promise.resolve(true),
       languageExists: (code) => Promise.resolve(['fr', 'es'].includes(code)),
       onRemoved: async (email) => {
@@ -53,6 +58,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       now: () => clock,
       generateId: () => 'c3000000-0000-4000-8000-000000000001',
     });
+
+  given('reviewer accounts are switched off', () => {
+    service = build(false);
   });
 
   given('the clean-up of tokens and sessions fails', () => {
@@ -86,6 +94,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   when(/^the admin changes "([^"]*)"(?: to "([^"]*)")?(?: reviewing (\[.*\]))?$/, async (email: string, role?: string, json?: string) => {
     error = await captureError(() => service.update(email, updateUserSchema.parse({ ...(role === undefined ? {} : { role }), ...parsedLanguages(json) }), ADMIN));
+  });
+
+  then(/^the role of "(.*)" should be "(.*)"$/, async (email: string, role: string) => {
+    expect(error).toBeUndefined();
+    expect((await service.get(email)).role).toBe(role);
   });
 
   then(/^the review languages of "(.*)" should be (\[.*\])$/, async (email: string, json: string) => {

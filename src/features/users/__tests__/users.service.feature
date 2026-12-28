@@ -118,3 +118,38 @@ Feature: Users service
       | role           | languages     | reason                              |
       | user           | ["fr"]        | Only a reviewer has review languages |
       | asset-reviewer | ["fr", "xx"]  | Unknown language                    |
+
+  Scenario: No reviewer role is given while reviewer accounts are switched off (Git Issue #61)
+    Given reviewer accounts are switched off
+    When the admin adds "r@example.org" as an "asset-reviewer" with no review languages
+    Then it should fail as a bad request mentioning "Reviewer accounts are not switched on in this environment"
+    When the admin changes "editor@curiouslearning.org" to "game-reviewer"
+    Then it should fail as a bad request mentioning "Reviewer accounts are not switched on in this environment"
+
+  Scenario: A removed reviewer is not added back while reviewer accounts are switched off (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    And "r@example.org" has been removed
+    And reviewer accounts are switched off
+    When the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    Then it should fail as a bad request mentioning "Reviewer accounts are not switched on in this environment"
+    When the admin adds "r@example.org" as a "contributor" with no review languages
+    Then the role of "r@example.org" should be "contributor"
+
+  Scenario: A stored reviewer gets nothing more while reviewer accounts are switched off, and can be taken out (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    And reviewer accounts are switched off
+    When the admin changes "r@example.org" reviewing ["fr", "es"]
+    Then it should fail as a bad request mentioning "Reviewer accounts are not switched on in this environment"
+    When the admin changes "r@example.org" to "game-reviewer"
+    Then it should fail as a bad request mentioning "Reviewer accounts are not switched on in this environment"
+    When the admin changes "r@example.org" reviewing []
+    Then the review languages of "r@example.org" should be []
+    When the admin changes "r@example.org" to "user"
+    Then the role of "r@example.org" should be "user"
+
+  Scenario: Staff are added and changed as before while reviewer accounts are switched off (Git Issue #61)
+    Given reviewer accounts are switched off
+    When the admin adds "s@example.org" as a "contributor" with no review languages
+    Then the role of "s@example.org" should be "contributor"
+    When the admin changes "s@example.org" to "user"
+    Then the role of "s@example.org" should be "user"

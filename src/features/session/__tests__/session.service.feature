@@ -58,6 +58,16 @@ Feature: Session service
       | asset-reviewer |
       | game-reviewer  |
 
+  Scenario Outline: Only an admin adds reviewers, and only where reviewer accounts are switched on (Git Issue #61)
+    Then with reviewer accounts switched <state>, who-am-I for the role "<role>" should say adding reviewers is <answer>
+
+    Examples:
+      | state | role           | answer |
+      | on    | admin          | true   |
+      | off   | admin          | false  |
+      | on    | user           | false  |
+      | on    | asset-reviewer | false  |
+
   Scenario: Reporting an anonymous caller
     Then an anonymous caller should be reported as signed out with provider "mock"
 

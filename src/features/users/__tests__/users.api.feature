@@ -358,6 +358,25 @@ Feature: Users API
     When I GET "/api/me"
     Then the response field "authenticated" should equal false
 
+  Scenario: A server whose reviewer accounts are switched off lets no reviewer in, and says so to an admin (Git Issue #61)
+    Given reviewer accounts are switched off
+    And I am signed in as an admin
+    When I GET "/api/me"
+    Then the response field "user.permissions.canAddReviewers" should equal false
+    When I POST "/api/users" with:
+      """
+      { "email": "reviewer@example.org", "role": "asset-reviewer" }
+      """
+    Then the response status should be 400
+    And the error code should be "BAD_REQUEST"
+    When I PATCH "/api/users/editor@curiouslearning.org" with:
+      """
+      { "role": "game-reviewer" }
+      """
+    Then the response status should be 400
+    When I GET "/api/users/editor@curiouslearning.org"
+    Then the response field "role" should equal "user"
+
   Scenario: Review languages for a staff member are a bad request (Git Issue #61)
     Given I am signed in as an admin
     When I PATCH "/api/users/editor@curiouslearning.org" with:
