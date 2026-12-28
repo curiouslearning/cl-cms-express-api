@@ -163,7 +163,10 @@ export const languageReferencesContract =
         // A language of its own each time: one with a recording cannot be deleted again.
         const code = `race-${String(i)}`;
         await repos.languages.insert(language(code));
-        const [deleted, created] = await Promise.all([repos.languages.deleteByCode(code), keepRecording(code)]);
+        // A reviewer is given it at the same time: that write locks the language, then the allowlist, as the delete does.
+        const email = `race${String(i)}@example.org`;
+        const [deleted, created] = await Promise.all([repos.languages.deleteByCode(code), keepRecording(code), repos.users.insert(reviewer(email, [code]))]);
+        if (deleted === true) expect((await repos.users.findByEmail(email))?.reviewLanguages ?? []).toEqual([]);
         rounds.push({ deleted, created, languageLeft: (await repos.languages.findByCode(code)) !== undefined, rowsLeft: await repos.audioVersions.countByLanguage(code) });
       }
     });
@@ -230,6 +233,13 @@ export const languageReferencesContract =
       ];
     };
     const removeUser = (email: string) => repos.users.deactivate(email, { at, by: MOCK_USER_IDS.admin });
+
+    given(/^a reviewer of "(.*)"$/, async (codes: string) => {
+      expect(await repos.users.insert(reviewer('covers@example.org', codes.split(', ')))).toMatchObject({ email: 'covers@example.org' });
+    });
+    then(/^the reviewer should cover "(.*)"$/, async (codes: string) => {
+      expect((await repos.users.findByEmail('covers@example.org'))?.reviewLanguages).toEqual(codes.split(', '));
+    });
 
     given('a removed reviewer', async () => {
       await repos.users.insert(reviewer('removed@example.org', []));

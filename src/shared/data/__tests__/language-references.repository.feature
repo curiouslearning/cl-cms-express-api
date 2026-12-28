@@ -52,7 +52,13 @@ Feature: Languages and the phonics rows and app contents that refer to them stay
     When the language "st" is deleted
     Then keeping a recording in "st" should be refused as "no-language"
 
-  Scenario: Deletes racing with recordings never leave a recording without its language (Git Issue #39)
+  Scenario: A language kept for its recordings stays with its reviewers (Git Issues #39 and #61)
+    Given a reviewer of "zu, en"
+    When a recording is kept in "zu"
+    Then deleting the language "zu" should report "in-use"
+    And the reviewer should cover "zu, en"
+
+  Scenario: Deletes racing with recordings and new reviewers all finish, and leave nothing without its language (Git Issues #39 and #61)
     When a language is deleted while a recording is kept in it, 20 times
     Then no round should have both deleted the language and kept the new row
 

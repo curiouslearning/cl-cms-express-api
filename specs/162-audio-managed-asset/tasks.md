@@ -52,3 +52,9 @@ implements. One commit per task (constitution VIII), fast mode.
 - [X] T026 TESTSPEC: the review's scenarios and counts.
 - [X] T027 `spec.md`: the review's rules (FR-007, FR-011, a UI text's note, the owner's decision).
 - [X] T028 The seeder's Postgres scenario expects the new file key of T020 (found by the full `test:db`).
+
+## Phase 6: On top of #61 and #171
+
+- [X] T029 A language kept for its recordings stays with its reviewers; a delete, an upload and a reviewer write at once all
+  finish (one lock order: language row, then allowlist).
+- [ ] T030 `spec.md` ("Merging up" done as `0045_audio-versions`), DEVSPEC 12 and TESTSPEC for T029.
