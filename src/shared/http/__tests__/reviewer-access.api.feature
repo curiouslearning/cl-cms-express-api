@@ -13,6 +13,10 @@ Feature: What the reviewer roles can reach (Git Issue #61)
       | asset-reviewer | GET /api/review/assets, GET /api/review/languages |
       | game-reviewer  | GET /api/review/games, GET /api/review/languages  |
 
+  Scenario: A route cannot hide from this feature in a router inside a router
+    Given a mount whose router has another router inside
+    Then listing its routes should fail with "/api/widgets: a router inside the router; list its routes here too"
+
   Scenario: The writes anyone can call without a credential change no content
     Then the public writes should be:
       | operation                  |

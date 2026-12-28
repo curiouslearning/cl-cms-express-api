@@ -1,3 +1,4 @@
+import { Router } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import request, { type Test } from 'supertest';
 import { createTestContext, featurePath, type TestContext } from '@test/support/test-app';
@@ -27,20 +28,31 @@ const SENDERS: Record<string, (agent: Agent, url: string) => Test> = {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
-/** Every route of every mount (`route.path` and `route.methods` are public in Express 5). */
-const operations = (): Operation[] =>
-  buildCms({ repositories: createMockRepositories(), authProvider: 'mock' }).mounts.flatMap((mount) => {
-    const stack: unknown = (mount.router as unknown as { stack?: unknown }).stack;
-    if (!Array.isArray(stack)) return [];
+/**
+ * Every route of these mounts (`route.path` and `route.methods` are public in Express 5). A router this cannot list, or
+ * one mounted inside another, would hide its routes from this feature, so it throws.
+ */
+const operationsOf = (mounts: readonly { path: string; access: Access; router: unknown }[]): Operation[] =>
+  mounts.flatMap((mount) => {
+    const { stack } = mount.router as { stack?: unknown };
+    if (!Array.isArray(stack)) throw new Error(`${mount.path}: not a router whose routes can be listed`);
     return stack.flatMap((layer: unknown) => {
-      if (!isRecord(layer) || !isRecord(layer['route'])) return [];
+      if (!isRecord(layer)) throw new Error(`${mount.path}: a layer that cannot be read`);
+      if (!isRecord(layer['route'])) {
+        if (Array.isArray((layer['handle'] as { stack?: unknown } | undefined)?.stack)) {
+          throw new Error(`${mount.path}: a router inside the router; list its routes here too`);
+        }
+        return [];
+      }
       const { path, methods } = layer['route'];
-      if (typeof path !== 'string' || !isRecord(methods)) return [];
+      if (typeof path !== 'string' || !isRecord(methods)) throw new Error(`${mount.path}: a route that cannot be read`);
       return Object.keys(methods)
         .filter((method) => method !== '_all')
         .map((method) => ({ method: method.toUpperCase(), path: `${mount.path}${path === '/' ? '' : path}`, access: mount.access }));
     });
   });
+
+const operations = (): Operation[] => operationsOf(buildCms({ repositories: createMockRepositories(), authProvider: 'mock' }).mounts);
 
 const name = ({ method, path }: Operation): string => `${method} ${path}`;
 
@@ -52,6 +64,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   afterEach(() => {
     ctx?.dispose();
     ctx = undefined;
+  });
+
+  let outer: Router;
+
+  given('a mount whose router has another router inside', () => {
+    const inner = Router();
+    inner.post('/hidden', () => undefined);
+    outer = Router();
+    outer.use('/inside', inner);
+  });
+
+  then(/^listing its routes should fail with "(.*)"$/, (message: string) => {
+    expect(() => operationsOf([{ path: '/api/widgets', access: 'signed-in', router: outer }])).toThrow(message);
   });
 
   given(/^a reviewer signed in with the role "(.*)"$/, async (value: string) => {
