@@ -115,6 +115,19 @@ Feature: An asset's recordings, numbered and kept, through the API (Git Issue #3
       | /api/sentences/{{sentence}} | {{sentence}}                         |
       | /api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001 | 10000000-0000-4000-8000-000000000001 |
 
+  Scenario: A note on the recording of a UI text is refused, as none is kept; a blank one is no note
+    When I POST "/api/ui-texts/import" with:
+      """
+      { "strings": { "common.ok": "OK" } }
+      """
+    And I GET "/api/ui-texts?language=en"
+    And I remember the response field "0.id" as "text"
+    And I PUT a "audio/mpeg" file to "/api/ui-texts/{{text}}/audio" with the note "less echo"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    When I PUT a "audio/mpeg" file to "/api/ui-texts/{{text}}/audio" with the note "  "
+    Then the response status should be 200
+
   Scenario: A token's note is on its draft, and on the version the draft becomes
     Given I am not signed in
     And I use a bearer "edit" token owned by "editor@curiouslearning.org"

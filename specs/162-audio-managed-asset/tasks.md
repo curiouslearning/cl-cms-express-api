@@ -41,7 +41,7 @@ implements. One commit per task (constitution VIII), fast mode.
 - [X] T015 `current` and the file answers follow what the slot serves, not the highest number (L1).
 - [X] T016 One id names the version and its file (L2).
 - [X] T017 A served recording that an accepted draft named keeps the draft's sender, time and note (L3).
-- [ ] T018 A note on a UI text's recording is refused (L4).
+- [X] T018 A note on a UI text's recording is refused (L4).
 - [ ] T019 A snapshot's recordings answer names the sounds whose recording was not kept (L5).
 - [ ] T020 The Feed the Monster seed writes a new file, never `audio.mp3` in place (L6).
 - [ ] T021 A letter's recordings are listed in the order of its sounds (W3).

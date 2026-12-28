@@ -196,3 +196,11 @@ Feature: library_set_audio and library_remove_audio (spec 021, T022)
     Then the result "sounds.0.audioUrl" equals "https://api.example.org/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003/audio"
     When I call the tool "library_update_grapheme_sound" with {"key":"en.grapheme.c","soundId":"30000000-0000-4000-8000-000000000003","sortOrder":4}
     Then the result "audioUrl" equals "https://api.example.org/api/graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003/audio"
+
+  @tool:library_set_audio
+  Scenario: A note on the recording of a UI text is a VALIDATION error, as none is kept (Git Issue #39)
+    Given an admin sends POST "/api/ui-texts/import" with {"strings":{"common.ok":"OK"}}
+    And an "edit" token owned by a "user"
+    When I call the tool "library_set_audio" with {"key":"en.ui_text.common-ok","mimeType":"audio/mpeg","dataBase64":"{{mp3}}","note":"less echo"}
+    Then the result is an error "VALIDATION"
+    And the error message should include "note"

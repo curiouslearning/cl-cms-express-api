@@ -11,7 +11,7 @@ const dataBase64 = (kind: MediaKind) =>
   z.string().describe(`The ${kind} file, base64-encoded (standard alphabet, padded). At most 5 MB decoded; an empty file is refused.`);
 const mimeType = (kind: MediaKind) => z.string().trim().min(1).max(100).describe(`The file's type: ${acceptedTypes(kind).split(', ').join(', ')}.`);
 
-const note = audioNote.describe('What to say about the recording (who reads it, what changed): at most 500 characters.');
+const note = audioNote.describe('What to say about the recording (who reads it, what changed): at most 500 characters. Not kept for a ui_text: leave it out.');
 
 const assetRef = <S extends z.ZodRawShape>(shape: S) =>
   z.object({ ...refShape, ...shape }).strict().refine((value) => exactlyOne(value as AssetRef), { message: ONE_OF_MESSAGE });
@@ -38,7 +38,7 @@ export function mediaTools(deps: LibraryToolDeps, adapters: readonly AssetTypeAd
       name: 'library_set_audio',
       title: 'Set the audio of an asset',
       description:
-        'Sets (or replaces) the audio of a word, syllable, sentence or grapheme sound, sent as base64. Name the asset by "id" or "key"; for a grapheme also give "soundId" (audio belongs to a sound). A phoneme has no audio. Types: audio/mpeg, audio/wav, audio/ogg, audio/webm; at most 5 MB decoded; the bytes must match the type. The file is a draft (Git Issue #83): apps are not served it until a person signed in to the CMS accepts it, and a newer draft of the same audio replaces it. An optional "note" says something about the recording for the reviewer and stays with it. Returns the asset; its "mediaDrafts" lists the pending draft, while "audioState" and "audioUrl" still show the audio apps are served.',
+        'Sets (or replaces) the audio of a word, syllable, sentence or grapheme sound, sent as base64. Name the asset by "id" or "key"; for a grapheme also give "soundId" (audio belongs to a sound). A phoneme has no audio. Types: audio/mpeg, audio/wav, audio/ogg, audio/webm; at most 5 MB decoded; the bytes must match the type. The file is a draft (Git Issue #83): apps are not served it until a person signed in to the CMS accepts it, and a newer draft of the same audio replaces it. An optional "note" says something about the recording for the reviewer and stays with it (not for a ui_text, whose recording is live at once and keeps no note: a note is refused). Returns the asset; its "mediaDrafts" lists the pending draft, while "audioState" and "audioUrl" still show the audio apps are served.',
       inputSchema: assetRef({ soundId: soundId.optional(), mimeType: mimeType('audio'), dataBase64: dataBase64('audio'), note: note.optional() }),
       outputSchema: assetDetailSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },

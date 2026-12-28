@@ -3886,6 +3886,9 @@ paths:
       tags: [library]
       operationId: putUiTextAudio
       summary: "Upload or replace the UI text's recording (same types and limit as word audio)"
+      description: >-
+        The recording replaces the one before, which is not kept (#39 is for words, syllables, sentences and graphemes). It
+        keeps no note either: a `note` that is not blank is a 400.
       x-roles: [admin, user]
       requestBody:
         required: true

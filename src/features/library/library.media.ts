@@ -3,7 +3,7 @@ import { BatchError } from '@/shared/data/unit-of-work';
 import { fileFingerprintOf, type RegistryFacts } from './library.facts';
 import type { AudioVersionsService } from './library.audio-versions.service';
 import { isDraftWriter, type MediaDraft, type MediaDraftAssetType, type MediaDraftsService, type MediaDraftWriteTarget, type MediaWriter } from './library.media-drafts.service';
-import { BadRequestError, ForbiddenError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
+import { BadRequestError, ForbiddenError, NotFoundError, UnsupportedMediaTypeError, ValidationError } from '@/shared/http/errors';
 import { acceptedTypes, checkAudioContent, mediaType, type MediaType } from '@/shared/http/media-types';
 import type { UploadedFile } from '@/shared/http/multipart';
 import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
@@ -40,7 +40,7 @@ export const SERVED_FILE_NEEDS_A_PERSON =
  * served file (403).
  */
 export interface TextAssetMedia<V, R> {
-  /** `note`: what the writer says about the recording; an unmanaged kind keeps none. */
+  /** `note`: what the writer says about the recording; an unmanaged kind keeps none and refuses one (400). */
   putAudio: (id: string, file: UploadedFile, by: MediaWriter, note?: string | null) => Promise<V | { draft: MediaDraft }>;
   audio: (id: string) => Promise<StoredObject>;
   deleteAudio: (id: string, by?: MediaWriter) => Promise<void>;
@@ -92,6 +92,10 @@ export function createTextAssetMedia<R extends AudioRow, V>({
       if (managed) {
         await managed.versions().upload({ assetType: managed.assetType, assetId: id, soundId: null, languageCode: row.languageCode, dir: `${prefix}/${id}` }, file, type, by, note);
         return service.get(id);
+      }
+      if (note) {
+        const message = `No note is kept for the recording of a ${label}: leave "note" out`;
+        throw new ValidationError(message, [{ path: ['note'], message }]);
       }
       const key = `${prefix}/${id}/audio.${type.extension}`;
       const { size, checksum } = await objects.putFile(key, file.path, type.contentType);
