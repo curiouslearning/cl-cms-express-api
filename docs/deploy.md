@@ -116,9 +116,9 @@ The API logs JSON lines to stdout (`{ time, level, msg, … }`), read with the c
 
 | Line | Means | What it holds |
 |---|---|---|
-| `level` is `error` and `msg` is `audit entry not recorded` | a change, Publish, rollback, promote or move back went through, but the audit log could not store its entry in three tries: the log has a gap | `entry`: the whole entry (who, when, what, which records); `err`: why the store refused it. This line is the entry's only copy |
+| `level` is `error` and `msg` is `audit entry not recorded` | an action's entry (a change, Publish, rollback, promote or move back) could not be confirmed as stored in three tries. Look for its `id` in the log first: a try may have been stored without its answer arriving. When it is not there, the log has a gap and this line is the entry's only copy. The line does not say how the action ended (`outcome` does): failed and refused actions have entries too | `entry`: the whole entry (its `id`, who, when, what, `outcome`, which records); `err`: why the last try failed |
 
-One line per lost entry, never repeated, and the message is fixed (`NOT_RECORDED_MESSAGE`), so an alert can match it
+One line per such entry, never repeated, and the message is fixed (`NOT_RECORDED_MESSAGE`), so an alert can match it
 exactly, for example in the test VM's logs:
 
 ```sh
