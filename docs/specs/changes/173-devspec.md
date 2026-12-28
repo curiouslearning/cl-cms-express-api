@@ -1,0 +1,1 @@
+- George Dzavashvili — Git Issue #173: the introduction's requirement range reads R-01 to R-62.
