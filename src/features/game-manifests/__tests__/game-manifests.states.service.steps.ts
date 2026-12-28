@@ -160,6 +160,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   when(/^"(.*)" moves "(.*)" back$/, (by: string, id: string) => attempt(() => service.demote(id, undefined, person(by))));
 
+  given('the manifests cannot be read', () => {
+    repository.findById = () => Promise.reject(new Error('database unreachable'));
+  });
+
+  when(/^a token of "(.*)" is refused to (promote|move-back) "(.*)"$/, (owner: string, action: string, id: string) =>
+    service.tokenRefused(action as 'promote' | 'move-back', id, person(owner)),
+  );
+
   then(/^the answer should be "(.*)" in the state "(.*)" at version (\d+)$/, (id: string, state: string, version: string) => {
     expect(raised).toBeUndefined();
     expect(answer).toMatchObject({ id, state, version: Number(version) });

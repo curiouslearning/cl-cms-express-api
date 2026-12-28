@@ -11,7 +11,7 @@ workers); a documents-only commit runs lint, the `env-docs`, `developer-spec.ser
 
 ## Phase 1: Behaviour
 
-- [ ] T001 [US1] A bearer token refused on a manifest's promote or move back leaves one audit entry (FR-001 to FR-005):
+- [X] T001 [US1] A bearer token refused on a manifest's promote or move back leaves one audit entry (FR-001 to FR-005):
   `game-manifests.service.ts` (`tokenRefused`), `game-manifests.routes.ts` (called before the session guard, not
   awaited), the audit log's description in `docs/openapi.yaml`. Scenarios: `game-manifests.states.service.feature` (told
   for each action; an unknown manifest not told; a manifest that cannot be read is a warning),

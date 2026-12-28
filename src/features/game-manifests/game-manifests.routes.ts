@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { languageCodeParamsSchema } from '@/features/languages';
 import { currentUser, EDITOR_ROLES, requireRole, requireSession } from '@/shared/auth/auth';
 import type { GameManifestsService } from './game-manifests.service';
@@ -28,6 +28,18 @@ export function createGameManifestsRouter(service: GameManifestsService): Router
   const editorOnly = requireRole(EDITOR_ROLES);
   // #122: moving a manifest on is a person's act (#83): bearer tokens get 403 here, before the role check.
   const sessionOnly = requireSession();
+  // #172: a bearer token that is about to be refused leaves one audit entry, as on Publish (revisions.routes.ts); the
+  // session guard answers without waiting for it (`tokenRefused` never throws).
+  const logTokenRefusal =
+    (action: 'promote' | 'move-back'): RequestHandler =>
+    (req, _res, next) => {
+      const user = currentUser(req);
+      const target = gameManifestParamsSchema.safeParse(req.params);
+      if (user.credential !== 'session' && target.success) {
+        void service.tokenRefused(action, target.data.id, { userId: user.id, email: user.email });
+      }
+      next();
+    };
 
   router.get('/', async (req, res) => {
     const { language, purpose, state } = listGameManifestsQuerySchema.parse(req.query);
@@ -104,14 +116,14 @@ export function createGameManifestsRouter(service: GameManifestsService): Router
   });
 
   // #122: Development to QA, and back. Production is reached only through Publish (/api/revisions).
-  router.post('/:id/promotion', sessionOnly, editorOnly, async (req, res) => {
+  router.post('/:id/promotion', logTokenRefusal('promote'), sessionOnly, editorOnly, async (req, res) => {
     const { id } = gameManifestParamsSchema.parse(req.params);
     const { expectedVersion } = stateChangeSchema.parse(req.body ?? {});
     const user = currentUser(req);
     res.json(await service.promote(id, expectedVersion, { userId: user.id, email: user.email }));
   });
 
-  router.post('/:id/demotion', sessionOnly, editorOnly, async (req, res) => {
+  router.post('/:id/demotion', logTokenRefusal('move-back'), sessionOnly, editorOnly, async (req, res) => {
     const { id } = gameManifestParamsSchema.parse(req.params);
     const { expectedVersion } = stateChangeSchema.parse(req.body ?? {});
     const user = currentUser(req);
