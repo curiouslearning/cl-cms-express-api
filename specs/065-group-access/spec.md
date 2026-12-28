@@ -133,8 +133,8 @@ with a Publish before the group existed: the same apart from revision and time.
    changes. Anyone signed in, and any token, can read groups.
 2. **Given** an editor gives a manifest to a group, **When** an admin reads the audit log, **Then** one entry says who,
    when, which group and which manifest, and names the manifest it replaced when there was one.
-3. **Given** a group, a manifest or a language id, **When** an admin narrows the log to it, **Then** the entries for
-   that record are listed (for a language: the changes made under its own addresses, as today).
+3. **Given** a group's or a manifest's id, **When** an admin narrows the log to it, **Then** every time that group
+   changed, or that manifest was given or taken away, is listed.
 
 ---
 
