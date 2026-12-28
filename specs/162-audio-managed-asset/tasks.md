@@ -66,3 +66,10 @@ implements. One commit per task (constitution VIII), fast mode.
 - [X] T033 A version's file route decides by the bytes: a version is never answered with another one's.
 - [X] T034 A real upload to a real syllable races with the delete of its language (mock and Postgres).
 - [X] T035 DEVSPEC, TESTSPEC (every count this branch touched) and `spec.md`: the second review's changes.
+
+## Phase 8: Third review
+
+- [X] T036 Only a recording without a size is answered on a fingerprint that no bytes match: one with a size has a checksum.
+- [ ] T037 The upload race says what its even and odd rounds prove.
+- [ ] T038 A commit in doubt that did land leaves the row and its file, for an upload and for a token's draft.
+- [ ] T039 DEVSPEC, TESTSPEC, `spec.md` and the fragments: the third review's changes.

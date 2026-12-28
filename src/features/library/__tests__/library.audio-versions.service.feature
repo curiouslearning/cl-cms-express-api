@@ -158,7 +158,13 @@ Feature: Numbered recordings: every one that was served is kept (Git Issue #39, 
     Then the file of version 1 of "w1" should be refused with 404
     And the file of version 2 of "w1" should be the recording "over"
 
+  Scenario: A recording that nothing recorded, with a checksum, is a 404 while its file holds other bytes
+    Given the word "w1" serves the recording "old" that nothing recorded
+    And the versions of "w1" are listed
+    When the bytes of the file the word "w1" serves are changed in the store
+    Then the file of version 1 of "w1" should be refused with 404
+
   Scenario: An uploaded recording whose file holds other bytes is a 404
     Given "ed@example.org" uploads the recording "one" to the word "w1"
-    When the bytes of the file of version 1 of "w1" are changed in the store
+    When the bytes of the file the word "w1" serves are changed in the store
     Then the file of version 1 of "w1" should be refused with 404

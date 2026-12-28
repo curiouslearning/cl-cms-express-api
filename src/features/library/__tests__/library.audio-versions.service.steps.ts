@@ -134,7 +134,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^the word "(.*)" serves the recording "(.*)" from before fingerprints$/, async (id: string, name: string) => {
     await writeInPlace(name, id);
     const served = words.get(id);
-    if (served) words.set(id, { ...served, fingerprint: legacyFileFingerprint(served.key, served.contentType, new Date('2026-01-05T00:00:00.000Z')) });
+    if (served) words.set(id, { ...served, bytes: null, fingerprint: legacyFileFingerprint(served.key, served.contentType, new Date('2026-01-05T00:00:00.000Z')) });
   });
   const writeSoundInPlace = async (name: string, soundId: string): Promise<void> => {
     const key = `graphemes/g1/sounds/${soundId}/audio.mp3`;
@@ -249,9 +249,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     if (!found) throw new Error(`No version ${version} of ${id}`);
     return found;
   };
-  when(/^the bytes of the file of version (\d+) of "(.*)" are changed in the store$/, async (version: string, id: string) => {
-    const { id: versionId } = await versionOf(id, version);
-    await objects.putBytes(`words/${id}/audio/${versionId}.mp3`, bytesOf('changed'), MP3.contentType);
+  when(/^the bytes of the file the word "(.*)" serves are changed in the store$/, async (id: string) => {
+    await objects.putBytes(words.get(id)?.key ?? '', bytesOf('changed'), MP3.contentType);
   });
   then(/^the file of version (\d+) of "(.*)" should be refused with (\d+)$/, async (version: string, id: string, status: string) => {
     const { id: versionId } = await versionOf(id, version);

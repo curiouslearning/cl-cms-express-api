@@ -258,10 +258,10 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
       const holds = ({ objectKey: key, contentType, fingerprint }: AudioVersionRecord): boolean =>
         checksums.some((checksum) => fileFingerprint('audio', { key, contentType, size: object.bytes.byteLength, checksum }) === fingerprint);
       // A recording from before fingerprints has one without a checksum (`legacyFileFingerprint`), which no bytes can
-      // match: the file is its own while the bytes are no other version's and none was written there after it. An upload
-      // always has a checksum.
+      // match: the file is its own while the bytes are no other version's and none was written there after it. Sizes came
+      // after fingerprints and are only written with one, so a recording with a size has a checksum, as every upload does.
       const keptWithoutChecksum = (): boolean =>
-        row.uploadedAt === null && !versions.some((other) => other.objectKey === row.objectKey && (other.version > row.version || holds(other)));
+        row.uploadedAt === null && row.bytes === null && !versions.some((other) => other.objectKey === row.objectKey && (other.version > row.version || holds(other)));
       if (!holds(row) && !keptWithoutChecksum()) throw gone();
       return { bytes: object.bytes, contentType: row.contentType };
     },
