@@ -72,6 +72,6 @@ then implements. One commit per task, fast mode.
 - [X] T028 L5 While reviewer accounts are switched off, some of a reviewer's languages can be taken away.
   Scenario: `users.service.feature`.
 - [X] T029 L6 Scenarios for the setting's other values; `env.README.md` says an empty value is refused.
-- [ ] T030 PRD: R-59 and R-03; `spec.md`.
+- [X] T030 PRD: R-59 and R-03; `spec.md`.
 - [ ] T031 DEVSPEC: sections 6.4, 10.2, 33 and 41.
 - [ ] T032 TESTSPEC: the scenario counts.

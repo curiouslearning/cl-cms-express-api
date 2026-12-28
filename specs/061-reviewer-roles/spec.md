@@ -4,7 +4,8 @@
 
 **Created**: 2026-12-28
 
-**Status**: Implemented; the findings of the code and security reviews are tasks T009 to T022
+**Status**: Implemented; the findings of the code and security reviews are tasks T009 to T022, those of the
+second security review T023 to T032
 
 **Input**: Git Issue #61, "F18 · Reviewer roles and login": outside reviewers get a limited login that shows only what
 is assigned to them. Asset reviewer and game reviewer are separate roles; most reviewers cover one language; reviewers
@@ -101,11 +102,18 @@ recordings; a game reviewer reads the games of their languages. Neither is told 
   answers carry `usedByApps` and staff emails.
 - Q: Which asset types? → A: grapheme (letters), word, syllable and sentence: the kinds that have a public projection.
   UI text is not a review type yet, and phonemes carry nothing to listen to.
-- Q: Which games does a game reviewer see? → A: published games only (product owner, 28 Dec 2026): the language is active,
-  its manifest is not in Development, and the game is switched on with nothing missing. A game that pins a part that no
-  longer exists is left out.
+- Q: Which games does a game reviewer see? → A: published games only (product owner, 28 Dec 2026): what the live
+  revision's stored file of the language holds, with the titles and versions that were published, as long as the language
+  is active. An edit to the manifest shows after the next Publish, a QA-only manifest never, and a rollback shows the
+  restored games. A game with a part the CMS no longer has is left out. (First answer: today's manifest by the publish
+  rule, which showed edits before a Publish.)
 - Q: What happens to a reviewer's list when a language is deleted? → A: the code is taken out of every list in the
-  delete's own transaction, so a later language with the same code is nobody's until an admin gives it.
+  delete's own transaction, so a later language with the same code is nobody's until an admin gives it. Giving a
+  reviewer languages locks them, so a language deleted at that moment is refused (400), not kept.
+- Q: Two admins demote or remove each other at the same moment? → A: one of the two is refused (409): the write locks the
+  active admins, and whoever makes it must still be one.
+- Q: The role changed since the admin's page loaded? → A: the page sends the role it showed (`expectedRole`); 409 when it
+  is another. Optional, so an older web keeps working.
 - Q: Does the audit log record a user's old and new role? → A: No. An entry holds no request body (Git Issue #118's
   design); it says who changed which user, when and with what outcome. Recording roles needs that design changed first.
 - Q: Can a game reviewer start a game? → A: Not yet. Creating a preview is a write and stays staff-only; a staff
@@ -153,7 +161,7 @@ On #39's branch:
 - **FR-006**: `GET /api/review/languages` lists the caller's languages (both reviewer roles).
 - **FR-007**: `GET /api/review/assets` lists one type of one of the caller's languages (asset reviewers), without
   which games use an asset, staff emails or drafts.
-- **FR-008**: `GET /api/review/games` lists the games switched on in one of the caller's languages (game reviewers).
+- **FR-008**: `GET /api/review/games` lists the live revision's games in one of the caller's languages (game reviewers).
 - **FR-009**: `/api/me` MUST report every permission false for a reviewer.
 - **FR-010**: The existing roles' access MUST NOT change.
 
