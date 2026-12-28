@@ -1878,7 +1878,7 @@ paths:
     get:
       tags: [audit-log]
       operationId: listAuditEntries
-      summary: The audit log, newest first, a page at a time (Git Issue #63)
+      summary: 'The audit log, newest first, a page at a time (Git Issue #63)'
       description: >-
         One entry per Publish and per rollback (and, with #122, per promote and demote), and one `change` entry per other
         write that changed something through REST or MCP (#118, with `change`: how, what and which records): who (user id and email), when,

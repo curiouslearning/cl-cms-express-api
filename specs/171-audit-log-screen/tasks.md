@@ -32,3 +32,13 @@ then implements. One commit per task (constitution VIII), fast mode.
 - [X] T009 `docs/deploy.md`: the lost-entry line means the entry could not be confirmed as stored (its `id` is looked for
   first), and says nothing about the action's outcome: failed and refused actions are entries too.
 - [X] T010 TESTSPEC: section 47 (T007, T008); fragment `171-testspec.md`.
+
+## Phase 5: Follow-ups from the second review of Git Issue #172 (after the merge of `develop`)
+
+- [X] T011 The contract check fails when a description or summary is cut at an unquoted ` #` or left with an open bracket
+  or backtick; the summary of `GET /api/audit-log` is quoted. Scenarios: `contract.feature`.
+- [ ] T012 The keyword check also reports a key without a value: a cut that leaves a keyword, or a name in a map of our own
+  names, passed. Scenarios: `contract.feature`.
+- [ ] T013 The comment on `KEYWORDS` says that a keyword that maps our own names goes in `NAME_MAPS` too.
+- [ ] T014 DEVSPEC: section 6.2's contract check (T011, T012); fragment `171-devspec.md`.
+- [ ] T015 TESTSPEC: section 31's contract check (T011, T012); fragment `171-testspec.md`.

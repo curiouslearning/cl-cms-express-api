@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import { parse } from 'yaml';
+import { isMap, isScalar, isSeq, parse, parseDocument } from 'yaml';
 import { featurePath } from '@test/support/test-app';
 import { buildCms, type Access } from '@/app';
 import { requireSession } from '@/shared/auth/auth';
@@ -179,8 +179,41 @@ const unknownKeys = (value: unknown, at: string[] = [], named = false): string[]
   });
 };
 
+const CLOSES: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
+
+/** Whether every bracket closes in order and the backticks come in pairs. */
+const isBalanced = (text: string): boolean => {
+  const open: string[] = [];
+  for (const char of text) {
+    if (Object.values(CLOSES).includes(char)) open.push(char);
+    else if (char in CLOSES && open.pop() !== CLOSES[char]) return false;
+  }
+  return open.length === 0 && text.split('`').length % 2 === 1;
+};
+
+/**
+ * The descriptions and summaries that are cut short, by their path. In an unquoted `One (#63)` YAML reads ` #` as the
+ * start of a comment, so the text ends there; a bracket or a backtick left open is what other cuts leave behind.
+ */
+const cutTexts = (node: unknown, at: string[] = [], named = false): string[] => {
+  if (isSeq(node)) return node.items.flatMap((item, index) => cutTexts(item, [...at, String(index)]));
+  if (!isMap(node)) return [];
+  return node.items.flatMap(({ key: name, value }) => {
+    const key = String(name);
+    const here = [...at, key];
+    if (!named && DATA.has(key)) return [];
+    if (!named && (key === 'description' || key === 'summary') && isScalar(value)) {
+      const commented = value.type === 'PLAIN' && value.comment != null;
+      return commented || !isBalanced(String(value.value)) ? [here.join(' > ')] : [];
+    }
+    return cutTexts(value, here, !named && NAME_MAPS.has(key));
+  });
+};
+
 const steps: StepDefinitions = ({ given, when, then }) => {
   let contract: Contract;
+  /** The document as written, before YAML drops its comments. */
+  let source: string;
   /** `METHOD path` → access level of the mount that serves it. */
   let mounted: Map<string, Access>;
   /** `METHOD path` → roles its guards allow (all roles for signed-in mounts without a guard, none for public). */
@@ -189,7 +222,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   const documented = (): Map<string, Operation> => documentedIn(contract);
 
   given(/^the contract in "(.*)"$/, (file: string) => {
-    const parsed: unknown = parse(readFileSync(path.resolve(__dirname, '../../../..', file), 'utf8'));
+    source = readFileSync(path.resolve(__dirname, '../../../..', file), 'utf8');
+    const parsed: unknown = parse(source);
     if (!isRecord(parsed) || !isRecord(parsed['paths'])) throw new Error(`${file} has no paths`);
     contract = parsed as unknown as Contract;
   });
@@ -385,6 +419,21 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the unknown keys should be "(.*)"$/, (keys: string) => {
     expect(unknown).toEqual(keys === '' ? [] : [keys]);
+  });
+
+  then('no description or summary of the contract should be cut short', () => {
+    expect(cutTexts(parseDocument(source).contents)).toEqual([]);
+  });
+
+  let cut: string[] = [];
+
+  // Gherkin turns `\n` in a table cell into a line break, which ends a YAML comment.
+  when(/^the texts of the contract ([\s\S]*) are checked$/, (yaml: string) => {
+    cut = cutTexts(parseDocument(yaml).contents);
+  });
+
+  then(/^the texts cut short should be "(.*)"$/, (keys: string) => {
+    expect(cut).toEqual(keys === '' ? [] : [keys]);
   });
 
   then('every operation should declare its roles', () => {

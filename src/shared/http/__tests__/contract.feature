@@ -81,3 +81,20 @@ Feature: The published contract matches the server
       | paths: { /api/x: { get: { description: 'Removed, or none.' } } }  |                                         |
       | components: { schemas: { A: { properties: { two: {} } } } }       |                                         |
       | components: { schemas: { A: { example: { two: 2 } } } }           |                                         |
+
+  Scenario: No description or summary is cut at an unquoted number sign (Git Issue #171)
+    Then no description or summary of the contract should be cut short
+
+  Scenario Outline: The text check finds a text cut short (Git Issue #171)
+    When the texts of the contract <yaml> are checked
+    Then the texts cut short should be "<cut>"
+
+    Examples:
+      | yaml                                                      | cut           |
+      | get: { summary: The log (Git Issue #63\n) }               | get > summary |
+      | description: Since Git Issue #63                          | description   |
+      | description: Takes `from, or nothing                      | description   |
+      | description: 'Closed ) before it opens ('                 | description   |
+      | description: 'Since Git Issue #63, `[from, to]` (both)'   |               |
+      | properties: { summary: { description: Ends well. } }      |               |
+      | example: { summary: 'Half (' }                            |               |
