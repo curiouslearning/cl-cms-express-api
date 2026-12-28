@@ -69,7 +69,7 @@ then implements. One commit per task, fast mode.
   the write's transaction, else 409. Scenarios: `users.repository.feature`, `users.service.feature`.
 - [X] T027 L4 `PATCH /api/users/{email}` takes `expectedRole`, the role the admin's page showed; 409 when it is another.
   Scenarios: `users.service.feature`, `users.api.feature`.
-- [ ] T028 L5 While reviewer accounts are switched off, some of a reviewer's languages can be taken away.
+- [X] T028 L5 While reviewer accounts are switched off, some of a reviewer's languages can be taken away.
   Scenario: `users.service.feature`.
 - [ ] T029 L6 Scenarios for the setting's other values; `env.README.md` says an empty value is refused.
 - [ ] T030 PRD: R-59 and R-03; `spec.md`.

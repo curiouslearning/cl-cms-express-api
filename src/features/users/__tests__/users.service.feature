@@ -202,9 +202,13 @@ Feature: Users service
     Then the role of "r@example.org" should be "contributor"
 
   Scenario: A stored reviewer gets nothing more while reviewer accounts are switched off, and can be taken out (Git Issue #61)
-    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr", "es"]
     And reviewer accounts are switched off
-    When the admin changes "r@example.org" reviewing ["fr", "es"]
+    When the admin changes "r@example.org" reviewing ["es"]
+    Then the review languages of "r@example.org" should be ["es"]
+    When the admin changes "r@example.org" reviewing ["es", "fr"]
+    Then it should fail as a bad request mentioning "Reviewer accounts are not switched on in this environment"
+    When the admin changes "r@example.org" reviewing ["fr"]
     Then it should fail as a bad request mentioning "Reviewer accounts are not switched on in this environment"
     When the admin changes "r@example.org" to "game-reviewer"
     Then it should fail as a bad request mentioning "Reviewer accounts are not switched on in this environment"

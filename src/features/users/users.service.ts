@@ -177,15 +177,16 @@ export function createUsersService({
       }
       if (input.expectedRole !== undefined && input.expectedRole !== current.role) throw roleChanged(email);
       // A reviewer role, or another language for a reviewer; taking either away is always allowed.
-      const grants = input.role === undefined ? isReviewer(current.role) && (input.reviewLanguages ?? []).length > 0 : isReviewer(input.role);
-      if (grants) assertReviewersEnabled();
+      const role = input.role ?? current.role;
+      const held = current.reviewLanguages ?? [];
+      const adds = role !== current.role || (input.reviewLanguages ?? []).some((code) => !held.includes(code));
+      if (isReviewer(role) && adds) assertReviewersEnabled();
       await assertManifest(input.autoAddManifest);
       const patch: UserPatch = {};
       if (input.role !== undefined) patch.role = input.role;
       if (input.note !== undefined) patch.note = input.note;
       if (input.autoAddManifest !== undefined) patch.autoAddManifest = input.autoAddManifest;
       if (input.role !== undefined || input.reviewLanguages !== undefined) {
-        const role = input.role ?? current.role;
         // A reviewer whose request names no languages keeps theirs: they are left out of the write, so what a language
         // delete takes away meanwhile stays away. Only a reviewer's: an older image may have left a list on staff.
         const keeps =
@@ -194,7 +195,7 @@ export function createUsersService({
       }
       // The role and the languages were decided on the role read above, so they are written only on that role.
       const wasReviewer = isReviewer(current.role);
-      const becomes = isReviewer(input.role ?? current.role);
+      const becomes = isReviewer(role);
       // Back to staff: what a failed clean-up left would work again, so it goes first, and a failure stops the change.
       if (wasReviewer && !becomes) await deleteTokens(email);
       const onRole = patch.role !== undefined || patch.reviewLanguages !== undefined || input.expectedRole !== undefined;

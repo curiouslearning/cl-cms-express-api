@@ -2733,9 +2733,9 @@ paths:
       operationId: updateUser
       summary: Change role, note, auto-add manifest or review languages (admins cannot demote themselves)
       description: >-
-        While the server's `REVIEWERS_ENABLED` is off (the default), 400 for a reviewer role and for giving a reviewer
-        languages; a reviewer can still be changed to staff, given fewer languages by an empty list, or removed (Git
-        Issue #61).
+        While the server's `REVIEWERS_ENABLED` is off (the default), 400 for a change to a reviewer role and for a
+        language the reviewer does not have yet; a reviewer can still be changed to staff, lose some or all of their
+        languages, or be removed (Git Issue #61).
       security:
         - cookieAuth: []
       x-roles: [admin]
