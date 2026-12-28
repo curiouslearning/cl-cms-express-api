@@ -148,7 +148,10 @@ const securityMismatches = (doc: Contract, mounted: Map<string, Access>): string
   return mismatches;
 };
 
-/** The OpenAPI and JSON Schema keywords the contract uses. A new one is added here when the contract starts to use it. */
+/**
+ * The OpenAPI and JSON Schema keywords the contract uses. A new one is added here when the contract starts to use it, and
+ * to `NAME_MAPS` too when its value maps names of our own.
+ */
 const KEYWORDS = new Set(
   `openapi info version title servers url paths components securitySchemes schemas security scheme
   get put post patch delete tags operationId summary description deprecated x-roles parameters requestBody responses

@@ -39,6 +39,6 @@ then implements. One commit per task (constitution VIII), fast mode.
   or backtick; the summary of `GET /api/audit-log` is quoted. Scenarios: `contract.feature`.
 - [X] T012 The keyword check also reports a key without a value: a cut that leaves a keyword, or a name in a map of our own
   names, passed. Scenarios: `contract.feature`.
-- [ ] T013 The comment on `KEYWORDS` says that a keyword that maps our own names goes in `NAME_MAPS` too.
+- [X] T013 The comment on `KEYWORDS` says that a keyword that maps our own names goes in `NAME_MAPS` too.
 - [ ] T014 DEVSPEC: section 6.2's contract check (T011, T012); fragment `171-devspec.md`.
 - [ ] T015 TESTSPEC: section 31's contract check (T011, T012); fragment `171-testspec.md`.
