@@ -30,4 +30,4 @@ implements. One commit per task (constitution VIII), fast mode.
 
 - [X] T008 DEVSPEC: sections 8.2, 8.3, 13, 14, 28.5, 33; fragment `39-devspec.md`.
 - [X] T009 PRD: R-11, R-14, R-58, new R-60 and its traceability row; fragment `39-prd.md`.
-- [ ] T010 TESTSPEC: the new feature files' rows and the changed suites; fragment `39-testspec.md`.
+- [X] T010 TESTSPEC: the new feature files' rows and the changed suites; fragment `39-testspec.md`.
