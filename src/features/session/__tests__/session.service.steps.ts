@@ -208,6 +208,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expectErrorNamed(error, name);
   });
 
+  then(/^who-am-I for a caller with the role "(.*)" should report no permission$/, (role: string) => {
+    const user = { id: 'c2000000-0000-4000-8000-000000000061', email: 'reviewer@example.org', role: asRole(role), credential: 'session' as const };
+    expect(service.whoAmI(user).user?.permissions).toEqual({ canUpload: false, canEdit: false, canManageUsers: false });
+  });
+
   then(/^an anonymous caller should be reported as signed out with provider "(.*)"$/, (provider: string) => {
     expect(service.whoAmI(null)).toEqual({ authenticated: false, provider, user: null });
   });

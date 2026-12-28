@@ -50,6 +50,14 @@ Feature: Session service
     When "amy@example.org" signs in by email
     Then who-am-I for that session should report "amy@example.org" with no name and no picture
 
+  Scenario Outline: A reviewer has no permission (Git Issue #61)
+    Then who-am-I for a caller with the role "<role>" should report no permission
+
+    Examples:
+      | role           |
+      | asset-reviewer |
+      | game-reviewer  |
+
   Scenario: Reporting an anonymous caller
     Then an anonymous caller should be reported as signed out with provider "mock"
 

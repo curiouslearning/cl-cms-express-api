@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { ADMIN_ROLES, EDITOR_ROLES, hasRole, type CurrentUser, type Role, type UserProfile } from '@/shared/auth/auth';
+import { ADMIN_ROLES, EDITOR_ROLES, hasRole, isReviewer, type CurrentUser, type Role, type UserProfile } from '@/shared/auth/auth';
 import { ForbiddenError } from '@/shared/http/errors';
 import type { IdTokenVerifier } from './session.firebase';
 import type { SessionRecord, SessionsRepository } from './session.repository';
@@ -78,7 +78,7 @@ export function createSessionService({
       picture: user.profile?.picture ?? null,
       role: user.role,
       permissions: {
-        canUpload: true,
+        canUpload: !isReviewer(user.role),
         canEdit: hasRole(user, EDITOR_ROLES),
         canManageUsers: hasRole(user, ADMIN_ROLES),
       },

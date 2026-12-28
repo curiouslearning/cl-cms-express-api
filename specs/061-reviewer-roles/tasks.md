@@ -5,7 +5,7 @@ then implements. One commit per task, fast mode.
 
 ## Phase 1: Locked out by default
 
-- [ ] T001 [US1] The roles `asset-reviewer` and `game-reviewer` (`src/shared/auth/auth.ts`), `requireStaff()`, and
+- [X] T001 [US1] The roles `asset-reviewer` and `game-reviewer` (`src/shared/auth/auth.ts`), `requireStaff()`, and
   `Mount.reviewers`: every signed-in and session mount refuses a reviewer unless opened; `/api/me` gives them no
   permission; the contract's `Role` and the contract test's roles for an unguarded route. Scenarios:
   `auth.service.feature`, `session.service.feature`, and `reviewer-access.api.feature`, which calls every mounted

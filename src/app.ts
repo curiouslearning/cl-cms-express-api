@@ -77,7 +77,7 @@ import {
 import { createV2Validator } from '@/features/v2-format';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
 import { createTestHeaderStrategy, createUserDirectory, ensureTestAllowlist, MOCK_USER_HEADER, usersModule } from '@/features/users';
-import { createAuthProvider, headersOf, requireAuth, requireSession, type AuthProvider, type AuthStrategy, type UsersById } from '@/shared/auth/auth';
+import { createAuthProvider, headersOf, requireAuth, requireSession, requireStaff, type AuthProvider, type AuthStrategy, type UsersById } from '@/shared/auth/auth';
 import type { AssetType } from '@/shared/data/asset-registry';
 import type { Repositories } from '@/shared/data/repositories';
 import { createNoopCdnPurger, type CdnPurger } from '@/shared/cdn/cdn-purger';
@@ -226,6 +226,11 @@ export interface Mount {
   path: string;
   access: Access;
   router: Router;
+  /**
+   * true: the reviewer roles may call it (Git Issue #61), as far as its routes' own role guards let them. Without it a
+   * `signed-in` or `session` mount refuses them, so a new mount is closed to reviewers until someone opens it.
+   */
+  reviewers?: boolean;
   /**
    * Its own JSON body limit (e.g. `5mb`), instead of the global 100 kB. Such bodies are parsed after the access guard,
    * so only authenticated callers can send large ones.
@@ -929,7 +934,7 @@ const requireToken = (mcp: McpRegistry, publicApiBase: string | undefined, refus
 };
 
 const guardsFor = (
-  access: Access,
+  { access, reviewers = false }: { access: Access; reviewers: boolean | undefined },
   auth: AuthProvider,
   mcp: McpRegistry,
   publicApiBase: string | undefined,
@@ -940,7 +945,8 @@ const guardsFor = (
   if (access === 'token') return [requireToken(mcp, publicApiBase, refusals)];
   const signedIn = requireAuth(auth);
   // Spec 068: a change made with the session cookie must come from a trusted origin.
-  return access === 'session' ? [signedIn, trustedOrigin, requireSession()] : [signedIn, trustedOrigin];
+  const staffOnly = reviewers ? [] : [requireStaff()];
+  return [signedIn, ...staffOnly, trustedOrigin, ...(access === 'session' ? [requireSession()] : [])];
 };
 
 /**
@@ -1059,7 +1065,7 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
   });
   // Text input that holds U+0000 is refused after a mount's guards and body parser, before its router (Git Issue #149).
   const nulGuard = refuseNul();
-  for (const { path, access, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true, nulCheck = true } of mounts) {
+  for (const { path, access, reviewers, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true, nulCheck = true } of mounts) {
     if (!enabled) {
       app.use(path, (req, _res, next) => {
         next(new NotFoundError(`Route ${req.method} ${req.baseUrl}${req.path} not found`));
@@ -1070,7 +1076,7 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
     const textCheck = nulCheck ? [nulGuard] : [];
     // After the guards (it needs the caller), before the body: a change answered 2xx is recorded before its answer (#118).
     const changeLog = recordsChanges(access) ? [recordChanges({ changes: cms.changes, mountPath: path, userIdOf: cms.userIdOf })] : [];
-    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals, trustedOrigin), ...changeLog, ...beforeBody, ...bodyParser, ...textCheck, router);
+    app.use(path, ...guardsFor({ access, reviewers }, auth, mcp, deps.publicApiBase, refusals, trustedOrigin), ...changeLog, ...beforeBody, ...bodyParser, ...textCheck, router);
   }
 
   app.use(notFoundHandler);

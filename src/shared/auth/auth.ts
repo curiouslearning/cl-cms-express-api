@@ -6,7 +6,14 @@ import { ForbiddenError, UnauthorizedError } from '@/shared/http/errors';
  * `admin` = everything incl. user management; `user` = everything except user management;
  * `contributor` = upload content, read-only everywhere else.
  */
-export const ROLES = ['admin', 'user', 'contributor'] as const;
+export const STAFF_ROLES = ['admin', 'user', 'contributor'] as const;
+/**
+ * Outside reviewers (Git Issue #61): off the staff ladder. They are refused on every mount that is not opened to them
+ * (`requireStaff`, `Mount.reviewers` in `src/app.ts`), and no token of theirs works.
+ */
+export const REVIEWER_ROLES = ['asset-reviewer', 'game-reviewer'] as const;
+export const ROLES = [...STAFF_ROLES, ...REVIEWER_ROLES] as const;
+export type ReviewerRole = (typeof REVIEWER_ROLES)[number];
 export type Role = (typeof ROLES)[number];
 
 /** How the caller proved who they are. Session-only routes refuse `bearer`. */
@@ -47,8 +54,13 @@ export type UsersById = (ids: readonly string[]) => Promise<UserRef[]>;
 export const EDITOR_ROLES: readonly Role[] = ['admin', 'user'];
 export const ADMIN_ROLES: readonly Role[] = ['admin'];
 
-/** Rank used when a credential must not exceed another role (e.g. a token capped by its owner). */
-const ROLE_RANK: Record<Role, number> = { contributor: 0, user: 1, admin: 2 };
+export const isReviewer = (role: Role): role is ReviewerRole => (REVIEWER_ROLES as readonly Role[]).includes(role);
+
+/**
+ * Rank used when a credential must not exceed another role (e.g. a token capped by its owner). Reviewers rank below
+ * every staff role, so a cap never raises one to staff.
+ */
+const ROLE_RANK: Record<Role, number> = { 'asset-reviewer': -1, 'game-reviewer': -1, contributor: 0, user: 1, admin: 2 };
 export const lowerRole = (a: Role, b: Role): Role => (ROLE_RANK[a] <= ROLE_RANK[b] ? a : b);
 
 export interface RequestHeaders {
@@ -114,6 +126,17 @@ export function requireSession(): SessionGuard {
     next();
   };
   return Object.assign(guard, { sessionOnly: true as const });
+}
+
+/** What a reviewer is answered wherever the CMS is not opened to them (403 `FORBIDDEN`). */
+export const STAFF_ONLY_MESSAGE = 'Reviewers can only use their review pages';
+
+/** Must run after `requireAuth`. Refuses the reviewer roles; on every mount that is not opened to them (Git Issue #61). */
+export function requireStaff(): RequestHandler {
+  return (req, _res, next) => {
+    if (isReviewer(currentUser(req).role)) throw new ForbiddenError(STAFF_ONLY_MESSAGE);
+    next();
+  };
 }
 
 /** A role guard, tagged with the roles it lets through so the contract test can compare them with `x-roles`. */

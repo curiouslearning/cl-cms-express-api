@@ -1,0 +1,24 @@
+Feature: What the reviewer roles can reach (Git Issue #61)
+  Outside reviewers are refused everywhere unless a mount is opened to them on purpose. Every mounted operation is
+  called, not a hand-written list, so a route added later is covered: a reviewer who reaches one that is not listed
+  here fails this feature.
+
+  Scenario Outline: A reviewer is refused every operation that is not listed
+    Given a reviewer signed in with the role "<role>"
+    When they call every operation that needs a credential
+    Then the operations they were not refused should be "<reached>"
+
+    Examples:
+      | role           | reached |
+      | asset-reviewer |         |
+      | game-reviewer  |         |
+
+  Scenario: The writes anyone can call without a credential change no content
+    Then the public writes should be:
+      | operation                  |
+      | DELETE /api/session        |
+      | POST /api/oauth/authorize  |
+      | POST /api/oauth/register   |
+      | POST /api/oauth/revoke     |
+      | POST /api/oauth/token      |
+      | POST /api/session          |

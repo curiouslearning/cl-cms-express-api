@@ -14,6 +14,8 @@ info:
 
     **Roles** (`x-roles` on each operation): `admin` = everything; `user` = everything except user and token
     administration; `contributor` = uploads and slug reservation, read-only elsewhere. "editor" = admin or user.
+    `asset-reviewer` and `game-reviewer` (Git Issue #61) are outside reviewers: they may call only the operations whose
+    `x-roles` name them, every other signed-in operation answers them 403, and no bearer credential of theirs works.
 
     **Conventions.** Collections are bare JSON arrays. Fields that do not apply are `null` (never `""`); request
     bodies accept `""` or `null` for them. Creates answer 201 with `Location`, deletes 204 with no body, and
@@ -7442,7 +7444,7 @@ components:
         engine: { type: string }
         packId: { type: string, description: The pack the file belongs to; for an icon, the language pack. }
 
-    Role: { type: string, enum: [admin, user, contributor] }
+    Role: { type: string, enum: [admin, user, contributor, asset-reviewer, game-reviewer] }
     Channel: { type: string, enum: [development, production] }
     ContentKind: { type: string, enum: [engine, core, lang] }
     Orientation: { type: string, enum: [portrait, landscape, auto] }
