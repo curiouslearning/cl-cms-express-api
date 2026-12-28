@@ -9,9 +9,9 @@ Feature: What the reviewer roles can reach (Git Issue #61)
     Then the operations they were not refused should be "<reached>"
 
     Examples:
-      | role           | reached |
-      | asset-reviewer |         |
-      | game-reviewer  |         |
+      | role           | reached                                          |
+      | asset-reviewer | GET /api/review/assets, GET /api/review/languages |
+      | game-reviewer  | GET /api/review/games, GET /api/review/languages  |
 
   Scenario: The writes anyone can call without a credential change no content
     Then the public writes should be:

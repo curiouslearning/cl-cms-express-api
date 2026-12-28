@@ -54,6 +54,8 @@ tags:
   - name: activity-library
   - name: home
     description: 'The Home page (issue #111): what needs attention, in one read.'
+  - name: review
+    description: "What an outside reviewer sees (Git Issue #61): the only signed-in operations open to the reviewer roles."
   - name: slugs
   - name: languages
   - name: game-manifests
@@ -327,6 +329,66 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/HomeSummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/review/languages:
+    get:
+      tags: [review]
+      operationId: listReviewLanguages
+      summary: 'Git Issue #61: the languages the signed-in reviewer covers'
+      description: Set by an admin on the allowlist (`reviewLanguages`); empty until then. Session only.
+      security: [{ cookieAuth: [] }]
+      x-roles: [asset-reviewer, game-reviewer]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ReviewLanguage' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/review/assets:
+    get:
+      tags: [review]
+      operationId: listReviewAssets
+      summary: "Git Issue #61: one type of a language's assets, to look at and listen to"
+      description: >-
+        Ordered by text. Never says which games use an asset, who edited it or that it has drafts. 403 for a language
+        the reviewer does not cover, whether or not the CMS has it. An item deleted while the page was read is left out.
+        Session only.
+      security: [{ cookieAuth: [] }]
+      x-roles: [asset-reviewer]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+        - { name: type, in: query, required: true, schema: { $ref: '#/components/schemas/ReviewAssetType' } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewAssetPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/review/games:
+    get:
+      tags: [review]
+      operationId: listReviewGames
+      summary: 'Git Issue #61: the games switched on in a language'
+      description: 403 for a language the reviewer does not cover, whether or not the CMS has it. Session only.
+      security: [{ cookieAuth: [] }]
+      x-roles: [game-reviewer]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ReviewGame' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/activity-library:
     get:
       tags: [activity-library]
@@ -7460,6 +7522,52 @@ components:
         packId: { type: string, description: The pack the file belongs to; for an icon, the language pack. }
 
     Role: { type: string, enum: [admin, user, contributor, asset-reviewer, game-reviewer] }
+    ReviewLanguage:
+      type: object
+      required: [code, displayName]
+      properties:
+        code: { type: string }
+        displayName: { type: string }
+    ReviewAssetType: { type: string, enum: [grapheme, word, syllable, sentence] }
+    ReviewAsset:
+      type: object
+      required: [type, id, text, imageUrl, recordings]
+      properties:
+        type: { $ref: '#/components/schemas/ReviewAssetType' }
+        id: { type: string, format: uuid }
+        text: { type: string }
+        imageUrl: { type: [string, 'null'], description: A letter's picture; null when it has none, and for other types. }
+        recordings:
+          type: array
+          description: One for a word, syllable or sentence (`label` null); one per sound for a letter.
+          items:
+            type: object
+            required: [label, audioUrl]
+            properties:
+              label: { type: [string, 'null'] }
+              audioUrl: { type: [string, 'null'], description: Public address of the recording; null when there is none yet. }
+    ReviewAssetPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ReviewAsset' } }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer }
+        offset: { type: integer }
+    ReviewGame:
+      type: object
+      required: [appKey, title, packs]
+      properties:
+        appKey: { type: string }
+        title: { type: string }
+        packs:
+          type: array
+          items:
+            type: object
+            required: [kind, version]
+            properties:
+              kind: { type: string }
+              version: { type: integer }
     Channel: { type: string, enum: [development, production] }
     ContentKind: { type: string, enum: [engine, core, lang] }
     Orientation: { type: string, enum: [portrait, landscape, auto] }

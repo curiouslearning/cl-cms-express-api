@@ -3,6 +3,7 @@ import express, { type Express, type RequestHandler, type Router } from 'express
 import { activityLibraryModule } from '@/features/activity-library';
 import { auditLogModule, recordChanges, toolChangeRecorder, type AuditChangeRecorder } from '@/features/audit-log';
 import { homeModule } from '@/features/home';
+import { reviewModule } from '@/features/review';
 import {
   appsAdminTools,
   appsModule,
@@ -826,6 +827,20 @@ export function buildCms({
         preview: () => revisionsService.preview(),
         logger,
         revisionFiles: async (number) => (await revisionsService.get(number, true)).files,
+      }),
+    },
+    // Git Issue #61 (F18): the one mount opened to the reviewer roles; session only, reads only.
+    {
+      path: '/api/review',
+      access: 'session',
+      reviewers: true,
+      router: reviewModule({
+        languagesOf: async (email) => (await findAllowlisted(email))?.reviewLanguages ?? [],
+        languages: async () => (await repos.languages.findAll()).map(({ code, displayName }) => ({ code, displayName })),
+        assetPage: ({ language, type, limit, offset }) => library.services.read.list({ language, type, limit, offset, sort: 'text' }),
+        project: referenceProjector(phonics.projectReferences, library.projectReferences),
+        games: async (code) => (await languageApps.build(code)).apps,
+        publicApiBase,
       }),
     },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },

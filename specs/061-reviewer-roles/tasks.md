@@ -23,7 +23,7 @@ then implements. One commit per task, fast mode.
 
 ## Phase 3: What a reviewer sees
 
-- [ ] T005 [US3] `src/features/review`: the three reads, mounted with `reviewers: true`; `docs/openapi.yaml`; the
+- [X] T005 [US3] `src/features/review`: the three reads, mounted with `reviewers: true`; `docs/openapi.yaml`; the
   enumeration's list gains them. Scenarios: `review.service.feature`, `review.api.feature`.
 
 ## Phase 4: Living documents (fragments in `docs/specs/changes/`)

@@ -216,6 +216,25 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await ctx.repositories.users.update(email, { role: known });
   });
 
+  /** An outside reviewer on the allowlist (Git Issue #61); no fixture has one. */
+  given(/^a reviewer "(asset-reviewer|game-reviewer)" of "(.*)" is signed in$/, async (role: 'asset-reviewer' | 'game-reviewer', languages: string) => {
+    await ctx.ready;
+    const email = 'reviewer@example.org';
+    await ctx.repositories.users.insert({
+      id: 'c2000000-0000-4000-8000-000000000061',
+      email,
+      role,
+      note: null,
+      addedBy: null,
+      autoAddManifest: null,
+      reviewLanguages: languages.split(', '),
+      createdAt: new Date('2026-12-28T00:00:00.000Z'),
+      deactivatedAt: null,
+      deactivatedBy: null,
+    });
+    identity = email;
+  });
+
   const useBearerToken = async (permission: string, owner: string, endedMinutesAgo?: string): Promise<void> => {
     const known = TOKEN_PERMISSIONS.find((p) => p === permission);
     if (!known) throw new Error(`Unknown token permission ${permission}`);
