@@ -212,14 +212,14 @@ Sections 7 to 38 list every feature file. Where a table gives a bare file name, 
 Firebase tokens use the test key and fake key server (`test/support/firebase-tokens.ts`); other scenarios sign in with
 the mock strategy (`x-mock-user`).
 
-## 8. Users and the allowlist (R-01, R-02, R-03, R-05) · 87 scenarios [auto]
+## 8. Users and the allowlist (R-01, R-02, R-03, R-05) · 95 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `users.api.feature` | 36 | test, db | R-02, R-03, R-05 |
+| `users.api.feature` | 37 | test, db | R-02, R-03, R-05 |
 | `users.directory.service.feature` | 2 | test | R-03 |
-| `users.repository.feature` | 19 | test, db | R-03 |
-| `users.service.feature` | 27 (1 outline) | test | R-03, R-42 |
+| `users.repository.feature` | 22 (1 outline) | test, db | R-03 |
+| `users.service.feature` | 31 (1 outline) | test | R-03, R-42 |
 | `users.test-seed.service.feature` | 3 | test | R-01 |
 
 Deactivation on removal, the stable id and re-adding the same email are in `users.api.feature`,
@@ -233,7 +233,10 @@ Reviewer roles (Git Issue #61): the languages a reviewer gets, keeps and loses; 
 re-add refused, staff untouched, a stored reviewer can still be taken out; the test app has it on, the server's default is
 off); tokens gone on becoming a reviewer and on becoming staff again; a change decided on a role that someone else has
 just changed (service, and the repository's conditional write on both data sources, with two at once); a deleted language
-taken from every reviewer, and one created again under its code giving nobody access.
+taken from every reviewer, and one created again under its code giving nobody access; one deleted while it is given
+(section 33's `language-references`, both data sources, 20 races). Two admins who demote or remove each other at once leave
+one (repository, both data sources, 20 races each), the last admin stays, and someone no longer an admin changes nobody. A
+change sent with a role the user no longer has is a 409.
 
 ## 9. MCP tokens (R-04, R-05) · 41 scenarios [auto]
 
@@ -709,18 +712,18 @@ name and codes in its fields and in any log field it is placed in; the older sce
 `media-types.service.feature` checks the picture signatures (PNG, JPEG, WebP) next to the audio ones (Git Issue #149);
 the 415 is wired once in `phonics.api.feature` and once in `library.image.mcp.feature` (a row of its refusal outline).
 
-## 32. Configuration and environment (R-01, R-45) · 85 scenarios in `src/config/__tests__/` [auto]
+## 32. Configuration and environment (R-01, R-45) · 86 scenarios in `src/config/__tests__/` [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `app-options.service.feature` | 12 (3 outlines) | test | R-45 |
 | `env-docs.feature` | 11 | test | R-45 |
-| `env.service.feature` | 62 (24 outlines) | test | R-01, R-45 |
+| `env.service.feature` | 63 (25 outlines) | test | R-01, R-45 |
 
 `env-docs.feature` is a guard: every variable the server reads must be in `.env.example` and annotated, nothing
 active there may be unread, and the documented local setup must use containers on local-only ports.
 
-## 33. Shared data layer (R-09, R-12 to R-15, R-28, R-30, R-44) · 40 scenarios in `src/shared/data/__tests__/` [auto]
+## 33. Shared data layer (R-09, R-12 to R-15, R-28, R-30, R-44) · 42 scenarios in `src/shared/data/__tests__/` [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -729,12 +732,12 @@ active there may be unread, and the documented local setup must use containers o
 | `file-bytes.service.feature` | 1 (1 outline) | test | R-28 |
 | `fingerprint.service.feature` | 8 | test | R-14 |
 | `language-delete-dependents.db.feature` | 1 | db | R-09, R-30 |
-| `language-references.repository.feature` | 8 | test, db | R-09 |
+| `language-references.repository.feature` | 10 | test, db | R-09, R-59 |
 | `reference-guard.repository.feature` | 5 (3 outlines) | test, db | R-12 (words, graphemes and sounds; syllables and sentences since the review of pull request #134: refused when referenced, a save after the delete refused, the delete-save race, 13 tests per data source) |
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 311 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 312 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -754,7 +757,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `client.service.feature` | 8 | test, db | R-44 |
 | `deployment.service.feature` | 2 (2 outlines) | test, db | R-44 |
 | `local.service.feature` | 4 (3 outlines) | test, db | R-44 |
-| `migrations.service.feature` | 16 (6 outlines) | test, db | R-44 |
+| `migrations.service.feature` | 17 (6 outlines) | test, db | R-44 |
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
@@ -767,7 +770,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 
 The migration round-trip: `migrations.service.feature` checks in `npm test` that every committed migration has a valid
 down in `drizzle/down/` (guards, `-- irreversible:` notes, adversarial downs) and that the journal is in order, so that two
-branches' migrations merged out of order fail (Git Issue #61: `idx`, `when`, each snapshot following the one before). `rollback.db.feature` proves on Postgres
+branches' migrations merged out of order fail (Git Issue #61: `idx`, the number in the file name, `when`, each snapshot following the one before). `rollback.db.feature` proves on Postgres
 that every migration rolls back to the previous schema and applies again (up, down, up), that rolling everything back
 empties the schema, and that guarded downs need `--allow-data-loss` once their objects hold data (the seed's MCP
 tokens store an end, so scenarios that roll a seeded database back past `0034_session-token-expiry` without the flag
@@ -1441,19 +1444,20 @@ scenarios in `audit-log.repository`, 5 in `audit-log.service`, 3 in `audit-log.a
 malformed-query outline), 2 in `mcp.errors.service`, 1 in `rollback.db`, and one step in the every-write-tool
 scenario; none removed.
 
-## 48. Reviewer reads (R-59) · 14 scenarios [auto]
+## 48. Reviewer reads (R-59) · 16 scenarios [auto]
 
 Git Issue #61, `specs/061-reviewer-roles`.
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `src/features/review/__tests__/review.api.feature` | 6 (1 outline) | test, db | R-59 |
-| `src/features/review/__tests__/review.service.feature` | 8 (3 outlines) | test | R-59 |
+| `src/features/review/__tests__/review.api.feature` | 7 (1 outline) | test, db | R-59 |
+| `src/features/review/__tests__/review.service.feature` | 9 (1 outline) | test | R-59 |
 
 Checks: only the reviewer's own languages, the same refusal for a language the CMS has and one it has not, a language
 taken away refused at the next request, what an asset and a game carry (and that usages and staff emails are left out),
-published games only (QA and Production are, Development, no manifest and a language that is not active are not; a game
-switched off or pinning a part that no longer exists is left out), and the wiring over the seeded library and games.
+the games of the live revision only (an edit since the Publish is not seen, nor a manifest only in QA; a rollback shows the
+restored titles; nothing live, or a language retired since, is an empty list; a game with a part that no longer exists is
+left out; a stored file that cannot be read is an error), and the wiring over the seeded library and games.
 
 ## 44. Change log
 
