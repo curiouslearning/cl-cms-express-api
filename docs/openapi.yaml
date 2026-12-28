@@ -2602,7 +2602,8 @@ paths:
       description: >-
         Adds an email to the allowlist with a new id. The email of a removed user is added again on the same row: the
         answer carries their old id, with the role, note and auto-add manifest of this request (spec 037-user-ids).
-        409 when the email is already on the allowlist.
+        409 when the email is already on the allowlist. This is the one place an outside reviewer is let in (Git Issue
+        #61): nobody can sign in as `asset-reviewer` or `game-reviewer` until an admin adds them here.
       security:
         - cookieAuth: []
       x-roles: [admin]
@@ -2620,6 +2621,13 @@ paths:
                 autoAddManifest:
                   type: [string, 'null']
                   description: Manifest id. Omitted means the all-development manifest; `null` or `""` means none.
+                reviewLanguages:
+                  type: array
+                  maxItems: 200
+                  items: { type: string, maxLength: 64 }
+                  description: >-
+                    The languages a reviewer covers (Git Issue #61); omitted means none, so they see nothing yet. 400 for a staff
+                    role with any, or a language the CMS does not have.
       responses:
         '201':
           description: Added.
@@ -2657,7 +2665,7 @@ paths:
     patch:
       tags: [users]
       operationId: updateUser
-      summary: Change role, note or auto-add manifest (admins cannot demote themselves)
+      summary: Change role, note, auto-add manifest or review languages (admins cannot demote themselves)
       security:
         - cookieAuth: []
       x-roles: [admin]
@@ -2672,6 +2680,13 @@ paths:
                 role: { $ref: '#/components/schemas/Role' }
                 note: { type: [string, 'null'], maxLength: 500 }
                 autoAddManifest: { type: [string, 'null'], description: '`null` or `""` clears it.' }
+                reviewLanguages:
+                  type: array
+                  maxItems: 200
+                  items: { type: string, maxLength: 64 }
+                  description: >-
+                    The languages a reviewer covers (Git Issue #61); omitted keeps them, and a change to a staff role clears them. 400 for a staff
+                    role with any, or a language the CMS does not have.
       responses:
         '200':
           description: The updated user.
@@ -8496,7 +8511,7 @@ components:
 
     User:
       type: object
-      required: [id, email, role, note, addedBy, autoAddManifest, createdAt, status, deactivatedAt]
+      required: [id, email, role, note, addedBy, autoAddManifest, reviewLanguages, createdAt, status, deactivatedAt]
       properties:
         id: { type: string, format: uuid, description: 'Stable id (spec 037-user-ids); a removed user who is added again keeps it.' }
         email: { type: string, format: email }
@@ -8504,6 +8519,10 @@ components:
         note: { type: [string, 'null'] }
         addedBy: { type: [string, 'null'], description: Email of the admin who added (or added again) this user. }
         autoAddManifest: { type: [string, 'null'], description: Manifest that receives this user's language uploads. }
+        reviewLanguages:
+          type: array
+          items: { type: string }
+          description: The codes of the languages a reviewer covers (Git Issue #61); empty for staff.
         createdAt: { $ref: '#/components/schemas/DateTime' }
         status:
           type: string

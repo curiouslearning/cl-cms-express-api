@@ -92,3 +92,29 @@ Feature: Users service
     And "editor@curiouslearning.org" has been removed
     When the admin lists the users with the status "all"
     Then the list should be "admin@curiouslearning.org active, contributor@curiouslearning.org active, editor@curiouslearning.org deactivated at 2026-12-16T10:00:00.000Z"
+
+  Scenario: A reviewer covers the languages the admin gives, once each (Git Issue #61)
+    When the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr", "es", "FR"]
+    Then the review languages of "r@example.org" should be ["fr", "es"]
+    When the admin changes "r@example.org" to "game-reviewer"
+    Then the review languages of "r@example.org" should be ["fr", "es"]
+    When the admin changes "r@example.org" reviewing ["es"]
+    Then the review languages of "r@example.org" should be ["es"]
+
+  Scenario: A reviewer added without languages covers none (Git Issue #61)
+    When the admin adds "r@example.org" as a "game-reviewer" with no review languages
+    Then the review languages of "r@example.org" should be []
+
+  Scenario: Becoming staff clears the review languages (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    When the admin changes "r@example.org" to "user"
+    Then the review languages of "r@example.org" should be []
+
+  Scenario Outline: Review languages are refused for staff, and for a language the CMS does not have (Git Issue #61)
+    When the admin adds "r@example.org" as a "<role>" reviewing <languages>
+    Then it should fail as a bad request mentioning "<reason>"
+
+    Examples:
+      | role           | languages     | reason                              |
+      | user           | ["fr"]        | Only a reviewer has review languages |
+      | asset-reviewer | ["fr", "xx"]  | Unknown language                    |

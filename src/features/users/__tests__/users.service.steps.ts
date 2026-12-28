@@ -7,7 +7,7 @@ import type { UsersRepository } from '../users.repository';
 import { createMockUsersRepository } from '../users.repository.mock';
 import { createUsersService, type UsersService } from '../users.service';
 import type { User } from '../users.types';
-import { listUsersQuerySchema } from '../users.validation';
+import { createUserSchema, listUsersQuerySchema, updateUserSchema } from '../users.validation';
 
 const asRole = (value: string): Role => {
   const role = ROLES.find((r) => r === value);
@@ -41,6 +41,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     service = createUsersService({
       repository,
       manifestExists: () => Promise.resolve(true),
+      languageExists: (code) => Promise.resolve(['fr', 'es'].includes(code)),
       onRemoved: async (email) => {
         const active = (await repository.findByEmail(email))?.deactivatedAt === null;
         removals.set(email, [...(removals.get(email) ?? []), active]);
@@ -75,6 +76,26 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     error = await captureError(async () => {
       created = await service.create({ email, role: asRole(role), note: null, autoAddManifest: null }, caller);
     });
+  });
+
+  const parsedLanguages = (json: string | undefined) => (json === undefined ? {} : { reviewLanguages: JSON.parse(json) as string[] });
+
+  when(/^the admin adds "(.*)" as an? "(.*)" (?:reviewing (\[.*\])|with no review languages)$/, async (email: string, role: string, json?: string) => {
+    error = await captureError(() => service.create(createUserSchema.parse({ email, role, ...parsedLanguages(json) }), ADMIN));
+  });
+
+  when(/^the admin changes "([^"]*)"(?: to "([^"]*)")?(?: reviewing (\[.*\]))?$/, async (email: string, role?: string, json?: string) => {
+    error = await captureError(() => service.update(email, updateUserSchema.parse({ ...(role === undefined ? {} : { role }), ...parsedLanguages(json) }), ADMIN));
+  });
+
+  then(/^the review languages of "(.*)" should be (\[.*\])$/, async (email: string, json: string) => {
+    expect(error).toBeUndefined();
+    expect((await service.get(email)).reviewLanguages).toEqual(JSON.parse(json));
+  });
+
+  then(/^it should fail as a bad request mentioning "(.*)"$/, (text: string) => {
+    expectErrorNamed(error, 'BadRequestError');
+    expect((error as Error).message).toContain(text);
   });
 
   when(/^the admin removes "(.*)"$/, async (email: string) => {

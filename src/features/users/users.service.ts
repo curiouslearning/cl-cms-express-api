@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { CurrentUser } from '@/shared/auth/auth';
+import { isReviewer, type CurrentUser, type Role } from '@/shared/auth/auth';
 import { BadRequestError, ConflictError, NotFoundError } from '@/shared/http/errors';
 import { isActive, type Reactivation, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
 import type { User } from './users.types';
@@ -26,6 +26,8 @@ export interface UsersServiceDeps {
   repository: UsersRepository;
   /** Supplied by the manifests feature. */
   manifestExists: (id: string) => Promise<boolean>;
+  /** Supplied by the languages feature: whether the CMS has a language with this code. */
+  languageExists: (code: string) => Promise<boolean>;
   /** Auto-add target for new users who do not name one (the all-development manifest). */
   defaultAutoAddManifest?: () => Promise<string | null>;
   /**
@@ -50,6 +52,7 @@ const toUser = (row: UserRecord): User => ({
   note: row.note,
   addedBy: row.addedBy,
   autoAddManifest: row.autoAddManifest,
+  reviewLanguages: row.reviewLanguages ?? [],
   createdAt: row.createdAt.toISOString(),
   status: isActive(row) ? 'active' : 'deactivated',
   deactivatedAt: row.deactivatedAt?.toISOString() ?? null,
@@ -64,6 +67,7 @@ const listed: Record<UserListStatus, (row: UserRecord) => boolean> = {
 export function createUsersService({
   repository,
   manifestExists,
+  languageExists,
   defaultAutoAddManifest = () => Promise.resolve(null),
   onRemoved = () => Promise.resolve(),
   onCleanupFailed = () => undefined,
@@ -72,6 +76,21 @@ export function createUsersService({
 }: UsersServiceDeps): UsersService {
   const assertManifest = async (id: string | null | undefined): Promise<void> => {
     if (id && !(await manifestExists(id))) throw new BadRequestError(`Unknown manifest ${id}`);
+  };
+
+  /**
+   * What is stored for a role (Git Issue #61): a reviewer's list (empty when none was given, so they see nothing yet),
+   * null for staff, who may not be given one.
+   */
+  const reviewLanguagesFor = async (role: Role, given: readonly string[] | undefined): Promise<string[] | null> => {
+    if (!isReviewer(role)) {
+      if (given !== undefined && given.length > 0) throw new BadRequestError('Only a reviewer has review languages');
+      return null;
+    }
+    for (const code of given ?? []) {
+      if (!(await languageExists(code))) throw new BadRequestError(`Unknown language "${code}"`);
+    }
+    return [...(given ?? [])];
   };
 
   const requireUser = async (email: string): Promise<UserRecord> => {
@@ -108,7 +127,8 @@ export function createUsersService({
       const autoAddManifest =
         input.autoAddManifest === undefined ? await defaultAutoAddManifest() : input.autoAddManifest;
       await assertManifest(autoAddManifest);
-      const entry = { role: input.role, note: input.note, autoAddManifest, reviewLanguages: null, addedBy: by.email, createdAt: now() };
+      const reviewLanguages = await reviewLanguagesFor(input.role, input.reviewLanguages);
+      const entry = { role: input.role, note: input.note, autoAddManifest, reviewLanguages, addedBy: by.email, createdAt: now() };
       const row =
         (await repository.insert({ ...entry, id: generateId(), email: input.email, deactivatedAt: null, deactivatedBy: null })) ??
         (await reactivate(input.email, entry));
@@ -117,7 +137,7 @@ export function createUsersService({
     },
 
     update: async (email, input, by) => {
-      await requireUser(email);
+      const current = await requireUser(email);
       // Admins cannot demote themselves: it would lock the last admin out of user management.
       if (email === by.email && input.role !== undefined && input.role !== 'admin') {
         throw new BadRequestError('You cannot change your own admin role');
@@ -127,6 +147,12 @@ export function createUsersService({
       if (input.role !== undefined) patch.role = input.role;
       if (input.note !== undefined) patch.note = input.note;
       if (input.autoAddManifest !== undefined) patch.autoAddManifest = input.autoAddManifest;
+      if (input.role !== undefined || input.reviewLanguages !== undefined) {
+        const role = input.role ?? current.role;
+        // A reviewer whose request names no languages keeps theirs; a change to staff clears them.
+        const kept = isReviewer(role) && input.reviewLanguages === undefined ? current.reviewLanguages : null;
+        patch.reviewLanguages = kept ?? (await reviewLanguagesFor(role, input.reviewLanguages));
+      }
       const row = await repository.update(email, patch);
       if (!row) throw new NotFoundError(`User ${email} not found`);
       return toUser(row);

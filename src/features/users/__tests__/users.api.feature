@@ -327,3 +327,42 @@ Feature: Users API
     When I GET "/api/users?status=all"
     Then the response status should be 403
     And the error code should be "FORBIDDEN"
+
+  Scenario: An admin lets a reviewer in, and takes them out again (Git Issue #61)
+    Given I am not signed in
+    When I POST "/api/session" with:
+      """
+      { "role": "asset-reviewer" }
+      """
+    Then the response status should be 403
+    Given I am signed in as an admin
+    When I POST "/api/users" with:
+      """
+      { "email": "reviewer@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr"] }
+      """
+    Then the response status should be 201
+    And the response should match:
+      """
+      { "email": "reviewer@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr"], "status": "active" }
+      """
+    Given I am signed in as the unlisted user "reviewer@example.org"
+    When I GET "/api/me"
+    Then the response should match:
+      """
+      { "authenticated": true, "user": { "role": "asset-reviewer", "permissions": { "canUpload": false, "canEdit": false, "canManageUsers": false } } }
+      """
+    Given I am signed in as an admin
+    When I DELETE "/api/users/reviewer@example.org"
+    Then the response status should be 204
+    Given I am signed in as the unlisted user "reviewer@example.org"
+    When I GET "/api/me"
+    Then the response field "authenticated" should equal false
+
+  Scenario: Review languages for a staff member are a bad request (Git Issue #61)
+    Given I am signed in as an admin
+    When I PATCH "/api/users/editor@curiouslearning.org" with:
+      """
+      { "reviewLanguages": ["fr"] }
+      """
+    Then the response status should be 400
+    And the error code should be "BAD_REQUEST"

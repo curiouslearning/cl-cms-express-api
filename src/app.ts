@@ -530,6 +530,7 @@ export function buildCms({
   const users = usersModule({
     repository: repos.users,
     manifestExists: manifests.exists,
+    languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     defaultAutoAddManifest: manifests.allDevelopmentId,
     // A removed user's tokens and sessions are deleted, so nothing from before a removal comes back on a re-add.
     onRemoved: async (email) => {
