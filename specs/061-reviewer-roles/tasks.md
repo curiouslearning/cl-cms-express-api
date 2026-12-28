@@ -31,3 +31,26 @@ then implements. One commit per task, fast mode.
 - [X] T006 PRD: users and roles table, R-01 to R-04, the new requirement and its traceability row; `61-prd.md`.
 - [X] T007 DEVSPEC: 6.2 mounts, 6.3, 6.4 (where reviewers are let in), users, tokens, the review feature; `61-devspec.md`.
 - [X] T008 TESTSPEC: the new feature files' rows; `61-testspec.md`.
+
+## Phase 5: Findings of the code and security reviews (28 Dec 2026)
+
+- [X] T009 H1 Migration order: `checkMigrations` refuses a journal whose `idx` has a gap or whose `when` goes back, and a
+  snapshot that does not follow the one before it; 0045's journal `idx` is 44. Scenarios: `migrations.service.feature`.
+- [ ] T010 H1, M4 `spec.md` "Merging with Git Issue #39": how the second migration to merge is made again, in both orders;
+  the DEVSPEC no longer speaks of #39's branch.
+- [ ] T011 S-H1 `REVIEWERS_ENABLED`, off by default: no reviewer role is given while it is off (create, change, re-add);
+  `/api/me` tells an admin (`permissions.canAddReviewers`). Scenarios: `users.service`, `users.api`, `session.service`,
+  `env.service`, `app-options.service`. The rollback texts say what the older image gives a reviewer.
+- [ ] T012 S-L2 A reviewer's languages are kept only from reviewer to reviewer. Scenario: `users.service.feature`.
+- [ ] T013 S-L3 A change of role or languages is written only on the role it was decided on, else 409. Scenarios:
+  `users.repository.feature`, `users.service.feature`.
+- [ ] T014 S-L1 Staff made a reviewer lose their MCP tokens and connector grants. Scenarios: `users.service`, `users.api`.
+- [ ] T015 M1, S-L4 Deleting a language takes it from every reviewer, in the delete's transaction. Scenarios:
+  `users.repository.feature`, `users.api.feature` (deleted and created again gives nobody access).
+- [ ] T016 M3, S-L6 A game reviewer sees published games only. Scenarios: `review.service`, `review.api`.
+- [ ] T017 M2 `docs/openapi.yaml`: `ReviewAsset.imageUrl`'s description is quoted.
+- [ ] T018 Low 7 The mock users repository keeps a copy of a patch. Scenario: `users.repository.feature`.
+- [ ] T019 Low 12 `reviewer-access.api.steps.ts` fails on a router it cannot list.
+- [ ] T020 M4, Low 10 PRD: R-59 and its traceability; `spec.md` status and the enumeration's task.
+- [ ] T021 DEVSPEC: the setting, the rules above, section 41.
+- [ ] T022 TESTSPEC: the scenario counts and R-59's row.

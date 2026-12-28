@@ -21,6 +21,27 @@ Feature: Every migration has a down (spec 016)
     When that folder is checked
     Then the problems should be "0001_gone: down file without a migration in the journal (drizzle/down/0001_gone.sql)"
 
+  Scenario: Migrations in order, each following the one before, are no problem (Git Issue #61)
+    Given a migrations folder with the migrations "0000_a, 0001_b, 0002_c"
+    And every migration of that folder has a down
+    When that folder is checked
+    Then there should be no problems
+
+  Scenario Outline: Two branches' migrations merged out of order are a problem (Git Issue #61)
+    Given a migrations folder with the migrations "0000_a, 0001_b, 0002_c"
+    And every migration of that folder has a down
+    And the <what> of "0002_c" is "<value>"
+    When that folder is checked
+    Then the problems should be "<problem>"
+
+    Examples:
+      | what              | value   | problem                                                                                                 |
+      | idx               | 3       | 0002_c: journal idx 3, expected 2                                                                       |
+      | when              | 1000    | 0002_c: its "when" is not later than 0001_b's, so a database at 0001_b would skip it: generate it again |
+      | when              | 1001    | 0002_c: its "when" is not later than 0001_b's, so a database at 0001_b would skip it: generate it again |
+      | previous snapshot | s0      | 0002_c: its snapshot does not follow 0001_b's: generate it again                                        |
+      | snapshot          | missing | 0002_c: no snapshot (drizzle/meta/0002_snapshot.json)                                                   |
+
   Scenario Outline: A down that breaks the rules is a problem
     Given a migrations folder with the migrations "0000_a"
     And the down of "0000_a" is "<down>"

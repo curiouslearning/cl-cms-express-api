@@ -304,15 +304,44 @@ export function readDown(folder: string, tag: string): DownMigration | undefined
   return down;
 }
 
+const snapshotSchema = z.object({ id: z.string().min(1), prevId: z.string().min(1) });
+
 /**
- * Every problem with a migrations folder's downs (empty when all is well): a journal tag without a down, a down without
- * a journal tag, and each down's format problems. `npm test` runs it on `drizzle/` (spec 016 FR-009).
+ * What breaks the order of a journal (Git Issue #61 review): `idx` counts from 0 without a gap; `when` only grows,
+ * because Drizzle applies a migration only when its `when` is later than the last one a database has, so an earlier one
+ * merged later would be skipped in silence; each `meta/<number>_snapshot.json` follows the one before it. Two branches
+ * that each generated a migration break this when the second one merges: it is generated again on top of the first.
+ */
+function orderProblems(folder: string, entries: readonly JournalEntry[]): string[] {
+  const problems: string[] = [];
+  let previous: { tag: string; when: number; snapshotId: string | undefined } | undefined;
+  entries.forEach(({ idx, tag, when }, position) => {
+    if (idx !== position) problems.push(`${tag}: journal idx ${String(idx)}, expected ${String(position)}`);
+    if (previous !== undefined && when <= previous.when) {
+      problems.push(`${tag}: its "when" is not later than ${previous.tag}'s, so a database at ${previous.tag} would skip it: generate it again`);
+    }
+    const name = `${tag.split('_')[0] ?? ''}_snapshot.json`;
+    const file = path.resolve(folder, 'meta', name);
+    const snapshot = existsSync(file) ? snapshotSchema.parse(JSON.parse(readFileSync(file, 'utf8'))) : undefined;
+    if (snapshot === undefined) problems.push(`${tag}: no snapshot (drizzle/meta/${name})`);
+    else if (previous?.snapshotId !== undefined && snapshot.prevId !== previous.snapshotId) {
+      problems.push(`${tag}: its snapshot does not follow ${previous.tag}'s: generate it again`);
+    }
+    previous = { tag, when, snapshotId: snapshot?.id };
+  });
+  return problems;
+}
+
+/**
+ * Every problem with a migrations folder (empty when all is well): the journal's order, a journal tag without a down, a
+ * down without a journal tag, and each down's format problems. `npm test` runs it on `drizzle/` (spec 016 FR-009).
  */
 export function checkMigrations(folder: string): string[] {
-  const tags = readJournal(folder).map((entry) => entry.tag);
+  const entries = readJournal(folder);
+  const tags = entries.map((entry) => entry.tag);
   const dir = path.resolve(folder, DOWN_FOLDER);
   const files = existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith('.sql')) : [];
-  const problems: string[] = [];
+  const problems = orderProblems(folder, entries);
   for (const tag of tags) {
     const file = downFileOf(folder, tag);
     if (!existsSync(file)) {
