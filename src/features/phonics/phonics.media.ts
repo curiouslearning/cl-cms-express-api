@@ -34,6 +34,7 @@ export interface PhonicsMediaDrafts {
     target: { assetType: 'grapheme' | 'word'; assetId: string; field: MediaKind; soundId: string | null; languageCode: string; dir: string },
     file: UploadedFile,
     by: MediaWriter,
+    note?: string | null,
   ) => Promise<object>;
   /** Removes the drafts of a deleted asset (or of one deleted sound) and their files. */
   forget: (assetId: string, soundId?: string) => Promise<void>;
@@ -47,6 +48,7 @@ export interface PhonicsAudioVersions {
     file: UploadedFile,
     type: MediaType,
     by: MediaWriter,
+    note?: string | null,
   ) => Promise<void>;
   /** Before a removal or a delete: makes sure what the asset (or one sound) serves has a version. */
   adopt: (assetType: 'grapheme' | 'word', assetId: string, soundId?: string) => Promise<void>;
@@ -76,10 +78,11 @@ export interface PhonicsMedia {
   putGraphemeImage: (graphemeId: string, file: UploadedFile, base: string, by?: MediaWriter) => Promise<Grapheme | ProposedMediaDraft>;
   graphemeImage: (graphemeId: string) => Promise<StoredObject>;
   deleteGraphemeImage: (graphemeId: string, by?: MediaWriter) => Promise<void>;
-  putSoundAudio: (graphemeId: string, soundId: string, file: UploadedFile, base: string, by: MediaWriter) => Promise<Sound | ProposedMediaDraft>;
+  // `note`: what the writer says about the recording (Git Issue #39); its version or draft keeps it.
+  putSoundAudio: (graphemeId: string, soundId: string, file: UploadedFile, base: string, by: MediaWriter, note?: string | null) => Promise<Sound | ProposedMediaDraft>;
   soundAudio: (graphemeId: string, soundId: string) => Promise<StoredObject>;
   deleteSoundAudio: (graphemeId: string, soundId: string, by?: MediaWriter) => Promise<void>;
-  putWordAudio: (wordId: string, file: UploadedFile, base: string, by: MediaWriter) => Promise<Word | ProposedMediaDraft>;
+  putWordAudio: (wordId: string, file: UploadedFile, base: string, by: MediaWriter, note?: string | null) => Promise<Word | ProposedMediaDraft>;
   wordAudio: (wordId: string) => Promise<StoredObject>;
   deleteWordAudio: (wordId: string, by?: MediaWriter) => Promise<void>;
   deleteGrapheme: (graphemeId: string, by?: MediaWriter) => Promise<void>;
@@ -186,15 +189,15 @@ export function createPhonicsMedia({ repository, objects, service, drafts, audio
       await discard([grapheme.imageKey]);
     },
 
-    putSoundAudio: async (graphemeId, soundId, file, base, by) => {
+    putSoundAudio: async (graphemeId, soundId, file, base, by, note) => {
       const type = accept('audio', file);
       await requireSound(graphemeId, soundId);
       const port = draftsFor(by);
       const { languageCode } = await requireGrapheme(graphemeId);
       if (port) {
-        return { draft: await port.propose({ assetType: 'grapheme', assetId: graphemeId, field: 'audio', soundId, languageCode, dir: `graphemes/${graphemeId}` }, file, by) };
+        return { draft: await port.propose({ assetType: 'grapheme', assetId: graphemeId, field: 'audio', soundId, languageCode, dir: `graphemes/${graphemeId}` }, file, by, note) };
       }
-      await audioVersions.upload({ assetType: 'grapheme', assetId: graphemeId, soundId, languageCode, dir: `graphemes/${graphemeId}/sounds/${soundId}` }, file, type, by);
+      await audioVersions.upload({ assetType: 'grapheme', assetId: graphemeId, soundId, languageCode, dir: `graphemes/${graphemeId}/sounds/${soundId}` }, file, type, by, note);
       return service.getSound(graphemeId, soundId, base);
     },
 
@@ -211,14 +214,14 @@ export function createPhonicsMedia({ repository, objects, service, drafts, audio
       await repository.updateSound(soundId, { audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, updatedAt: now() });
     },
 
-    putWordAudio: async (wordId, file, base, by) => {
+    putWordAudio: async (wordId, file, base, by, note) => {
       const type = accept('audio', file);
       const word = await requireWord(wordId);
       const port = draftsFor(by);
       if (port) {
-        return { draft: await port.propose({ assetType: 'word', assetId: wordId, field: 'audio', soundId: null, languageCode: word.languageCode, dir: `words/${wordId}` }, file, by) };
+        return { draft: await port.propose({ assetType: 'word', assetId: wordId, field: 'audio', soundId: null, languageCode: word.languageCode, dir: `words/${wordId}` }, file, by, note) };
       }
-      await audioVersions.upload({ assetType: 'word', assetId: wordId, soundId: null, languageCode: word.languageCode, dir: `words/${wordId}` }, file, type, by);
+      await audioVersions.upload({ assetType: 'word', assetId: wordId, soundId: null, languageCode: word.languageCode, dir: `words/${wordId}` }, file, type, by, note);
       return service.getWord(wordId, base);
     },
 

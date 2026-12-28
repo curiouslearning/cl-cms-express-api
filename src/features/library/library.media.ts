@@ -40,7 +40,8 @@ export const SERVED_FILE_NEEDS_A_PERSON =
  * served file (403).
  */
 export interface TextAssetMedia<V, R> {
-  putAudio: (id: string, file: UploadedFile, by: MediaWriter) => Promise<V | { draft: MediaDraft }>;
+  /** `note`: what the writer says about the recording; an unmanaged kind keeps none. */
+  putAudio: (id: string, file: UploadedFile, by: MediaWriter, note?: string | null) => Promise<V | { draft: MediaDraft }>;
   audio: (id: string) => Promise<StoredObject>;
   deleteAudio: (id: string, by?: MediaWriter) => Promise<void>;
   /** Deletes the asset (refused while referenced) and its drafts, and an unmanaged one's audio object. */
@@ -82,14 +83,14 @@ export function createTextAssetMedia<R extends AudioRow, V>({
     value as TextAssetPatch<R & { languageCode: string; text: string }>;
 
   return {
-    putAudio: async (id, file, by) => {
+    putAudio: async (id, file, by, note) => {
       const type = accept(file);
       const row = await requireRow(id);
       if (managed && isDraftWriter(by)) {
-        return { draft: await managed.drafts().propose({ assetType: managed.assetType, assetId: id, field: 'audio', soundId: null, languageCode: row.languageCode, dir: `${prefix}/${id}` }, file, by) };
+        return { draft: await managed.drafts().propose({ assetType: managed.assetType, assetId: id, field: 'audio', soundId: null, languageCode: row.languageCode, dir: `${prefix}/${id}` }, file, by, note) };
       }
       if (managed) {
-        await managed.versions().upload({ assetType: managed.assetType, assetId: id, soundId: null, languageCode: row.languageCode, dir: `${prefix}/${id}` }, file, type, by);
+        await managed.versions().upload({ assetType: managed.assetType, assetId: id, soundId: null, languageCode: row.languageCode, dir: `${prefix}/${id}` }, file, type, by, note);
         return service.get(id);
       }
       const key = `${prefix}/${id}/audio.${type.extension}`;

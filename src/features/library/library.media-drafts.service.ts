@@ -62,6 +62,8 @@ export interface MediaDraft {
   soundId: string | null;
   contentType: string;
   bytes: number;
+  /** What the sender wrote about a recording (Git Issue #39). */
+  note: string | null;
   status: MediaDraftRecord['status'];
   createdAt: string;
   createdBy: string;
@@ -84,8 +86,8 @@ export interface MediaDraftsServiceDeps {
 }
 
 export interface MediaDraftsService {
-  /** Stores a token's file as a pending draft of the target; the slot's earlier pending draft is superseded. */
-  propose: (target: MediaDraftTarget, file: UploadedFile, by: MediaWriter) => Promise<MediaDraft>;
+  /** Stores a token's file, with what it wrote about it, as a pending draft of the target; the slot's earlier pending draft is superseded. */
+  propose: (target: MediaDraftTarget, file: UploadedFile, by: MediaWriter, note?: string | null) => Promise<MediaDraft>;
   /**
    * A person accepts a pending draft: in one unit the draft is marked accepted, the asset's row points at its file and
    * the registry entry follows; a recording is also recorded as the next version, by the draft's sender (#39), and a
@@ -112,6 +114,7 @@ export const toMediaDraft = (row: MediaDraftRecord): MediaDraft => ({
   soundId: row.soundId,
   contentType: row.contentType,
   bytes: row.bytes,
+  note: row.note,
   status: row.status,
   createdAt: row.createdAt.toISOString(),
   createdBy: row.createdBy,
@@ -149,7 +152,7 @@ export function createMediaDraftsService({ repository, objects, unitOfWork, regi
   };
 
   return {
-    propose: async (target, file, by) => {
+    propose: async (target, file, by, note = null) => {
       const type = mediaType(target.field, file.mimeType);
       if (!type) throw new UnsupportedMediaTypeError(`"${file.mimeType}" is not an accepted ${target.field} type (${acceptedTypes(target.field)})`);
       if (file.size === 0) throw new BadRequestError('The uploaded file is empty');
@@ -175,7 +178,7 @@ export function createMediaDraftsService({ repository, objects, unitOfWork, regi
           bytes: size,
           createdAt: now(),
           createdBy: by.email,
-          note: null,
+          note,
         });
       } catch (error: unknown) {
         await discardFiles([key]);

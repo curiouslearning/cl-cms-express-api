@@ -79,6 +79,55 @@ Feature: An asset's recordings, numbered and kept, through the API (Git Issue #3
     And the response field "0.uploadedBy" should equal "admin@curiouslearning.org"
     And the response field "1.uploadedBy" should equal "editor@curiouslearning.org"
 
+  Scenario Outline: A note says something about the recording and stays with its version, trimmed
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "bam", "segments": [] }
+      """
+    And I remember the response field "id" as "word"
+    And I POST "/api/syllables" with:
+      """
+      { "languageCode": "en", "text": "bam" }
+      """
+    And I remember the response field "id" as "syllable"
+    And I POST "/api/sentences" with:
+      """
+      { "languageCode": "en", "text": "bam" }
+      """
+    And I remember the response field "id" as "sentence"
+    And I PUT a "audio/mpeg" file to "<url>/audio" with the note "  less echo "
+    Then the response status should be 200
+    When I GET "/api/library/assets/<asset>/audio-versions"
+    Then the response field "0.note" should equal "less echo"
+    When I PUT a "audio/mpeg" file to "<url>/audio" with the note "   "
+    And I GET "/api/library/assets/<asset>/audio-versions"
+    Then the response field "0.note" should equal null
+    When I PUT a "audio/mpeg" file to "<url>/audio" with a note of 501 characters
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    When I GET "/api/library/assets/<asset>/audio-versions"
+    Then the response should be a list of 2 items
+
+    Examples:
+      | url                         | asset                                |
+      | /api/words/{{word}}         | {{word}}                             |
+      | /api/syllables/{{syllable}} | {{syllable}}                         |
+      | /api/sentences/{{sentence}} | {{sentence}}                         |
+      | /api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001 | 10000000-0000-4000-8000-000000000001 |
+
+  Scenario: A token's note is on its draft, and on the version the draft becomes
+    Given I am not signed in
+    And I use a bearer "edit" token owned by "editor@curiouslearning.org"
+    When I PUT a "audio/mpeg" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio" with the note "second take"
+    Then the response status should be 202
+    And the response field "note" should equal "second take"
+    And I remember the response field "id" as "draft"
+    Given I am not signed in
+    And I am signed in as an editor
+    When I POST "/api/library/media-drafts/{{draft}}/accept"
+    And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/audio-versions"
+    Then the response field "0.note" should equal "second take"
+
   Scenario: A contributor hears the recordings but is not told who uploaded them; no credential gets neither
     When I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
     Given I am signed in as a contributor

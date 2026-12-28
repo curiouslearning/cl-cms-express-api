@@ -13,8 +13,9 @@ Feature: library_set_audio and library_remove_audio (spec 021, T022)
     Given an "edit" token owned by a "user"
     And I call the tool "library_create_asset" with {"type":"word","language":"en","text":"cat","segments":["c","a","t"]}
     And I remember the result field "id" as "cat"
-    When I call the tool "library_set_audio" with {"id":"{{cat}}","mimeType":"audio/mpeg","dataBase64":"{{mp3}}"}
+    When I call the tool "library_set_audio" with {"id":"{{cat}}","mimeType":"audio/mpeg","dataBase64":"{{mp3}}","note":" first take "}
     Then the result is not an error
+    And the result "mediaDrafts.0.note" equals "first take"
     And the result "audioState" equals "missing"
     And the result "audioUrl" is a null
     And the result "mediaDrafts" has 1 item

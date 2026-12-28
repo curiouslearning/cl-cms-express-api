@@ -2955,7 +2955,7 @@ paths:
     delete:
       tags: [phonics]
       operationId: deleteGraphemeSound
-      summary: Delete a sound and its audio (409 while a word uses it, or a content references it or its grapheme)
+      summary: Delete a sound; its recordings are kept (409 while a word uses it, or a content references it or its grapheme)
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -3079,8 +3079,8 @@ paths:
         Session only (a bearer token gets 403 `FORBIDDEN`, checked before the role): a picture or recording a token wrote
         reaches what the apps are served only through a person. Checked again (the asset, or the grapheme's sound, and
         the draft's file must still exist: 404 / 409), then in one write the draft is marked `accepted` with
-        `reviewedBy`/`reviewedAt`, the asset's row points at the draft's file and its registry entry follows; the file it
-        served before is removed. 409 `CONFLICT` when the draft is not pending. No body.
+        `reviewedBy`/`reviewedAt`, the asset's row points at the draft's file and its registry entry follows; a picture it
+        served before is removed, a recording is kept (#39). 409 `CONFLICT` when the draft is not pending. No body.
       security:
         - cookieAuth: []
       x-roles: [admin, user]
@@ -3509,7 +3509,7 @@ paths:
         required: true
         content:
           multipart/form-data:
-            schema: { $ref: '#/components/schemas/MediaUpload' }
+            schema: { $ref: '#/components/schemas/AudioUpload' }
             encoding:
               file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
       responses:
@@ -3590,7 +3590,7 @@ paths:
         required: true
         content:
           multipart/form-data:
-            schema: { $ref: '#/components/schemas/MediaUpload' }
+            schema: { $ref: '#/components/schemas/AudioUpload' }
             encoding:
               file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
       responses:
@@ -4016,7 +4016,7 @@ paths:
     delete:
       tags: [phonics]
       operationId: deleteWord
-      summary: Delete a word, its segments and its audio (409 while a content references it)
+      summary: Delete a word and its segments; its recordings are kept (409 while a content references it)
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -4155,7 +4155,7 @@ paths:
     put:
       tags: [phonics]
       operationId: putGraphemeSoundAudio
-      summary: Upload or replace the sound's audio (a replaced file of another type is deleted)
+      summary: Upload or replace the sound's audio (the replaced recording is kept)
       description: >-
         Multipart field `file` (≤ 5 MB), declared type `audio/mpeg`, `audio/wav`, `audio/ogg` or `audio/webm`.
         `audio/x-wav`, `audio/wave` and `audio/vnd.wave` are stored as `audio/wav`; `audio/mp3` as `audio/mpeg`;
@@ -4165,7 +4165,7 @@ paths:
         required: true
         content:
           multipart/form-data:
-            schema: { $ref: '#/components/schemas/MediaUpload' }
+            schema: { $ref: '#/components/schemas/AudioUpload' }
             encoding:
               file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
       responses:
@@ -4229,7 +4229,7 @@ paths:
         required: true
         content:
           multipart/form-data:
-            schema: { $ref: '#/components/schemas/MediaUpload' }
+            schema: { $ref: '#/components/schemas/AudioUpload' }
             encoding:
               file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
       responses:
@@ -6484,6 +6484,12 @@ components:
       required: [file]
       properties:
         file: { type: string, format: binary, description: The only accepted part (any other file part is a 400). }
+    AudioUpload:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary, description: The only accepted file part (any other is a 400). }
+        note: { type: string, maxLength: 500, description: 'Git Issue #39: what the uploader says about the recording; trimmed, empty means none. Its version (or a token''s draft) keeps it.' }
     SegmentSound:
       allOf:
         - $ref: '#/components/schemas/Sound'
@@ -6864,7 +6870,7 @@ components:
       description: >-
         Git Issue #83: a picture or recording written with a bearer token, never served until an editor signed in with a
         session accepts it. One pending draft per asset, field and (for a grapheme's recording) sound.
-      required: [id, assetId, assetType, field, soundId, contentType, bytes, status, createdAt, createdBy, reviewedBy, reviewedAt, fileUrl]
+      required: [id, assetId, assetType, field, soundId, contentType, bytes, note, status, createdAt, createdBy, reviewedBy, reviewedAt, fileUrl]
       properties:
         id: { type: string, format: uuid }
         assetId: { type: string, format: uuid }
@@ -6873,6 +6879,7 @@ components:
         soundId: { type: [string, 'null'], format: uuid, description: "The grapheme's sound that holds the recording; null otherwise." }
         contentType: { type: string }
         bytes: { type: integer, minimum: 1 }
+        note: { type: [string, 'null'], description: 'Git Issue #39: what the sender says about a recording; null when none.' }
         status: { type: string, enum: [pending, superseded, discarded, accepted] }
         createdAt: { type: string, format: date-time }
         createdBy: { type: string, description: "The token owner's email." }

@@ -834,6 +834,8 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   /** The bytes of the last media upload, to compare with what a GET returns. */
   let lastMedia: Buffer | undefined;
+  /** The `note` field sent with the next media upload (Git Issue #39). */
+  let note: string | undefined;
 
   /** Deterministic bytes: a size and a type give the same content every time. */
   const mediaBytes = (contentType: string, size: number, contentOf = contentType): Buffer => {
@@ -849,11 +851,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     if (bearer) req = req.set('Authorization', `Bearer ${bearer}`);
     if (cookie) req = req.set('Cookie', `${SESSION_COOKIE}=${cookie}`);
     lastMedia = mediaBytes(contentType, size, contentOf);
+    if (note !== undefined) req = req.field('note', note);
     response = await req.attach(field, lastMedia, { filename, contentType });
   };
 
   when(/^I PUT a "([^"]*)" file of (\d+) bytes to "([^"]*)"$/, async (contentType: string, size: string, url: string) => {
     await putMedia(url, 'file', contentType, Number(size), 'upload.bin');
+  });
+
+  when(/^I PUT a "([^"]*)" file to "([^"]*)" with (the note "[^"]*"|a note of \d+ characters)$/, async (contentType: string, url: string, which: string) => {
+    const length = /of (\d+)/.exec(which)?.[1];
+    note = length === undefined ? which.slice('the note "'.length, -1) : 'n'.repeat(Number(length));
+    await putMedia(url, 'file', contentType, 64, 'upload.bin');
+    note = undefined;
   });
 
   when(/^I PUT a "([^"]*)" file with "([^"]*)" content to "([^"]*)"$/, async (contentType: string, contentOf: string, url: string) => {

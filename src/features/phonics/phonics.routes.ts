@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
 import { publicBaseOf } from '@/shared/http/public-base';
-import { sendFile, sendPublicFile, withFile, type MediaLimits } from '@/shared/http/media-types';
+import { noteIn, sendFile, sendPublicFile, withFile, type MediaLimits } from '@/shared/http/media-types';
 import type { PhonicsMedia, ProposedMediaDraft } from './phonics.media';
 import type { PhonicsService } from './phonics.service';
 import {
@@ -133,7 +133,7 @@ export function createGraphemesRouter(
 
   router.put('/:id/sounds/:soundId/audio', editorOnly, async (req, res) => {
     const { id, soundId } = soundParamsSchema.parse(req.params);
-    sendWritten(res, await withFile(req, limits, (file) => media.putSoundAudio(id, soundId, file, base(req), currentUser(req))));
+    sendWritten(res, await withFile(req, limits, (file, fields) => media.putSoundAudio(id, soundId, file, base(req), currentUser(req), noteIn(fields))));
   });
 
   router.get('/:id/sounds/:soundId/audio', async (req, res) => {
@@ -190,7 +190,7 @@ export function createWordsRouter(
 
   router.put('/:id/audio', editorOnly, async (req, res) => {
     const { id } = idParamsSchema.parse(req.params);
-    sendWritten(res, await withFile(req, limits, (file) => media.putWordAudio(id, file, base(req), currentUser(req))));
+    sendWritten(res, await withFile(req, limits, (file, fields) => media.putWordAudio(id, file, base(req), currentUser(req), noteIn(fields))));
   });
 
   router.get('/:id/audio', async (req, res) => {

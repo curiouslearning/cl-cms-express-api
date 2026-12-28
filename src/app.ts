@@ -435,12 +435,12 @@ export function buildCms({
     references: { usages: (targets) => apps.references.usages(targets) },
     // Git Issue #83: a token's picture or recording is a library media draft; the library is built next.
     mediaDrafts: {
-      propose: (target, file, by) => library.services.mediaDrafts.propose(target, file, by),
+      propose: (target, file, by, note) => library.services.mediaDrafts.propose(target, file, by, note),
       forget: (assetId, soundId) => library.services.mediaDrafts.forget(assetId, soundId),
     },
     // Git Issue #39: a person's recording is the next version; a removed one keeps its versions.
     audioVersions: {
-      upload: (slot, file, type, by) => library.services.audioVersions.upload(slot, file, type, by),
+      upload: (slot, file, type, by, note) => library.services.audioVersions.upload(slot, file, type, by, note),
       adopt: (assetType, assetId, soundId) => library.services.audioVersions.adopt(assetType, assetId, soundId),
     },
   });
