@@ -1,0 +1,1 @@
+- George Dzavashvili — Reviewer roles (Git Issue #61, F18): new R-59 for the outside reviewer's limited sign-in, the two roles in section 3, and R-02 and R-04 say where reviewers stand.
