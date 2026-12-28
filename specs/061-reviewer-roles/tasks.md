@@ -54,4 +54,4 @@ then implements. One commit per task, fast mode.
 - [X] T019 Low 12 `reviewer-access.api.steps.ts` fails on a router it cannot list.
 - [X] T020 M4, Low 10 PRD: R-59 and its traceability; `spec.md` status and the enumeration's task.
 - [X] T021 DEVSPEC: the setting, the rules above, section 41.
-- [ ] T022 TESTSPEC: the scenario counts and R-59's row.
+- [X] T022 TESTSPEC: the scenario counts and R-59's row.

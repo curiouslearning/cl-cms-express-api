@@ -1,1 +1,2 @@
 - George Dzavashvili — Reviewer roles (Git Issue #61): new section 48 (`review`), `reviewer-access.api.feature` in section 10, and the traceability row of R-59.
+- George Dzavashvili — Reviewer roles, after the reviews (Git Issue #61): sections 7 to 10, 32, 34 and 48 count and describe the scenarios for the setting, the conditional role change, token and deleted-language clean-up, the migration order, published games only and routers that cannot be listed.
