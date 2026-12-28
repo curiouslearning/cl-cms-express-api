@@ -28,6 +28,10 @@ const operationsOf = (mountPath: string, router: Router): string[] => {
   });
 };
 
+/** The names that are listed twice, or start with another one that is a tool prefix. */
+const overlapping = (names: string[]): string[] =>
+  names.filter((name, i) => names.some((other, j) => j !== i && (name === other || (other.endsWith('_') && name.startsWith(other)))));
+
 const steps: StepDefinitions = ({ given, then, and }) => {
   let documented: string[] = [];
   let accessOf = new Map<string, Access>();
@@ -111,8 +115,14 @@ const steps: StepDefinitions = ({ given, then, and }) => {
   });
 
   and('no mount or tool prefix should belong to two kinds of record', () => {
-    const listed = Object.values(RECORD_TYPES).flatMap(({ mounts, tools }) => [...mounts, ...tools]);
-    expect(listed.filter((name, i) => listed.findIndex((other) => name.startsWith(other) && (other.endsWith('_') || other === name)) !== i)).toEqual([]);
+    expect(overlapping(Object.values(RECORD_TYPES).flatMap(({ mounts, tools }) => [...mounts, ...tools]))).toEqual([]);
+  });
+
+  and('a prefix that starts with another one should be found, whichever is listed first', () => {
+    expect(overlapping(['library_media_', 'apps_', 'library_'])).toEqual(['library_media_']);
+    expect(overlapping(['library_', 'apps_', 'library_media_'])).toEqual(['library_media_']);
+    expect(overlapping(['words', 'words'])).toEqual(['words', 'words']);
+    expect(overlapping(['engines', 'engine-slugs', 'engines_'])).toEqual([]);
   });
 };
 

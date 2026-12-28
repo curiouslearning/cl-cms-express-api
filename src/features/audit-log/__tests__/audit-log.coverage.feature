@@ -23,3 +23,4 @@ Feature: Every documented write is recorded in the audit log, or listed with why
     And every write tool that is recorded should have a kind of record
     And every kind of entry but a change should have a kind of record
     And no mount or tool prefix should belong to two kinds of record
+    And a prefix that starts with another one should be found, whichever is listed first

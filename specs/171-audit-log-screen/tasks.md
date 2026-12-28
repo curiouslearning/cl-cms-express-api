@@ -25,7 +25,7 @@ then implements. One commit per task (constitution VIII), fast mode.
 
 ## Phase 4: Review findings
 
-- [ ] T007 The check that no mount or tool prefix belongs to two kinds compares every pair: a longer prefix listed
+- [X] T007 The check that no mount or tool prefix belongs to two kinds compares every pair: a longer prefix listed
   before the shorter one it starts with was missed. Scenario: the coverage feature, with a longer-first sample.
 - [ ] T008 A repository scenario for a person, a kind of record and a page of one together, with the total of all matches
   (mock and Postgres).
