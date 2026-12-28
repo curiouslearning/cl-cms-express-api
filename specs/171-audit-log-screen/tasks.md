@@ -20,5 +20,5 @@ then implements. One commit per task (constitution VIII), fast mode.
 ## Phase 3: Living documents (fragments in `docs/specs/changes/`)
 
 - [X] T004 DEVSPEC: 40.1, 40.2; fragment `171-devspec.md`.
-- [ ] T005 PRD: R-54 and its traceability row; fragment `171-prd.md`.
+- [X] T005 PRD: R-54 and its traceability row; fragment `171-prd.md`.
 - [ ] T006 TESTSPEC: section 47; fragment `171-testspec.md`.
