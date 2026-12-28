@@ -544,8 +544,11 @@ export function buildCms({
       await repos.mcpTokens.deleteByOwner(email);
       await session.deleteSessionsOf(email);
     },
+    deleteTokens: async (email) => {
+      await repos.mcpTokens.deleteByOwner(email);
+    },
     onCleanupFailed: (email, error) => {
-      logger.warn('a removed or re-added user\'s old tokens and sessions were not deleted (they are refused)', {
+      logger.warn('a removed or re-added user\'s, or a new reviewer\'s, old tokens and sessions were not deleted (they are refused)', {
         email,
         error: error instanceof Error ? error.message : String(error),
       });

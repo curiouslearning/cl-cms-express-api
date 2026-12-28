@@ -128,6 +128,25 @@ Feature: Users service
     When the admin changes "r@example.org" reviewing ["es"]
     Then it should fail as not found
 
+  Scenario: A token from before someone became a reviewer does not come back with them (Git Issue #61)
+    When the admin changes "editor@curiouslearning.org" to "asset-reviewer"
+    Then the tokens deleted should be those of "editor@curiouslearning.org", at the role "asset-reviewer"
+    When the admin changes "editor@curiouslearning.org" to "game-reviewer"
+    Then no more tokens should have been deleted
+    When the admin changes "editor@curiouslearning.org" to "user"
+    Then the tokens deleted should be those of "editor@curiouslearning.org", at the role "game-reviewer"
+    When the admin changes "editor@curiouslearning.org" to "contributor"
+    Then no more tokens should have been deleted
+
+  Scenario: A new reviewer whose tokens could not be deleted is still a reviewer, and is not staff again until they are (Git Issue #61)
+    Given the clean-up of tokens and sessions fails
+    When the admin changes "editor@curiouslearning.org" to "asset-reviewer"
+    Then the role of "editor@curiouslearning.org" should be "asset-reviewer"
+    And the clean-up failure for "editor@curiouslearning.org" should have been reported
+    When the admin changes "editor@curiouslearning.org" to "user"
+    Then it should fail with "the token store is down"
+    And the stored role of "editor@curiouslearning.org" should be "asset-reviewer"
+
   Scenario Outline: Review languages are refused for staff, and for a language the CMS does not have (Git Issue #61)
     When the admin adds "r@example.org" as a "<role>" reviewing <languages>
     Then it should fail as a bad request mentioning "<reason>"

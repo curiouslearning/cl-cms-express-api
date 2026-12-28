@@ -223,6 +223,14 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     await ctx.ready;
   });
 
+  /** Through the API, leaving the scenario's own identity as it is (Git Issue #61). */
+  when(/^an admin changes the role of "(.*)" to "(.*)" and then to "(.*)"$/, async (email: string, first: string, second: string) => {
+    for (const role of [first, second]) {
+      const { status } = await request(ctx.app).patch(`/api/users/${email}`).set(MOCK_USER_HEADER, MOCK_USERS.admin).send({ role });
+      expect(status).toBe(200);
+    }
+  });
+
   /** An outside reviewer on the allowlist (Git Issue #61); no fixture has one. */
   given(/^a reviewer "(asset-reviewer|game-reviewer)" of "(.*)" is signed in$/, async (role: 'asset-reviewer' | 'game-reviewer', languages: string) => {
     await ctx.ready;

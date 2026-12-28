@@ -41,7 +41,12 @@ export interface UsersServiceDeps {
    */
   onRemoved?: (email: string) => Promise<void>;
   /**
-   * A removal's or a re-add's clean-up failed; the removal or re-add still succeeds (the leftovers are refused).
+   * Deletes the user's MCP tokens and connector grants (tokens too) when they become a reviewer or stop being one (Git
+   * Issue #61): a reviewer's token is refused, but would work again once they are staff. Default: nothing to do.
+   */
+  deleteTokens?: (email: string) => Promise<void>;
+  /**
+   * A removal's, a re-add's or a new reviewer's clean-up failed; the change still succeeds (the leftovers are refused).
    * Default: ignored.
    */
   onCleanupFailed?: (email: string, error: unknown) => void;
@@ -76,6 +81,7 @@ export function createUsersService({
   reviewersEnabled = false,
   defaultAutoAddManifest = () => Promise.resolve(null),
   onRemoved = () => Promise.resolve(),
+  deleteTokens = () => Promise.resolve(),
   onCleanupFailed = () => undefined,
   now = () => new Date(),
   generateId = randomUUID,
@@ -171,10 +177,19 @@ export function createUsersService({
         if (!keeps) patch.reviewLanguages = await reviewLanguagesFor(role, input.reviewLanguages);
       }
       // The role and the languages were decided on the role read above, so they are written only on that role.
+      const wasReviewer = isReviewer(current.role);
+      const becomes = isReviewer(input.role ?? current.role);
+      // Back to staff: what a failed clean-up left would work again, so it goes first, and a failure stops the change.
+      if (wasReviewer && !becomes) await deleteTokens(email);
       const row = await repository.update(email, patch, patch.role !== undefined || patch.reviewLanguages !== undefined ? current.role : undefined);
       if (!row) {
         await requireUser(email);
         throw new ConflictError(`The role of ${email} was changed by someone else at the same moment; reload and try again`);
+      }
+      if (!wasReviewer && becomes) {
+        await deleteTokens(email).catch((error: unknown) => {
+          onCleanupFailed(email, error);
+        });
       }
       return toUser(row);
     },

@@ -358,6 +358,14 @@ Feature: Users API
     When I GET "/api/me"
     Then the response field "authenticated" should equal false
 
+  Scenario: A token from before someone was a reviewer does not work after it either (Git Issue #61)
+    Given I use a bearer "edit" token owned by "contributor@curiouslearning.org"
+    When I GET "/api/languages"
+    Then the response status should be 200
+    When an admin changes the role of "contributor@curiouslearning.org" to "game-reviewer" and then to "contributor"
+    And I GET "/api/languages"
+    Then the response status should be 401
+
   Scenario: A server whose reviewer accounts are switched off lets no reviewer in, and says so to an admin (Git Issue #61)
     Given reviewer accounts are switched off
     And I am signed in as an admin

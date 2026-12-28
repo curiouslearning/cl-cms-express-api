@@ -29,6 +29,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   /** For each email, whether it was active at each onRemoved call. */
   let removals: Map<string, boolean[]>;
   let listed: User[] = [];
+  /** The email and stored role of each deleteTokens call. */
+  let tokensDeleted: string[];
 
   beforeEach(() => {
     clock = new Date();
@@ -37,6 +39,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     removals = new Map();
     cleanupFails = false;
     reported = [];
+    tokensDeleted = [];
     repository = createMockUsersRepository();
     service = build(true);
   });
@@ -51,6 +54,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         const active = (await repository.findByEmail(email))?.deactivatedAt === null;
         removals.set(email, [...(removals.get(email) ?? []), active]);
         if (cleanupFails) throw new Error('the token store is down');
+      },
+      deleteTokens: async (email) => {
+        if (cleanupFails) throw new Error('the token store is down');
+        tokensDeleted.push(`${email} ${(await repository.findByEmail(email))?.role ?? 'unknown'}`);
       },
       onCleanupFailed: (email) => {
         reported.push(email);
@@ -128,6 +135,25 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and(/^the review languages stored for "(.*)" should be null$/, async (email: string) => {
     expect((await repository.findByEmail(email))?.reviewLanguages).toBeNull();
+  });
+
+  then(/^the tokens deleted should be those of "(.*)", at the role "(.*)"$/, (email: string, role: string) => {
+    expect(error).toBeUndefined();
+    expect(tokensDeleted).toEqual([`${email} ${role}`]);
+    tokensDeleted = [];
+  });
+
+  then('no more tokens should have been deleted', () => {
+    expect(error).toBeUndefined();
+    expect(tokensDeleted).toEqual([]);
+  });
+
+  then(/^it should fail with "(.*)"$/, (message: string) => {
+    expect((error as Error).message).toBe(message);
+  });
+
+  and(/^the stored role of "(.*)" should be "(.*)"$/, async (email: string, role: string) => {
+    expect((await repository.findByEmail(email))?.role).toBe(role);
   });
 
   then(/^the role of "(.*)" should be "(.*)"$/, async (email: string, role: string) => {
