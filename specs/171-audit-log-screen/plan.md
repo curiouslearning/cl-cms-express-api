@@ -5,8 +5,8 @@
 ## Summary
 
 Two filters on `GET /api/audit-log`, `actor` and `recordType`, and `recordType` on each entry, worked out from the
-stored kind and operation, so no schema change. The error line for a lost entry exists; it gains a check of the real
-line for a change and its place in the deployment document.
+stored kind and operation, so no schema change. The error line for a lost entry exists and is tested; it gains its
+place in the deployment document.
 
 ## Technical Context
 
@@ -58,15 +58,14 @@ starts_with(operation, …)`, each part only when the kind has it.
 
 ### Error line
 
-No code change. One API scenario: a change while the store refuses every write leaves one JSON line. `docs/deploy.md`:
-"Alerts".
+No code change (built and tested with #63 and #118). `docs/deploy.md` gains "Lines to alert on".
 
 ## Project Structure
 
 ```text
 src/features/audit-log/audit-log.record-types.ts (new)
 src/features/audit-log/audit-log.{repository,repository.postgres,service,types,validation}.ts, index.ts
-src/features/audit-log/__tests__/audit-log.{repository,coverage,service,api,changes.api}.*
+src/features/audit-log/__tests__/audit-log.{repository,coverage,service,api}.*
 docs/openapi.yaml, docs/deploy.md, docs/specs/{PRD,DEVSPEC,TESTSPEC}.md, docs/specs/changes/171-*.md
 ```
 

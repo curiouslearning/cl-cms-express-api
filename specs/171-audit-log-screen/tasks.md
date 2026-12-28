@@ -14,9 +14,8 @@ then implements. One commit per task (constitution VIII), fast mode.
 
 ## Phase 2: The error line
 
-- [ ] T003 [US3] A change the store refuses on every try leaves exactly one `audit entry not recorded` line in the real
-  log and the change still answers (an API scenario; the behaviour exists since #118); `docs/deploy.md` says how to
-  alert on the line.
+- [ ] T003 [US3] `docs/deploy.md` says which line means an entry was lost, what it holds and how to filter for it. No
+  code: the line exists since #63 and #118 and its scenarios (`audit-log.service`, `audit-log.publish.api`) stay.
 
 ## Phase 3: Living documents (fragments in `docs/specs/changes/`)
 

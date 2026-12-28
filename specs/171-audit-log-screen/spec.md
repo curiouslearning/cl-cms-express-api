@@ -122,9 +122,9 @@ operators' document says which line to alert on.
   sentences and UI text are one kind, `library`, because one MCP tool writes all of them and its entry does not say
   which; splitting them would hide MCP changes from the filter.
 - Q: Does the error line need a change? → A: no. It was built with #63 and #118: three tries, each limited to 2 s, then
-  one line `audit entry not recorded` with the whole entry, for every kind of entry. What was missing is a check of the
-  real line for a change (only a Publish had one) and a place that tells operators to alert on it. Creating the alert
-  itself belongs to the infra repository.
+  one line `audit entry not recorded` with the whole entry, for every kind of entry, and `audit-log.service` and
+  `audit-log.publish.api` already prove it (the second on the real JSON line, exactly one). What was missing is a place
+  that tells operators to alert on it: `docs/deploy.md`. Creating the alert itself belongs to the infra repository.
 - Q: What does "what changed" hold? → A: the operation, the path and the ids it touched (and for a Publish, the
   revision, the languages and the manifests). The log never keeps what was sent, nor the values before and after
   (decided in #118, R-54); this issue does not change that.
