@@ -153,3 +153,23 @@ both, newest first, and the first one's file still answers its bytes.
   T007; FR-008: T001; FR-009: T001; FR-010: T001). No critical finding.
 - The scenarios that say a replaced or removed file leaves the store state the old rule; they change with the code, for
   words, sounds, syllables and sentences only.
+
+## Merging up: the migration's number
+
+This branch's migration is `0044_audio-versions` (`when` 1798453882088, on `0043`'s snapshot). The branch of Git Issue #61
+has `0045` (`when` 1798454232971), whose snapshot is also on `0043`'s. The one that merges into `develop` second moves its
+migration on top of the other's. When it is this branch, after merging `develop`:
+
+1. Keep a copy of `drizzle/0044_audio-versions.sql`: its second half, from the comment on the backfill (one `UPDATE` per
+   table for the missing fingerprints and the `INSERT … SELECT`s), is hand-written, and `db:generate` does not write it.
+2. Remove `drizzle/0044_audio-versions.sql`, `drizzle/meta/0044_snapshot.json` and its entry in `_journal.json`; take
+   `develop`'s `_journal.json` and snapshots as they are.
+3. `npm run db:generate -- --name audio-versions`: it takes the next number, a later `when` and the right `prevId`. Check
+   that it holds only this branch's two tables, their indexes and `library_media_drafts.note`; append the backfill.
+4. Rename `drizzle/down/0044_audio-versions.sql` to the new tag; follow the tag in `docs/migrations.md` (its row, in
+   order) and DEVSPEC section 33 (the head and the number of migrations) and 8.2.
+5. Tests that hold the head's tag, the count or the list of tags: `src/shared/db/__tests__/rollback.db.feature` (every
+   "rolled back …" list, "head", the "applied of" counts, and the two scenarios of this migration, which roll back to the
+   one before it) and `scripts.db.feature` ("head", the "rolled back" list). `copy-plan.ts` and its tests go by table
+   name; `copy-plan.service` fails when a table of the other branch is in no list.
+6. A local database that ran the old `0044` is reset (`npm run db:reset`), never edited. Then `npm run test:db`.
