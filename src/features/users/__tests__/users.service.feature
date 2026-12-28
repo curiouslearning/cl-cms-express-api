@@ -115,6 +115,19 @@ Feature: Users service
     When the admin changes "editor@curiouslearning.org" to "asset-reviewer"
     Then the review languages of "editor@curiouslearning.org" should be []
 
+  Scenario: A change decided on a role that someone else has just changed is a conflict (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    And another admin makes "r@example.org" a "contributor" right after the next read
+    When the admin changes "r@example.org" reviewing ["fr", "es"]
+    Then it should fail as a conflict
+    And the review languages stored for "r@example.org" should be null
+
+  Scenario: A change of a user removed at the same moment is not found (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    And another admin removes "r@example.org" right after the next read
+    When the admin changes "r@example.org" reviewing ["es"]
+    Then it should fail as not found
+
   Scenario Outline: Review languages are refused for staff, and for a language the CMS does not have (Git Issue #61)
     When the admin adds "r@example.org" as a "<role>" reviewing <languages>
     Then it should fail as a bad request mentioning "<reason>"

@@ -46,6 +46,19 @@ Feature: Users (allowlist) repository contract
     When I change "editor@curiouslearning.org" to the role "user" with the review languages null
     Then the stored review languages of "editor@curiouslearning.org" should be null
 
+  Scenario: A change decided on a role is refused once the role is another (Git Issue #61)
+    When I change the role of "editor@curiouslearning.org" to "asset-reviewer" expecting the role "contributor"
+    Then the update should return nothing
+    And looking up "editor@curiouslearning.org" should find the role "user"
+    When I update "editor@curiouslearning.org" with nothing expecting the role "contributor"
+    Then the update should return nothing
+    When I change the role of "editor@curiouslearning.org" to "asset-reviewer" expecting the role "user"
+    Then the update should return "editor@curiouslearning.org" with the role "asset-reviewer"
+
+  Scenario: Two changes decided on the same role: exactly one is written (Git Issue #61)
+    When two requests change "editor@curiouslearning.org" from "user" at the same time
+    Then exactly one change should succeed
+
   Scenario: Updating a user, whatever the case of the email
     When I change the role of "Editor@CuriousLearning.org" to "admin"
     Then the update should return "editor@curiouslearning.org" with the role "admin"

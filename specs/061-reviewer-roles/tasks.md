@@ -42,7 +42,7 @@ then implements. One commit per task, fast mode.
   `/api/me` tells an admin (`permissions.canAddReviewers`). Scenarios: `users.service`, `users.api`, `session.service`,
   `app-options.service`. The rollback texts say what the older image gives a reviewer.
 - [X] T012 S-L2 A reviewer's languages are kept only from reviewer to reviewer. Scenario: `users.service.feature`.
-- [ ] T013 S-L3 A change of role or languages is written only on the role it was decided on, else 409. Scenarios:
+- [X] T013 S-L3 A change of role or languages is written only on the role it was decided on, else 409. Scenarios:
   `users.repository.feature`, `users.service.feature`.
 - [ ] T014 S-L1 Staff made a reviewer lose their MCP tokens and connector grants. Scenarios: `users.service`, `users.api`.
 - [ ] T015 M1, S-L4 Deleting a language takes it from every reviewer, in the delete's transaction. Scenarios:

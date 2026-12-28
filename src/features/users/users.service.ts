@@ -170,8 +170,12 @@ export function createUsersService({
           isReviewer(current.role) && isReviewer(role) && input.reviewLanguages === undefined && current.reviewLanguages !== null;
         if (!keeps) patch.reviewLanguages = await reviewLanguagesFor(role, input.reviewLanguages);
       }
-      const row = await repository.update(email, patch);
-      if (!row) throw new NotFoundError(`User ${email} not found`);
+      // The role and the languages were decided on the role read above, so they are written only on that role.
+      const row = await repository.update(email, patch, patch.role !== undefined || patch.reviewLanguages !== undefined ? current.role : undefined);
+      if (!row) {
+        await requireUser(email);
+        throw new ConflictError(`The role of ${email} was changed by someone else at the same moment; reload and try again`);
+      }
       return toUser(row);
     },
 

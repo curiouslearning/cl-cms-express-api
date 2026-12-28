@@ -21,12 +21,12 @@ export function createPostgresUsersRepository(db: Database): UsersRepository {
 
     insert: async (row) => (await db.insert(usersTable).values(row).onConflictDoNothing().returning())[0],
 
-    update: async (email, patch) => {
+    update: async (email, patch, expectedRole) => {
       if (Object.keys(patch).length > 0) {
-        return (await db.update(usersTable).set(patch).where(activeRow(email)).returning())[0];
+        return (await db.update(usersTable).set(patch).where(and(activeRow(email), expectedRole === undefined ? undefined : eq(usersTable.role, expectedRole))).returning())[0];
       }
       const row = await findByEmail(email);
-      return row && isActive(row) ? row : undefined;
+      return row && isActive(row) && (expectedRole === undefined || row.role === expectedRole) ? row : undefined;
     },
 
     // One conditional UPDATE each: of two concurrent calls exactly one matches the row (research R6).

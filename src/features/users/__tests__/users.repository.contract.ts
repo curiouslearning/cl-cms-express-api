@@ -83,12 +83,19 @@ export const usersRepositoryContract =
       ]);
     });
 
-    then('exactly one insert should succeed', () => {
+    then(/^exactly one (?:insert|change) should succeed$/, () => {
       expect(outcomes.filter((outcome) => outcome !== undefined)).toHaveLength(1);
     });
 
-    when(/^I change the role of "(.*)" to "(.*)"$/, async (email: string, role: string) => {
-      result = await repo.update(email, { role: role as Role });
+    when(/^I change the role of "([^"]*)" to "([^"]*)"(?: expecting the role "([^"]*)")?$/, async (email: string, role: string, expected?: string) => {
+      result = await repo.update(email, { role: role as Role }, expected as Role | undefined);
+    });
+
+    when(/^two requests change "(.*)" from "(.*)" at the same time$/, async (email: string, from: string) => {
+      outcomes = await Promise.all([
+        repo.update(email, { role: 'asset-reviewer', reviewLanguages: ['fr'] }, from as Role),
+        repo.update(email, { role: 'contributor', reviewLanguages: null }, from as Role),
+      ]);
     });
 
     when(/^I change "(.*)" to the role "(.*)" with the review languages (\[.*\]|null)$/, async (email: string, role: string, json: string) => {
@@ -99,8 +106,8 @@ export const usersRepositoryContract =
       expect((await repo.findByEmail(email))?.reviewLanguages).toEqual(JSON.parse(json));
     });
 
-    when(/^I update "(.*)" with nothing$/, async (email: string) => {
-      result = await repo.update(email, {});
+    when(/^I update "([^"]*)" with nothing(?: expecting the role "([^"]*)")?$/, async (email: string, expected?: string) => {
+      result = await repo.update(email, {}, expected as Role | undefined);
     });
 
     then(/^the update should return "(.*)" with the role "(.*)"$/, async (email: string, role: string) => {

@@ -1,3 +1,4 @@
+import type { Role } from '@/shared/auth/auth';
 import type { usersTable } from './users.schema';
 
 /** An allowlisted user: the table row (constitution II). */
@@ -35,8 +36,11 @@ export interface UsersRepository {
   findByIds: (ids: readonly string[]) => Promise<UserRecord[]>;
   /** Returns undefined when the email or the id is already taken. */
   insert: (row: UserRecord) => Promise<UserRecord | undefined>;
-  /** An empty patch returns the user unchanged; undefined when the email is unknown or deactivated. */
-  update: (email: string, patch: UserPatch) => Promise<UserRecord | undefined>;
+  /**
+   * An empty patch returns the user unchanged; undefined when the email is unknown or deactivated, or when
+   * `expectedRole` is given and is no longer the user's role. The check and the write are one step.
+   */
+  update: (email: string, patch: UserPatch, expectedRole?: Role) => Promise<UserRecord | undefined>;
   /** Deactivates an active user, atomically; undefined when the email is unknown or already deactivated. */
   deactivate: (email: string, deactivation: Deactivation) => Promise<UserRecord | undefined>;
   /**

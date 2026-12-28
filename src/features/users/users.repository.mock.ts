@@ -22,9 +22,9 @@ export function createMockUsersRepository(seed: UserRecord[] = usersFixtures()):
       return Promise.resolve(structuredClone(row));
     },
 
-    update: (email, patch) => {
+    update: (email, patch, expectedRole) => {
       const row = rows.get(email.toLowerCase());
-      if (!row || !isActive(row)) return Promise.resolve(undefined);
+      if (!row || !isActive(row) || (expectedRole !== undefined && row.role !== expectedRole)) return Promise.resolve(undefined);
       Object.assign(row, patch);
       return Promise.resolve(structuredClone(row));
     },

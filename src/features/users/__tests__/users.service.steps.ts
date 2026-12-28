@@ -100,6 +100,36 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await repository.update(email, { reviewLanguages: JSON.parse(json) as string[] });
   });
 
+  /** Runs `change` between the service's next read of a user and its write. */
+  const afterNextRead = (change: (real: UsersRepository) => Promise<unknown>): void => {
+    const real = repository;
+    let changed = false;
+    repository = {
+      ...real,
+      findByEmail: async (email) => {
+        const row = await real.findByEmail(email);
+        if (!changed) {
+          changed = true;
+          await change(real);
+        }
+        return row;
+      },
+    };
+    service = build(true);
+  };
+
+  and(/^another admin makes "(.*)" a "(.*)" right after the next read$/, (email: string, role: string) => {
+    afterNextRead((real) => real.update(email, { role: asRole(role), reviewLanguages: null }));
+  });
+
+  and(/^another admin removes "(.*)" right after the next read$/, (email: string) => {
+    afterNextRead((real) => real.deactivate(email, { at: clock, by: ADMIN.id }));
+  });
+
+  and(/^the review languages stored for "(.*)" should be null$/, async (email: string) => {
+    expect((await repository.findByEmail(email))?.reviewLanguages).toBeNull();
+  });
+
   then(/^the role of "(.*)" should be "(.*)"$/, async (email: string, role: string) => {
     expect(error).toBeUndefined();
     expect((await service.get(email)).role).toBe(role);
