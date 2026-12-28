@@ -66,3 +66,18 @@ Feature: The published contract matches the server
       | envelope(400, 'FROM_THE_HANDLER', 'Bad')                  | FROM_THE_HANDLER     |
       | super(status, code, description)                          |                      |
       | super(message)                                            |                      |
+
+  Scenario: No description is cut at an unquoted comma (Git Issue #172)
+    Then every key of the contract should be an OpenAPI or JSON Schema keyword
+
+  Scenario Outline: The keyword check finds what a comma cuts off (Git Issue #172)
+    When the keys of the contract <yaml> are checked
+    Then the unknown keys should be "<unknown>"
+
+    Examples:
+      | yaml                                                              | unknown                                 |
+      | paths: { /api/x: { get: { description: Removed, or none. } } }    | paths > /api/x > get > or none.         |
+      | components: { schemas: { A: { items: { title: One, two: 2 } } } } | components > schemas > A > items > two  |
+      | paths: { /api/x: { get: { description: 'Removed, or none.' } } }  |                                         |
+      | components: { schemas: { A: { properties: { two: {} } } } }       |                                         |
+      | components: { schemas: { A: { example: { two: 2 } } } }           |                                         |

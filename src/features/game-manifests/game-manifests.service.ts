@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { assembleManifestApps, type LanguageApp, type LanguageAppsInputs, type ManifestEntryPins, type PublishedManifest } from '@/features/language-apps';
 import type { ContentItemRecord } from '@/features/content-items';
+import { SESSION_ONLY_MESSAGE } from '@/shared/auth/auth';
 import { AppError, BadRequestError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
-import type { Logger } from '@/shared/http/logging';
+import { errorFields, type Logger } from '@/shared/http/logging';
 import type {
   GameManifestEntryRecord,
   GameManifestFilter,
@@ -49,11 +50,11 @@ export interface GameManifestsDeps {
   qa?: QaLocation;
   /**
    * #122: told of each promote, move back and Publish to Production after the change is stored, and of each promote or
-   * move back of an existing manifest that is refused or fails: the port the audit log (#63) takes. Awaited; its failure
-   * reaches the caller (a stored change stays stored).
+   * move back of an existing manifest that is refused (a bearer token's too, #172) or fails: the port the audit log
+   * (#63) takes. Awaited; its failure reaches the caller (a stored change stays stored), except a refused token's.
    */
   onStateChange?: (change: ManifestStateChange) => Promise<void> | void;
-  /** Where a QA index that could not be rewritten is reported. */
+  /** Where a QA index that could not be rewritten, and a refused token that could not be recorded, are reported. */
   logger?: Pick<Logger, 'warn'>;
   now?: () => Date;
   newId?: () => string;
@@ -95,6 +96,11 @@ export interface GameManifestsService {
    * rewrites the index; 409 `MANIFEST_NOT_IN_QA`.
    */
   demote: (id: string, expectedVersion: number | undefined, by: ManifestActor) => Promise<GameManifest>;
+  /**
+   * #172: a bearer token was refused on promote or move back (session only): tells the port of a refused move, reason
+   * `TOKEN_NOT_ALLOWED`, `by` the token's owner. An unknown manifest is not told. Never throws: a failure is logged.
+   */
+  tokenRefused: (action: ManifestStateMove['action'], id: string, by: ManifestActor) => Promise<void>;
   /**
    * #122: a recorded Publish wrote these manifests' language files, each at the version given: a manifest still in QA
    * at that version moves to Production, its QA file removed (a failure is logged), the QA index rewritten, one
@@ -256,7 +262,7 @@ export function createGameManifestsService({
     }
   };
 
-  const fieldsOf = ({ manifest }: StoredGameManifest, from: GameManifestState, to: GameManifestState, at: Date) => ({
+  const fieldsOf = ({ manifest }: Pick<StoredGameManifest, 'manifest'>, from: GameManifestState, to: GameManifestState, at: Date) => ({
     manifestId: manifest.id,
     langCode: manifest.langCode,
     purpose: manifest.purpose,
@@ -721,6 +727,23 @@ export function createGameManifestsService({
       await refreshQaIndex();
       await told({ ...fieldsOf(stored, 'qa', 'development', at), action: 'move-back', outcome: 'succeeded', actor, reason: null });
       return view(stored);
+    },
+
+    tokenRefused: async (action, id, actor) => {
+      try {
+        const at = now();
+        const manifest = await repository.findById(id);
+        if (manifest === undefined) return;
+        await told({
+          ...fieldsOf({ manifest }, manifest.state, action === 'promote' ? 'qa' : 'development', at),
+          action,
+          outcome: 'refused',
+          actor,
+          reason: { code: 'TOKEN_NOT_ALLOWED', message: SESSION_ONLY_MESSAGE },
+        });
+      } catch (error: unknown) {
+        logger?.warn('a token refused on a manifest could not be recorded', { action, manifestId: id, ...errorFields(error, false) });
+      }
     },
 
     markPublished: async (manifests, by) => {

@@ -1,10 +1,10 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.51 (Git Issue #83) · **Last updated:** 2026-12-23
-**Trace targets:** PRD v0.31 · DEVSPEC v0.47 · UISPEC v0.1
+**Status:** v0.53 (Git Issue #172) · **Last updated:** 2026-12-28
+**Trace targets:** PRD v0.33 · DEVSPEC v0.49 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
-how to run them, which requirement (R-01 to R-58, defined in the PRD) each test group checks, which checks are done by
+how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
 hand, and what counts as passing. It introduces no behaviour: behaviour is in the DEVSPEC, requirements in the PRD.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the tests or the app, except where a
@@ -43,7 +43,7 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 309 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3533, of which 483 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 3541, of which 485 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 339 `*.steps.ts`: 292 run in `npm test`, 164 run in `npm run test:db` (some run in both) |
 | MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
@@ -671,7 +671,7 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `origin.api.feature` | 9 (3 outlines) | test, db | R-45, R-05 (the `Origin` check with the request's scheme, and the `Sec-Fetch-Site` allow-list without an `Origin`, Git Issue #68) |
-| `contract.feature` | 12 (2 outlines) | test | R-41, R-05 |
+| `contract.feature` | 14 (3 outlines) | test | R-41, R-05 |
 | `cors-and-security.api.feature` | 13 (1 outline) | test, db | R-45 |
 | `error-handling.service.feature` | 15 | test | R-41 |
 | `logging.api.feature` | 13 (7 outlines) | test, db | R-45 |
@@ -690,7 +690,9 @@ the codes the API sends, both ways: every code sent is listed and every code lis
 of the revisions codes alone). The codes are read from every file under `src/` outside the `__tests__` folders (the
 first string an error's constructor or the error handler's `envelope` gets) and from the error handler's own codes;
 an outline checks that the search finds a code in any quotes, after a status number or variable, over several lines and
-in the handler's `envelope`, and finds nothing where no code is written.
+in the handler's `envelope`, and finds nothing where no code is written. Every key of the document must be an OpenAPI or
+JSON Schema keyword (Git Issue #172): a description cut at an unquoted comma leaves a stray key; an outline checks that
+the search finds one, and leaves quoted texts, our own names and example data alone.
 
 U+0000 (Git Issue #149): `nul.service.feature` proves the rule once, on the helper: it finds the character in strings
 and keys at any depth, names each place relative to the value (at most 20, in document order), lets other control
@@ -957,11 +959,12 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-51 | §45 `home.api` (through HTTP, on mocks and on Postgres: access, the seeded summary, after a publish, UI text, a running publish, a retired language), `home.service` (every count, row and table rule with fakes, the preview's error). The Home page itself: web repo |
 | R-52 | §46 `game-manifests.repository` (mock and Postgres), `.service`, `.adopt.service`, `.api`, `.mcp`; §11 `languages.api` and `languages.service` (a new language's manifest, a deleted language's manifests); §34 `startup.db`, `rollback.db` (the down of 0036) |
 | R-53 | §46 `game-manifests.view.service`, `.service`, `.api`; §21 `language-apps.assemble.service` (`assembleManifestApps`) |
-| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `audit-log.states.api` (promote and demote, #122); `audit-log.changes.api` and `audit-log.coverage` (change entries, #118); `rollback.db` (0038, 0042) |
+| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `audit-log.states.api` (promote and demote, #122; a bearer token refused on them, #172), `game-manifests.states.service` (§46: the refused token told, an unknown manifest not); `audit-log.changes.api` and `audit-log.coverage` (change entries, #118); `rollback.db` (0038, 0042) |
 | R-56 | §18 `apps.drafts.service` (the rules), `apps.drafts.api` (the routes, session only), `apps.repository` (the drafts table and proposed documents on the mock and on Postgres), `apps.write.mcp` (the tools' writes are drafts); `rollback.db` (0040) |
 | R-58 | §13 `library.media-drafts.service` (the rules), `library.media-drafts.repository` (the table on the mock and on Postgres), `library.media-drafts.api` (the routes, session only), `library.audio.mcp` and `library.image.mcp` (the tools' writes are drafts); `rollback.db` (0042) |
 | R-60 | §13 `library.audio-versions.service` (the rules), `library.audio-versions.repository` (the table on the mock and on Postgres), `library.audio-versions.api` (the routes, each kind, a snapshot's recordings), `library.repository` (what a letter's audio fingerprint is made of), `library.media-drafts.service` (an accepted recording is a version); `copy-plan.service` (both tables move); `rollback.db` (0044) |
 | R-57 | §13 `library.match.service` (the match by library key), §18 `apps.language-version.service` (the rules), `apps.language-version.api` (the route), `apps.write.mcp` (the tool `app_contents_copy_to_language`) |
+| R-62 | Web only: the web repository's TESTSPEC §32 lists its specs; the public read it opens is R-25's |
 
 ## 40. Checks done by hand [manual]
 
@@ -1292,7 +1295,7 @@ language's summary or checks failing, and no languages. An API scenario with no 
 the harness seeds the fixtures, whose languages hold content and cannot be deleted. Tests added by #111: 24 scenarios
 (24 Jest tests), 7 of them after the review of pull request #126; none removed.
 
-## 46. Manifests (R-52, R-53, R-55) · 126 scenarios [auto]
+## 46. Manifests (R-52, R-53, R-55) · 130 scenarios [auto]
 
 Git Issue #121, `specs/121-manifests-api` (pull request 1: manifests exist and change; Publish does not read them
 yet). Placed after section 45 because sections are never renumbered; the change log stays last.
@@ -1308,7 +1311,7 @@ yet). Placed after section 45 because sections are never renumbered; the change 
 | `src/features/game-manifests/__tests__/game-manifests.pin-lock.db.feature` | 4 | db | R-19, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.qa.service.feature` | 6 (1 outline) | test | R-55 |
 | `src/features/game-manifests/__tests__/game-manifests.state.db.feature` | 1 | db | R-44, R-55 |
-| `src/features/game-manifests/__tests__/game-manifests.states.service.feature` | 20 (4 outlines) | test | R-28, R-52, R-55 |
+| `src/features/game-manifests/__tests__/game-manifests.states.service.feature` | 24 (5 outlines) | test | R-28, R-52, R-55 |
 | `src/features/game-manifests/__tests__/game-manifests.states.api.feature` | 8 (2 outlines) | test, db | R-05, R-32, R-55 |
 
 The review of pull request 2 (T050, T052) adds `pin-lock.db` (Postgres only, through the repositories as the app wires
@@ -1356,6 +1359,8 @@ without manifests: three); §34's `rollback.db` (an untouched 0039 rolls back wi
 Production needs it); §47's `audit-log.states.api` (four: a promote, a move back and a refused promote recorded,
 and a Publish of a promoted language manifest recorded once, as the Publish). 52 scenarios added; 42 rewritten (§29's two developer-spec scenarios read the contract's version
 1.3; §34's `rollback.db` (36) and `scripts.db` (4) read the new head, 0039); none removed.
+Refused tokens (Git Issue #172): `game-manifests.states.service` adds three (one an outline of two: told as refused on
+promote and on move back; an unknown manifest not told; one that cannot be read leaves a warning); none removed.
 
 Checks: the repository contract on the mock and on Postgres (one language manifest per language, list order, locked
 writes, deletes by language, a game listed twice refused on insert and write); the view (pinned and newest versions, newer available, a pinned version gone, the
@@ -1376,7 +1381,7 @@ open for several apps, none for no apps, other errors thrown), `startup.db` and 
 #121: 84 scenarios (73 here, 11 in other sections), 10 of them by the review of pull request #130; none removed. Checked by hand later: SC-007 (speed on a copy of real data,
 before `develop` goes into `main`).
 
-## 47. Audit log (R-54) · 55 scenarios [auto]
+## 47. Audit log (R-54) · 57 scenarios [auto]
 
 Git Issue #63, `specs/063-publish-audit-log`. Placed after section 46 because sections are never renumbered; the
 change log stays last.
@@ -1387,7 +1392,7 @@ change log stays last.
 | `src/features/audit-log/__tests__/audit-log.service.feature` | 9 (1 outline) | test | R-54 |
 | `src/features/audit-log/__tests__/audit-log.api.feature` | 12 (4 outlines) | test, db | R-02, R-41, R-54 |
 | `src/features/audit-log/__tests__/audit-log.publish.api.feature` | 11 | test, db | R-05, R-34, R-54 |
-| `src/features/audit-log/__tests__/audit-log.states.api.feature` | 4 | test, db | R-54, R-55 |
+| `src/features/audit-log/__tests__/audit-log.states.api.feature` | 6 | test, db | R-54, R-55 |
 | `src/features/audit-log/__tests__/audit-log.changes.api.feature` | 11 (1 outline) | test, db | R-42, R-54 (every REST change is an entry; Git Issue #118) |
 | `src/features/audit-log/__tests__/audit-log.coverage.feature` | 2 | test | R-42, R-54 (every documented write and write tool recorded or listed; Git Issue #118) |
 
@@ -1408,7 +1413,9 @@ rollback of 0038 need the flag). The promote and move back wiring (Git Issue #12
 promote (who, the language, the manifest and its version), a move back (`demote`) and a promote refused by the
 cross-check (`refused`, `CROSS_CHECK_FAILED`) each leave one entry, and a Publish of a promoted language manifest
 leaves one publish and one promote entry, nothing for its move to Production (the scenarios read one kind at a time,
-as the Background's manifest writes are `change` entries). Tests added by #63: the scenarios of the four files here, one in `revisions.service.feature` (§24) and one in `rollback.db.feature` (§34); none removed.
+as the Background's manifest writes are `change` entries). A bearer token refused on promote and on move back (Git Issue
+#172) leaves one `refused` entry each (the token's owner, the manifest, no token text; written in the background, so the
+scenario reads the log until they are there), and gets its 403 at once while the audit store never answers. Tests added by #63: the scenarios of the four files here, one in `revisions.service.feature` (§24) and one in `rollback.db.feature` (§34); none removed.
 
 Change entries (Git Issue #118, `specs/118-audit-log-every-change`): the repository reads a `change` entry back whole
 and filters by record; the service stores a change with the same tries and error-log fallback, lists entries with
@@ -1581,3 +1588,5 @@ scenario; none removed.
 - 2026-12-22 — George Dzavashvili — The review of Git Issue #55: 13 scenarios added and none removed; section 13's `library.match.service.feature` has 14 (pairings, the collision-suffix rule, a phoneme's slashes, one read of the sounds), section 18's `apps.language-version.service.feature` 17 (pairings, a choice needed and given, the pending draft named and superseded, a generated draft's source) with `apps.language-version.api.feature` (a proposed document's Location) and `apps.drafts.api.feature` (a draft summary's source) changed, and section 31's `logging.service.feature` 20 (an MCP tool name kept readable).
 - 2026-12-23 — George Dzavashvili — Audit log of every change (Git Issue #118): section 47 adds `audit-log.changes.api.feature` and `audit-log.coverage.feature` and describes the change-entry scenarios of the repository, service and API files; section 27's `mcp.errors.service` gains two `onWrite` scenarios and the every-write-tool scenario checks one entry per storing tool; section 34's `rollback.db` gains the 0042 flag scenario; the R-42 and R-54 rows name them; after review, section 47 adds the one-entry-per-request, hung-store, people-by-user-id, token-id and timing-edge scenarios. After the merge-up with #55, section 47 describes the language-version audit checks in `apps.language-version.api`, `apps.write.mcp` and `audit-log.coverage`.
 - 2026-12-23 — George Dzavashvili — Tokens can't change app-facing content without a person, the rest of Git Issue #83 (`specs/161-tokens-and-publish-rest`): section 13 adds `library.media-drafts.api.feature`, `library.media-drafts.repository.feature` and `library.media-drafts.service.feature` with a paragraph on what each proves, and `library.audio.mcp` and `library.image.mcp` expect drafts; section 15's `content-items.uploads.api.feature` refuses a contributor signed in, keeps every `upload` token uploading, and proves a contributor's upload rules with an `upload` token; section 18's `apps.activation.api`, `apps.service` and `apps.admin.mcp` refuse a token's activation and first schema version, the activation tool's scenarios removed; section 34's `rollback.db.feature` round-trips `0043_library-media-drafts`; sections 27 and 39 count 69 tools; section 39 adds R-58 and extends R-05; the media drafts rows count the list scenario, the language count of the repository contract and the propose leftovers; at the merge of `develop` (#118), `library.media-drafts.api.feature` checks that the audit entry of an accept or a discard names the draft and the asset, and a refused discard adds none.
+- 2026-12-28 — George Dzavashvili — Git Issue #173: the traceability table gains R-62, tested in the web repository, and the introduction's range reads R-01 to R-62.
+- 2026-12-28 — George Dzavashvili — A token's refused promote and move back (Git Issue #172): section 47's `audit-log.states.api` gains two scenarios and section 46's `game-manifests.states.service` four, and section 31's `contract` two (every key of the contract is a keyword; what the check finds), none removed; R-54's coverage row names them.

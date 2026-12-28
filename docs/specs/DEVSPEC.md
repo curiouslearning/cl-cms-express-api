@@ -1,11 +1,11 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.47 (Git Issue #83) · **Last updated:** 2026-12-23
-**Trace targets:** PRD v0.31 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.51
+**Status:** v0.49 (Git Issue #172) · **Last updated:** 2026-12-28
+**Trace targets:** PRD v0.33 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.53
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
-built and deployed. Why the product exists and the requirement ids (R-01 to R-58) are in the PRD; what staff see is in
+built and deployed. Why the product exists and the requirement ids (R-01 to R-62) are in the PRD; what staff see is in
 the UISPEC; how each rule is checked is in the TESTSPEC.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the app, except where a section says so.
@@ -288,8 +288,9 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/public/developer-spec` | public | `developer-spec` | Any origin, `Cache-Control: no-cache` |
 
 The contract test (`src/shared/http/__tests__/contract.feature`) fails when this table, each route's security and its
-`x-roles` differ from `docs/openapi.yaml`, and when the `Error` schema's code list and the codes the API sends differ
-(section 7.2).
+`x-roles` differ from `docs/openapi.yaml`, when the `Error` schema's code list and the codes the API sends differ
+(section 7.2), and when a key of the document is not an OpenAPI or JSON Schema keyword: in a one-line
+`{ description: One, two }` YAML ends the text at the comma and reads the rest as a key, so such a text is quoted.
 
 ### 6.3 Access levels and credentials
 
@@ -564,7 +565,7 @@ variable.
 |---|---|---|
 | `engine_requirement_versions` | `id`, `engine_slug`, `core_slug` default `''` (engine list), `revision`, `note`, `rules` (json), `source` (`admin`/`import`/`package`), `created_at`, `created_by` | Unique (`engine_slug`, `core_slug`, `revision`). Never updated |
 | `requirement_activations` | `id`, `engine_slug`, `core_slug`, `version_id`, `revision`, `previous_revision?`, `activated_at`, `activated_by`, `seq` | Insert-only; the latest row is the active version |
-| `language_app_overrides` | `lang_code`, `app_key`, `state` default `on` (check `on`/`off`/`removed`), `title?`, `sort_order?`, `updated_by?`, `updated_at` | PK (`lang_code`, `app_key`). Git Issue #124: no longer written by the Apps tab or the tools; read only by the start-up change-over (39.4), not by the list builder; deleted with the language; dropped in a later release (the previous image reads it). Until the issue that drops the table the repository keeps `find`, `put`, `remove` and `putMany`, which nothing in `src/` calls any more (the tests use `put` to give the change-over its rows) |
+| `language_app_overrides` | `lang_code`, `app_key`, `state` default `on` (check `on`/`off`/`removed`), `title?`, `sort_order?`, `updated_by?`, `updated_at` | PK (`lang_code`, `app_key`). Git Issue #124: no longer written by the Apps tab or the tools; used only by the start-up change-over (39.4), not by the list builder, though every read or check of a manifest loads the rows too (`manifestSlots` in `src/app.ts`); deleted with the language; moved by the content copy (section 33.1). Not dropped by Git Issue #172: the live image of 23 Dec 2026 (`a981911`) does all of this and would fail without the table. It goes in two releases. The first stops reading, deleting and copying the rows; it needs a read-only check of the live database first (no language without a language manifest, and the step `121-refresh-untouched-language-manifests` recorded), because without the rows a manifest made or rebuilt from the app list loses the titles, order and on/off, and a `removed` game comes back switched on. In it the table stays in `src/shared/db/schema.ts` and moves from `MOVED_TABLES` to `LEFT_BEHIND`. The second, once the first is the live image, is the migration that drops it. Until the issue that drops the table the repository keeps `find`, `put`, `remove` and `putMany`, which nothing in `src/` calls any more (the tests use `put` to give the change-over its rows) |
 | `game_manifests` | `id`, `purpose` (check `language`/`study`/`pilot`/`other`), `lang_code`, `name`, `description` default `''`, `version` default 1, `state` (check `development`/`qa`/`production`, default `production`, Git Issue #122), `created_at`, `created_by`, `updated_at`, `updated_by`, `seq` | Partial unique index on `lang_code` where `purpose = 'language'` (one language manifest per language); index on `lang_code`. No foreign keys (Git Issue #121, section 39) |
 | `game_manifest_entries` | `manifest_id`, `app_key`, `engine_slug`, `book_slug` default `''`, `position`, `engine_item_id?`, `core_item_id?`, `lang_item_id`, `title?`, `enabled` default true, `updated_at`, `updated_by` | PK (`manifest_id`, `app_key`); indexes on the three item columns (which manifests pin a version) |
 | `game_manifest_steps` | `name`, `done_at` | PK `name`. One row per one-time start-up step of the manifests that is done (39.4) |
@@ -2651,9 +2652,15 @@ Git Issue #122, `specs/122-manifest-states`. `state` is `development`, `qa` or `
   recorder (built before the manifests service): each `promote` or `move-back` change becomes `record({ kind:
   'promote' | 'demote', outcome, at, actor, revision: null, rollbackOf: null, languages: [langCode], manifests: [{
   langCode, manifestId, version }], reason })` (`move-back` is `demote`) and skips `publish`, which the Publish's own
-  audit entry already covers. The recorder never throws, so a promote or move back waits at most for its tries. A
-  bearer token refused on promote or move back (session-only, 403) is not recorded: the revisions router's hook reads
-  no manifest, and recording it would need a service call that reads the manifest first (left for later).
+  audit entry already covers. The recorder never throws, so a promote or move back waits at most for its tries.
+- **A bearer token refused on promote or move back** (session-only, 403; Git Issue #172): before the session guard the
+  router calls `tokenRefused(action, id, { userId, email })` with the token's owner and does not await it, as the
+  revisions router does (section 40.2), so neither the read of the manifest nor the audit store holds the 403. It reads
+  the manifest and tells `onStateChange` of a move with outcome `refused` and reason `TOKEN_NOT_ALLOWED` ("This action
+  requires a signed-in session"), whatever the manifest's state, so the audit log gets a `promote` or `demote` entry. An
+  unknown manifest, or an id that is not a UUID, is not told; a manifest that cannot be read, or any other failure to record,
+  leaves the warning `a token refused on a manifest could not be recorded`. It never throws, and the router ignores a
+  rejection all the same, as on Publish.
 
 ## 40. Audit log (R-54)
 
@@ -2690,14 +2697,16 @@ method is routed (404). No MCP tool.
   process dies between the revision being recorded and the entry being appended, nothing holds it but the revision
   row; and when all three tries fail, it exists only in the error log line `audit entry not recorded`. An alert on
   that log line belongs to the infra repo and is not built here.
-- A bearer token refused on publish or rollback is answered 403 without waiting for its entry: the router starts the
-  record and does not await it (the recorder never throws), so a slow or hung audit store cannot hold the refusal.
-- Known limits (Git Issue #63): a valid token looping on publish is limited only by the general `/api` limiter (300
+- A bearer token refused on publish, rollback, promote or move back is answered 403 without waiting for its entry: the
+  router starts the record and does not await it (the recorder never throws), so a slow or hung audit store cannot
+  hold the refusal.
+- Known limits (Git Issue #63): a valid token looping on publish (or on promote or move back) is limited only by the general `/api` limiter (300
   requests a minute), so it could write up to 300 `refused` entries a minute into an append-only table; a stricter
   limit or de-duplication is left for a later issue.
 - `outcome` is `succeeded`, `failed` (the action was tried or reached the service and stopped) or `refused` (a guard
-  stopped it before it began; only a bearer token on publish or rollback, reason `TOKEN_NOT_ALLOWED`; for promote and
-  move back, the service refused it with a 4xx, such as `CROSS_CHECK_FAILED` or `MANIFEST_NOT_IN_QA`).
+  stopped it before it began: a bearer token on publish, rollback, promote or move back, reason `TOKEN_NOT_ALLOWED`;
+  for promote and move back also when the service refused it with a 4xx, such as `CROSS_CHECK_FAILED` or
+  `MANIFEST_NOT_IN_QA`).
 - An entry holds no token, request body, generated file, error `details` or storage error text.
 - For Git Issue #122: `promote` (Development to QA) and `demote` (QA to Development) are already allowed kinds; a call
   passes `revision: null`, `rollbackOf: null`, `languages: [<langCode>]` and `manifests: [{ langCode, manifestId,
@@ -2864,3 +2873,5 @@ so a new route or tool is recorded without feature code.
 - 2026-12-22 — George Dzavashvili — The review of Git Issue #55: 14.2's match lists both texts of every pairing, never matches a key with a collision suffix on either side or a slug several target items share (it needs a choice, with the candidates), strips a phoneme's own slashes and reads each language's sounds once; 19.3's answer adds `matched`, `needsChoice`, `pendingDraft` and `supersededDraftId`, a proposed document's `Location` asks for its draft, and draft summaries carry their `source`; the logging section keeps an MCP tool name readable in the `tool` field.
 - 2026-12-23 — George Dzavashvili — Audit log of every change (Git Issue #118): new 40.3 (the `change` entries, recorded once per request by the REST mounts' `recordChanges` and the MCP registry's `onWrite`, with the not-recorded list and its coverage check); 40 and 40.1 add the kind, the `change` field and the `record` filter; 6.1 puts the change handler after the guards; 28.3 reports successful write calls to `onWrite`; 19's draft note says accept, discard and draft writes are entries; 33 counts 43 migrations with `0042_audit-log-changes`; 35 keeps the history panel, the `*_by` move to user ids, export and retention open; after review, 40.3 also has one entry per request on a path mounted more than once, a 2 s limit per try (at most 7.2 s added to an answer), people kept by user id rather than email, the token's id, and the timing edges, and the data model's `audit_entries` row lists the kinds, the change columns and the GIN index. After the merge-up with #55, 40.3 adds the writes recorded only when they store something (the language version route and tool), marked by their handlers.
 - 2026-12-23 — George Dzavashvili — Tokens can't change app-facing content without a person, the rest of Git Issue #83 (`specs/161-tokens-and-publish-rest`): 6.3 makes accepting or discarding a library media draft, activating a schema version and the deprecated schema reload session-only; 6.3.1 lists every write a token can make with how it is closed (draft, refused or accepted by decision), with only the rebuild request path left open for Git Issue #45; 6.3.1, 6.4 and 16.1 refuse the upload to a contributor signed in to the CMS while tokens, an `upload` token whoever owns it included, keep uploading; 8.2 adds the `library_media_drafts` table; 13.2 and 14 add media drafts (a token's picture or recording is a pending draft a session editor accepts or discards, a token never removes a served file) with the file, accept and discard routes and `mediaDrafts` on the asset; 19 makes activation a person's act and refuses a token's first schema version; 28.5 has 69 tools without `apps_activate_schema_version`; 33 adds migration `0043_library-media-drafts` with its guarded down; 14 lets any signed-in caller read a pending media draft's file, accepting and discarding staying an editor's session; 14 has propose forget a draft whose asset was deleted meanwhile and remove the file of a draft it could not record, and notes the accept-against-upload race; 14 adds `pendingMediaDrafts` to every library list item and the `mediaDrafts` list filter, counted in one grouped read per list; at the merge of `develop` (#118), 14 says the audit entry of a media draft's accept or discard names the asset as well as the draft.
+- 2026-12-28 — George Dzavashvili — Git Issue #173: the introduction's requirement range reads R-01 to R-62.
+- 2026-12-28 — George Dzavashvili — Cleanup after the 23 Dec release (Git Issue #172): 39.6 and 40.2 record a bearer token refused on promote or move back (`tokenRefused` in the manifests service, called by the router before the session guard and not awaited); 8's row for `language_app_overrides` says what still uses the table, why it was not dropped, and the two releases that remove it, the first after a read-only check of the live database; 6.2 says the contract test also fails on a key that is not an OpenAPI or JSON Schema keyword (a description cut at an unquoted comma).
