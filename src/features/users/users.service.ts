@@ -164,9 +164,11 @@ export function createUsersService({
       if (input.autoAddManifest !== undefined) patch.autoAddManifest = input.autoAddManifest;
       if (input.role !== undefined || input.reviewLanguages !== undefined) {
         const role = input.role ?? current.role;
-        // A reviewer whose request names no languages keeps theirs; a change to staff clears them.
-        const kept = isReviewer(role) && input.reviewLanguages === undefined ? current.reviewLanguages : null;
-        patch.reviewLanguages = kept ?? (await reviewLanguagesFor(role, input.reviewLanguages));
+        // A reviewer whose request names no languages keeps theirs: they are left out of the write, so what a language
+        // delete takes away meanwhile stays away. Only a reviewer's: an older image may have left a list on staff.
+        const keeps =
+          isReviewer(current.role) && isReviewer(role) && input.reviewLanguages === undefined && current.reviewLanguages !== null;
+        if (!keeps) patch.reviewLanguages = await reviewLanguagesFor(role, input.reviewLanguages);
       }
       const row = await repository.update(email, patch);
       if (!row) throw new NotFoundError(`User ${email} not found`);

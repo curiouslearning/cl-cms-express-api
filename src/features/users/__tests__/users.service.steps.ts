@@ -96,6 +96,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     error = await captureError(() => service.update(email, updateUserSchema.parse({ ...(role === undefined ? {} : { role }), ...parsedLanguages(json) }), ADMIN));
   });
 
+  given(/^the stored review languages of the staff member "(.*)" are (\[.*\])$/, async (email: string, json: string) => {
+    await repository.update(email, { reviewLanguages: JSON.parse(json) as string[] });
+  });
+
   then(/^the role of "(.*)" should be "(.*)"$/, async (email: string, role: string) => {
     expect(error).toBeUndefined();
     expect((await service.get(email)).role).toBe(role);

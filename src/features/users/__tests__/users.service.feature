@@ -110,6 +110,11 @@ Feature: Users service
     When the admin changes "r@example.org" to "user"
     Then the review languages of "r@example.org" should be []
 
+  Scenario: A list left on a staff member gives them nothing when they become a reviewer (Git Issue #61)
+    Given the stored review languages of the staff member "editor@curiouslearning.org" are ["fr"]
+    When the admin changes "editor@curiouslearning.org" to "asset-reviewer"
+    Then the review languages of "editor@curiouslearning.org" should be []
+
   Scenario Outline: Review languages are refused for staff, and for a language the CMS does not have (Git Issue #61)
     When the admin adds "r@example.org" as a "<role>" reviewing <languages>
     Then it should fail as a bad request mentioning "<reason>"

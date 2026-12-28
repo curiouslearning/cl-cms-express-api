@@ -40,8 +40,8 @@ then implements. One commit per task, fast mode.
   the DEVSPEC no longer speaks of #39's branch.
 - [X] T011 S-H1 `REVIEWERS_ENABLED`, off by default: no reviewer role is given while it is off (create, change, re-add);
   `/api/me` tells an admin (`permissions.canAddReviewers`). Scenarios: `users.service`, `users.api`, `session.service`,
-  `env.service`, `app-options.service`. The rollback texts say what the older image gives a reviewer.
-- [ ] T012 S-L2 A reviewer's languages are kept only from reviewer to reviewer. Scenario: `users.service.feature`.
+  `app-options.service`. The rollback texts say what the older image gives a reviewer.
+- [X] T012 S-L2 A reviewer's languages are kept only from reviewer to reviewer. Scenario: `users.service.feature`.
 - [ ] T013 S-L3 A change of role or languages is written only on the role it was decided on, else 409. Scenarios:
   `users.repository.feature`, `users.service.feature`.
 - [ ] T014 S-L1 Staff made a reviewer lose their MCP tokens and connector grants. Scenarios: `users.service`, `users.api`.
