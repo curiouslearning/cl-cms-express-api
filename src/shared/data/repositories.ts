@@ -189,7 +189,9 @@ export const createMockRepositories = (): Repositories => {
     // Phonics rows, app contents and the library's own rows refer to languages (specs 009, 010 and 019).
     countReferences: async (code) =>
       (await phonics.countByLanguage(code)) + (await apps.countByLanguage(code)) + (await registry.repository.syllables.count(code)) + (await registry.repository.sentences.count(code)) +
-      (await registry.repository.uiTexts.count(code)) + (await registry.repository.snapshots.count(code)),
+      (await registry.repository.uiTexts.count(code)) + (await registry.repository.snapshots.count(code)) +
+      // Recordings are never deleted, so neither is a language that has any (Git Issue #39, R-60).
+      (await audioVersions.countByLanguage(code)) + (await registry.repository.countSoundAudio(code)),
     // Once nothing refers to the language, its registry rows (all retired) go with it, so a later language of the same
     // code starts with free keys.
     // ... and its app overrides (spec 029: no foreign key; they go with their language), and its manifests (#121).
@@ -205,6 +207,7 @@ export const createMockRepositories = (): Repositories => {
     lockLanguage,
     countReferences: (targets) => apps.countReferences(targets),
   });
+  const audioVersions = createMockAudioVersionsRepository({ languageExists: async (code) => (await languages.findByCode(code)) !== undefined, lockLanguage });
   const phonics = createMockPhonicsRepository(undefined, {
     registry: registry.writer,
     // Deletes count references inside their own unit (spec 019 R6a); apps is built next and only called later.
@@ -239,7 +242,7 @@ export const createMockRepositories = (): Repositories => {
     apps,
     library: registry.repository,
     mediaDrafts: createMockMediaDraftsRepository(),
-    audioVersions: createMockAudioVersionsRepository(),
+    audioVersions,
     requirements: createMockRequirementsRepository(),
     revisions: createMockRevisionsRepository(),
     auditLog: createMockAuditLogRepository(),
@@ -299,7 +302,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
     countReferences: countReferencesIn,
   }),
   mediaDrafts: createPostgresMediaDraftsRepository(db),
-  audioVersions: createPostgresAudioVersionsRepository(db),
+  audioVersions: createPostgresAudioVersionsRepository(db, { lockLanguage: lockLanguageForShare }),
   requirements: createPostgresRequirementsRepository(db),
   revisions: createPostgresRevisionsRepository(db),
   auditLog: createPostgresAuditLogRepository(db),

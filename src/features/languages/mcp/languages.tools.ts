@@ -128,7 +128,7 @@ export function languagesTools(deps: LanguagesServiceDeps): ToolModule {
         name: 'languages_delete',
         title: 'Delete a language',
         description:
-          'Permanently deletes a language that has no content: no games, graphemes, phonemes, words, library assets or app contents. A language in use cannot be deleted (CONFLICT): retire it instead with languages_change_status.',
+          'Permanently deletes a language that has no content: no games, graphemes, phonemes, words, library assets, recordings (kept after their word or letter is deleted) or app contents. A language in use cannot be deleted (CONFLICT): retire it instead with languages_change_status.',
         inputSchema: languageCodeInput,
         outputSchema: z.object({ deleted: z.literal(true), code: z.string() }),
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },

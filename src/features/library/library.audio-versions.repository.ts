@@ -21,10 +21,13 @@ export const bySoundThenNewest = (a: AudioVersionRecord, b: AudioVersionRecord):
 export interface AudioVersionsRepository {
   /**
    * Inside the caller's unit: stores the slot's next version, or returns the one it already has with this fingerprint.
-   * Two units that write one slot run one after the other, from this call to the end of the first.
+   * Two units that write one slot run one after the other, from this call to the end of the first. The language row stays
+   * locked too, so its delete never passes a recording unseen; `BatchError { reason: 'no-language' }` when it is gone.
    */
   record: (version: NewAudioVersion, unit: UnitHandle) => Promise<AudioVersionRecord>;
   find: (id: string) => Promise<AudioVersionRecord | undefined>;
+  /** How many versions a language has: with any, it cannot be deleted (R-60). */
+  countByLanguage: (languageCode: string) => Promise<number>;
   /** An asset's versions (`bySoundThenNewest`), a deleted asset's too. */
   listFor: (assetId: string) => Promise<AudioVersionRecord[]>;
 }

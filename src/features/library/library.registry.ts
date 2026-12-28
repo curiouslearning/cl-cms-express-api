@@ -13,7 +13,7 @@ import {
   type UiTextRecord,
   type UiTextRepository,
 } from './library.repository';
-import { libraryAssetsTable, libraryGraphemeAudioTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
+import { libraryAssetsTable, libraryAudioVersionsTable, libraryGraphemeAudioTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
 import { createMockSnapshots, createPostgresSnapshots } from './library.snapshots.repository';
 import { createMockTextAssets } from './library.textassets.mock';
 import { createPostgresTextAssets } from './library.textassets.postgres';
@@ -108,7 +108,10 @@ export async function countLibraryRows(tx: Pick<Database, 'select'>, languageCod
   const [sentences] = await tx.select({ n: count() }).from(sentencesTable).where(eq(sentencesTable.languageCode, languageCode));
   const [uiTexts] = await tx.select({ n: count() }).from(uiTextsTable).where(eq(uiTextsTable.languageCode, languageCode));
   const [snapshots] = await tx.select({ n: count() }).from(librarySnapshotsTable).where(eq(librarySnapshotsTable.languageCode, languageCode));
-  return (syllables?.n ?? 0) + (sentences?.n ?? 0) + (uiTexts?.n ?? 0) + (snapshots?.n ?? 0);
+  // The recordings last (Git Issue #39): one whose word was deleted meanwhile was recorded before that delete committed.
+  const [versions] = await tx.select({ n: count() }).from(libraryAudioVersionsTable).where(eq(libraryAudioVersionsTable.languageCode, languageCode));
+  const [soundAudio] = await tx.select({ n: count() }).from(libraryGraphemeAudioTable).where(eq(libraryGraphemeAudioTable.languageCode, languageCode));
+  return (syllables?.n ?? 0) + (sentences?.n ?? 0) + (uiTexts?.n ?? 0) + (snapshots?.n ?? 0) + (versions?.n ?? 0) + (soundAudio?.n ?? 0);
 }
 
 export function createPostgresLibraryRepository(
@@ -134,6 +137,7 @@ export function createPostgresLibraryRepository(
       (await db.select().from(libraryAssetsTable).where(and(eq(libraryAssetsTable.key, key), isNull(libraryAssetsTable.retiredAt))))[0],
     soundAudioOf: async (audioFingerprint) =>
       (await db.select({ sounds: libraryGraphemeAudioTable.sounds }).from(libraryGraphemeAudioTable).where(eq(libraryGraphemeAudioTable.fingerprint, audioFingerprint)))[0]?.sounds,
+    countSoundAudio: (languageCode) => db.select({ n: count() }).from(libraryGraphemeAudioTable).where(eq(libraryGraphemeAudioTable.languageCode, languageCode)).then(([row]) => row?.n ?? 0),
     graphemesWithoutSoundAudio: async (languageCode) =>
       (
         await db
@@ -206,11 +210,16 @@ export function createMockRegistry({
 }: MockLibraryOptions = {}): MockRegistry {
   const rows = new Map<string, LibraryAssetRecord>();
   const soundAudio = new Map<string, SoundAudio[]>();
-  const keepSoundAudio = (unit: MockUnit, facts: { audioFingerprint: string | null; soundAudio?: readonly SoundAudio[] | undefined }): void => {
+  const soundAudioLanguages = new Map<string, string>();
+  const keepSoundAudio = (unit: MockUnit, languageCode: string, facts: { audioFingerprint: string | null; soundAudio?: readonly SoundAudio[] | undefined }): void => {
     const { audioFingerprint } = facts;
     if (audioFingerprint === null || !facts.soundAudio || soundAudio.has(audioFingerprint)) return;
     soundAudio.set(audioFingerprint, [...facts.soundAudio]);
-    unit.undo.push(() => soundAudio.delete(audioFingerprint));
+    soundAudioLanguages.set(audioFingerprint, languageCode);
+    unit.undo.push(() => {
+      soundAudio.delete(audioFingerprint);
+      soundAudioLanguages.delete(audioFingerprint);
+    });
   };
   const keyTaken = (languageCode: string, key: string): boolean =>
     [...rows.values()].some((row) => row.languageCode === languageCode && row.key === key);
@@ -234,7 +243,7 @@ export function createMockRegistry({
         retiredAt: null,
       });
       unit.undo.push(() => rows.delete(entry.id));
-      keepSoundAudio(unit, entry);
+      keepSoundAudio(unit, entry.languageCode, entry);
       return Promise.resolve();
     },
     touch: (unit, id, change) => {
@@ -248,11 +257,11 @@ export function createMockRegistry({
         updatedAt: change.at,
       });
       unit.undo.push(() => Object.assign(row, before));
-      keepSoundAudio(unit, change);
+      keepSoundAudio(unit, row.languageCode, change);
       return Promise.resolve();
     },
     keepSoundAudio: (unit, grapheme) => {
-      keepSoundAudio(unit, grapheme);
+      keepSoundAudio(unit, grapheme.languageCode, grapheme);
       return Promise.resolve();
     },
     retire: (unit, id, at) => {
@@ -288,6 +297,7 @@ export function createMockRegistry({
     findAsset: (id) => Promise.resolve(copy(rows.get(id))),
     findAssetByKey: (key) => Promise.resolve(copy([...rows.values()].find((row) => row.key === key && row.retiredAt === null))),
     soundAudioOf: (audioFingerprint) => Promise.resolve(copy(soundAudio.get(audioFingerprint))),
+    countSoundAudio: (languageCode) => Promise.resolve([...soundAudioLanguages.values()].filter((code) => code === languageCode).length),
     graphemesWithoutSoundAudio: (languageCode) =>
       Promise.resolve(
         [...rows.values()]

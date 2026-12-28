@@ -70,7 +70,10 @@ Stays behind: `users` (staff are invited by hand), `sessions`, `mcp_tokens`, `mc
 QA data: test has no marker for it. Name each QA language with `--exclude-language <code>`; the language and every
 row and file that belongs to it (its library, gameplay documents, packs, app overrides) stay behind.
 
-Recordings of a language that no longer exists (deleted before a language with recordings was kept, #39) stay behind
+A language that has recordings cannot be deleted (R-60), so a QA language that was recorded still exists after its
+items are deleted, and `--exclude-language` names it as any other.
+
+Recordings of a language that no longer exists (deleted by an image from before that rule) stay behind
 too, with their files: the export prints `skipped: <table>: <n> row(s) of the language <code>, which no longer exists`.
 
 "Who" columns (uploaded by, created by, approved by) move as they are: they are history. So a bundle holds staff

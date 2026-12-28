@@ -41,6 +41,21 @@ Feature: Languages and the phonics rows and app contents that refer to them stay
     When the language "zu" is deleted while an app content is created in it, 20 times
     Then no round should have both deleted the language and kept the new row
 
+  Scenario: The repository refuses to delete a language that has a recording, and to record one in a language that is gone (Git Issue #39)
+    When a recording is kept in "zu"
+    Then deleting the language "zu" should report "in-use"
+    And the language "zu" should still exist
+    Given a language "xh" with no content
+    When what a letter's audio is made of is kept in "xh"
+    Then deleting the language "xh" should report "in-use"
+    Given a language "st" with no content
+    When the language "st" is deleted
+    Then keeping a recording in "st" should be refused as "no-language"
+
+  Scenario: Deletes racing with recordings never leave a recording without its language (Git Issue #39)
+    When a language is deleted while a recording is kept in it, 20 times
+    Then no round should have both deleted the language and kept the new row
+
   Scenario: Deleting a language deletes its app overrides, and only its own (spec 029 FR-011)
     Then the language "haitian-creole" should have 1 app override
     And the language "en" should have 2 app overrides

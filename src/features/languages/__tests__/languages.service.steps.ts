@@ -20,6 +20,7 @@ defineFeature(feature, (test) => {
   let thrown: unknown;
   let phonics: Record<string, number>;
   let appContents: Record<string, number>;
+  let recordings: Record<string, number>;
   let libraryCounts: Map<string, LanguageCounts>;
   let libraryCalls: (string[] | undefined)[];
   let seedCalls: string[];
@@ -35,6 +36,7 @@ defineFeature(feature, (test) => {
       listLangContent: () => Promise.resolve(packs),
       countPhonics: (code) => Promise.resolve(phonics[code] ?? 0),
       countAppContents: (code) => Promise.resolve(appContents[code] ?? 0),
+      countRecordings: (code) => Promise.resolve(recordings[code] ?? 0),
       liveCounts: (codes) => {
         libraryCalls.push(codes ? [...codes] : undefined);
         return Promise.resolve(new Map([...libraryCounts].filter(([code]) => codes === undefined || codes.includes(code))));
@@ -78,6 +80,7 @@ defineFeature(feature, (test) => {
     thrown = undefined;
     phonics = {};
     appContents = {};
+    recordings = {};
     libraryCounts = new Map();
     libraryCalls = [];
     seedCalls = [];
@@ -352,6 +355,25 @@ defineFeature(feature, (test) => {
     });
     and(/^the error message should mention "(.*)"$/, (text: string) => {
       expect((thrown as Error).message).toContain(text);
+    });
+  });
+
+  test('A language that has recordings cannot be deleted; one without can (Git Issue #39, R-60)', ({ given, when, then }) => {
+    given(/^the language "(.*)" has (\d+) kept recordings$/, (code: string, n: string) => {
+      recordings[code] = Number(n);
+    });
+    const tryToDelete = async (code: string): Promise<void> => {
+      thrown = undefined;
+      thrown = await captureError(() => service().remove(code));
+    };
+    when(/^I try to delete the language "(.*)"$/, tryToDelete);
+    then(/^the refusal should be the conflict "(.*)"$/, (message: string) => {
+      expectErrorNamed(thrown, 'ConflictError');
+      expect((thrown as Error).message).toBe(message);
+    });
+    when(/^I try to delete the language "(.*)"$/, tryToDelete);
+    then('nothing should be refused', () => {
+      expect(thrown).toBeUndefined();
     });
   });
 

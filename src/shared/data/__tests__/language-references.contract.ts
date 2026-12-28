@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { StepDefinitions } from 'jest-cucumber';
 import type { LanguageRecord } from '@/features/languages';
+import { BatchError } from '../unit-of-work';
 import type { Repositories } from '../repositories';
 
 /** The language/phonics reference contract (language-references.repository.feature), for any data source. */
@@ -133,6 +134,38 @@ export const languageReferencesContract =
         }
       },
     );
+
+    /** A recording kept inside a unit, as an upload's is; 'no-language' when the language is gone. */
+    const keepRecording = async (languageCode: string): Promise<object | string> => {
+      const wordId = randomUUID();
+      const id = randomUUID();
+      const version = { id, assetId: wordId, assetType: 'word', soundId: null, slot: `${wordId}:audio`, languageCode, objectKey: `words/${wordId}/audio/${id}.mp3` };
+      const file = { contentType: 'audio/mpeg', fingerprint: id, bytes: 1, note: null, uploadedAt: null, uploadedBy: null, createdAt: at };
+      try {
+        return await repos.unitOfWork.run((unit) => repos.audioVersions.record({ ...version, ...file }, unit));
+      } catch (error: unknown) {
+        if (error instanceof BatchError) return error.reason;
+        throw error;
+      }
+    };
+    when(/^a recording is kept in "(.*)"$/, async (code: string) => {
+      expect(typeof (await keepRecording(code))).toBe('object');
+    });
+    then(/^keeping a recording in "(.*)" should be refused as "(.*)"$/, async (code: string, outcome: string) => {
+      expect(await keepRecording(code)).toBe(outcome);
+    });
+    when(/^what a letter's audio is made of is kept in "(.*)"$/, async (languageCode: string) => {
+      await repos.unitOfWork.run((unit) => repos.registryWriter.keepSoundAudio(unit, { id: randomUUID(), languageCode, audioFingerprint: 'made of one', soundAudio: [{ soundId: 's1', fingerprint: 'one' }] }));
+    });
+    when(/^a language is deleted while a recording is kept in it, (\d+) times$/, async (times: string) => {
+      for (let i = 0; i < Number(times); i += 1) {
+        // A language of its own each time: one with a recording cannot be deleted again.
+        const code = `race-${String(i)}`;
+        await repos.languages.insert(language(code));
+        const [deleted, created] = await Promise.all([repos.languages.deleteByCode(code), keepRecording(code)]);
+        rounds.push({ deleted, created, languageLeft: (await repos.languages.findByCode(code)) !== undefined, rowsLeft: await repos.audioVersions.countByLanguage(code) });
+      }
+    });
 
     then(/^"(.*)" should count (\d+) phonics items$/, async (code: string, n: string) => {
       expect(await repos.phonics.countByLanguage(code)).toBe(Number(n));

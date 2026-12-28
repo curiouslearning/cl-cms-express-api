@@ -45,7 +45,7 @@ implements. One commit per task (constitution VIII), fast mode.
 - [X] T019 A snapshot's recordings answer names the sounds whose recording was not kept (L5).
 - [X] T020 The Feed the Monster seed writes a new file, never `audio.mp3` in place (L6).
 - [X] T021 A letter's recordings are listed in the order of its sounds (W3).
-- [ ] T022 A language that has recordings cannot be deleted (M2, the owner's decision of 28 December 2026).
+- [X] T022 A language that has recordings cannot be deleted (M2, the owner's decision of 28 December 2026).
 - [ ] T023 "Merging up" says everything the second branch to merge has to do (L7).
 - [ ] T024 DEVSPEC and `docs/content-copy.md`: the review's changes and the `library_remove_grapheme_sound` row (L8).
 - [ ] T025 PRD: R-60 says recordings are never deleted and that a language with recordings cannot be deleted.

@@ -131,6 +131,8 @@ export interface LibraryModule {
   publicSentenceAudio: Router;
   /** Rows the library owns in a language, for the languages feature's delete guard. */
   countForLanguage: (languageCode: string) => Promise<number>;
+  /** Recordings kept for a language and the sets of them letters had (Git Issue #39), for the same guard. */
+  countRecordings: (languageCode: string) => Promise<number>;
   /**
    * Live registry rows per language as the completeness counts of the Language resource (spec 020), in one grouped
    * query; a language with no rows is absent (it reads as zeros). `languageCodes` limits it to those languages.
@@ -261,6 +263,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
         ]),
       );
     },
+    countRecordings: async (languageCode) => (await audioVersionsRepository.countByLanguage(languageCode)) + (await deps.repository.countSoundAudio(languageCode)),
     countForLanguage: async (languageCode) =>
       (await deps.repository.syllables.count(languageCode)) + (await deps.repository.sentences.count(languageCode)) + (await deps.repository.uiTexts.count(languageCode)),
   };
