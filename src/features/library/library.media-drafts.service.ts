@@ -165,27 +165,34 @@ export function createMediaDraftsService({ repository, objects, unitOfWork, regi
       const id = generateId();
       const key = `${target.dir}/drafts/${id}.${type.extension}`;
       const { size, checksum } = await objects.putFile(key, file.path, type.contentType);
+      const row = {
+        id,
+        assetId: target.assetId,
+        assetType: target.assetType,
+        field: target.field,
+        soundId: target.soundId,
+        slot: mediaDraftSlot(target.assetId, target.field, target.soundId),
+        languageCode: target.languageCode,
+        objectKey: key,
+        contentType: type.contentType,
+        // The fingerprint the asset's row records once a person accepts it: the file keeps this key.
+        fingerprint: fileFingerprint(target.field, { key, contentType: type.contentType, size, checksum }),
+        bytes: size,
+        createdAt: now(),
+        createdBy: by.email,
+        note,
+      };
+      let written = false as boolean;
       let inserted: Awaited<ReturnType<MediaDraftsRepository['insert']>>;
       try {
-        inserted = await repository.insert({
-          id,
-          assetId: target.assetId,
-          assetType: target.assetType,
-          field: target.field,
-          soundId: target.soundId,
-          slot: mediaDraftSlot(target.assetId, target.field, target.soundId),
-          languageCode: target.languageCode,
-          objectKey: key,
-          contentType: type.contentType,
-          // The fingerprint the asset's row records once a person accepts it: the file keeps this key.
-          fingerprint: fileFingerprint(target.field, { key, contentType: type.contentType, size, checksum }),
-          bytes: size,
-          createdAt: now(),
-          createdBy: by.email,
-          note,
+        inserted = await unitOfWork.run(async (unit) => {
+          const result = await repository.insert(row, unit);
+          written = true;
+          return result;
         });
       } catch (error: unknown) {
-        await discardFiles([key]);
+        // As an upload's (#39): once the work finished, the commit is in doubt and may still land, so the file stays.
+        if (!written) await discardFiles([key]);
         throw error;
       }
       const { draft, superseded } = inserted;

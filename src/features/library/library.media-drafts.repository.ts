@@ -28,8 +28,8 @@ export const newestFirst = (a: MediaDraftRecord, b: MediaDraftRecord): number =>
  * `library.media-drafts.repository.postgres.ts`; both pass `__tests__/library.media-drafts.repository.feature`.
  */
 export interface MediaDraftsRepository {
-  /** Stores a pending draft; the slot's earlier pending draft becomes `superseded` in the same write and is returned. */
-  insert: (draft: NewMediaDraft) => Promise<{ draft: MediaDraftRecord; superseded: MediaDraftRecord | undefined }>;
+  /** Stores a pending draft; the slot's earlier pending draft becomes `superseded` in the same unit and is returned. */
+  insert: (draft: NewMediaDraft, unit: UnitHandle) => Promise<{ draft: MediaDraftRecord; superseded: MediaDraftRecord | undefined }>;
   find: (id: string) => Promise<MediaDraftRecord | undefined>;
   /** The newest accepted draft whose file has this key (Git Issue #39). */
   findAccepted: (objectKey: string) => Promise<MediaDraftRecord | undefined>;

@@ -18,8 +18,9 @@ export const mediaDraftsContract =
     let deleted: MediaDraftRecord[] = [];
     let refused: unknown;
 
-    const store = async (field: string, id: string, assetType: string, assetId: string, soundId: string | null, by: string, languageCode = 'en'): Promise<void> => {
-      const result = await rig.repo.insert({
+    const store = async (field: string, id: string, assetType: string, assetId: string, soundId: string | null, by: string, languageCode = 'en', after: () => void = () => undefined): Promise<void> => {
+      const result = await rig.unitOfWork.run(async (unit) => {
+        const stored = await rig.repo.insert({
         id,
         assetId,
         assetType,
@@ -34,6 +35,9 @@ export const mediaDraftsContract =
         createdAt: AT,
         createdBy: by,
         note: null,
+      }, unit);
+        after();
+        return stored;
       });
       expect(result.draft).toMatchObject({ id, status: 'pending' });
       superseded = result.superseded;
@@ -65,6 +69,13 @@ export const mediaDraftsContract =
     given(/^a token's "([^"]*)" draft "([^"]*)" of the grapheme "([^"]*)" is stored by "([^"]*)"$/, (field: string, id: string, grapheme: string, by: string) =>
       store(field, id, 'grapheme', grapheme, null, by),
     );
+
+    when(/^a token's "([^"]*)" draft "([^"]*)" of the word "([^"]*)" is stored by "([^"]*)" in a unit that then fails$/, async (field: string, id: string, word: string, by: string) => {
+      const fail = () => {
+        throw new Error('a later step of the unit failed');
+      };
+      await expect(store(field, id, 'word', word, null, by, 'en', fail)).rejects.toThrow('a later step of the unit failed');
+    });
 
     when(/^"([^"]*)" marks the draft "([^"]*)" "(accepted|discarded)" at "([^"]*)" in a unit$/, async (by: string, id: string, status: 'accepted' | 'discarded', at: string) => {
       refused = undefined;

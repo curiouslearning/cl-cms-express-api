@@ -35,6 +35,11 @@ Feature: Media draft repository (Git Issue #83)
     When "ed@example.org" marks the draft "d1" "discarded" in a unit that then fails
     Then the draft "d1" should be "pending", created by "ai@example.org", not reviewed
 
+  Scenario: A unit that fails after the insert undoes it, and the draft it superseded is pending again (Git Issue #39)
+    Given a token's "audio" draft "d1" of the word "w1" is stored by "ai@example.org"
+    When a token's "audio" draft "d2" of the word "w1" is stored by "ai@example.org" in a unit that then fails
+    Then the pending drafts of "w1" should be "d1"
+
   Scenario: Deleting an asset's drafts, or only one sound's
     Given a token's "audio" draft "d1" of the sound "s1" of the grapheme "g1" is stored by "ai@example.org"
     And a token's "audio" draft "d2" of the sound "s2" of the grapheme "g1" is stored by "ai@example.org"

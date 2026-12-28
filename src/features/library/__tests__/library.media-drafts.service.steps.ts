@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import type { AssetRegistryWriter } from '@/shared/data/asset-registry';
-import { BatchError, createMockUnitOfWork, type UnitHandle } from '@/shared/data/unit-of-work';
+import { BatchError, createMockUnitOfWork, type UnitHandle, type UnitOfWork } from '@/shared/data/unit-of-work';
 import type { AppError } from '@/shared/http/errors';
 import type { UploadedFile } from '@/shared/http/multipart';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
@@ -27,6 +27,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let touches: string[];
   let registryFails: boolean;
   let insertFails: boolean;
+  let commitInDoubt: boolean;
   let deleteOnInsert: string | undefined;
   let draft: MediaDraft;
   let earlier: MediaDraft | undefined;
@@ -83,9 +84,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const store = createMockMediaDraftsRepository();
     repository = {
       ...store,
-      insert: async (row) => {
+      insert: async (row, unit) => {
         if (insertFails) throw new Error('the drafts table write failed');
-        const result = await store.insert(row);
+        const result = await store.insert(row, unit);
         // The person's delete lands between the draft's checks and its insert being seen.
         if (deleteOnInsert !== undefined) words.delete(deleteOnInsert);
         return result;
@@ -95,11 +96,22 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     touches = [];
     registryFails = false;
     insertFails = false;
+    commitInDoubt = false;
     deleteOnInsert = undefined;
     earlier = undefined;
     const unrelated = { servedKey: () => Promise.resolve(undefined), servedAudio: () => Promise.resolve([]), write: () => Promise.reject(new BatchError(0, 'not-found')) };
     versions = createMockAudioVersionsRepository();
-    const shared = { objects, unitOfWork: createMockUnitOfWork(), registry, targets: { word: wordTarget, grapheme: unrelated, syllable: unrelated, sentence: unrelated } };
+    const units = createMockUnitOfWork();
+    const unitOfWork: UnitOfWork = {
+      // In doubt: the work is done, the commit is not seen (undone here), and the caller gets the connection's error.
+      run: (work, options) =>
+        units.run(async (unit) => {
+          const result = await work(unit);
+          if (commitInDoubt) throw new Error('the connection was lost');
+          return result;
+        }, options),
+    };
+    const shared = { objects, unitOfWork, registry, targets: { word: wordTarget, grapheme: unrelated, syllable: unrelated, sentence: unrelated } };
     service = createMediaDraftsService({ ...shared, repository, versions: createAudioVersionsService({ ...shared, repository: versions, findAsset: () => Promise.resolve(undefined), soundAudioOf: () => Promise.resolve(undefined), acceptedDraft: () => Promise.resolve(undefined) }) });
   });
 
@@ -161,6 +173,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   given('the drafts table fails to write', () => {
     insertFails = true;
+  });
+  given('the connection is lost while the next draft is committed', () => {
+    commitInDoubt = true;
+  });
+  then('it should be refused as the connection was lost', () => {
+    expect((refused as Error).message).toBe('the connection was lost');
+  });
+  then('1 draft file should be stored', async () => {
+    expect(await objects.list('words/w1/drafts/')).toHaveLength(1);
   });
   given(/^the word "(.*)" is deleted once its draft is checked$/, (word: string) => {
     deleteOnInsert = word;
