@@ -1040,7 +1040,8 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   the asset as well as the draft, so the asset's history shows who accepted or discarded its file. Any signed-in caller may read a pending draft's file (the asset detail lists it to
   every role); accepting and discarding need an editor's session. Deleting the asset (or the sound) deletes its drafts
   and their files; a draft stored while a person deletes its asset is found by propose's check after the insert,
-  forgotten with its file, and answered 404. A file stored for a draft whose row cannot be written is removed. Known
+  forgotten with its file, and answered 404. A file stored for a draft whose row cannot be written is removed; one whose
+  commit is in doubt stays, as an upload's does (Git Issue #39). Known
   race, left as is: accept reads the file served before its unit and removes it afterwards, so a person's upload
   landing between the two is replaced by the draft (accept wins); a recording's upload keeps its own version, and a
   picture's file stays in the store, unserved, as any file no row points at; taking the asset's write lock in accept would need the target's write to return the key it
@@ -1054,9 +1055,10 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   version: a person's upload, and a person's accept of a token's draft (uploaded by the token's owner when the draft was
   sent, with the draft's note). No write overwrites or deletes a version's file or row: not a replace, a removal, the
   sound's or the asset's delete, nor an accept. The same file uploaded twice is two versions, with two fingerprints, so
-  the next snapshot is a new one. If the unit is refused, the new file is removed and
-  nothing is recorded. After any other failure the unit may have been committed though its answer was lost, so the file is
-  removed only when a read shows that neither a version nor the served row holds its key; when that cannot be read it stays.
+  the next snapshot is a new one. If the unit's work fails or is refused, nothing
+  can be committed, so nothing is recorded and the new file is removed. If the work finished and the commit then answers
+  an error (the connection dropped), the database may still finish it, unseen by any read made meanwhile, so the file
+  stays: at worst it is left behind, never served. A token's draft follows the same rule.
   - The asset's own columns still say which recording is served, so every read, public URL and projection is unchanged;
     `current` is true for the version whose key and fingerprint the asset (or the sound) serves.
   - A served recording without a version (written by the previous image or the Feed The Monster seed) is recorded first,
@@ -1065,9 +1067,11 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
     what its audio fingerprint is made of is kept in the same unit, and taking a snapshot first does this for every live
     letter with audio that has no such set, so a snapshot leads to what it holds. The migration does it for every
     recording it finds (33).
-  - The previous image writes in place, so several versions can name one key. The file is the served version's, or the
-    newest one's when none of them is served; the others, and a version whose file is gone, answer 404 on their file
-    route, never other bytes.
+  - The previous image writes in place, so several versions can name one key. The file route decides by the bytes it reads: it
+    makes the fingerprint again from them, with each checksum kind the store drivers report (`sha256`, `md5`), and answers
+    them only for a version with that fingerprint; any other one, and a version whose file is gone, is a 404, never other
+    bytes. A recording from before fingerprints was given one that holds no checksum (`legacyFileFingerprint`), which no
+    bytes match: it is answered while the bytes are no other version's and no later version names its key.
   - `uploadedBy` is shown to editors only, null to others, as a snapshot's `createdBy` is on REST.
   - **From a snapshot**: a word's, syllable's or sentence's item leads to the version with its `audio_fingerprint`. A
     letter's fingerprint is a hash over its sounds', so the registry writer keeps what each was made of in

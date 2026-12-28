@@ -65,4 +65,4 @@ implements. One commit per task (constitution VIII), fast mode.
 - [X] T032 A token's draft follows the same rule: its file is deleted only when its write failed.
 - [X] T033 A version's file route decides by the bytes: a version is never answered with another one's.
 - [X] T034 A real upload to a real syllable races with the delete of its language (mock and Postgres).
-- [ ] T035 DEVSPEC, TESTSPEC (every count this branch touched) and `spec.md`: the second review's changes.
+- [X] T035 DEVSPEC, TESTSPEC (every count this branch touched) and `spec.md`: the second review's changes.

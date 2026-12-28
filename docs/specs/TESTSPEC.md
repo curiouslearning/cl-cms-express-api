@@ -269,11 +269,11 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `languages.order.service.feature` | 1 | test | R-06 (root collation, Git Issue #68) |
-| `languages.api.feature` | 37 (4 outlines) | test, db | R-06, R-07, R-08, R-09, R-52 |
+| `languages.api.feature` | 38 (4 outlines) | test, db | R-06, R-07, R-08, R-09, R-52 |
 | `languages.defaults.db.feature` | 1 | db | R-06, R-44 |
 | `languages.mcp.feature` | 7 (1 outline) | test, db | R-06, R-38 |
 | `languages.repository.feature` | 10 | test, db | R-06 |
-| `languages.service.feature` | 22 (1 outline) | test | R-06, R-07, R-09, R-52 |
+| `languages.service.feature` | 23 (1 outline) | test | R-06, R-07, R-09, R-52 |
 | `languages.status.mcp.feature` | 6 (1 outline) | test, db | R-07, R-38 |
 | `languages.tools.service.feature` | 6 (1 outline) | test | R-06, R-08, R-38 |
 | `languages.write.mcp.feature` | 17 (1 outline) | test, db | R-06, R-08, R-09, R-38 |
@@ -298,16 +298,16 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 |---|---|---|---|
 | `library.adapters.service.feature` | 8 | test | R-10, R-38 |
 | `library.api.feature` | 2 | test, db | R-10, R-13 |
-| `library.audio.mcp.feature` | 13 (2 outlines) | test, db | R-11, R-38, R-58 (a token's recording is a draft until an editor accepts it; a served one is not removed, Git Issue #83) |
-| `library.audio-versions.api.feature` | 9 (3 outlines) | test, db | R-11, R-14, R-58, R-60 (each kind's recordings kept through a replace, a removal and a delete; a token's accepted recording in its owner's name; the note; the uploader for editors only; a snapshot's recordings; a UI text's note refused; Git Issue #39) |
+| `library.audio.mcp.feature` | 14 (2 outlines) | test, db | R-11, R-38, R-58 (a token's recording is a draft until an editor accepts it; a served one is not removed, Git Issue #83) |
+| `library.audio-versions.api.feature` | 10 (3 outlines) | test, db | R-11, R-14, R-58, R-60 (each kind's recordings kept through a replace, a removal and a delete; a token's accepted recording in its owner's name; the note; the uploader for editors only; a snapshot's recordings; a UI text's note refused; Git Issue #39) |
 | `library.audio-versions.repository.feature` | 5 | test, db | R-60 (numbers per slot, two units at once, a unit that fails) |
-| `library.audio-versions.service.feature` | 11 (1 outline) | test | R-60 (upload, a served recording nothing recorded, with an accepted draft's sender where one names it, a refused write and one whose answer was lost, a deleted item, a file the previous image wrote over, a letter's order, the sounds a snapshot's letter had that were not kept) |
+| `library.audio-versions.service.feature` | 19 (3 outlines) | test | R-60 (upload, a served recording nothing recorded, with an accepted draft's sender where one names it, a refused write and one whose commit is in doubt, a deleted item, a file the previous image wrote over: whose bytes it holds on either checksum kind, also after the next upload and for a recording from before fingerprints, an uploaded file that holds other bytes, a letter's order, the sounds a snapshot's letter had that were not kept) |
 | `library.detail.api.feature` | 5 | test, db | R-13 |
 | `library.image.mcp.feature` | 5 (2 outlines) | test, db | R-11, R-38, R-58 (a token's picture is a draft, Git Issue #83) |
 | `library.keys.service.feature` | 5 (2 outlines) | test | R-10 |
 | `library.media-drafts.api.feature` | 9 (2 outlines) | test, db | R-05, R-54, R-58 (a token's PUT answers 202 and serves nothing new; the audit entry of an accept or a discard names the draft and the asset, a refused one none; the lists count each item's waiting drafts and filter on them; accept and discard session-only for editors; the draft's file; a token's removal of a served file refused; Git Issue #83) |
-| `library.media-drafts.repository.feature` | 6 | test, db | R-58 (one pending draft per slot, a newer one supersedes; review; delete with the asset; the pending drafts of a language counted per asset) |
-| `library.media-drafts.service.feature` | 12 (2 outlines) | test | R-58 (propose, supersede, accept in one unit after checking the asset and the file again, discard, forget; no orphaned file or unreachable draft) |
+| `library.media-drafts.repository.feature` | 8 | test, db | R-58 (one pending draft per slot, a newer one supersedes; a failed unit undoes the insert and the review; delete with the asset; the pending drafts of a language counted per asset) |
+| `library.media-drafts.service.feature` | 14 (2 outlines) | test | R-58 (propose, supersede, accept in one unit after checking the asset and the file again, discard, forget; no orphaned file or unreachable draft; the file kept when the commit is in doubt) |
 | `library.match.service.feature` | 14 (1 outline) | test | R-57 (a reference matched in another language by library key, a sound by its letter and phoneme, missing ones labelled with one pair of slashes around a phoneme, each language's registry and sounds read once; the review: both texts of a pairing, a collision suffix on either side or a slug several target items share needing a choice with its candidates, a choice taken as given; Git Issue #55) |
 | `library.module.service.feature` | 2 | test | R-38 |
 | `library.projection.service.feature` | 6 | test | R-24, R-12 (syllable and sentence projections and the mock lock, Git Issue #114) |
@@ -315,7 +315,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `library.read.api.feature` | 11 (1 outline) | test, db | R-13 |
 | `library.read.mcp.feature` | 11 | test, db | R-13, R-38 |
 | `library.references.service.feature` | 9 (3 outlines) | test | R-12, R-38 |
-| `library.repository.feature` | 12 (1 outline) | test, db | R-10 |
+| `library.repository.feature` | 14 (1 outline) | test, db | R-10 |
 | `library.sentences.api.feature` | 12 (1 outline) | test, db | R-10 |
 | `library.sentences.audio.api.feature` | 11 (2 outlines) | test, db | R-11, R-12 |
 | `library.sentences.repository.feature` | 12 (1 outline) | test, db | R-10 |
@@ -325,7 +325,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `library.snapshots.immutable.db.feature` | 1 (1 outline) | db | R-14 |
 | `library.snapshots.mcp.feature` | 6 | test, db | R-14, R-38 |
 | `library.snapshots.repository.feature` | 11 | test, db | R-14 |
-| `library.snapshots.service.feature` | 6 | test | R-14 |
+| `library.snapshots.service.feature` | 7 | test | R-14 |
 | `library.snapshots.write.mcp.feature` | 5 | test, db | R-14, R-38 |
 | `library.sounds.mcp.feature` | 11 (1 outline) | test, db | R-10, R-38 |
 | `library.syllables.api.feature` | 9 (1 outline) | test, db | R-10 |
@@ -372,7 +372,7 @@ Audio versions (Git Issue #39): `library.audio-versions.service.feature` holds t
 that what a letter's audio fingerprint is made of is kept with it, and `library.snapshots.service.feature` that a
 snapshot first keeps it for the letters that have none. A language with recordings cannot be deleted: the rule is in
 `languages.service.feature`, the answer in `languages.api.feature`, and the table's part, with deletes, recordings
-and new reviewers racing, in `language-references.repository.feature` (sections 11 and 34). `phonics.seed-ftm.service.feature` expects each
+and new reviewers racing, and real uploads to a syllable racing with the delete of its language, in `language-references.repository.feature` (sections 11 and 34). `phonics.seed-ftm.service.feature` expects each
 seeded recording in a file of its own. The audio scenarios of `phonics.api`,
 `library.syllables.audio.api` and `library.sentences.audio.api` that expected a replaced, removed or deleted recording to
 leave the store now expect it to stay.
@@ -750,7 +750,7 @@ active there may be unread, and the documented local setup must use containers o
 | `file-bytes.service.feature` | 1 (1 outline) | test | R-28 |
 | `fingerprint.service.feature` | 8 | test | R-14 |
 | `language-delete-dependents.db.feature` | 1 | db | R-09, R-30 |
-| `language-references.repository.feature` | 10 | test, db | R-09, R-59 |
+| `language-references.repository.feature` | 14 | test, db | R-09, R-59 |
 | `reference-guard.repository.feature` | 5 (3 outlines) | test, db | R-12 (words, graphemes and sounds; syllables and sentences since the review of pull request #134: refused when referenced, a save after the delete refused, the delete-save race, 13 tests per data source) |
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
@@ -767,10 +767,10 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `client.db.feature` | 10 | db | R-44 |
 | `copy-bundle.service.feature` | 10 (1 outline) | test, db | R-50 |
 | `copy-commands.service.feature` | 13 (4 outlines) | test, db | R-50 |
-| `copy-export.service.feature` | 21 | test, db | R-50 |
+| `copy-export.service.feature` | 24 | test, db | R-50 |
 | `copy-load.service.feature` | 39 (3 outlines) | test, db | R-50 |
-| `copy-plan.service.feature` | 11 (2 outlines) | test, db | R-50 |
-| `copy-verify.service.feature` | 14 | test, db | R-50 |
+| `copy-plan.service.feature` | 12 (2 outlines) | test, db | R-50 |
+| `copy-verify.service.feature` | 15 | test, db | R-50 |
 | `copy.db.feature` | 8 | db | R-50 |
 | `client.service.feature` | 8 | test, db | R-44 |
 | `deployment.service.feature` | 2 (2 outlines) | test, db | R-44 |
@@ -779,7 +779,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
-| `rollback.db.feature` | 51 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-58 (the down of 0043, Git Issue #83), R-59 (the down of 0044, Git Issue #61), R-60 (0045's backfill and down, Git Issue #39) |
+| `rollback.db.feature` | 54 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-58 (the down of 0043, Git Issue #83), R-59 (the down of 0044, Git Issue #61), R-60 (0045's backfill and down, Git Issue #39) |
 | `rollback.service.feature` | 11 (3 outlines) | test, db | R-44 |
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
