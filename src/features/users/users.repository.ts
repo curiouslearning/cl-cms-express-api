@@ -42,8 +42,9 @@ export const byEmail = (a: UserRecord, b: UserRecord): number => a.email.localeC
  * Data-access port for the CMS users. Emails are stored lower-cased; lookups and writes lower-case the email they are
  * given. Reads answer every row, active or deactivated (`isActive`); users are never deleted (spec 037-user-ids).
  * A write that gives review languages holds each language until it is done, so a language is never deleted between the
- * check that it exists and the write; `no-language` when one is gone. A write that may take an admin away holds the
- * active admins until it is done; `no-admin` when it may not go ahead (`keepsAdmins`).
+ * check that it exists and the write; `no-language` when one is gone. Writes run one at a time, so a check of the
+ * admins stays true until the write is done (`no-admin` when it may not go ahead, `keepsAdmins`) and no two writes wait
+ * on each other; the mock's are single steps, Postgres takes one lock.
  * Implementations: `users.repository.mock.ts` and `users.repository.postgres.ts`; both pass
  * `__tests__/users.repository.feature`.
  */

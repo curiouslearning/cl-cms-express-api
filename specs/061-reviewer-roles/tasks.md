@@ -75,3 +75,14 @@ then implements. One commit per task, fast mode.
 - [X] T030 PRD: R-59 and R-03; `spec.md`.
 - [X] T031 DEVSPEC: sections 6.4, 10.2, 33 and 41.
 - [X] T032 TESTSPEC: the scenario counts.
+
+## Phase 7: Findings of the third review (28 Dec 2026)
+
+- [X] T033 L-2 Every write of an existing user, and `reassignAutoAddManifest`, take one lock first, so a user change and a
+  manifest delete never wait on each other. Scenario: `users.repository.feature`.
+- [ ] T034 L-3 Adding a user, and adding one back, need the caller to be an admin still. Scenarios:
+  `users.repository.feature`, `users.service.feature`.
+- [ ] T035 L-1 `PATCH /api/users/{email}` takes `expectedReviewLanguages`, the languages the admin's page showed; 409 when
+  they are others. Scenarios: `users.repository.feature`, `users.service.feature`, `users.api.feature`.
+- [ ] T036 DEVSPEC 10 and `spec.md` (requiring `expectedRole`, L-4, waits for the new web's release).
+- [ ] T037 TESTSPEC: the scenario counts.
