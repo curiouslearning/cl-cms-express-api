@@ -13,6 +13,8 @@ export interface User {
   addedBy: string | null;
   /** Manifest that receives this user's language uploads automatically; null = the default. */
   autoAddManifest: string | null;
+  /** The codes of the languages a reviewer covers (Git Issue #61); empty for staff. */
+  reviewLanguages: string[];
   createdAt: string;
   status: UserStatus;
   /** When the user was removed; null while active. */

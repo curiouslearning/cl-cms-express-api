@@ -225,6 +225,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       app_schema_proposals: 0,
       library_assets: 52,
       library_media_drafts: 0,
+      library_audio_versions: 0,
+      library_grapheme_audio: 0,
       syllables: 0,
       sentences: 0,
       // Git Issue #43: no UI text until the parent app's English file is imported.
@@ -363,8 +365,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     return key.replace(match[0], result.rows[0]?.id ?? '?');
   };
 
-  then(/^the object store directory should hold the word file "(.*)"$/, async (key: string) => {
-    expect(existsSync(path.join(objectsDir ?? '', await resolveKey(key)))).toBe(true);
+  then(/^the object store directory should hold one recording in "(.*)"$/, async (dir: string) => {
+    // The local store keeps the content type beside the file (`<file>.type`).
+    const names = readdirSync(path.join(objectsDir ?? '', await resolveKey(dir))).filter((name) => !name.endsWith('.type'));
+    expect(names).toEqual([expect.stringMatching(/^[0-9a-f-]{36}\.mp3$/)]);
   });
 
   /** Every file under the object store directory with its size and modification time. */

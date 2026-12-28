@@ -636,6 +636,20 @@ Feature: Languages API
     And I DELETE "/api/languages/haitian-creole"
     Then the response status should be 204
 
+  Scenario: A language with recordings cannot be deleted, though what they were of is (Git Issue #39, R-60)
+    Given I am signed in as an editor
+    When I POST "/api/syllables" with:
+      """
+      { "languageCode": "haitian-creole", "text": "ba" }
+      """
+    And I remember the response field "id" as "syllable"
+    And I PUT a "audio/mpeg" file to "/api/syllables/{{syllable}}/audio"
+    And I DELETE "/api/syllables/{{syllable}}"
+    And I DELETE "/api/languages/haitian-creole"
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
+    And the error message should mention "This language has recordings that are kept; it cannot be deleted; retire it instead"
+
   Scenario: A language that app contents use cannot be deleted (spec 010)
     Given I am signed in as an editor
     When I POST the English starter fixture as "Kreyòl levels" in "haitian-creole" to "/api/apps/40000000-0000-4000-8000-000000000001/contents"

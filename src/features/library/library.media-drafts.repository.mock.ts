@@ -8,16 +8,24 @@ export function createMockMediaDraftsRepository(seed: readonly MediaDraftRecord[
   const copy = (row: MediaDraftRecord): MediaDraftRecord => ({ ...row });
 
   return {
-    insert: (draft) => {
+    insert: (draft, unit) => {
       const earlier = [...drafts.values()].find((row) => row.slot === draft.slot && row.status === 'pending');
       if (earlier) earlier.status = 'superseded';
       seq += 1;
       const row: MediaDraftRecord = { ...draft, status: 'pending', reviewedBy: null, reviewedAt: null, seq };
       drafts.set(row.id, row);
+      asMockUnit(unit).undo.push(() => {
+        drafts.delete(row.id);
+        if (earlier) earlier.status = 'pending';
+      });
       return Promise.resolve({ draft: copy(row), superseded: earlier ? copy(earlier) : undefined });
     },
     find: (id) => {
       const row = drafts.get(id);
+      return Promise.resolve(row ? copy(row) : undefined);
+    },
+    findAccepted: (objectKey) => {
+      const [row] = [...drafts.values()].filter((one) => one.objectKey === objectKey && one.status === 'accepted').sort(newestFirst);
       return Promise.resolve(row ? copy(row) : undefined);
     },
     countPending: (languageCode) => {

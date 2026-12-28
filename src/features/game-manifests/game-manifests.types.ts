@@ -39,7 +39,8 @@ interface ManifestStateChangeFields {
 /**
  * A person's promote (Development to QA) or move back (QA to Development): told once it is stored (`succeeded`), and
  * when it is refused (a 4xx: `refused`) or fails (a 5xx or an unexpected error, `failed`, reason `INTERNAL_ERROR`)
- * for a manifest that exists. The audit log (#63) records it as `promote` or `demote`.
+ * for a manifest that exists. A bearer token refused on them is told as `refused` too, by its owner (#172). The audit
+ * log (#63) records it as `promote` or `demote`.
  */
 export interface ManifestStateMove extends ManifestStateChangeFields {
   action: 'promote' | 'move-back';

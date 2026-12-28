@@ -52,8 +52,11 @@ import {
   createPostgresRegistryWriter,
   lockLibraryReferenceTargets,
   mockLibraryReferenceLocker,
+  createMockAudioVersionsRepository,
+  createPostgresAudioVersionsRepository,
   createMockMediaDraftsRepository,
   createPostgresMediaDraftsRepository,
+  type AudioVersionsRepository,
   type LibraryRepository,
   type MediaDraftsRepository,
 } from '@/features/library';
@@ -97,7 +100,7 @@ import {
   createPostgresSessionsRepository,
   type SessionsRepository,
 } from '@/features/session';
-import { createMockUsersRepository, createPostgresUsersRepository, type UsersRepository } from '@/features/users';
+import { createMockUsersRepository, createPostgresUsersRepository, removeReviewLanguage, type UsersRepository } from '@/features/users';
 import {
   createMockRevisionsRepository,
   createPostgresRevisionsRepository,
@@ -146,6 +149,8 @@ export interface Repositories {
   library: LibraryRepository;
   /** Pictures and recordings a token wrote, waiting for a signed-in editor (Git Issue #83). */
   mediaDrafts: MediaDraftsRepository;
+  /** Every recording that was served, numbered (Git Issue #39). */
+  audioVersions: AudioVersionsRepository;
   /** Saved game asset requirement lists (CLT-129 POC). */
   requirements: RequirementsRepository;
   /** v2 publish attempts (spec 032): the publish lock and the live revision. */
@@ -180,18 +185,26 @@ export const createMockRepositories = (): Repositories => {
   const lockLanguage = createKeyedLock();
   const languageAppOverrides = createMockLanguageAppOverridesRepository();
   const gameManifests = createMockGameManifestsRepository();
+  const users = createMockUsersRepository(undefined, {
+    languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
+    lockLanguage,
+  });
   const languages = createMockLanguagesRepository(undefined, {
     // Phonics rows, app contents and the library's own rows refer to languages (specs 009, 010 and 019).
     countReferences: async (code) =>
       (await phonics.countByLanguage(code)) + (await apps.countByLanguage(code)) + (await registry.repository.syllables.count(code)) + (await registry.repository.sentences.count(code)) +
-      (await registry.repository.uiTexts.count(code)) + (await registry.repository.snapshots.count(code)),
+      (await registry.repository.uiTexts.count(code)) + (await registry.repository.snapshots.count(code)) +
+      // Recordings are never deleted, so neither is a language that has any (Git Issue #39, R-60).
+      (await audioVersions.countByLanguage(code)) + (await registry.repository.countSoundAudio(code)),
     // Once nothing refers to the language, its registry rows (all retired) go with it, so a later language of the same
     // code starts with free keys.
-    // ... and its app overrides (spec 029: no foreign key; they go with their language), and its manifests (#121).
+    // ... and its app overrides (spec 029: no foreign key; they go with their language), and its manifests (#121),
+    // and its place in reviewers' lists (Git Issue #61).
     deleteDependents: async (code) => {
       await registry.atomically((unit) => registry.writer.deleteByLanguage(unit, code));
       await languageAppOverrides.deleteByLanguage(code);
       await gameManifests.deleteByLanguage(code);
+      await users.removeReviewLanguage(code);
     },
     lockLanguage,
   });
@@ -200,6 +213,7 @@ export const createMockRepositories = (): Repositories => {
     lockLanguage,
     countReferences: (targets) => apps.countReferences(targets),
   });
+  const audioVersions = createMockAudioVersionsRepository({ languageExists: async (code) => (await languages.findByCode(code)) !== undefined, lockLanguage });
   const phonics = createMockPhonicsRepository(undefined, {
     registry: registry.writer,
     // Deletes count references inside their own unit (spec 019 R6a); apps is built next and only called later.
@@ -224,7 +238,7 @@ export const createMockRepositories = (): Repositories => {
     pendingPackDeletions: createMockPendingPackDeletionsRepository(),
     schemaProposals: createMockSchemaProposalsRepository(),
     manifests: createMockManifestsRepository(),
-    users: createMockUsersRepository(),
+    users,
     mcpTokens: createMockMcpTokensRepository(),
     mcpOAuth: createMockMcpOAuthRepository(),
     publishing: createMockPublishingRepository(),
@@ -234,6 +248,7 @@ export const createMockRepositories = (): Repositories => {
     apps,
     library: registry.repository,
     mediaDrafts: createMockMediaDraftsRepository(),
+    audioVersions,
     requirements: createMockRequirementsRepository(),
     revisions: createMockRevisionsRepository(),
     auditLog: createMockAuditLogRepository(),
@@ -253,12 +268,13 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   languages: createPostgresLanguagesRepository(db, {
     countReferences: async (tx, code) =>
       (await countPhonicsRows(tx, code)) + (await countAppContentRows(tx, code)) + (await countLibraryRows(tx, code)),
-    // The library's registry rows, the language's app overrides (spec 029) and its manifests (#121), inside the
-    // delete's transaction.
+    // The library's registry rows, the language's app overrides (spec 029), its manifests (#121) and its place in
+    // reviewers' lists (Git Issue #61), inside the delete's transaction.
     deleteDependents: async (tx, code) => {
       await createPostgresRegistryWriter().deleteByLanguage(tx, code);
       await deleteLanguageAppOverrides(tx, code);
       await deleteGameManifestsOfLanguage(tx, code);
+      await removeReviewLanguage(tx, code);
     },
   }),
   // A version a manifest pins is never deleted: the pins are read inside the delete's transaction (#121 review).
@@ -269,7 +285,8 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   pendingPackDeletions: createPostgresPendingPackDeletionsRepository(db),
   schemaProposals: createPostgresSchemaProposalsRepository(db),
   manifests: createPostgresManifestsRepository(db),
-  users: createPostgresUsersRepository(db),
+  // A reviewer's languages are locked as they are given, so none is deleted in between (Git Issue #61).
+  users: createPostgresUsersRepository(db, { lockLanguage: lockLanguageForShare }),
   mcpTokens: createPostgresMcpTokensRepository(db),
   mcpOAuth: createPostgresMcpOAuthRepository(db),
   publishing: createPostgresPublishingRepository(db),
@@ -293,6 +310,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
     countReferences: countReferencesIn,
   }),
   mediaDrafts: createPostgresMediaDraftsRepository(db),
+  audioVersions: createPostgresAudioVersionsRepository(db, { lockLanguage: lockLanguageForShare }),
   requirements: createPostgresRequirementsRepository(db),
   revisions: createPostgresRevisionsRepository(db),
   auditLog: createPostgresAuditLogRepository(db),

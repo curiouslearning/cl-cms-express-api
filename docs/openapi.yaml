@@ -14,6 +14,8 @@ info:
 
     **Roles** (`x-roles` on each operation): `admin` = everything; `user` = everything except user and token
     administration; `contributor` = uploads and slug reservation, read-only elsewhere. "editor" = admin or user.
+    `asset-reviewer` and `game-reviewer` (Git Issue #61) are outside reviewers: they may call only the operations whose
+    `x-roles` name them, every other signed-in operation answers them 403, and no bearer credential of theirs works.
 
     **Conventions.** Collections are bare JSON arrays. Fields that do not apply are `null` (never `""`); request
     bodies accept `""` or `null` for them. Creates answer 201 with `Location`, deletes 204 with no body, and
@@ -52,6 +54,8 @@ tags:
   - name: activity-library
   - name: home
     description: 'The Home page (issue #111): what needs attention, in one read.'
+  - name: review
+    description: "What an outside reviewer sees (Git Issue #61): the only signed-in operations open to the reviewer roles."
   - name: slugs
   - name: languages
   - name: game-manifests
@@ -325,6 +329,69 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/HomeSummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/review/languages:
+    get:
+      tags: [review]
+      operationId: listReviewLanguages
+      summary: 'Git Issue #61: the languages the signed-in reviewer covers'
+      description: Set by an admin on the allowlist (`reviewLanguages`); empty until then. Session only.
+      security: [{ cookieAuth: [] }]
+      x-roles: [asset-reviewer, game-reviewer]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ReviewLanguage' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/review/assets:
+    get:
+      tags: [review]
+      operationId: listReviewAssets
+      summary: "Git Issue #61: one type of a language's assets, to look at and listen to"
+      description: >-
+        Ordered by text. Never says which games use an asset, who edited it or that it has drafts. 403 for a language
+        the reviewer does not cover, whether or not the CMS has it. An item deleted while the page was read is left out.
+        Session only.
+      security: [{ cookieAuth: [] }]
+      x-roles: [asset-reviewer]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+        - { name: type, in: query, required: true, schema: { $ref: '#/components/schemas/ReviewAssetType' } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewAssetPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/review/games:
+    get:
+      tags: [review]
+      operationId: listReviewGames
+      summary: 'Git Issue #61: the published games of a language'
+      description: >-
+        The language's games in the live revision, with the title and pack versions that were published: an edit to the
+        manifest shows only after the next Publish, and a rollback shows the restored games. An empty list when nothing
+        is live for the language or it is no longer active. 403 for a language the reviewer does not cover, whether or not the CMS has it. Session only.
+      security: [{ cookieAuth: [] }]
+      x-roles: [game-reviewer]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ReviewGame' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/activity-library:
     get:
       tags: [activity-library]
@@ -937,7 +1004,9 @@ paths:
       description: |
         `409` while the language still has language packs, graphemes, phonemes, words, syllables, sentences or
         **snapshots**. Library snapshots are immutable and cannot be removed, so a language with any snapshot cannot be
-        deleted; retire it instead (`POST /api/languages/{code}/status`). Every such `409` message ends with
+        deleted; retire it instead (`POST /api/languages/{code}/status`). The same holds for a language with any
+        **recording** (#39): each one is kept after its word, syllable, sentence or letter is deleted (`This language has
+        recordings that are kept; it cannot be deleted; retire it instead`). Every such `409` message ends with
         `; retire it instead`.
       x-roles: [admin, user]
       responses:
@@ -1878,12 +1947,12 @@ paths:
     get:
       tags: [audit-log]
       operationId: listAuditEntries
-      summary: The audit log, newest first, a page at a time (Git Issue #63)
+      summary: 'The audit log, newest first, a page at a time (Git Issue #63)'
       description: >-
         One entry per Publish and per rollback (and, with #122, per promote and demote), and one `change` entry per other
         write that changed something through REST or MCP (#118, with `change`: how, what and which records): who (user id and email), when,
         the revision, the revision rolled back to, the languages sent with the manifest and manifest version of each,
-        and the outcome (`succeeded`, `failed`, or `refused` for a bearer token stopped on publish or rollback), with the reason when it did not succeed. Entries are never changed or deleted: the log has no other
+        and the outcome (`succeeded`, `failed`, or `refused` for a bearer token stopped on publish, rollback, promote or demote and for a promote or demote the CMS refused), with the reason when it did not succeed. Entries are never changed or deleted: the log has no other
         route. Ties in time list the later-recorded entry first. Admins only, and session only: a bearer token gets 403
         `FORBIDDEN` ("This action requires a signed-in session"), whoever owns it.
       security:
@@ -1913,6 +1982,15 @@ paths:
             #118: a record's id; the entries whose `change.records` include it (a record's history). Ids are untyped: a
             language code or slug also finds the changes under it.
           schema: { type: string, minLength: 1, maxLength: 200 }
+        - name: actor
+          in: query
+          description: >-
+            #171: a person's user id (`User.id`); the entries of what they did, signed in or through a token of theirs.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+        - name: recordType
+          in: query
+          description: '#171: a kind of record; the entries whose `recordType` it is.'
+          schema: { $ref: '#/components/schemas/AuditRecordType' }
       responses:
         '200':
           description: The page; `total` counts every entry the filter matches.
@@ -2600,7 +2678,9 @@ paths:
       description: >-
         Adds an email to the allowlist with a new id. The email of a removed user is added again on the same row: the
         answer carries their old id, with the role, note and auto-add manifest of this request (spec 037-user-ids).
-        409 when the email is already on the allowlist.
+        409 when the email is already on the allowlist, or when the caller was just demoted or removed as an admin. This is the one place an outside reviewer is let in (Git Issue
+        #61): nobody can sign in as `asset-reviewer` or `game-reviewer` until an admin adds them here. 400 for a
+        reviewer role while the server's `REVIEWERS_ENABLED` is off, which is the default.
       security:
         - cookieAuth: []
       x-roles: [admin]
@@ -2618,6 +2698,13 @@ paths:
                 autoAddManifest:
                   type: [string, 'null']
                   description: Manifest id. Omitted means the all-development manifest; `null` or `""` means none.
+                reviewLanguages:
+                  type: array
+                  maxItems: 200
+                  items: { type: string, maxLength: 64 }
+                  description: >-
+                    The languages a reviewer covers (Git Issue #61); omitted means none, so they see nothing yet. 400 for a staff
+                    role with any, or a language the CMS does not have.
       responses:
         '201':
           description: Added.
@@ -2655,7 +2742,11 @@ paths:
     patch:
       tags: [users]
       operationId: updateUser
-      summary: Change role, note or auto-add manifest (admins cannot demote themselves)
+      summary: Change role, note, auto-add manifest or review languages (admins cannot demote themselves)
+      description: >-
+        While the server's `REVIEWERS_ENABLED` is off (the default), 400 for a change to a reviewer role and for a
+        language the reviewer does not have yet; a reviewer can still be changed to staff, lose some or all of their
+        languages, or be removed (Git Issue #61).
       security:
         - cookieAuth: []
       x-roles: [admin]
@@ -2670,6 +2761,26 @@ paths:
                 role: { $ref: '#/components/schemas/Role' }
                 note: { type: [string, 'null'], maxLength: 500 }
                 autoAddManifest: { type: [string, 'null'], description: '`null` or `""` clears it.' }
+                reviewLanguages:
+                  type: array
+                  maxItems: 200
+                  items: { type: string, maxLength: 64 }
+                  description: >-
+                    The languages a reviewer covers (Git Issue #61); omitted keeps them, and a change to a staff role clears them. 400 for a staff
+                    role with any, or a language the CMS does not have.
+                expectedRole:
+                  allOf: [{ $ref: '#/components/schemas/Role' }]
+                  description: >-
+                    The user's role as the admin saw it (Git Issue #61). Not stored. 409, and nothing changed, when it is
+                    another now. Send it with a role change.
+                expectedReviewLanguages:
+                  type: array
+                  maxItems: 200
+                  items: { type: string, maxLength: 64 }
+                  description: >-
+                    The languages the admin saw the reviewer cover (Git Issue #61), in any order; `[]` for none. Not stored. 409,
+                    and nothing changed, when they are others now. Send it with `reviewLanguages`, so a language another admin
+                    just took away is not given back.
       responses:
         '200':
           description: The updated user.
@@ -2680,6 +2791,13 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: >-
+            Nothing was changed (Git Issue #61): the user's role is not `expectedRole` or was changed at the same moment,
+            their languages are not `expectedReviewLanguages`, or the caller was just demoted or removed as an admin. Read the users again and retry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     delete:
       tags: [users]
       operationId: deleteUser
@@ -2699,6 +2817,12 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: >-
+            Nothing was changed (Git Issue #61): the caller was just demoted or removed as an admin. Read the users again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   # ── Phonics (spec 009) ─────────────────────────────────────────────────────
   /api/phonemes:
@@ -2955,7 +3079,7 @@ paths:
     delete:
       tags: [phonics]
       operationId: deleteGraphemeSound
-      summary: Delete a sound and its audio (409 while a word uses it, or a content references it or its grapheme)
+      summary: Delete a sound; its recordings are kept (409 while a word uses it, or a content references it or its grapheme)
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -3079,8 +3203,8 @@ paths:
         Session only (a bearer token gets 403 `FORBIDDEN`, checked before the role): a picture or recording a token wrote
         reaches what the apps are served only through a person. Checked again (the asset, or the grapheme's sound, and
         the draft's file must still exist: 404 / 409), then in one write the draft is marked `accepted` with
-        `reviewedBy`/`reviewedAt`, the asset's row points at the draft's file and its registry entry follows; the file it
-        served before is removed. 409 `CONFLICT` when the draft is not pending. No body.
+        `reviewedBy`/`reviewedAt`, the asset's row points at the draft's file and its registry entry follows; a picture it
+        served before is removed, a recording is kept (#39). 409 `CONFLICT` when the draft is not pending. No body.
       security:
         - cookieAuth: []
       x-roles: [admin, user]
@@ -3151,6 +3275,54 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Usage' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/assets/{id}/audio-versions:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: listLibraryAudioVersions
+      summary: "#39: every recording an asset has served, newest first"
+      description: >-
+        The numbered recordings of a word, syllable or sentence, or of each sound of a grapheme (in the order of its
+        sounds, those of removed sounds last, then newest first); empty for an asset with none or of another type. Replacing or removing a recording, or deleting the asset,
+        keeps its versions, so a deleted asset's id answers them too, none `current`. 404 for an id the library never had.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The versions.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AudioVersion' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/audio-versions/{versionId}/file:
+    parameters:
+      - name: versionId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [library]
+      operationId: getLibraryAudioVersionFile
+      summary: "#39: an audio version's file (never public)"
+      description: >-
+        The bytes of one recording, served now or before, with its type. 404 for an unknown version, and when its file is
+        gone from the store or was written over by a release from before versions.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The file, with its stored content type.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoCache' }
+          content:
+            audio/mpeg: { schema: { type: string, format: binary } }
+            audio/wav: { schema: { type: string, format: binary } }
+            audio/ogg: { schema: { type: string, format: binary } }
+            audio/webm: { schema: { type: string, format: binary } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3245,6 +3417,36 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/LibrarySnapshotDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/snapshots/{id}/assets/{assetId}/audio-versions:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: '`<languageCode>-<YYYY-MM-DD>.<n>`. Not a UUID: an unknown or malformed id is a 404.'
+        schema: { type: string }
+      - name: assetId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [library]
+      operationId: listLibrarySnapshotAudioVersions
+      summary: "#39: the recordings a snapshot pointed at"
+      description: >-
+        The version a word, syllable or sentence had in the snapshot, or one per sound of a grapheme that had a recording,
+        whatever was replaced, removed or deleted since; none for an item without audio. `notKept` names the sounds whose
+        recording was replaced before versions were kept. 404 for an unknown snapshot, an asset it does not hold, and when
+        no recording it pointed at was kept.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The versions, and the sounds whose recording was not kept.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SnapshotAudioVersions' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3461,7 +3663,7 @@ paths:
         required: true
         content:
           multipart/form-data:
-            schema: { $ref: '#/components/schemas/MediaUpload' }
+            schema: { $ref: '#/components/schemas/AudioUpload' }
             encoding:
               file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
       responses:
@@ -3508,7 +3710,7 @@ paths:
       summary: Remove the syllable's audio (idempotent)
       x-roles: [admin, user]
       responses:
-        '204': { description: Removed, or there was none. }
+        '204': { description: 'Removed, or there was none.' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3542,7 +3744,7 @@ paths:
         required: true
         content:
           multipart/form-data:
-            schema: { $ref: '#/components/schemas/MediaUpload' }
+            schema: { $ref: '#/components/schemas/AudioUpload' }
             encoding:
               file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
       responses:
@@ -3589,7 +3791,7 @@ paths:
       summary: Remove the sentence's audio (idempotent)
       x-roles: [admin, user]
       responses:
-        '204': { description: Removed, or there was none. }
+        '204': { description: 'Removed, or there was none.' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3809,6 +4011,9 @@ paths:
       tags: [library]
       operationId: putUiTextAudio
       summary: "Upload or replace the UI text's recording (same types and limit as word audio)"
+      description: >-
+        The recording replaces the one before, which is not kept (#39 is for words, syllables, sentences and graphemes). It
+        keeps no note either: a `note` that is not blank is a 400.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -3853,7 +4058,7 @@ paths:
       summary: "Remove the UI text's recording (idempotent)"
       x-roles: [admin, user]
       responses:
-        '204': { description: Removed, or there was none. }
+        '204': { description: 'Removed, or there was none.' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3968,7 +4173,7 @@ paths:
     delete:
       tags: [phonics]
       operationId: deleteWord
-      summary: Delete a word, its segments and its audio (409 while a content references it)
+      summary: Delete a word and its segments; its recordings are kept (409 while a content references it)
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -4095,7 +4300,7 @@ paths:
       summary: Remove the image (idempotent)
       x-roles: [admin, user]
       responses:
-        '204': { description: Removed, or there was none. }
+        '204': { description: 'Removed, or there was none.' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -4107,7 +4312,7 @@ paths:
     put:
       tags: [phonics]
       operationId: putGraphemeSoundAudio
-      summary: Upload or replace the sound's audio (a replaced file of another type is deleted)
+      summary: Upload or replace the sound's audio (the replaced recording is kept)
       description: >-
         Multipart field `file` (≤ 5 MB), declared type `audio/mpeg`, `audio/wav`, `audio/ogg` or `audio/webm`.
         `audio/x-wav`, `audio/wave` and `audio/vnd.wave` are stored as `audio/wav`; `audio/mp3` as `audio/mpeg`;
@@ -4117,7 +4322,7 @@ paths:
         required: true
         content:
           multipart/form-data:
-            schema: { $ref: '#/components/schemas/MediaUpload' }
+            schema: { $ref: '#/components/schemas/AudioUpload' }
             encoding:
               file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
       responses:
@@ -4164,7 +4369,7 @@ paths:
       summary: Remove the sound's audio (idempotent)
       x-roles: [admin, user]
       responses:
-        '204': { description: Removed, or there was none. }
+        '204': { description: 'Removed, or there was none.' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -4181,7 +4386,7 @@ paths:
         required: true
         content:
           multipart/form-data:
-            schema: { $ref: '#/components/schemas/MediaUpload' }
+            schema: { $ref: '#/components/schemas/AudioUpload' }
             encoding:
               file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
       responses:
@@ -4228,7 +4433,7 @@ paths:
       summary: Remove the word's audio (idempotent)
       x-roles: [admin, user]
       responses:
-        '204': { description: Removed, or there was none. }
+        '204': { description: 'Removed, or there was none.' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -4274,7 +4479,7 @@ paths:
               additionalProperties: false
               required: [name, url]
               properties:
-                name: { type: string, minLength: 1, maxLength: 100, description: Trimmed; unique, case-sensitive. }
+                name: { type: string, minLength: 1, maxLength: 100, description: 'Trimmed; unique, case-sensitive.' }
                 url: { type: string, format: uri, maxLength: 2048, description: 'Absolute http(s) URL without a username or password (400 otherwise); trimmed.' }
                 schema:
                   allOf: [{ $ref: '#/components/schemas/AppSchemaDocument' }]
@@ -6436,6 +6641,12 @@ components:
       required: [file]
       properties:
         file: { type: string, format: binary, description: The only accepted part (any other file part is a 400). }
+    AudioUpload:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary, description: The only accepted file part (any other is a 400). }
+        note: { type: string, maxLength: 500, description: 'Git Issue #39: what the uploader says about the recording; trimmed, empty means none. Its version (or a token''s draft) keeps it.' }
     SegmentSound:
       allOf:
         - $ref: '#/components/schemas/Sound'
@@ -6690,7 +6901,7 @@ components:
       type: object
       required: [id, key, type, languageCode, text, gloss, pronunciation, tags, audioState, audioUrl, soundsWithAudio, soundsTotal, usedByApps, pendingMediaDrafts, createdAt, updatedAt]
       properties:
-        id: { type: string, format: uuid, description: The registry id, which is the asset's own id. }
+        id: { type: string, format: uuid, description: 'The registry id, which is the asset''s own id.' }
         key: { type: string, description: 'Stable identifier such as `sw.word.kitabu`; never changes when the text is edited.' }
         type: { $ref: '#/components/schemas/LibraryAssetType' }
         languageCode: { type: string }
@@ -6816,7 +7027,7 @@ components:
       description: >-
         Git Issue #83: a picture or recording written with a bearer token, never served until an editor signed in with a
         session accepts it. One pending draft per asset, field and (for a grapheme's recording) sound.
-      required: [id, assetId, assetType, field, soundId, contentType, bytes, status, createdAt, createdBy, reviewedBy, reviewedAt, fileUrl]
+      required: [id, assetId, assetType, field, soundId, contentType, bytes, note, status, createdAt, createdBy, reviewedBy, reviewedAt, fileUrl]
       properties:
         id: { type: string, format: uuid }
         assetId: { type: string, format: uuid }
@@ -6825,12 +7036,36 @@ components:
         soundId: { type: [string, 'null'], format: uuid, description: "The grapheme's sound that holds the recording; null otherwise." }
         contentType: { type: string }
         bytes: { type: integer, minimum: 1 }
+        note: { type: [string, 'null'], description: 'Git Issue #39: what the sender says about a recording; null when none.' }
         status: { type: string, enum: [pending, superseded, discarded, accepted] }
         createdAt: { type: string, format: date-time }
         createdBy: { type: string, description: "The token owner's email." }
         reviewedBy: { type: [string, 'null'] }
         reviewedAt: { type: [string, 'null'], format: date-time }
         fileUrl: { type: string, description: 'The signed-in route of the file (`/api/library/media-drafts/{id}/file`); never public.' }
+    AudioVersion:
+      type: object
+      description: 'Git Issue #39: one recording that was served. Its file is never overwritten or deleted.'
+      required: [id, assetId, assetType, soundId, version, current, contentType, bytes, note, uploadedAt, uploadedBy, fileUrl]
+      properties:
+        id: { type: string, format: uuid }
+        assetId: { type: string, format: uuid }
+        assetType: { type: string, enum: [grapheme, word, syllable, sentence] }
+        soundId: { type: [string, 'null'], format: uuid, description: "The grapheme's sound the recording is of; null otherwise." }
+        version: { type: integer, minimum: 1, description: 'Per word, syllable or sentence, or per sound of a grapheme; never reused.' }
+        current: { type: boolean, description: Whether the asset serves this recording now. }
+        contentType: { type: string }
+        bytes: { type: [integer, 'null'], description: Null for a file stored before sizes were kept. }
+        note: { type: [string, 'null'], description: What the uploader wrote about it. }
+        uploadedAt: { type: [string, 'null'], format: date-time, description: Null for a recording from before versions. }
+        uploadedBy: { type: [string, 'null'], description: "The uploader's email (for a token's recording, its owner's); null when unknown, and for a caller who is not an editor." }
+        fileUrl: { type: string, description: 'The signed-in route of the file (`/api/library/audio-versions/{id}/file`); never public.' }
+    SnapshotAudioVersions:
+      type: object
+      required: [versions, notKept]
+      properties:
+        versions: { type: array, items: { $ref: '#/components/schemas/AudioVersion' } }
+        notKept: { type: array, items: { type: string }, description: The sounds of a grapheme whose recording was replaced before versions were kept. }
     LibraryCounts:
       type: object
       required: [total, missingAudio]
@@ -6916,7 +7151,7 @@ components:
           description: Ordered by sortOrder (ties by creation, then id).
           items: { $ref: '#/components/schemas/Sound' }
         createdAt: { type: string, format: date-time }
-        updatedAt: { type: string, format: date-time, description: Changes with the text, notes or image. }
+        updatedAt: { type: string, format: date-time, description: 'Changes with the text, notes or image.' }
     PhonemeRef:
       type: object
       required: [id, label, ipa]
@@ -7027,7 +7262,7 @@ components:
                 - type: 'null'
     AuditEntry:
       type: object
-      required: [id, kind, outcome, at, actor, revision, rollbackOf, languages, manifests, reason, change]
+      required: [id, kind, outcome, at, actor, revision, rollbackOf, languages, manifests, reason, change, recordType]
       properties:
         id: { type: string }
         kind: { type: string, enum: [publish, rollback, promote, demote, change] }
@@ -7041,7 +7276,7 @@ components:
             email: { type: string }
         revision: { type: [integer, 'null'], description: The revision recorded; null when none was started. }
         rollbackOf: { type: [integer, 'null'], description: The revision a rollback put back; null otherwise. }
-        languages: { type: array, items: { type: string }, description: The language codes of the files sent, in file order. }
+        languages: { type: array, items: { type: string }, description: 'The language codes of the files sent, in file order.' }
         manifests:
           type: array
           description: The manifest and manifest version behind each language, when known.
@@ -7054,7 +7289,7 @@ components:
               version: { type: integer }
         reason:
           type: [object, 'null']
-          description: Failed only; the code and message the caller got.
+          description: 'Failed or refused; the code and message the caller got, or `TOKEN_NOT_ALLOWED` for a bearer token (the caller got `FORBIDDEN`). Null when it succeeded.'
           required: [code, message]
           properties:
             code: { type: string }
@@ -7064,6 +7299,19 @@ components:
           oneOf:
             - $ref: '#/components/schemas/AuditChange'
             - type: 'null'
+        recordType:
+          description: '#171: the kind of record the entry is about, worked out from its kind and operation; null when none fits (a route or tool since removed).'
+          oneOf:
+            - $ref: '#/components/schemas/AuditRecordType'
+            - type: 'null'
+    AuditRecordType:
+      type: string
+      enum: [language, library, app, engine, content-item, manifest, requirements, publish, user, token]
+      description: >-
+        A part of the CMS (#171). `library`: letters, sounds, words, syllables, sentences and UI text (one MCP tool
+        writes them all); `language`: languages with their app lists; `app`: gameplay apps, their schemas and documents;
+        `engine`: engines and the reserved slugs; `content-item`: uploaded versions; `manifest`: manifests, with promote
+        and move back; `publish`: Publish and rollback; `token`: MCP tokens.
     AuditChange:
       type: object
       description: What a change did (#118). Never a request body, a token or a file.
@@ -7080,7 +7328,7 @@ components:
           items: { type: string }
           description: The ids it touched; the path's parameters and a created record's id (REST), or what the tool reported (MCP). A person changed through `/api/users` is named by their user id, never their email.
         status: { type: [integer, 'null'], description: The HTTP status (REST); null for MCP. }
-        tokenId: { type: [string, 'null'], description: The id of the token that made it (a bearer change on REST, or MCP; never its value); null for a session. }
+        tokenId: { type: [string, 'null'], description: 'The id of the token that made it (a bearer change on REST, or MCP; never its value); null for a session.' }
     AuditEntryList:
       type: object
       required: [items, total, limit, offset]
@@ -7440,9 +7688,55 @@ components:
         langCode: { type: string }
         appId: { type: string, example: 'ftm::es' }
         engine: { type: string }
-        packId: { type: string, description: The pack the file belongs to; for an icon, the language pack. }
+        packId: { type: string, description: 'The pack the file belongs to; for an icon, the language pack.' }
 
-    Role: { type: string, enum: [admin, user, contributor] }
+    Role: { type: string, enum: [admin, user, contributor, asset-reviewer, game-reviewer] }
+    ReviewLanguage:
+      type: object
+      required: [code, displayName]
+      properties:
+        code: { type: string }
+        displayName: { type: string }
+    ReviewAssetType: { type: string, enum: [grapheme, word, syllable, sentence] }
+    ReviewAsset:
+      type: object
+      required: [type, id, text, imageUrl, recordings]
+      properties:
+        type: { $ref: '#/components/schemas/ReviewAssetType' }
+        id: { type: string, format: uuid }
+        text: { type: string }
+        imageUrl: { type: [string, 'null'], description: "A letter's picture; null when it has none, and for other types." }
+        recordings:
+          type: array
+          description: 'One for a word, syllable or sentence (`label` null); one per sound for a letter.'
+          items:
+            type: object
+            required: [label, audioUrl]
+            properties:
+              label: { type: [string, 'null'] }
+              audioUrl: { type: [string, 'null'], description: Public address of the recording; null when there is none yet. }
+    ReviewAssetPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ReviewAsset' } }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer }
+        offset: { type: integer }
+    ReviewGame:
+      type: object
+      required: [appKey, title, packs]
+      properties:
+        appKey: { type: string }
+        title: { type: string }
+        packs:
+          type: array
+          items:
+            type: object
+            required: [kind, version]
+            properties:
+              kind: { type: string }
+              version: { type: integer }
     Channel: { type: string, enum: [development, production] }
     ContentKind: { type: string, enum: [engine, core, lang] }
     Orientation: { type: string, enum: [portrait, landscape, auto] }
@@ -7833,7 +8127,7 @@ components:
             userType: { type: string }
             cacheable: { type: boolean }
             urlTemplate: { type: string }
-        versions: { type: array, description: Every engine version, newest first., items: { $ref: '#/components/schemas/TierVersion' } }
+        versions: { type: array, description: 'Every engine version, newest first.', items: { $ref: '#/components/schemas/TierVersion' } }
         requirements:
           description: "The engine's list in force (active version or built-in draft), for a game and a book player alike; null when none."
           oneOf:
@@ -7846,7 +8140,7 @@ components:
               - type: object
                 required: [versions, requirements]
                 properties:
-                  versions: { type: array, description: Every core version, newest first., items: { $ref: '#/components/schemas/TierVersion' } }
+                  versions: { type: array, description: 'Every core version, newest first.', items: { $ref: '#/components/schemas/TierVersion' } }
                   requirements:
                     description: "The book's own active list, which CLT-129 applies on top of the engine's; null when the book has none."
                     oneOf:
@@ -7874,7 +8168,7 @@ components:
           properties:
             code: { $ref: '#/components/schemas/LanguageCode' }
             displayName: { type: [string, 'null'] }
-        versions: { type: array, description: Every lang version, newest first., items: { $ref: '#/components/schemas/TierVersion' } }
+        versions: { type: array, description: 'Every lang version, newest first.', items: { $ref: '#/components/schemas/TierVersion' } }
         app:
           type: [object, 'null']
           description: "The language's app-list entry (spec 029) for the app key; null when it has none."
@@ -7949,11 +8243,16 @@ components:
         role: { $ref: '#/components/schemas/Role' }
         permissions:
           type: object
-          required: [canUpload, canEdit, canManageUsers]
+          required: [canUpload, canEdit, canManageUsers, canAddReviewers]
           properties:
             canUpload: { type: boolean }
             canEdit: { type: boolean }
             canManageUsers: { type: boolean }
+            canAddReviewers:
+              type: boolean
+              description: >-
+                Whether the caller may give someone a reviewer role (Git Issue #61): an admin, where the server's
+                `REVIEWERS_ENABLED` is on (it is off by default).
     SignInRequest:
       description: 'Mock: exactly one of `email` or `role`. Firebase: exactly `idToken`.'
       oneOf:
@@ -8445,7 +8744,7 @@ components:
                   enum: [none, proposed, unchanged, unlinked, invalid, error]
                   description: none (no file), proposed (kept as the linked app's proposal), unchanged (equals the app's latest version; nothing kept), unlinked (no app is linked to the engine), invalid or error (refused, or keeping it failed; nothing kept).
                 appId: { type: string, format: uuid, description: With proposed and unchanged. }
-                revision: { type: integer, description: With unchanged, the app's latest schema revision. }
+                revision: { type: integer, description: 'With unchanged, the app''s latest schema revision.' }
                 message: { type: string, description: With invalid and error. }
     Preview:
       type: object
@@ -8494,7 +8793,7 @@ components:
 
     User:
       type: object
-      required: [id, email, role, note, addedBy, autoAddManifest, createdAt, status, deactivatedAt]
+      required: [id, email, role, note, addedBy, autoAddManifest, reviewLanguages, createdAt, status, deactivatedAt]
       properties:
         id: { type: string, format: uuid, description: 'Stable id (spec 037-user-ids); a removed user who is added again keeps it.' }
         email: { type: string, format: email }
@@ -8502,6 +8801,10 @@ components:
         note: { type: [string, 'null'] }
         addedBy: { type: [string, 'null'], description: Email of the admin who added (or added again) this user. }
         autoAddManifest: { type: [string, 'null'], description: Manifest that receives this user's language uploads. }
+        reviewLanguages:
+          type: array
+          items: { type: string }
+          description: 'The codes of the languages a reviewer covers (Git Issue #61); empty for staff.'
         createdAt: { $ref: '#/components/schemas/DateTime' }
         status:
           type: string

@@ -30,6 +30,7 @@ import { eventually, hasTestDatabase, testDatabase } from './database';
 import { decodeEverything, encodedPath } from './encoding';
 import { storedLanguageManifest } from './language-manifest';
 import { createTestContext, featurePath, REVISIONS_TEST_NOW, roleFromPhrase, type TestContext, type TestObjectStore } from './test-app';
+import { giveRole, removeUser } from './user-changes';
 
 /** Language pack uploads need an icon (spec 029 T008). */
 const LANG_ICON = Buffer.from(solidPng('test'));
@@ -197,7 +198,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^"(.*)" is removed from the allowlist$/, async (email: string) => {
-    await ctx.repositories.users.deactivate(email, { at: new Date(), by: MOCK_USER_IDS.admin });
+    await removeUser(ctx.repositories.users, email);
   });
 
   then(/^the user id "(.*)" should stand for "(.*)", (active|removed)$/, async (id: string, email: string, state: string) => {
@@ -213,7 +214,41 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   given(/^"(.*)" now has the role "(.*)"$/, async (email: string, role: string) => {
     const known = ROLES.find((r) => r === role);
     if (!known) throw new Error(`Unknown role ${role}`);
-    await ctx.repositories.users.update(email, { role: known });
+    await giveRole(ctx.repositories.users, email, known);
+  });
+
+  /** REVIEWERS_ENABLED is off, as it is by default on a server (Git Issue #61). */
+  given('reviewer accounts are switched off', async () => {
+    ctx.dispose();
+    ctx = createTestContext({ reviewersEnabled: false });
+    await ctx.ready;
+  });
+
+  /** Through the API, leaving the scenario's own identity as it is (Git Issue #61). */
+  when(/^an admin changes the role of "(.*)" to "(.*)" and then to "(.*)"$/, async (email: string, first: string, second: string) => {
+    for (const role of [first, second]) {
+      const { status } = await request(ctx.app).patch(`/api/users/${email}`).set(MOCK_USER_HEADER, MOCK_USERS.admin).send({ role });
+      expect(status).toBe(200);
+    }
+  });
+
+  /** An outside reviewer on the allowlist (Git Issue #61); no fixture has one. */
+  given(/^a reviewer "(asset-reviewer|game-reviewer)" of "(.*)" is signed in$/, async (role: 'asset-reviewer' | 'game-reviewer', languages: string) => {
+    await ctx.ready;
+    const email = 'reviewer@example.org';
+    await ctx.repositories.users.insert({
+      id: 'c2000000-0000-4000-8000-000000000061',
+      email,
+      role,
+      note: null,
+      addedBy: null,
+      autoAddManifest: null,
+      reviewLanguages: languages.split(', '),
+      createdAt: new Date('2026-12-28T00:00:00.000Z'),
+      deactivatedAt: null,
+      deactivatedBy: null,
+    });
+    identity = email;
   });
 
   const useBearerToken = async (permission: string, owner: string, endedMinutesAgo?: string): Promise<void> => {
@@ -834,6 +869,8 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   /** The bytes of the last media upload, to compare with what a GET returns. */
   let lastMedia: Buffer | undefined;
+  /** The `note` field sent with the next media upload (Git Issue #39). */
+  let note: string | undefined;
 
   /** Deterministic bytes: a size and a type give the same content every time. */
   const mediaBytes = (contentType: string, size: number, contentOf = contentType): Buffer => {
@@ -849,11 +886,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     if (bearer) req = req.set('Authorization', `Bearer ${bearer}`);
     if (cookie) req = req.set('Cookie', `${SESSION_COOKIE}=${cookie}`);
     lastMedia = mediaBytes(contentType, size, contentOf);
+    if (note !== undefined) req = req.field('note', note);
     response = await req.attach(field, lastMedia, { filename, contentType });
   };
 
   when(/^I PUT a "([^"]*)" file of (\d+) bytes to "([^"]*)"$/, async (contentType: string, size: string, url: string) => {
     await putMedia(url, 'file', contentType, Number(size), 'upload.bin');
+  });
+
+  when(/^I PUT a "([^"]*)" file to "([^"]*)" with (the note "[^"]*"|a note of \d+ characters)$/, async (contentType: string, url: string, which: string) => {
+    const length = /of (\d+)/.exec(which)?.[1];
+    note = length === undefined ? which.slice('the note "'.length, -1) : 'n'.repeat(Number(length));
+    await putMedia(url, 'file', contentType, 64, 'upload.bin');
+    note = undefined;
   });
 
   when(/^I PUT a "([^"]*)" file with "([^"]*)" content to "([^"]*)"$/, async (contentType: string, contentOf: string, url: string) => {
@@ -1020,6 +1065,12 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(await ctx.repositories.objects.exists(fill(key))).toBe(!not);
   });
 
+  /** A recording's file has a key of its own (Git Issue #39): how many of a type are under an asset's folder. */
+  then(/^the object store should hold (\d+) "([^"]*)" files? under "([^"]*)"$/, async (count: string, extension: string, prefix: string) => {
+    const keys = await ctx.repositories.objects.list(fill(prefix));
+    expect(keys.filter((key) => key.endsWith(`.${extension}`))).toHaveLength(Number(count));
+  });
+
   /** The stored file fingerprint (spec 019 R8) of a word's audio, a sound's audio or a grapheme's image, by id. */
   const storedFingerprint = async (kind: string, id: string): Promise<string | null | undefined> => {
     if (kind === 'word') return (await ctx.repositories.phonics.findWord(fill(id)))?.audioFingerprint;
@@ -1064,6 +1115,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^the stored object "([^"]*)" disappears$/, async (key: string) => {
     await ctx.repositories.objects.delete(fill(key));
+  });
+
+  when(/^the stored objects under "([^"]*)" disappear$/, async (prefix: string) => {
+    for (const key of await ctx.repositories.objects.list(fill(prefix))) await ctx.repositories.objects.delete(key);
   });
 
   then(/^the response field "([^"]*)" should (be|differ from) the remembered "([^"]*)"$/, (path: string, how: string, name: string) => {

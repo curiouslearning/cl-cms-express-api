@@ -7,6 +7,8 @@ import { featurePath } from '@test/support/test-app';
 import { buildCms, recordsChanges, type Access } from '@/app';
 import { createMockRepositories } from '@/shared/data/repositories';
 import { contractOperation, NOT_RECORDED, NOT_RECORDED_TOOLS, RECORDED_WHEN_STORED, RECORDED_WHEN_STORED_TOOLS } from '../audit-log.coverage';
+import { RECORD_TYPES, recordTypeOf } from '../audit-log.record-types';
+import { AUDIT_KINDS } from '../audit-log.types';
 
 const WRITE_METHODS = ['post', 'put', 'patch', 'delete'] as const;
 
@@ -25,6 +27,10 @@ const operationsOf = (mountPath: string, router: Router): string[] => {
       .map((method) => contractOperation(method, mountPath, routePath));
   });
 };
+
+/** The names that are listed twice, or start with another one that is a tool prefix. */
+const overlapping = (names: string[]): string[] =>
+  names.filter((name, i) => names.some((other, j) => j !== i && (name === other || (other.endsWith('_') && name.startsWith(other)))));
 
 const steps: StepDefinitions = ({ given, then, and }) => {
   let documented: string[] = [];
@@ -91,6 +97,32 @@ const steps: StepDefinitions = ({ given, then, and }) => {
     const entries = Object.entries(RECORDED_WHEN_STORED_TOOLS);
     expect(entries.length).toBeGreaterThan(0);
     expect(entries.filter(([tool, reason]) => !writeTools.includes(tool) || reason.trim().length < 10)).toEqual([]);
+  });
+
+  // Git Issue #171: a new mount or tool gets its kind in `RECORD_TYPES`, or the screen's filter would miss its changes.
+  then('every documented write that is recorded should have a kind of record', () => {
+    const recorded = documented.filter((operation) => recordsChanges(accessOf.get(operation) ?? 'public') && !(operation in NOT_RECORDED));
+    expect(recorded.length).toBeGreaterThan(50);
+    expect(recorded.filter((operation) => recordTypeOf({ kind: 'change', operation }) === null)).toEqual([]);
+  });
+
+  and('every write tool that is recorded should have a kind of record', () => {
+    expect(writeTools.filter((tool) => !(tool in NOT_RECORDED_TOOLS) && recordTypeOf({ kind: 'change', operation: tool }) === null)).toEqual([]);
+  });
+
+  and('every kind of entry but a change should have a kind of record', () => {
+    expect(AUDIT_KINDS.filter((kind) => recordTypeOf({ kind, operation: null }) === null)).toEqual(['change']);
+  });
+
+  and('no mount or tool prefix should belong to two kinds of record', () => {
+    expect(overlapping(Object.values(RECORD_TYPES).flatMap(({ mounts, tools }) => [...mounts, ...tools]))).toEqual([]);
+  });
+
+  and('a prefix that starts with another one should be found, whichever is listed first', () => {
+    expect(overlapping(['library_media_', 'apps_', 'library_'])).toEqual(['library_media_']);
+    expect(overlapping(['library_', 'apps_', 'library_media_'])).toEqual(['library_media_']);
+    expect(overlapping(['words', 'words'])).toEqual(['words', 'words']);
+    expect(overlapping(['engines', 'engine-slugs', 'engines_'])).toEqual([]);
   });
 };
 

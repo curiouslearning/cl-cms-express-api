@@ -19,6 +19,7 @@ autoBindSteps(
             work({
               register: (entry) => writer.register(tx, entry),
               touch: (id, change) => writer.touch(tx, id, change),
+              keepSoundAudio: (grapheme) => writer.keepSoundAudio(tx, grapheme),
               retire: (id, at) => writer.retire(tx, id, at),
               deleteByLanguage: (code) => writer.deleteByLanguage(tx, code),
             }),

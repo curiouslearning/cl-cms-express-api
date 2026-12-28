@@ -1,7 +1,7 @@
 import { Router, type Response } from 'express';
 import type { ZodType } from 'zod';
 import { currentUser, EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
-import { sendFile, sendPublicFile, withFile, type MediaLimits } from '@/shared/http/media-types';
+import { noteIn, sendFile, sendPublicFile, withFile, type MediaLimits } from '@/shared/http/media-types';
 import type { TextAssetMedia } from './library.media';
 import type { TextAssetService } from './library.service';
 import { idParamsSchema, languageQuerySchema } from './library.validation';
@@ -71,7 +71,7 @@ export function createTextAssetRouter<V, C, U, R>({ service, createSchema, updat
 
     router.put('/:id/audio', editorOnly, async (req, res) => {
       const { id } = idParamsSchema.parse(req.params);
-      sendWritten(res, await withFile(req, limits, (file) => media.putAudio(id, file, currentUser(req))));
+      sendWritten(res, await withFile(req, limits, (file, fields) => media.putAudio(id, file, currentUser(req), noteIn(fields))));
     });
 
     router.get('/:id/audio', async (req, res) => {

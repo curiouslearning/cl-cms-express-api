@@ -1,5 +1,5 @@
-import { and, count, eq, inArray, isNull } from 'drizzle-orm';
-import { atomic, noRegistry, type AssetRegistryWriter, type AssetType, type DbTx, type MockUnit } from '@/shared/data/asset-registry';
+import { and, count, eq, inArray, isNotNull, isNull, notExists } from 'drizzle-orm';
+import { atomic, noRegistry, type AssetRegistryWriter, type AssetType, type DbTx, type MockUnit, type SoundAudio } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { sentenceFacts, syllableFacts, uiTextFacts } from './library.facts';
 import { baseKeyOf, candidateKey } from './library.keys';
@@ -13,7 +13,7 @@ import {
   type UiTextRecord,
   type UiTextRepository,
 } from './library.repository';
-import { libraryAssetsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
+import { libraryAssetsTable, libraryAudioVersionsTable, libraryGraphemeAudioTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
 import { createMockSnapshots, createPostgresSnapshots } from './library.snapshots.repository';
 import { createMockTextAssets } from './library.textassets.mock';
 import { createPostgresTextAssets } from './library.textassets.postgres';
@@ -23,11 +23,17 @@ const COUNTED_TYPES: readonly AssetType[] = ['grapheme', 'phoneme', 'word', 'sen
 
 /** Postgres: the registry writer for the transaction of the asset's own write. */
 export function createPostgresRegistryWriter(): AssetRegistryWriter<DbTx> {
+  /** The fingerprint is a hash of these, so the same one always has the same sounds: the first write stays. */
+  const keepSoundAudio = async (tx: DbTx, graphemeId: string, languageCode: string, facts: { audioFingerprint: string | null; soundAudio?: readonly SoundAudio[] | undefined }): Promise<void> => {
+    if (facts.audioFingerprint === null || !facts.soundAudio) return;
+    await tx.insert(libraryGraphemeAudioTable).values({ fingerprint: facts.audioFingerprint, graphemeId, languageCode, sounds: [...facts.soundAudio] }).onConflictDoNothing();
+  };
   return {
     register: async (tx, entry) => {
       const exists = async (): Promise<boolean> =>
         (await tx.select({ id: libraryAssetsTable.id }).from(libraryAssetsTable).where(eq(libraryAssetsTable.id, entry.id))).length > 0;
       if (await exists()) return;
+      await keepSoundAudio(tx, entry.id, entry.languageCode, entry);
       const base = baseKeyOf(entry.languageCode, entry.type, entry.keyText ?? entry.text);
       // A racing transaction holding the same key makes the insert wait for its commit, then take the next suffix;
       // nothing is aborted by a unique violation.
@@ -62,9 +68,12 @@ export function createPostgresRegistryWriter(): AssetRegistryWriter<DbTx> {
           updatedAt: change.at,
         })
         .where(and(eq(libraryAssetsTable.id, id), isNull(libraryAssetsTable.retiredAt)))
-        .returning({ id: libraryAssetsTable.id });
-      if (rows.length === 0) throw new Error(`Asset ${id} has no live registry row`);
+        .returning({ languageCode: libraryAssetsTable.languageCode });
+      const [row] = rows;
+      if (!row) throw new Error(`Asset ${id} has no live registry row`);
+      await keepSoundAudio(tx, id, row.languageCode, change);
     },
+    keepSoundAudio: (tx, grapheme) => keepSoundAudio(tx, grapheme.id, grapheme.languageCode, grapheme),
     retire: async (tx, id, at) => {
       const rows = await tx
         .update(libraryAssetsTable)
@@ -99,7 +108,10 @@ export async function countLibraryRows(tx: Pick<Database, 'select'>, languageCod
   const [sentences] = await tx.select({ n: count() }).from(sentencesTable).where(eq(sentencesTable.languageCode, languageCode));
   const [uiTexts] = await tx.select({ n: count() }).from(uiTextsTable).where(eq(uiTextsTable.languageCode, languageCode));
   const [snapshots] = await tx.select({ n: count() }).from(librarySnapshotsTable).where(eq(librarySnapshotsTable.languageCode, languageCode));
-  return (syllables?.n ?? 0) + (sentences?.n ?? 0) + (uiTexts?.n ?? 0) + (snapshots?.n ?? 0);
+  // The recordings last (Git Issue #39): one whose word was deleted meanwhile was recorded before that delete committed.
+  const [versions] = await tx.select({ n: count() }).from(libraryAudioVersionsTable).where(eq(libraryAudioVersionsTable.languageCode, languageCode));
+  const [soundAudio] = await tx.select({ n: count() }).from(libraryGraphemeAudioTable).where(eq(libraryGraphemeAudioTable.languageCode, languageCode));
+  return (syllables?.n ?? 0) + (sentences?.n ?? 0) + (uiTexts?.n ?? 0) + (snapshots?.n ?? 0) + (versions?.n ?? 0) + (soundAudio?.n ?? 0);
 }
 
 export function createPostgresLibraryRepository(
@@ -123,6 +135,24 @@ export function createPostgresLibraryRepository(
     findAsset: async (id) => (await db.select().from(libraryAssetsTable).where(eq(libraryAssetsTable.id, id)))[0],
     findAssetByKey: async (key) =>
       (await db.select().from(libraryAssetsTable).where(and(eq(libraryAssetsTable.key, key), isNull(libraryAssetsTable.retiredAt))))[0],
+    soundAudioOf: async (audioFingerprint) =>
+      (await db.select({ sounds: libraryGraphemeAudioTable.sounds }).from(libraryGraphemeAudioTable).where(eq(libraryGraphemeAudioTable.fingerprint, audioFingerprint)))[0]?.sounds,
+    countSoundAudio: (languageCode) => db.select({ n: count() }).from(libraryGraphemeAudioTable).where(eq(libraryGraphemeAudioTable.languageCode, languageCode)).then(([row]) => row?.n ?? 0),
+    graphemesWithoutSoundAudio: async (languageCode) =>
+      (
+        await db
+          .select({ id: libraryAssetsTable.id })
+          .from(libraryAssetsTable)
+          .where(
+            and(
+              eq(libraryAssetsTable.languageCode, languageCode),
+              eq(libraryAssetsTable.assetType, 'grapheme'),
+              isNull(libraryAssetsTable.retiredAt),
+              isNotNull(libraryAssetsTable.audioFingerprint),
+              notExists(db.select().from(libraryGraphemeAudioTable).where(eq(libraryGraphemeAudioTable.fingerprint, libraryAssetsTable.audioFingerprint))),
+            ),
+          )
+      ).map((row) => row.id),
     listAssets: async (languageCode) =>
       (await db.select().from(libraryAssetsTable).where(eq(libraryAssetsTable.languageCode, languageCode))).sort(byKey),
     countLive: async (languageCodes) => {
@@ -179,6 +209,18 @@ export function createMockRegistry({
   beforeSnapshotItems = () => Promise.resolve(),
 }: MockLibraryOptions = {}): MockRegistry {
   const rows = new Map<string, LibraryAssetRecord>();
+  const soundAudio = new Map<string, SoundAudio[]>();
+  const soundAudioLanguages = new Map<string, string>();
+  const keepSoundAudio = (unit: MockUnit, languageCode: string, facts: { audioFingerprint: string | null; soundAudio?: readonly SoundAudio[] | undefined }): void => {
+    const { audioFingerprint } = facts;
+    if (audioFingerprint === null || !facts.soundAudio || soundAudio.has(audioFingerprint)) return;
+    soundAudio.set(audioFingerprint, [...facts.soundAudio]);
+    soundAudioLanguages.set(audioFingerprint, languageCode);
+    unit.undo.push(() => {
+      soundAudio.delete(audioFingerprint);
+      soundAudioLanguages.delete(audioFingerprint);
+    });
+  };
   const keyTaken = (languageCode: string, key: string): boolean =>
     [...rows.values()].some((row) => row.languageCode === languageCode && row.key === key);
 
@@ -201,6 +243,7 @@ export function createMockRegistry({
         retiredAt: null,
       });
       unit.undo.push(() => rows.delete(entry.id));
+      keepSoundAudio(unit, entry.languageCode, entry);
       return Promise.resolve();
     },
     touch: (unit, id, change) => {
@@ -214,6 +257,11 @@ export function createMockRegistry({
         updatedAt: change.at,
       });
       unit.undo.push(() => Object.assign(row, before));
+      keepSoundAudio(unit, row.languageCode, change);
+      return Promise.resolve();
+    },
+    keepSoundAudio: (unit, grapheme) => {
+      keepSoundAudio(unit, grapheme.languageCode, grapheme);
       return Promise.resolve();
     },
     retire: (unit, id, at) => {
@@ -248,6 +296,14 @@ export function createMockRegistry({
   const repository: LibraryRepository = {
     findAsset: (id) => Promise.resolve(copy(rows.get(id))),
     findAssetByKey: (key) => Promise.resolve(copy([...rows.values()].find((row) => row.key === key && row.retiredAt === null))),
+    soundAudioOf: (audioFingerprint) => Promise.resolve(copy(soundAudio.get(audioFingerprint))),
+    countSoundAudio: (languageCode) => Promise.resolve([...soundAudioLanguages.values()].filter((code) => code === languageCode).length),
+    graphemesWithoutSoundAudio: (languageCode) =>
+      Promise.resolve(
+        [...rows.values()]
+          .filter((row) => row.languageCode === languageCode && row.assetType === 'grapheme' && row.retiredAt === null && row.audioFingerprint !== null && !soundAudio.has(row.audioFingerprint))
+          .map((row) => row.id),
+      ),
     listAssets: (languageCode) =>
       Promise.resolve(copy([...rows.values()].filter((row) => row.languageCode === languageCode)).sort(byKey)),
     countLive: (languageCodes) => {

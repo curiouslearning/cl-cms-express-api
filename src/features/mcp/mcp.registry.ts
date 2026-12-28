@@ -1,5 +1,5 @@
 import type { ZodType } from 'zod';
-import { ADMIN_ROLES, EDITOR_ROLES, type CurrentUser, type RequestHeaders, type Role } from '@/shared/auth/auth';
+import { ADMIN_ROLES, EDITOR_ROLES, isReviewer, type CurrentUser, type RequestHeaders, type Role } from '@/shared/auth/auth';
 import { errorFields, type Logger } from '@/shared/http/logging';
 import { findNul } from '@/shared/http/nul';
 import { forbiddenTool, INTERNAL_REASON, invalidInput, mapThrown, nulInput, toolError, unknownTool, type ToolError } from './mcp.errors';
@@ -168,6 +168,8 @@ const DELETE_NAME = /^[a-z0-9]+_delete(_|$)/;
 
 /** The permission matrix: whether a caller may call a tool that `requires` this. */
 export function mayCall(ctx: Pick<ToolContext, 'permission' | 'role' | 'ownerRole'>, requires: Requires): boolean {
+  // No reviewer's token resolves (mcp-tokens.principal.ts); refused here too, so no tool depends on that alone (Git Issue #61).
+  if (isReviewer(ctx.ownerRole)) return false;
   if (requires === 'read') return true;
   if (requires === 'upload') return true; // `upload` or `edit` token: every token has one of the two
   if (requires === 'admin') return ctx.permission === 'edit' && ADMIN_ROLES.includes(ctx.ownerRole);

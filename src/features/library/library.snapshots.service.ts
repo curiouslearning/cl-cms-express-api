@@ -7,6 +7,8 @@ export interface SnapshotsServiceDeps {
   repository: LibraryRepository;
   /** Supplied by the languages feature (wired in app.ts); the repository re-checks atomically with the write. */
   languageExists: (code: string) => Promise<boolean>;
+  /** Runs before the snapshot: keeps what a letter's audio fingerprint is made of where no write did (Git Issue #39). */
+  settleAudio?: (languageCode: string) => Promise<void>;
   /** The clock; its UTC day names the snapshot. */
   now?: () => Date;
 }
@@ -19,6 +21,8 @@ export interface SnapshotsService {
    * (a creator's email is personal data). `create` is editor-only and answers with the email.
    */
   get: (id: string, showAuthor: boolean) => Promise<LibrarySnapshotDetail>;
+  /** One item as the snapshot holds it; 404 for an unknown snapshot, or an asset it does not hold. */
+  item: (id: string, assetId: string) => Promise<SnapshotItemRecord>;
   latest: (languageCode: string, showAuthor: boolean) => Promise<LibrarySnapshotDetail>;
   list: (languageCode: string, limit: number, offset: number, showAuthor: boolean) => Promise<LibrarySnapshotPage>;
   /** The newest snapshot's id, or null (for the library summary). */
@@ -49,7 +53,7 @@ const presentItem = (item: SnapshotItemRecord): SnapshotItem => ({
 });
 
 /** Snapshot rules (spec 019, FR-016 to FR-018): on demand, deduplicated, immutable. */
-export function createSnapshotsService({ repository, languageExists, now = () => new Date() }: SnapshotsServiceDeps): SnapshotsService {
+export function createSnapshotsService({ repository, languageExists, settleAudio = () => Promise.resolve(), now = () => new Date() }: SnapshotsServiceDeps): SnapshotsService {
   const store = repository.snapshots;
 
   const detail = (record: SnapshotRecord, items: SnapshotItemRecord[], showAuthor: boolean): LibrarySnapshotDetail => {
@@ -63,6 +67,7 @@ export function createSnapshotsService({ repository, languageExists, now = () =>
   return {
     create: async (languageCode, createdBy) => {
       if (!(await languageExists(languageCode))) throw unknownLanguage(languageCode);
+      await settleAudio(languageCode);
       const result = await store.create(languageCode, now, createdBy);
       if (result === 'no-language') throw unknownLanguage(languageCode);
       return { snapshot: detail(result.snapshot, result.items, true), created: !result.unchanged };
@@ -72,6 +77,12 @@ export function createSnapshotsService({ repository, languageExists, now = () =>
       const found = await store.get(id);
       if (!found) throw new NotFoundError(`Snapshot "${id}" not found`);
       return detail(found.snapshot, found.items, showAuthor);
+    },
+
+    item: async (id, assetId) => {
+      const found = (await store.get(id))?.items.find((item) => item.assetId === assetId);
+      if (!found) throw new NotFoundError(`Snapshot "${id}" holds no asset "${assetId}"`);
+      return found;
     },
 
     latest: async (languageCode, showAuthor) => {

@@ -66,8 +66,8 @@ export const graphemeAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps
     },
     // Audio belongs to a sound of the grapheme; the image to the grapheme.
     audio: {
-      set: async (ctx, { id }, soundId, file) => {
-        await phonics.setSoundAudio(id, requireSoundId(soundId), file, ctx.publicBase, ctx.user);
+      set: async (ctx, { id }, soundId, file, note) => {
+        await phonics.setSoundAudio(id, requireSoundId(soundId), file, ctx.publicBase, ctx.user, note);
       },
       remove: async (ctx, { id }, soundId) => {
         await phonics.removeSoundAudio(id, requireSoundId(soundId), ctx.user);

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
@@ -33,13 +33,37 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     return folder;
   };
 
+  const snapshotFile = (tag: string): string => path.join(scratch(), 'meta', `${tag.split('_')[0] ?? ''}_snapshot.json`);
+  const writeSnapshot = (tag: string, id: string, prevId: string): void => {
+    writeFileSync(snapshotFile(tag), JSON.stringify({ id, prevId }));
+  };
+
   given(/^a migrations folder with the migrations "(.*)"$/, (list: string) => {
     folder = mkdtempSync(path.join(tmpdir(), 'cl-migrations-'));
     mkdirSync(path.join(folder, 'meta'));
     mkdirSync(path.join(folder, DOWN_FOLDER));
     const entries = list.split(',').map((tag, idx) => ({ idx, version: '7', when: 1_000 + idx, tag: tag.trim(), breakpoints: true }));
     writeFileSync(path.join(folder, 'meta/_journal.json'), JSON.stringify({ version: '7', dialect: 'postgresql', entries }));
-    for (const entry of entries) writeFileSync(path.join(folder, `${entry.tag}.sql`), `CREATE TABLE "${entry.tag}" (id integer);`);
+    for (const [index, entry] of entries.entries()) {
+      writeFileSync(path.join(folder, `${entry.tag}.sql`), `CREATE TABLE "${entry.tag}" (id integer);`);
+      writeSnapshot(entry.tag, `s${String(index)}`, `s${String(index - 1)}`);
+    }
+  });
+
+  given(/^every migration of that folder has a down$/, () => {
+    for (const { tag } of readJournal(scratch())) writeFileSync(path.join(scratch(), DOWN_FOLDER, `${tag}.sql`), 'SELECT 1;');
+  });
+
+  // One step for every change: an outline binds each of its steps once, by its first example.
+  and(/^the (idx|when|previous snapshot|snapshot) of "(.*)" is "(.*)"$/, (what: string, tag: string, value: string) => {
+    if (what === 'snapshot') rmSync(snapshotFile(tag));
+    else if (what === 'previous snapshot') writeSnapshot(tag, 'other', value);
+    else {
+      const file = path.join(scratch(), 'meta/_journal.json');
+      const journal = JSON.parse(readFileSync(file, 'utf8')) as { entries: Record<string, unknown>[] };
+      for (const entry of journal.entries) if (entry['tag'] === tag) entry[what] = Number(value);
+      writeFileSync(file, JSON.stringify(journal));
+    }
   });
 
   and(/^the down of "(.*?)" is "([\s\S]*)"$/, (tag: string, text: string) => {

@@ -133,6 +133,7 @@ export const mediaDraftSchema = z.object({
   soundId: z.string().nullable(),
   contentType: z.string(),
   bytes: z.number(),
+  note: z.string().nullable().describe('What the sender wrote about a recording; null when none.'),
   status: z.enum(['pending', 'superseded', 'discarded', 'accepted']),
   createdAt: z.string(),
   createdBy: z.string(),

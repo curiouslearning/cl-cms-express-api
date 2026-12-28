@@ -9,7 +9,7 @@ import type { MediaWriter } from '../library.media-drafts.service';
 import type { UploadedFile } from '@/shared/http/multipart';
 import type { LibraryAssetDetail, LibraryAssetSummary } from '../library.types';
 import type { ApplyGate } from './library.upsert.gate';
-import type { AssetRegistryWriter, AssetType } from '@/shared/data/asset-registry';
+import type { AssetRegistryWriter, AssetType, SoundAudio } from '@/shared/data/asset-registry';
 import type { UnitHandle, UnitOfWork } from '@/shared/data/unit-of-work';
 import type { SentenceRecord, SyllableRecord, TextAssetRepository, UiTextRecord } from '../library.repository';
 
@@ -39,7 +39,7 @@ export interface PhonicsBatchPort {
   insertWords: (unit: UnitHandle, language: string, items: readonly { text: string; gloss: string | null; tags: readonly string[] }[]) => Promise<string[]>;
   updateWords: (unit: UnitHandle, items: readonly { id: string; text?: string; gloss?: string | null; tags?: readonly string[] }[]) => Promise<void>;
   setWordSegments: (unit: UnitHandle, items: readonly { wordId: string; soundIds: readonly string[] }[]) => Promise<void>;
-  registryFacts: (unit: UnitHandle, ids: readonly string[]) => Promise<{ id: string; languageCode: string; text: string; contentFingerprint: string; audioFingerprint: string | null }[]>;
+  registryFacts: (unit: UnitHandle, ids: readonly string[]) => Promise<{ id: string; languageCode: string; text: string; contentFingerprint: string; audioFingerprint: string | null; soundAudio?: readonly SoundAudio[] }[]>;
 }
 
 /** The text asset repository's batch methods (a syllable or sentence kind). */
@@ -129,9 +129,9 @@ export interface PhonicsToolPort {
    * returns nothing: the tools re-read the asset. `by` is the token's owner: the file is a media draft a person accepts
    * (Git Issue #83), and a token never removes a served file (403).
    */
-  setSoundAudio: (graphemeId: string, soundId: string, file: UploadedFile, base: string, by: MediaWriter) => Promise<unknown>;
+  setSoundAudio: (graphemeId: string, soundId: string, file: UploadedFile, base: string, by: MediaWriter, note?: string | null) => Promise<unknown>;
   removeSoundAudio: (graphemeId: string, soundId: string, by: MediaWriter) => Promise<void>;
-  setWordAudio: (wordId: string, file: UploadedFile, base: string, by: MediaWriter) => Promise<unknown>;
+  setWordAudio: (wordId: string, file: UploadedFile, base: string, by: MediaWriter, note?: string | null) => Promise<unknown>;
   removeWordAudio: (wordId: string, by: MediaWriter) => Promise<void>;
   setGraphemeImage: (graphemeId: string, file: UploadedFile, base: string, by: MediaWriter) => Promise<unknown>;
   removeGraphemeImage: (graphemeId: string, by: MediaWriter) => Promise<void>;
@@ -139,7 +139,7 @@ export interface PhonicsToolPort {
 
 /** The audio uploads of a text asset kind, and the delete that removes the file too. */
 export interface AudioMedia {
-  putAudio: (id: string, file: UploadedFile, by?: MediaWriter) => Promise<unknown>;
+  putAudio: (id: string, file: UploadedFile, by: MediaWriter, note?: string | null) => Promise<unknown>;
   deleteAudio: (id: string, by?: MediaWriter) => Promise<void>;
   deleteAsset: (id: string, by?: MediaWriter) => Promise<unknown>;
 }

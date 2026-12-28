@@ -18,7 +18,7 @@ import {
   type WordRecord,
   type WordSegmentRecord,
 } from '@/features/phonics';
-import type { GameAssetType, DbTx, RegistryEntry } from '@/shared/data/asset-registry';
+import type { GameAssetType, DbTx, RegistryEntry, SoundAudio } from '@/shared/data/asset-registry';
 import type { Database } from './client';
 import { DB_EXIT, DbCommandError } from './exit-codes';
 
@@ -116,7 +116,7 @@ export interface LanguageReport {
  */
 async function entriesOf(tx: DbTx, spec: (typeof TYPES)[number], ids: string[]): Promise<RegistryEntry[]> {
   if (ids.length === 0) return [];
-  const entry = (row: { id: string; languageCode: string; createdAt: Date }, facts: { text: string; contentFingerprint: string; audioFingerprint: string | null }): RegistryEntry =>
+  const entry = (row: { id: string; languageCode: string; createdAt: Date }, facts: { text: string; contentFingerprint: string; audioFingerprint: string | null; soundAudio?: SoundAudio[] }): RegistryEntry =>
     ({ id: row.id, languageCode: row.languageCode, type: spec.type, ...facts, at: row.createdAt });
   const order = <T extends { createdAt: Date; id: string }>(rows: T[]): T[] =>
     rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

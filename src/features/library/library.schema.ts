@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index, integer, pgTable, primaryKey, text, unique, uniqueIndex } from 'drizzle-orm/pg-core';
+import { index, integer, json, pgTable, primaryKey, text, unique, uniqueIndex } from 'drizzle-orm/pg-core';
 import { instant } from '@/shared/db/columns';
 
 // No foreign keys (spec 008). The row's `id` is the id of the asset's own row (graphemes.id, words.id, ...).
@@ -35,7 +35,7 @@ export const syllablesTable = pgTable(
     id: text('id').primaryKey(),
     languageCode: text('language_code').notNull(),
     text: text('text').notNull(),
-    /** Object key `syllables/<id>/audio.<ext>` and the stored content type; both null without audio. */
+    /** Object key of the served version's file (`syllables/<id>/audio/<version id>.<ext>`, #39) and its content type; both null without audio. */
     audioKey: text('audio_key'),
     audioType: text('audio_type'),
     audioFingerprint: text('audio_fingerprint'),
@@ -55,7 +55,7 @@ export const sentencesTable = pgTable(
     languageCode: text('language_code').notNull(),
     text: text('text').notNull(),
     gloss: text('gloss'),
-    /** Object key `sentences/<id>/audio.<ext>` and the stored content type; both null without audio. */
+    /** Object key of the served version's file (`sentences/<id>/audio/<version id>.<ext>`, #39) and its content type; both null without audio. */
     audioKey: text('audio_key'),
     audioType: text('audio_type'),
     audioFingerprint: text('audio_fingerprint'),
@@ -170,6 +170,8 @@ export const libraryMediaDraftsTable = pgTable(
     /** Email of the editor who accepted or discarded it, and when; null otherwise. */
     reviewedBy: text('reviewed_by'),
     reviewedAt: instant('reviewed_at'),
+    /** What the sender wrote about a recording (Git Issue #39); its version takes it over. */
+    note: text('note'),
     /** Insertion order: the newest is the highest. */
     seq: integer('seq').generatedAlwaysAsIdentity().notNull(),
   },
@@ -179,3 +181,56 @@ export const libraryMediaDraftsTable = pgTable(
     index('library_media_drafts_asset_idx').on(table.assetId, table.seq),
   ],
 );
+
+/**
+ * One recording that was served (Git Issue #39): a numbered version of a word's, syllable's or sentence's audio, or of a
+ * grapheme's sound's. Rows and files are never deleted, not even with their asset. The asset's own row says which file is
+ * served, so the previous image, which never reads this table, serves what it served before.
+ */
+export const libraryAudioVersionsTable = pgTable(
+  'library_audio_versions',
+  {
+    id: text('id').primaryKey(),
+    /** The library asset's id (graphemes.id, words.id, syllables.id, sentences.id). */
+    assetId: text('asset_id').notNull(),
+    /** grapheme | word | syllable | sentence. */
+    assetType: text('asset_type').notNull(),
+    /** The grapheme's sound the recording is of; null otherwise. */
+    soundId: text('sound_id'),
+    /** `<asset>:audio` or `<asset>:audio:<sound>`, as a media draft's. */
+    slot: text('slot').notNull(),
+    languageCode: text('language_code').notNull(),
+    /** 1-based per slot; never reused. */
+    version: integer('version').notNull(),
+    /** The version's own file, never overwritten (a recording stored before versions keeps `…/audio.<ext>`). */
+    objectKey: text('object_key').notNull(),
+    contentType: text('content_type').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    /** Null for a file stored before sizes were kept. */
+    bytes: integer('bytes'),
+    note: text('note'),
+    /** When it was uploaded and by whom (email); null for a recording found without a version. */
+    uploadedAt: instant('uploaded_at'),
+    uploadedBy: text('uploaded_by'),
+    /** When the version was recorded. */
+    createdAt: instant('created_at').notNull(),
+  },
+  (table) => [
+    unique('library_audio_versions_slot_version_unique').on(table.slot, table.version),
+    unique('library_audio_versions_slot_fingerprint_unique').on(table.slot, table.fingerprint),
+    index('library_audio_versions_asset_idx').on(table.assetId),
+  ],
+);
+
+/**
+ * What a grapheme's audio fingerprint was made of (Git Issue #39): the recording of each of its sounds. A snapshot keeps
+ * only the fingerprint, a hash that cannot be read back; this leads from it to the versions.
+ */
+export const libraryGraphemeAudioTable = pgTable('library_grapheme_audio', {
+  /** `library_assets.audio_fingerprint` of the grapheme. */
+  fingerprint: text('fingerprint').primaryKey(),
+  graphemeId: text('grapheme_id').notNull(),
+  languageCode: text('language_code').notNull(),
+  /** Its sounds that had a recording, with the recording's fingerprint. */
+  sounds: json('sounds').$type<{ soundId: string; fingerprint: string }[]>().notNull(),
+});

@@ -124,7 +124,7 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
     And I GET "/api/public/words/{{word}}/audio" without credentials
     Then the response status should be 404
     When I PUT a "audio/webm" file to "/api/words/{{word}}/audio"
-    And the stored object "words/{{word}}/audio.webm" disappears
+    And the stored objects under "words/{{word}}/audio/" disappear
     And I GET "/api/public/words/{{word}}/audio" without credentials
     Then the response status should be 404
     And the error code should be "NOT_FOUND"
@@ -303,7 +303,7 @@ Feature: Public phonics audio (spec 011, contract v3 §5)
     Then the response status should be 200
     And the response body should be the uploaded bytes
     And the response header "Content-Type" should be "audio/ogg"
-    And the object store should hold "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio.mp3"
+    And the object store should hold 1 "mp3" file under "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio/"
     When I GET "/api/graphemes/10000000-0000-4000-8000-000000000001"
     Then the response field "sounds.0.hasAudio" should equal true
 

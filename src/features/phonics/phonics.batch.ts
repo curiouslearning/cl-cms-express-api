@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { SoundAudio } from '@/shared/data/asset-registry';
 import type { UnitHandle } from '@/shared/data/unit-of-work';
 import type { GraphemePatch, PhonemePatch, PhonicsRepository, WordPatch } from './phonics.repository';
 
@@ -10,6 +11,8 @@ export interface BatchRegistryFacts {
   text: string;
   contentFingerprint: string;
   audioFingerprint: string | null;
+  /** A grapheme with audio: the recording of each sound that has one (Git Issue #39). */
+  soundAudio?: readonly SoundAudio[];
 }
 
 /**

@@ -11,8 +11,8 @@ export interface AssetTarget {
 
 /** Audio or image files of an asset type: the tools check and unpack the payload; the adapter stores it. */
 export interface AssetMediaAdapter {
-  /** Stores `file` for the asset (for a grapheme's audio, on the sound `soundId`). The file's temp copy is removed by the caller. */
-  set: (ctx: ToolContext, target: AssetTarget, soundId: string | undefined, file: UploadedFile) => Promise<void>;
+  /** Stores `file` for the asset (for a grapheme's audio, on the sound `soundId`), with the sender's `note` about a recording. The file's temp copy is removed by the caller. */
+  set: (ctx: ToolContext, target: AssetTarget, soundId: string | undefined, file: UploadedFile, note?: string | null) => Promise<void>;
   /** Removes the file (a no-op when there is none). */
   remove: (ctx: ToolContext, target: AssetTarget, soundId: string | undefined) => Promise<void>;
 }
