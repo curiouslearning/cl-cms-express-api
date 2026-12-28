@@ -57,6 +57,12 @@ Feature: Numbered recordings: every one that was served is kept (Git Issue #39, 
       | settled before a removal |
       | given a new recording    |
 
+  Scenario: A letter's recordings are listed in the order of its sounds, those of a removed sound last
+    Given the letter "g1" whose sounds "s1, s3, s2" serve the recordings "one, three, two" that nothing recorded
+    When the letter "g1" is given a new recording
+    And the sound "s1" of the letter "g1" is removed
+    Then the versions of the letter should be "s3 1, s2 1, s1 2, s1 1"
+
   Scenario: A snapshot's letter says which sounds' recordings were replaced before versions were kept
     Given the letter "g1" whose sounds "s1, s2, s3" serve the recordings "one, two, three" that nothing recorded
     And a snapshot of the letter "g1" was taken, which kept what its audio is made of

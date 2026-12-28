@@ -3162,8 +3162,8 @@ paths:
       operationId: listLibraryAudioVersions
       summary: "#39: every recording an asset has served, newest first"
       description: >-
-        The numbered recordings of a word, syllable or sentence, or of each sound of a grapheme (by sound, then newest
-        first); empty for an asset with none or of another type. Replacing or removing a recording, or deleting the asset,
+        The numbered recordings of a word, syllable or sentence, or of each sound of a grapheme (in the order of its
+        sounds, those of removed sounds last, then newest first); empty for an asset with none or of another type. Replacing or removing a recording, or deleting the asset,
         keeps its versions, so a deleted asset's id answers them too, none `current`. 404 for an id the library never had.
       x-roles: [admin, user, contributor]
       responses:

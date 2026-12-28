@@ -138,6 +138,12 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       else await writeSoundInPlace(name, soundId);
     }
   });
+  when(/^the sound "([^"]*)" of the letter "g1" is removed$/, (soundId: string) => {
+    sounds.delete(soundId);
+  });
+  then(/^the versions of the letter should be "([^"]*)"$/, async (expected: string) => {
+    expect((await service.list('g1', true)).map((version) => `${version.soundId ?? '-'} ${String(version.version)}`).join(', ')).toBe(expected);
+  });
   given(/^the sounds "([^"]*)" of the letter "g1" were recorded over before versions were kept$/, async (ids: string) => {
     for (const soundId of ids.split(', ')) await writeSoundInPlace('over', soundId);
   });

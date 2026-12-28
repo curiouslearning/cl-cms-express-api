@@ -91,7 +91,7 @@ export interface AudioVersionsService {
   record: (unit: UnitHandle, slot: AudioSlot, stored: { key: string; contentType: string; fingerprint: string; bytes: number }, origin: AudioOrigin, id?: string) => Promise<void>;
   /** A person's upload: stores the checked file under `<dir>/audio/<version id>`, serves it and records it, in one unit. */
   upload: (slot: AudioSlot & { dir: string }, file: UploadedFile, type: MediaType, by: { email: string }, note?: string | null) => Promise<void>;
-  /** An asset's versions, by sound and newest first; a deleted asset's too. 404 for an id the library never had. */
+  /** An asset's versions, in the order of a grapheme's sounds (removed ones last) and newest first; a deleted asset's too. 404 for an id the library never had. */
   list: (assetId: string, showUploader: boolean) => Promise<AudioVersion[]>;
   /**
    * The versions a snapshot's item pointed at: one, or one per sound of a grapheme that had a recording; none for an item
@@ -176,7 +176,10 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
 
   const listed = async (assetType: string, assetId: string, showUploader: boolean, wanted: (row: AudioVersionRecord) => boolean): Promise<AudioVersion[]> => {
     const audio = await servedBy(assetType, assetId);
-    return (await settled(assetType, assetId, audio)).filter(wanted).map((row) => ({
+    const order = ((await targetOf(assetType)?.sounds?.(assetId)) ?? []).map((sound) => sound.soundId);
+    const place = (soundId: string | null): number => (order.includes(soundId ?? '') ? order.indexOf(soundId ?? '') : order.length);
+    const rows = (await settled(assetType, assetId, audio)).filter(wanted);
+    return rows.sort((a, b) => place(a.soundId) - place(b.soundId)).map((row) => ({
       id: row.id,
       assetId: row.assetId,
       assetType: row.assetType as MediaDraftAssetType,
