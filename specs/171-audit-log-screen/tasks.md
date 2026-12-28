@@ -22,3 +22,13 @@ then implements. One commit per task (constitution VIII), fast mode.
 - [X] T004 DEVSPEC: 40.1, 40.2; fragment `171-devspec.md`.
 - [X] T005 PRD: R-54 and its traceability row; fragment `171-prd.md`.
 - [X] T006 TESTSPEC: section 47; fragment `171-testspec.md`.
+
+## Phase 4: Review findings
+
+- [ ] T007 The check that no mount or tool prefix belongs to two kinds compares every pair: a longer prefix listed
+  before the shorter one it starts with was missed. Scenario: the coverage feature, with a longer-first sample.
+- [ ] T008 A repository scenario for a person, a kind of record and a page of one together, with the total of all matches
+  (mock and Postgres).
+- [ ] T009 `docs/deploy.md`: the lost-entry line means the entry could not be confirmed as stored (its `id` is looked for
+  first), and says nothing about the action's outcome: failed and refused actions are entries too.
+- [ ] T010 TESTSPEC: section 47 (T007, T008); fragment `171-testspec.md`.
