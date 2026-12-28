@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import type { AssetRegistryWriter, SoundAudio } from '@/shared/data/asset-registry';
-import { fileFingerprint, graphemeAudioFingerprint } from '@/shared/data/fingerprint';
+import { fileFingerprint, graphemeAudioFingerprint, legacyFileFingerprint } from '@/shared/data/fingerprint';
 import { asMockUnit, BatchError, createMockUnitOfWork, type UnitHandle } from '@/shared/data/unit-of-work';
 import type { AppError } from '@/shared/http/errors';
 import type { UploadedFile } from '@/shared/http/multipart';
@@ -29,6 +30,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let draft: { createdBy: string; createdAt: Date; note: string } | undefined;
   let registryFails: boolean;
   let commitInDoubt: boolean;
+  let md5: boolean;
   let refused: unknown;
   let dir: string;
   let n = 0;
@@ -78,7 +80,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   };
 
   given(/^an audio versions service with the word "(.*)" serving nothing$/, (id: string) => {
-    objects = createMemoryObjectStore();
+    const store = createMemoryObjectStore();
+    md5 = false;
+    objects = {
+      ...store,
+      putFile: async (key, path, contentType) => {
+        const put = await store.putFile(key, path, contentType);
+        return md5 ? { ...put, checksum: `md5:${createHash('md5').update(readFileSync(path)).digest('hex')}` } : put;
+      },
+    };
     words = new Map([[id, null]]);
     sounds = new Map();
     kept = new Map();
@@ -118,6 +128,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   };
   given(/^the word "(.*)" serves the recording "(.*)" that nothing recorded$/, (id: string, name: string) => writeInPlace(name, id));
   given(/^the previous image writes the recording "(.*)" in the same file of the word "(.*)"$/, writeInPlace);
+  given(/^the store reports (sha256|md5) checksums$/, (kind: string) => {
+    md5 = kind === 'md5';
+  });
+  given(/^the word "(.*)" serves the recording "(.*)" from before fingerprints$/, async (id: string, name: string) => {
+    await writeInPlace(name, id);
+    const served = words.get(id);
+    if (served) words.set(id, { ...served, fingerprint: legacyFileFingerprint(served.key, served.contentType, new Date('2026-01-05T00:00:00.000Z')) });
+  });
   const writeSoundInPlace = async (name: string, soundId: string): Promise<void> => {
     const key = `graphemes/g1/sounds/${soundId}/audio.mp3`;
     const { size, checksum } = await objects.putFile(key, upload(name).path, MP3.contentType);
@@ -231,6 +249,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     if (!found) throw new Error(`No version ${version} of ${id}`);
     return found;
   };
+  when(/^the bytes of the file of version (\d+) of "(.*)" are changed in the store$/, async (version: string, id: string) => {
+    const { id: versionId } = await versionOf(id, version);
+    await objects.putBytes(`words/${id}/audio/${versionId}.mp3`, bytesOf('changed'), MP3.contentType);
+  });
   then(/^the file of version (\d+) of "(.*)" should be refused with (\d+)$/, async (version: string, id: string, status: string) => {
     const { id: versionId } = await versionOf(id, version);
     await attempt(() => service.file(versionId));

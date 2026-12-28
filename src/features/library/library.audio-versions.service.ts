@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { AssetRegistryWriter, SoundAudio } from '@/shared/data/asset-registry';
 import { fileFingerprint, graphemeAudioFingerprint } from '@/shared/data/fingerprint';
 import { BatchError, type UnitHandle, type UnitOfWork } from '@/shared/data/unit-of-work';
@@ -98,9 +98,12 @@ export interface AudioVersionsService {
    * without audio. `notKept`: the sounds whose recording was replaced before versions were kept; 404 when all were.
    */
   ofSnapshotItem: (item: { assetId: string; assetType: string; audioFingerprint: string | null }, showUploader: boolean) => Promise<SnapshotAudioVersions>;
-  /** A version's bytes; 404 when they are gone or a later recording took their place in the store. */
+  /** A version's bytes, never another recording's: 404 when they are gone or the file holds other ones. */
   file: (id: string) => Promise<StoredObject>;
 }
+
+/** The checksum kinds an object store driver reports (`PutResult`), so a fingerprint made on either is recognised. */
+const CHECKSUMS = ['sha256', 'md5'] as const;
 
 export function createAudioVersionsService({ repository, objects, unitOfWork, registry, targets, findAsset, soundAudioOf, acceptedDraft, now = () => new Date(), generateId = randomUUID }: AudioVersionsServiceDeps): AudioVersionsService {
   const targetOf = (assetType: string): MediaDraftWriteTarget | undefined => (targets as Partial<Record<string, MediaDraftWriteTarget>>)[assetType];
@@ -245,16 +248,21 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
     file: async (id) => {
       const row = await repository.find(id);
       if (!row) throw new NotFoundError(`Audio version "${id}" not found`);
-      // The previous image writes a new recording over the old one's file. The bytes there are the ones the slot serves,
-      // which may be an earlier version again; when it serves another file, those of the last version that used this one.
-      const audio = await servedBy(row.assetType, row.assetId);
-      const versions = await settled(row.assetType, row.assetId, audio);
-      const now = audio.find((one) => one.soundId === row.soundId && one.key === row.objectKey);
-      const overwritten = now
-        ? now.fingerprint !== row.fingerprint
-        : versions.some((other) => other.slot === row.slot && other.version > row.version && other.objectKey === row.objectKey);
-      const object = overwritten ? undefined : await objects.get(row.objectKey);
-      if (!object) throw new NotFoundError("This version's file is no longer in the store");
+      const versions = await settled(row.assetType, row.assetId, await servedBy(row.assetType, row.assetId));
+      const object = await objects.get(row.objectKey);
+      const gone = () => new NotFoundError("This version's file is no longer in the store");
+      if (!object) throw gone();
+      // The previous image writes a new recording over the old one's file, so several versions can name one: the bytes say
+      // whose they are.
+      const checksums = CHECKSUMS.map((kind) => `${kind}:${createHash(kind).update(object.bytes).digest('hex')}`);
+      const holds = ({ objectKey: key, contentType, fingerprint }: AudioVersionRecord): boolean =>
+        checksums.some((checksum) => fileFingerprint('audio', { key, contentType, size: object.bytes.byteLength, checksum }) === fingerprint);
+      // A recording from before fingerprints has one without a checksum (`legacyFileFingerprint`), which no bytes can
+      // match: the file is its own while the bytes are no other version's and none was written there after it. An upload
+      // always has a checksum.
+      const keptWithoutChecksum = (): boolean =>
+        row.uploadedAt === null && !versions.some((other) => other.objectKey === row.objectKey && (other.version > row.version || holds(other)));
+      if (!holds(row) && !keptWithoutChecksum()) throw gone();
       return { bytes: object.bytes, contentType: row.contentType };
     },
   };

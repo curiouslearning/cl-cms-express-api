@@ -130,8 +130,9 @@ Feature: Numbered recordings: every one that was served is kept (Git Issue #39, 
     Then the file of version 1 of "w1" should be refused with 404
     And the file of version 2 of "w1" should be the recording "over"
 
-  Scenario: The previous image writes A, B and A again in one file: A is served again, so the file is A's
-    Given the word "w1" serves the recording "A" that nothing recorded
+  Scenario Outline: The previous image writes A, B and A again in one file: the file is A's, also after the next upload (<checksum>)
+    Given the store reports <checksum> checksums
+    And the word "w1" serves the recording "A" that nothing recorded
     And the versions of "w1" are listed
     And the previous image writes the recording "B" in the same file of the word "w1"
     And the versions of "w1" are listed
@@ -139,3 +140,25 @@ Feature: Numbered recordings: every one that was served is kept (Git Issue #39, 
     Then the current version of "w1" should be 1 of 2
     And the file of version 1 of "w1" should be the recording "A"
     And the file of version 2 of "w1" should be refused with 404
+    When "ed@example.org" uploads the recording "C" to the word "w1"
+    Then the current version of "w1" should be 3 of 3
+    And the file of version 1 of "w1" should be the recording "A"
+    And the file of version 2 of "w1" should be refused with 404
+    And the file of version 3 of "w1" should be the recording "C"
+
+    Examples:
+      | checksum |
+      | sha256   |
+      | md5      |
+
+  Scenario: A recording from before fingerprints is answered until the previous image writes over its file
+    Given the word "w1" serves the recording "old" from before fingerprints
+    Then the file of version 1 of "w1" should be the recording "old"
+    When the previous image writes the recording "over" in the same file of the word "w1"
+    Then the file of version 1 of "w1" should be refused with 404
+    And the file of version 2 of "w1" should be the recording "over"
+
+  Scenario: An uploaded recording whose file holds other bytes is a 404
+    Given "ed@example.org" uploads the recording "one" to the word "w1"
+    When the bytes of the file of version 1 of "w1" are changed in the store
+    Then the file of version 1 of "w1" should be refused with 404
