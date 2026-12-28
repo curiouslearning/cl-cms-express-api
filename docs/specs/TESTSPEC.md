@@ -682,7 +682,9 @@ first string an error's constructor or the error handler's `envelope` gets) and 
 an outline checks that the search finds a code in any quotes, after a status number or variable, over several lines and
 in the handler's `envelope`, and finds nothing where no code is written. Every key of the document must be an OpenAPI or
 JSON Schema keyword (Git Issue #172): a description cut at an unquoted comma leaves a stray key; an outline checks that
-the search finds one, and leaves quoted texts, our own names and example data alone.
+the search finds one, and leaves quoted texts, our own names and example data alone. A key without a value is found too
+(a stray key that is itself a keyword, or sits among our own names), and a description or summary cut at an unquoted
+` #` or with a bracket or backtick left open (Git Issue #171), each with rows for what it finds and what it leaves alone.
 
 U+0000 (Git Issue #149): `nul.service.feature` proves the rule once, on the helper: it finds the character in strings
 and keys at any depth, names each place relative to the value (at most 20, in document order), lets other control
