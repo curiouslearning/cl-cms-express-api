@@ -2757,6 +2757,11 @@ paths:
                   description: >-
                     The languages a reviewer covers (Git Issue #61); omitted keeps them, and a change to a staff role clears them. 400 for a staff
                     role with any, or a language the CMS does not have.
+                expectedRole:
+                  allOf: [{ $ref: '#/components/schemas/Role' }]
+                  description: >-
+                    The user's role as the admin saw it (Git Issue #61). Not stored. 409, and nothing changed, when it is
+                    another now. Send it with a role change.
       responses:
         '200':
           description: The updated user.
@@ -2768,7 +2773,9 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Someone else changed the user's role at the same moment (Git Issue 61); read the user again and retry.
+          description: >-
+            Nothing was changed (Git Issue #61): the user's role is not `expectedRole` or was changed at the same moment, or
+            the caller was just demoted or removed as an admin. Read the users again and retry.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -2791,6 +2798,12 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: >-
+            Nothing was changed (Git Issue #61): the caller was just demoted or removed as an admin. Read the users again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   # ── Phonics (spec 009) ─────────────────────────────────────────────────────
   /api/phonemes:

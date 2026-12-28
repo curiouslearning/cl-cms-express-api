@@ -40,6 +40,8 @@ export const updateUserSchema = z
     note: optionalNote,
     autoAddManifest: manifestRef,
     reviewLanguages,
+    /** The user's role as the admin saw it (Git Issue #61): the change is refused once it is another. */
+    expectedRole: z.enum(ROLES),
   })
   .partial()
   .strict();

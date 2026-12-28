@@ -117,6 +117,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     error = await captureError(() => service.update(email, updateUserSchema.parse({ ...(role === undefined ? {} : { role }), ...parsedLanguages(json) }), ADMIN));
   });
 
+  when(/^the admin, who saw "([^"]*)" as an? "([^"]*)", changes them to "([^"]*)"$/, async (email: string, expectedRole: string, role: string) => {
+    error = await captureError(() => service.update(email, updateUserSchema.parse({ role, expectedRole }), ADMIN));
+  });
+
   given(/^the stored review languages of the staff member "(.*)" are (\[.*\])$/, async (email: string, json: string) => {
     await repository.update(email, { reviewLanguages: JSON.parse(json) as string[] });
   });

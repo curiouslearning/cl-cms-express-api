@@ -67,7 +67,7 @@ then implements. One commit per task, fast mode.
   Scenarios: `language-references.repository.feature` (mock and Postgres).
 - [X] T026 L3 Two admins demoting or removing each other leave one: `update` and `deactivate` check the active admins in
   the write's transaction, else 409. Scenarios: `users.repository.feature`, `users.service.feature`.
-- [ ] T027 L4 `PATCH /api/users/{email}` takes `expectedRole`, the role the admin's page showed; 409 when it is another.
+- [X] T027 L4 `PATCH /api/users/{email}` takes `expectedRole`, the role the admin's page showed; 409 when it is another.
   Scenarios: `users.service.feature`, `users.api.feature`.
 - [ ] T028 L5 While reviewer accounts are switched off, some of a reviewer's languages can be taken away.
   Scenario: `users.service.feature`.

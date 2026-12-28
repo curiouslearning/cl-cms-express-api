@@ -122,6 +122,9 @@ export function createUsersService({
     return row;
   };
 
+  const roleChanged = (email: string): ConflictError =>
+    new ConflictError(`The role of ${email} was changed by someone else; reload and try again`);
+
   const requireUser = async (email: string): Promise<UserRecord> => {
     const row = await repository.findByEmail(email);
     if (!row || !isActive(row)) throw new NotFoundError(`User ${email} not found`);
@@ -172,6 +175,7 @@ export function createUsersService({
       if (email === by.email && input.role !== undefined && input.role !== 'admin') {
         throw new BadRequestError('You cannot change your own admin role');
       }
+      if (input.expectedRole !== undefined && input.expectedRole !== current.role) throw roleChanged(email);
       // A reviewer role, or another language for a reviewer; taking either away is always allowed.
       const grants = input.role === undefined ? isReviewer(current.role) && (input.reviewLanguages ?? []).length > 0 : isReviewer(input.role);
       if (grants) assertReviewersEnabled();
@@ -193,14 +197,13 @@ export function createUsersService({
       const becomes = isReviewer(input.role ?? current.role);
       // Back to staff: what a failed clean-up left would work again, so it goes first, and a failure stops the change.
       if (wasReviewer && !becomes) await deleteTokens(email);
+      const onRole = patch.role !== undefined || patch.reviewLanguages !== undefined || input.expectedRole !== undefined;
       const row = assertLanguagesStayed(
-        assertAdminsStayed(
-          await repository.update(email, patch, patch.role !== undefined || patch.reviewLanguages !== undefined ? current.role : undefined, by.id),
-        ),
+        assertAdminsStayed(await repository.update(email, patch, onRole ? current.role : undefined, by.id)),
       );
       if (!row) {
         await requireUser(email);
-        throw new ConflictError(`The role of ${email} was changed by someone else at the same moment; reload and try again`);
+        throw roleChanged(email);
       }
       if (!wasReviewer && becomes) {
         await deleteTokens(email).catch((error: unknown) => {

@@ -122,6 +122,14 @@ Feature: Users service
     Then it should fail as a conflict
     And the review languages stored for "r@example.org" should be null
 
+  Scenario: A change made on a page that still showed another role is a conflict (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    When the admin, who saw "r@example.org" as a "contributor", changes them to "user"
+    Then it should fail with "The role of r@example.org was changed by someone else; reload and try again"
+    And the stored role of "r@example.org" should be "asset-reviewer"
+    When the admin, who saw "r@example.org" as an "asset-reviewer", changes them to "user"
+    Then the role of "r@example.org" should be "user"
+
   Scenario: A change of a user removed at the same moment is not found (Git Issue #61)
     Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
     And another admin removes "r@example.org" right after the next read

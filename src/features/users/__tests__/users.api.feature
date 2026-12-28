@@ -83,6 +83,26 @@ Feature: Users API
       { "role": "user", "autoAddManifest": "a0000000-0000-4000-8000-000000000002", "status": "active", "deactivatedAt": null }
       """
 
+  Scenario: A role change says which role the admin saw, and is refused once it is another (Git Issue #61)
+    Given I am signed in as an admin
+    When I PATCH "/api/users/contributor@curiouslearning.org" with:
+      """
+      { "role": "admin", "expectedRole": "user" }
+      """
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
+    When I PATCH "/api/users/contributor@curiouslearning.org" with:
+      """
+      { "role": "user", "expectedRole": "contributor" }
+      """
+    Then the response status should be 200
+    And the response field "role" should equal "user"
+    When I PATCH "/api/users/contributor@curiouslearning.org" with:
+      """
+      { "note": "x", "expectedRole": "owner" }
+      """
+    Then the response status should be 400
+
   Scenario: Admins cannot demote themselves
     Given I am signed in as an admin
     When I PATCH "/api/users/admin@curiouslearning.org" with:
