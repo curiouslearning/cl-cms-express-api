@@ -1,0 +1,1 @@
+- George Dzavashvili — Reviewer roles (Git Issue #61, `specs/061-reviewer-roles`): sections 6.2 to 6.4 (mounts closed to reviewers by default, their roles, the one place they are let in), 8.2 and 10 (`review_languages`), 11 (no token), 33 (migration 0045 and the rollback rule), and new section 41 for `/api/review`.
