@@ -601,8 +601,8 @@ an existing key throws `ObjectExistsError`.
 | `zips/<engine>-[<book>-]<core\|book-<slug>\|lang-<code>>-v<N>-<last 8 of id>.zip` | Uploaded ZIP | `content-items` |
 | `icons/<engine>__<book or _>__<lang>-v<N>-<last 8 of id>.png` | Language pack icon | `content-items` |
 | `graphemes/<graphemeId>/image.<png\|jpg\|webp>` | Letter picture | `phonics` |
-| `graphemes/<graphemeId>/sounds/<soundId>/audio/<id>.<ext>`, `words/<id>/audio/<id>.<ext>`, `syllables/<id>/audio/<id>.<ext>`, `sentences/<id>/audio/<id>.<ext>` | One recording each, never overwritten or deleted (14.2, Git Issue #39) | `library` |
-| `…/audio.<ext>` under the same folders | Recordings from before versions, and the Feed The Monster seed's | `phonics` seed; before #39, uploads |
+| `graphemes/<graphemeId>/sounds/<soundId>/audio/<id>.<ext>`, `words/<id>/audio/<id>.<ext>`, `syllables/<id>/audio/<id>.<ext>`, `sentences/<id>/audio/<id>.<ext>` | One recording each, never overwritten or deleted; an upload's `<id>` is its version's (14.2, Git Issue #39) | `library`; `phonics` seed |
+| `…/audio.<ext>` under the same folders | Recordings from before versions | Uploads and the Feed The Monster seed before Git Issue #39 |
 | `graphemes/<id>/drafts/<draftId>.<ext>`, `words/…`, `syllables/…`, `sentences/…` | Media drafts' files; an accepted recording's file stays here as its version's | `library` |
 | `ui-texts/<id>/audio.<ext>` | UI text recordings, replaced in place | `library` |
 | `health/probe` | Only read (`exists`) by readiness | `health` |
@@ -783,7 +783,8 @@ Folder `src/features/languages`, plus `src/workflows/seed-language-from-template
   No self moves; `retired` to `draft` is refused. The write is a compare-and-set retried up to 3 times.
 - Retired languages keep all content. Edits to retired languages are allowed.
 - Delete is refused (409) when the language has language packs (counts by channel given), graphemes, phonemes or
-  words, gameplay documents, or syllables, sentences, UI text or snapshots. The Postgres delete locks the row, re-checks
+  words, gameplay documents, or syllables, sentences, UI text or snapshots, or recordings, which are kept after their item
+  is deleted ("This language has recordings that are kept; it cannot be deleted; retire it instead", Git Issue #39). The Postgres delete locks the row, re-checks
   references and deletes dependents (overrides, the language's manifests and their games, and similar) in one
   transaction. Creating a language makes its empty language manifest (port `onCreated`, section 39.4) before the
   rebuild is asked.
@@ -792,7 +793,8 @@ Folder `src/features/languages`, plus `src/workflows/seed-language-from-template
   and sentences (gloss = text), skipping texts the target already has, so a second run creates nothing. Graphemes,
   phonemes and syllables are not copied. A missing template language returns zeros.
 - Every write except seeding calls `onChange` (old model rebuild); an update with nothing to change writes nothing.
-- Ports: `repository`, `listLangContent`, `countPhonics`, `countAppContents`, `countLibrary`, `liveCounts`,
+- Ports: `repository`, `listLangContent`, `countPhonics`, `countAppContents`, `countLibrary`,
+  `countRecordings` (the library's, wired in `src/app.ts`), `liveCounts`,
   `seedFromTemplate`, `onChange`, `now`. `lockLanguageForShare` is exported so other features can insert rows that
   refer to a language under a `FOR SHARE` lock.
 - MCP tools: section 28.5.
@@ -873,7 +875,8 @@ All list routes need `?language=`. "Editor" routes refuse contributors with 403.
   a phoneme's is `linked` when any sound using it has audio; a word's pronunciation is its segments' IPA (or label)
   joined by spaces.
 - Seeds: base fixtures are English letters `a` to `z` with one phoneme and sound each. `db:seed:ftm` adds Feed The
-  Monster English content from `FTM_SOURCE_DIR` (deterministic ids, adds only what is missing).
+  Monster English content from `FTM_SOURCE_DIR` (deterministic ids, adds only what is missing, each recording in a file
+  of its own).
 - Ports: `languageExists`, `references.usages` (apps). Postgres options: `countReferences`, `registry`, `lockLanguage`.
   Exported for other features: `projectReferences` (resolves gameplay references), `lockReferenceTargets`,
   `countForLanguage`, `librarySource`, `templateWords`, `services.batch` (bulk import writer).
@@ -894,9 +897,9 @@ UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (publ
 | GET | `/api/library/media-drafts/:draftId/file` | any signed-in | 200 bytes, `Cache-Control: private, no-cache` | 400; 404 unknown or not pending |
 | POST | `/api/library/media-drafts/:draftId/accept` | editor, session only | 200 `MediaDraft` (`accepted`) | 400; 403 bearer; 404 unknown draft or asset gone; 409 not pending or file gone |
 | POST | `/api/library/media-drafts/:draftId/discard` | editor, session only | 200 `MediaDraft` (`discarded`) | 400; 403 bearer; 404; 409 not pending |
-| GET | `/api/library/assets/:id/audio-versions` | any | 200 `AudioVersion[]`, by sound then newest first; a deleted asset's too | 400; 404 an id the library never had |
+| GET | `/api/library/assets/:id/audio-versions` | any | 200 `AudioVersion[]`, a letter's in its sounds' order (removed sounds last), newest first; a deleted asset's too | 400; 404 an id the library never had |
 | GET | `/api/library/audio-versions/:versionId/file` | any signed-in | 200 bytes, `Cache-Control: private, no-cache` | 400; 404 unknown, or its file is gone or was written over |
-| GET | `/api/library/snapshots/:id/assets/:assetId/audio-versions` | any | 200 `AudioVersion[]` the snapshot pointed at; `[]` for an item without audio | 400; 404 unknown snapshot, an asset it does not hold, a recording that was not kept |
+| GET | `/api/library/snapshots/:id/assets/:assetId/audio-versions` | any | 200 `{ versions, notKept }`: what the snapshot pointed at, and the sounds whose recording was not kept; both empty for an item without audio | 400; 404 unknown snapshot, an asset it does not hold, none of its recordings was kept |
 | GET | `/api/library/assets/:id/usages` | any | 200 | 404 unknown or retired |
 | POST | `/api/library/snapshots` `{languageCode}` | editor | 201 with `Location` when new; 200 with `unchanged: true` otherwise | 400 unknown language |
 | GET | `/api/library/snapshots?language&limit&offset` | any | 200 page, newest first | none |
@@ -997,21 +1000,31 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   version: a person's upload, and a person's accept of a token's draft (uploaded by the token's owner when the draft was
   sent, with the draft's note). No write overwrites or deletes a version's file or row: not a replace, a removal, the
   sound's or the asset's delete, nor an accept. The same file uploaded twice is two versions, with two fingerprints, so
-  the next snapshot is a new one. If the unit fails, the new file is removed and nothing is recorded.
+  the next snapshot is a new one. If the unit is refused, the new file is removed and
+  nothing is recorded. After any other failure the unit may have been committed though its answer was lost, so the file is
+  removed only when a read shows that neither a version nor the served row holds its key; when that cannot be read it stays.
   - The asset's own columns still say which recording is served, so every read, public URL and projection is unchanged;
-    `current` is true for the version whose fingerprint the asset (or the sound) serves.
+    `current` is true for the version whose key and fingerprint the asset (or the sound) serves.
   - A served recording without a version (written by the previous image or the Feed The Monster seed) is recorded first,
     with uploader and time unknown (null), when its versions are listed, it is replaced or removed, or its asset is
-    deleted. The migration does it for every recording it finds (33).
-  - The previous image writes in place. A version whose file a later one took over (same key), or whose file is gone,
-    answers 404 on its file route, never other bytes.
+    deleted. Where an accepted draft names its file, that draft's sender, time and note are the version's. For a letter,
+    what its audio fingerprint is made of is kept in the same unit, and taking a snapshot first does this for every live
+    letter with audio that has no such set, so a snapshot leads to what it holds. The migration does it for every
+    recording it finds (33).
+  - The previous image writes in place, so several versions can name one key. The file is the served version's, or the
+    newest one's when none of them is served; the others, and a version whose file is gone, answer 404 on their file
+    route, never other bytes.
   - `uploadedBy` is shown to editors only, null to others, as a snapshot's `createdBy` is on REST.
   - **From a snapshot**: a word's, syllable's or sentence's item leads to the version with its `audio_fingerprint`. A
     letter's fingerprint is a hash over its sounds', so the registry writer keeps what each was made of in
     `library_grapheme_audio` in the write that stores it (`soundAudio` of the registry facts; `soundAudioOf` reads it).
-    A recording replaced before versions were kept is a 404, "was not kept".
+    The sounds whose recording was replaced before versions were kept are named in `notKept`; with none kept it is a 404,
+    "was not kept".
   - Each version has an id of its own, for a review state per version (F20, Git Issue #40). UI text recordings and letter
-    pictures have no versions. No route makes an old version current again: download it and upload it.
+    pictures have no versions, and a `note` that is not blank on a UI text's recording is a 400. No route makes an old version current again: download it and upload it.
+  - **A language with recordings cannot be deleted** (12): recordings outlive their item, so `countRecordings` counts the
+    language's versions and sound sets. Recording a version locks the language row `FOR SHARE`, as every write that adds
+    a row to a language does, so a delete and an upload at once never leave a recording without its language.
 - **Bulk import** (`library_upsert_assets`, MCP only, R-15): see section 28.5. One type per call, 1 to 500 items. A dry
   run (default) returns `{ created, changed, unchanged, conflicts, planHash }` and takes no locks. Apply needs
   `dryRun: false` and `expectedPlanHash`; it waits for the process gate (`MCP_UPSERT_CONCURRENCY` slots, FIFO, 15 s,
@@ -1911,11 +1924,11 @@ tools), language-apps, game-manifests, content-items, developer-spec, revisions.
 | `library_create_snapshot` | library | edit | Takes a snapshot, or reports unchanged |
 | `library_create_asset` | library | edit | Creates a phoneme, grapheme, word, syllable, sentence or UI text (a translation is a draft) |
 | `library_update_asset` | library | edit | Changes an asset's fields (id and key fixed) |
-| `library_delete_asset` | library | edit | Deletes an unreferenced asset and its files (destructive) |
+| `library_delete_asset` | library | edit | Deletes an unreferenced asset with its picture (destructive); its recordings are kept (Git Issue #39) |
 | `library_add_grapheme_sound` | library | edit | Adds a phoneme sound to a letter |
 | `library_update_grapheme_sound` | library | edit | Changes a sound's phoneme or order |
-| `library_remove_grapheme_sound` | library | edit | Removes a sound and its audio (destructive) |
-| `library_set_audio` | library | edit | Sets audio from base64 (word, syllable, sentence, UI text, or a letter's sound); except UI text, a media draft a person accepts (Git Issue #83); optional `note` (Git Issue #39) |
+| `library_remove_grapheme_sound` | library | edit | Removes a sound (destructive); its recordings are kept (Git Issue #39); FORBIDDEN on a sound whose recording the apps are served |
+| `library_set_audio` | library | edit | Sets audio from base64 (word, syllable, sentence, UI text, or a letter's sound); except UI text, a media draft a person accepts (Git Issue #83); optional `note` (Git Issue #39), a VALIDATION error for a UI text, whose recording keeps none |
 | `library_remove_audio` | library | edit | Removes audio (destructive, idempotent); FORBIDDEN on audio the apps are served |
 | `library_set_image` | library | edit | Sets a letter picture from base64, as a media draft a person accepts (Git Issue #83) |
 | `library_remove_image` | library | edit | Removes a letter picture (destructive); FORBIDDEN on a picture the apps are served |
@@ -2189,7 +2202,7 @@ pass a trial into throwaway databases and buckets and that review accepts them.
   and `game_manifest_entries` (through their manifest) move last, after the content items they pin and the overrides
   (Git Issue #121); on the target the start-up step finds each copied language's manifest and makes none. The requirement lists (`engine_requirement_versions`, `requirement_activations`) move after the engines
   and books with no language and no files; their copied `seq` keeps the active version (Git Issue #105). `library_audio_versions`, with every version's file, and
-  `library_grapheme_audio` move after the snapshots (Git Issue #39), so a moved snapshot still leads to its recordings. A test fails
+  `library_grapheme_audio` move after the snapshots (Git Issue #39), so a moved snapshot still leads to its recordings; the export leaves behind and reports (`skipped:`) their rows of a language that no longer exists, and an earlier recording's missing file is a warning of the export and the verify, while a served file's is refused. A test fails
   when a schema table is in neither list.
 - **Files**: uploads-store keys of moved rows; per moved content item `static/packs/<id>/` and
   `static/icons/<id>.png` in the content store. Never `static/v2/`.
