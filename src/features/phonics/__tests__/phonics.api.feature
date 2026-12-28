@@ -837,7 +837,7 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
       """
       { "id": "30000000-0000-4000-8000-000000000001", "graphemeId": "10000000-0000-4000-8000-000000000001", "phoneme": { "id": "20000000-0000-4000-8000-000000000001", "label": "a", "ipa": null }, "hasAudio": true, "publicAudioUrl": "https://cms-api.example.org/api/public/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio", "sortOrder": 0 }
       """
-    And the object store should hold "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio.mp3"
+    And the object store should hold 1 "mp3" file under "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio/"
     When I GET the file "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio?v=x-1"
     Then the response status should be 200
     And the response header "Content-Type" should be "audio/mpeg"
@@ -847,7 +847,7 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     Then the response field "sounds.0.hasAudio" should equal true
     When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
     Then the response status should be 204
-    And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio.mp3"
+    And the object store should hold 1 "mp3" file under "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio/"
     When I GET "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
     Then the response status should be 404
 
@@ -855,7 +855,7 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     Given I am signed in as an editor
     When I PUT a "<type>" file to "/api/graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002/audio"
     Then the response status should be 200
-    And the object store should hold "graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002/audio.<ext>"
+    And the object store should hold 1 "<ext>" file under "graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002/audio/"
     When I GET the file "/api/graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002/audio"
     Then the response header "Content-Type" should be "<stored>"
 
@@ -906,13 +906,13 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     When I GET "/api/graphemes/10000000-0000-4000-8000-000000000001"
     Then the response field "hasImage" should equal false
 
-  Scenario: Replacing an MP3 with a WAV deletes the MP3
+  Scenario: Replacing an MP3 with a WAV keeps the MP3 (Git Issue #39)
     Given I am signed in as an editor
     When I PUT a "audio/mpeg" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
     And I PUT a "audio/x-wav" file to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
     Then the response status should be 200
-    And the object store should hold "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio.wav"
-    And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio.mp3"
+    And the object store should hold 1 "wav" file under "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio/"
+    And the object store should hold 1 "mp3" file under "graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio/"
 
   Scenario: Uploading a file keeps its size with the key, and removing it clears the size (CLT-130)
     Given I am signed in as an editor
@@ -948,8 +948,6 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     Then the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" should be set
     When I remember the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" as "first"
     And I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
-    Then the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" should equal the remembered "first"
-    When I PUT a "audio/mpeg" file of 1200 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
     Then the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" should not equal the remembered "first"
     When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
     Then the stored fingerprint of the sound "30000000-0000-4000-8000-000000000001" should be none
@@ -992,18 +990,18 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
       { "text": "at", "hasAudio": true }
       """
     And the response field "segments" should be a list of 2 items
-    And the object store should hold "words/{{word}}/audio.ogg"
+    And the object store should hold 1 "ogg" file under "words/{{word}}/audio/"
     When I GET the file "/api/words/{{word}}/audio?v=1"
     Then the response header "Content-Type" should be "audio/ogg"
     And the response header "Cache-Control" should be "private, no-cache"
     And the response body should be the uploaded bytes
     When I DELETE "/api/words/{{word}}/audio"
     Then the response status should be 204
-    And the object store should not hold "words/{{word}}/audio.ogg"
+    And the object store should hold 1 "ogg" file under "words/{{word}}/audio/"
     When I GET "/api/words/{{word}}/audio"
     Then the response status should be 404
 
-  Scenario: Deleting a grapheme, a sound or a word deletes its files
+  Scenario: Deleting a grapheme deletes its picture; a deleted sound or word keeps its recording in the store (Git Issue #39)
     Given I am signed in as an editor
     When I POST "/api/words" with:
       """
@@ -1016,14 +1014,14 @@ Feature: Phonics API (contract v1: graphemes, phonemes, sounds and words)
     And I PUT a "audio/mpeg" file to "/api/graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002/audio"
     And I DELETE "/api/words/{{word}}"
     Then the response status should be 204
-    And the object store should not hold "words/{{word}}/audio.mp3"
+    And the object store should hold 1 "mp3" file under "words/{{word}}/audio/"
     When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000003"
     Then the response status should be 204
     And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000003/image.webp"
-    And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003/audio.mp3"
+    And the object store should hold 1 "mp3" file under "graphemes/10000000-0000-4000-8000-000000000003/sounds/30000000-0000-4000-8000-000000000003/audio/"
     When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002"
     Then the response status should be 204
-    And the object store should not hold "graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002/audio.mp3"
+    And the object store should hold 1 "mp3" file under "graphemes/10000000-0000-4000-8000-000000000002/sounds/30000000-0000-4000-8000-000000000002/audio/"
 
   Scenario: A file over the limit is refused with 413 and nothing is stored
     Given media uploads are limited to 100 bytes

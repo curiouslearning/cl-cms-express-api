@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.51 (Git Issue #61) · **Last updated:** 2026-12-28
-**Trace targets:** PRD v0.35 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.55
+**Status:** v0.52 (Git Issue #39) · **Last updated:** 2026-12-29
+**Trace targets:** PRD v0.36 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.56
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -580,7 +580,9 @@ variable.
 | `app_contents` | `id`, `app_id`, `name`, `lang_code`, `schema_version`, `data` (json mirror), `created_at`, `updated_at`, `created_by`, `updated_by`, `synced_at?` | Unique (`app_id`, `lang_code`, `name`): gameplay documents |
 | `app_content_versions` | `id`, `content_id`, `app_id`, `schema_id`, `schema_version`, `data`, `resolved?`, `has_references`, `source` (`editor`/`re-resolve`/`adopted`/`accepted`), `based_on_version_id?`, `created_at`, `created_by`, `seq` | Immutable content versions, every one live in its turn (a draft is never one) |
 | `app_content_drafts` | `id`, `content_id`, `app_id`, `schema_id`, `schema_version`, `data`, `has_references`, `source`, `based_on_version_id?`, `name?`, `lang_code?`, `status` (`pending`/`superseded`/`discarded`/`accepted`), `created_at`, `created_by`, `reviewed_by?`, `reviewed_at?`, `seq` | Drafts (0040, Git Issue #120): unique partial index, one `pending` per (`content_id`, `schema_id`); `name`/`lang_code` set for a proposed document (no `app_contents` row yet); only `status` and the review change. The previous image does not know the table |
-| `library_media_drafts` | `id`, `asset_id`, `asset_type`, `field` (`image`/`audio`), `sound_id?`, `slot`, `language_code`, `object_key`, `content_type`, `fingerprint`, `bytes`, `status` (`pending`/`superseded`/`discarded`/`accepted`), `created_at`, `created_by`, `reviewed_by?`, `reviewed_at?`, `seq` | Media drafts (0042, Git Issue #83): unique partial index `library_media_drafts_one_pending`, one `pending` per `slot`; only `status` and the review change. The previous image does not know the table |
+| `library_media_drafts` | `id`, `asset_id`, `asset_type`, `field` (`image`/`audio`), `sound_id?`, `slot`, `language_code`, `object_key`, `content_type`, `fingerprint`, `bytes`, `status` (`pending`/`superseded`/`discarded`/`accepted`), `created_at`, `created_by`, `reviewed_by?`, `reviewed_at?`, `note?` (0045), `seq` | Media drafts (0043, Git Issue #83): unique partial index `library_media_drafts_one_pending`, one `pending` per `slot`; only `status` and the review change. The previous image does not know the table |
+| `library_audio_versions` | `id`, `asset_id`, `asset_type`, `sound_id?`, `slot` (`<asset>:audio` or `<asset>:audio:<sound>`), `language_code`, `version`, `object_key`, `content_type`, `fingerprint`, `bytes?`, `note?`, `uploaded_at?`, `uploaded_by?`, `created_at` | Every recording that was served (0045, Git Issue #39): unique (`slot`, `version`) and (`slot`, `fingerprint`), index (`asset_id`). Rows are only added. The asset's own `audio_*` columns say which file is served |
+| `library_grapheme_audio` | `fingerprint` (a letter's `library_assets.audio_fingerprint`), `grapheme_id`, `language_code`, `sounds` (json, `[{ soundId, fingerprint }]`) | PK `fingerprint`: what a letter's audio fingerprint, a hash, was made of (0045, Git Issue #39), so a snapshot's leads to the recordings. Written with the registry row; rows are only added |
 | `app_content_references` | `content_version_id`, `content_id`, `schema_id`, `path`, `ref_type`, `target_id`, `fingerprint` | PK (`content_version_id`, `path`); index (`ref_type`, `target_id`) answers "where is this asset used" |
 
 **Requirements and app lists**
@@ -625,9 +627,10 @@ an existing key throws `ObjectExistsError`.
 | `zips/<engine>-[<book>-]<core\|book-<slug>\|lang-<code>>-v<N>-<last 8 of id>.zip` | Uploaded ZIP | `content-items` |
 | `icons/<engine>__<book or _>__<lang>-v<N>-<last 8 of id>.png` | Language pack icon | `content-items` |
 | `graphemes/<graphemeId>/image.<png\|jpg\|webp>` | Letter picture | `phonics` |
-| `graphemes/<graphemeId>/sounds/<soundId>/audio.<ext>` | Letter sound recording | `phonics` |
-| `words/<wordId>/audio.<ext>` | Word recording | `phonics` |
-| `syllables/<id>/audio.<ext>`, `sentences/<id>/audio.<ext>`, `ui-texts/<id>/audio.<ext>` | Recordings | `library` |
+| `graphemes/<graphemeId>/sounds/<soundId>/audio/<id>.<ext>`, `words/<id>/audio/<id>.<ext>`, `syllables/<id>/audio/<id>.<ext>`, `sentences/<id>/audio/<id>.<ext>` | One recording each, never overwritten or deleted; an upload's `<id>` is its version's (14.2, Git Issue #39) | `library`; `phonics` seed |
+| `…/audio.<ext>` under the same folders | Recordings from before versions | Uploads and the Feed The Monster seed before Git Issue #39 |
+| `graphemes/<id>/drafts/<draftId>.<ext>`, `words/…`, `syllables/…`, `sentences/…` | Media drafts' files; an accepted recording's file stays here as its version's | `library` |
+| `ui-texts/<id>/audio.<ext>` | UI text recordings, replaced in place | `library` |
 | `health/probe` | Only read (`exists`) by readiness | `health` |
 
 Audio extensions: `mp3`, `wav`, `ogg`, `webm`.
@@ -834,7 +837,8 @@ Folder `src/features/languages`, plus `src/workflows/seed-language-from-template
   No self moves; `retired` to `draft` is refused. The write is a compare-and-set retried up to 3 times.
 - Retired languages keep all content. Edits to retired languages are allowed.
 - Delete is refused (409) when the language has language packs (counts by channel given), graphemes, phonemes or
-  words, gameplay documents, or syllables, sentences, UI text or snapshots. The Postgres delete locks the row, re-checks
+  words, gameplay documents, or syllables, sentences, UI text or snapshots, or recordings, which are kept after their item
+  is deleted ("This language has recordings that are kept; it cannot be deleted; retire it instead", Git Issue #39). The Postgres delete locks the row, re-checks
   references and deletes dependents (overrides, the language's manifests and their games, and similar) in one
   transaction. Creating a language makes its empty language manifest (port `onCreated`, section 39.4) before the
   rebuild is asked.
@@ -843,7 +847,8 @@ Folder `src/features/languages`, plus `src/workflows/seed-language-from-template
   and sentences (gloss = text), skipping texts the target already has, so a second run creates nothing. Graphemes,
   phonemes and syllables are not copied. A missing template language returns zeros.
 - Every write except seeding calls `onChange` (old model rebuild); an update with nothing to change writes nothing.
-- Ports: `repository`, `listLangContent`, `countPhonics`, `countAppContents`, `countLibrary`, `liveCounts`,
+- Ports: `repository`, `listLangContent`, `countPhonics`, `countAppContents`, `countLibrary`,
+  `countRecordings` (the library's, wired in `src/app.ts`), `liveCounts`,
   `seedFromTemplate`, `onChange`, `now`. `lockLanguageForShare` is exported so other features can insert rows that
   refer to a language under a `FOR SHARE` lock.
 - MCP tools: section 28.5.
@@ -876,14 +881,14 @@ All list routes need `?language=`. "Editor" routes refuse contributors with 403.
 | POST | `/api/graphemes/:id/sounds` `{phonemeId}` | editor | 201, `Location` | 400 phoneme not in the language; 404; 409 pair exists |
 | PATCH | `/api/graphemes/:id/sounds/:soundId` `{phonemeId?, sortOrder? 0..1000000}` | editor | 200 | 400; 404; 409 |
 | DELETE | `/api/graphemes/:id/sounds/:soundId` | editor | 204 | 404; 409 `REFERENCED`; 409 used by a word |
-| PUT/GET/DELETE | `/api/graphemes/:id/sounds/:soundId/audio` | PUT, DELETE editor; GET any | 200 / 200 bytes / 204 | 400, 404, 413, 415 |
+| PUT/GET/DELETE | `/api/graphemes/:id/sounds/:soundId/audio` (PUT: multipart `file`, `note?` <=500) | PUT, DELETE editor; GET any | 200 / 200 bytes / 204 | 400, 404, 413, 415 |
 | GET | `/api/words?language=` | any | 200 `Word[]` by text | none |
 | POST | `/api/words` `{languageCode, text, segments, gloss?, tags?}` | editor | 201 | 400 unknown language or bad segment; 409 text taken |
 | GET | `/api/words/:id` | any | 200 | 404 |
 | PATCH | `/api/words/:id` | editor | 200 (segments and tags replace) | 400; 404; 409 |
 | DELETE | `/api/words/:id` | editor | 204 | 404; 409 `REFERENCED` |
 | GET | `/api/words/:id/usages` | any | 200 | 404 |
-| PUT/GET/DELETE | `/api/words/:id/audio` | PUT, DELETE editor; GET any | 200 / 200 bytes / 204 | 400, 404, 413, 415 |
+| PUT/GET/DELETE | `/api/words/:id/audio` (PUT: multipart `file`, `note?` <=500) | PUT, DELETE editor; GET any | 200 / 200 bytes / 204 | 400, 404, 413, 415 |
 | GET | `/api/public/graphemes/:graphemeId/sounds/:soundId/audio` | public | 200 bytes, strong ETag, 304 | 400 non-UUID; 404 |
 | GET | `/api/public/graphemes/:graphemeId/image` | public | same | same |
 | GET | `/api/public/words/:wordId/audio` | public | same | same |
@@ -908,8 +913,9 @@ All list routes need `?language=`. "Editor" routes refuse contributors with 403.
   `src/shared/http/media-types.ts`: MP3 ID3 or frame sync, WAV `RIFF`…`WAVE`, Ogg `OggS`, WebM EBML; PNG's
   eight-byte signature, JPEG `FF D8 FF`, WebP `RIFF`…`WEBP`). Pictures are checked since Git Issue #149, on REST and
   through MCP `library_set_image`; pictures stored before it are not checked again. The file is stored first, then the row records key, type, fingerprint and byte size; a vanished row
-  discards the new object (404); the old object is discarded when its key changes. Deleting a letter, sound or word
-  discards its files (best effort) and its media drafts.
+  discards the new object (404). A replaced or removed picture's object is discarded, and a deleted letter's (best
+  effort). A recording is written through the library's audio versions (14.2, the `audioVersions` port), so replacing or
+  removing it, or deleting the letter, sound or word, keeps its file (Git Issue #39). A delete removes the media drafts.
 - **A token's picture or recording is a media draft** (Git Issue #83): a `PUT …/image` or `PUT …/audio` made with a
   bearer token, and `library_set_image` / `library_set_audio`, store the file as a pending draft (section 14, "Media
   drafts") and answer 202 with it on REST; the letter, sound or word keeps the file it serves. A token's `DELETE` of a
@@ -923,7 +929,8 @@ All list routes need `?language=`. "Editor" routes refuse contributors with 403.
   a phoneme's is `linked` when any sound using it has audio; a word's pronunciation is its segments' IPA (or label)
   joined by spaces.
 - Seeds: base fixtures are English letters `a` to `z` with one phoneme and sound each. `db:seed:ftm` adds Feed The
-  Monster English content from `FTM_SOURCE_DIR` (deterministic ids, adds only what is missing).
+  Monster English content from `FTM_SOURCE_DIR` (deterministic ids, adds only what is missing, each recording in a file
+  of its own).
 - Ports: `languageExists`, `references.usages` (apps). Postgres options: `countReferences`, `registry`, `lockLanguage`.
   Exported for other features: `projectReferences` (resolves gameplay references), `lockReferenceTargets`,
   `countForLanguage`, `librarySource`, `templateWords`, `services.batch` (bulk import writer).
@@ -944,6 +951,9 @@ UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (publ
 | GET | `/api/library/media-drafts/:draftId/file` | any signed-in | 200 bytes, `Cache-Control: private, no-cache` | 400; 404 unknown or not pending |
 | POST | `/api/library/media-drafts/:draftId/accept` | editor, session only | 200 `MediaDraft` (`accepted`) | 400; 403 bearer; 404 unknown draft or asset gone; 409 not pending or file gone |
 | POST | `/api/library/media-drafts/:draftId/discard` | editor, session only | 200 `MediaDraft` (`discarded`) | 400; 403 bearer; 404; 409 not pending |
+| GET | `/api/library/assets/:id/audio-versions` | any | 200 `AudioVersion[]`, a letter's in its sounds' order (removed sounds last), newest first; a deleted asset's too | 400; 404 an id the library never had |
+| GET | `/api/library/audio-versions/:versionId/file` | any signed-in | 200 bytes, `Cache-Control: private, no-cache` | 400; 404 unknown, or its file is gone or was written over |
+| GET | `/api/library/snapshots/:id/assets/:assetId/audio-versions` | any | 200 `{ versions, notKept }`: what the snapshot pointed at, and the sounds whose recording was not kept; both empty for an item without audio | 400; 404 unknown snapshot, an asset it does not hold, none of its recordings was kept |
 | GET | `/api/library/assets/:id/usages` | any | 200 | 404 unknown or retired |
 | POST | `/api/library/snapshots` `{languageCode}` | editor | 201 with `Location` when new; 200 with `unchanged: true` otherwise | 400 unknown language |
 | GET | `/api/library/snapshots?language&limit&offset` | any | 200 page, newest first | none |
@@ -954,7 +964,7 @@ UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (publ
 | POST | `/api/sentences` `{languageCode, text 1-500, gloss? <=500}` | editor | 201 | 400; 409 |
 | GET/PATCH/DELETE | `/api/{syllables,sentences}/:id` | PATCH, DELETE editor | 200 / 200 / 204 | 404; 409; 409 `REFERENCED` |
 | GET | `/api/{syllables,sentences}/:id/usages` | any | 200 | 404 |
-| PUT/GET/DELETE | `/api/{syllables,sentences}/:id/audio` | PUT, DELETE editor | 200 (202 `MediaDraft` for a bearer token) / 200 bytes / 204 | 400, 403 a bearer's delete of a served file, 404, 413, 415 |
+| PUT/GET/DELETE | `/api/{syllables,sentences}/:id/audio` (PUT: multipart `file`, `note?` <=500) | PUT, DELETE editor | 200 (202 `MediaDraft` for a bearer token) / 200 bytes / 204 | 400, 403 a bearer's delete of a served file, 404, 413, 415 |
 | GET | `/api/public/{syllables,sentences}/:id/audio` | public | 200 bytes, strong ETag, 304 (as `/api/public/words/:wordId/audio`) | 400 non-UUID; 404 unknown or no recording |
 
 Assets query: `language` and `type` (`grapheme|phoneme|syllable|word|sentence|ui_text`) required; `q` (max 100,
@@ -974,7 +984,7 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   reused. Fingerprints: letter (text, notes, image, ordered sounds; audio over sound audio), phoneme (label, ipa),
   word (text, gloss, tags, segment ids; audio), syllable and sentence likewise; UI text (app key, text; audio).
 - Syllable and sentence text is unique per language (409). Delete locks the row, refuses with `REFERENCED` when live
-  content uses it, then retires the registry row and discards the audio. An empty patch changes nothing.
+  content uses it, then retires the registry row; its recordings are kept (Audio versions, below). An empty patch changes nothing.
 - **References** (Git Issue #114, `specs/114-reference-kinds`): gameplay documents reference syllables and sentences
   (section 19). The library projects them (`library.projection.ts`, the module's `projectReferences`, and
   `libraryReferenceProjector` for the start-up sync): `{ type, id, text, audioUrl }` in the document's language,
@@ -1024,17 +1034,63 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   per slot (asset, field and, for a letter's recording, sound): a newer one supersedes it in the same write and its
   file is removed. Accept (session, editor): the asset and the draft's file are checked again (404, 409), then one unit
   marks the draft `accepted` with `reviewedBy`/`reviewedAt`, points the asset's row at the draft's file (key, type,
-  fingerprint, bytes) and touches its registry row; the file served before is removed afterwards. Discard marks it
+  fingerprint, bytes), touches its registry row and records a recording as the next audio version; a picture served
+  before is removed afterwards, a recording is kept (Git Issue #39). Discard marks it
   `discarded` and removes its file. The audit log's `change` entry of an accept or a discard (Git Issue #118) names
   the asset as well as the draft, so the asset's history shows who accepted or discarded its file. Any signed-in caller may read a pending draft's file (the asset detail lists it to
   every role); accepting and discarding need an editor's session. Deleting the asset (or the sound) deletes its drafts
   and their files; a draft stored while a person deletes its asset is found by propose's check after the insert,
-  forgotten with its file, and answered 404. A file stored for a draft whose row cannot be written is removed. Known
+  forgotten with its file, and answered 404. A file stored for a draft whose row cannot be written is removed; one whose
+  commit is in doubt stays, as an upload's does (Git Issue #39). If that commit does land, propose has already answered
+  the error, so what follows an insert was not done: the superseded draft's file stays in the store, unserved, and the
+  check for an asset deleted meanwhile did not run, so a draft of a deleted asset can stay pending. Known
   race, left as is: accept reads the file served before its unit and removes it afterwards, so a person's upload
-  landing between the two is replaced by the draft (accept wins) and its file stays in the store, unserved, as any
-  file no row points at; taking the asset's write lock in accept would need the target's write to return the key it
+  landing between the two is replaced by the draft (accept wins); a recording's upload keeps its own version, and a
+  picture's file stays in the store, unserved, as any file no row points at; taking the asset's write lock in accept would need the target's write to return the key it
   replaced, which is not contained in this change. UI text recordings stay live
   (they are never served to the apps through Publish). A person's upload is live, as before.
+- **Audio versions** (Git Issue #39, R-60; `library.audio-versions.*`): a recording of a letter's sound, a word, a
+  syllable or a sentence that becomes the served one is recorded in `library_audio_versions` in the same unit that
+  points the asset's row at it and touches its registry row: the next number of its slot (from 1, never reused; units
+  that write one slot run one after the other, on the row's lock and then an advisory lock), its own file, type,
+  fingerprint, size, who uploaded it, when, and an optional note (trimmed, at most 500 characters). Two writes make a
+  version: a person's upload, and a person's accept of a token's draft (uploaded by the token's owner when the draft was
+  sent, with the draft's note). No write overwrites or deletes a version's file or row: not a replace, a removal, the
+  sound's or the asset's delete, nor an accept. The same file uploaded twice is two versions, with two fingerprints, so
+  the next snapshot is a new one. If the unit's work fails or is refused, nothing
+  can be committed, so nothing is recorded and the new file is removed. If the work finished and the commit then answers
+  an error (the connection dropped), the database may still finish it, unseen by any read made meanwhile, so the file
+  stays: at worst it is left behind, never served. A token's draft follows the same rule.
+  - The asset's own columns still say which recording is served, so every read, public URL and projection is unchanged;
+    `current` is true for the version whose key and fingerprint the asset (or the sound) serves.
+  - A served recording without a version (written by the previous image or the Feed The Monster seed) is recorded first,
+    with uploader and time unknown (null), when its versions are listed, it is replaced or removed, or its asset is
+    deleted. Where an accepted draft names its file, that draft's sender, time and note are the version's. For a letter,
+    what its audio fingerprint is made of is kept in the same unit, and taking a snapshot first does this for every live
+    letter with audio that has no such set, so a snapshot leads to what it holds. The migration does it for every
+    recording it finds (33).
+  - The previous image writes in place, so several versions can name one key. The file route decides by the bytes it reads: it
+    makes the fingerprint again from them, with each checksum kind the store drivers report (`sha256`, `md5`), and answers
+    them only for a version with that fingerprint; any other one, and a version whose file is gone, is a 404, never other
+    bytes. A recording from before fingerprints was given one that holds no checksum (`legacyFileFingerprint`), which no
+    bytes match: it is answered while the bytes are no other version's and no later version names its key. Only a
+    version without a size is answered this way: sizes came later (`0028_library_file_sizes`) than fingerprints
+    (`0016_phonics_fingerprints`), no migration filled them in, and every write of a size writes a fingerprint with a
+    checksum. Known limit: a recording stored between the two has a checksum and no size, and cannot be told from one
+    before fingerprints, so if its file holds bytes that no version has, they are answered as its own.
+  - `uploadedBy` is shown to editors only, null to others, as a snapshot's `createdBy` is on REST.
+  - **From a snapshot**: a word's, syllable's or sentence's item leads to the version with its `audio_fingerprint`. A
+    letter's fingerprint is a hash over its sounds', so the registry writer keeps what each was made of in
+    `library_grapheme_audio` in the write that stores it (`soundAudio` of the registry facts; `soundAudioOf` reads it).
+    The sounds whose recording was replaced before versions were kept are named in `notKept`; with none kept it is a 404,
+    "was not kept".
+  - Each version has an id of its own, for a review state per version (F20, Git Issue #40). UI text recordings and letter
+    pictures have no versions, and a `note` that is not blank on a UI text's recording is a 400. No route makes an old version current again: download it and upload it.
+  - **A language with recordings cannot be deleted** (12): recordings outlive their item, so `countRecordings` counts the
+    language's versions and sound sets. Recording a version locks the language row `FOR SHARE`, as every write that adds
+    a row to a language does, so a delete and an upload at once never leave a recording without its language. The delete counts the recordings before it
+    takes the language from reviewers (Git Issue #61), so a refused one changes no reviewer; the order of locks is the
+    language row, then the allowlist.
 - **Bulk import** (`library_upsert_assets`, MCP only, R-15): see section 28.5. One type per call, 1 to 500 items. A dry
   run (default) returns `{ created, changed, unchanged, conflicts, planHash }` and takes no locks. Apply needs
   `dryRun: false` and `expectedPlanHash`; it waits for the process gate (`MCP_UPSERT_CONCURRENCY` slots, FIFO, 15 s,
@@ -1934,11 +1990,11 @@ tools), language-apps, game-manifests, content-items, developer-spec, revisions.
 | `library_create_snapshot` | library | edit | Takes a snapshot, or reports unchanged |
 | `library_create_asset` | library | edit | Creates a phoneme, grapheme, word, syllable, sentence or UI text (a translation is a draft) |
 | `library_update_asset` | library | edit | Changes an asset's fields (id and key fixed) |
-| `library_delete_asset` | library | edit | Deletes an unreferenced asset and its files (destructive) |
+| `library_delete_asset` | library | edit | Deletes an unreferenced asset with its picture (destructive); its recordings are kept (Git Issue #39) |
 | `library_add_grapheme_sound` | library | edit | Adds a phoneme sound to a letter |
 | `library_update_grapheme_sound` | library | edit | Changes a sound's phoneme or order |
-| `library_remove_grapheme_sound` | library | edit | Removes a sound and its audio (destructive) |
-| `library_set_audio` | library | edit | Sets audio from base64 (word, syllable, sentence, UI text, or a letter's sound); except UI text, a media draft a person accepts (Git Issue #83) |
+| `library_remove_grapheme_sound` | library | edit | Removes a sound (destructive); its recordings are kept (Git Issue #39); FORBIDDEN on a sound whose recording the apps are served |
+| `library_set_audio` | library | edit | Sets audio from base64 (word, syllable, sentence, UI text, or a letter's sound); except UI text, a media draft a person accepts (Git Issue #83); optional `note` (Git Issue #39), a VALIDATION error for a UI text, whose recording keeps none |
 | `library_remove_audio` | library | edit | Removes audio (destructive, idempotent); FORBIDDEN on audio the apps are served |
 | `library_set_image` | library | edit | Sets a letter picture from base64, as a media draft a person accepts (Git Issue #83) |
 | `library_remove_image` | library | edit | Removes a letter picture (destructive); FORBIDDEN on a picture the apps are served |
@@ -2133,12 +2189,17 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44, R-50)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 45 migrations exist, `0000_engines` to
-  `0044_user-review-languages`. `npm test` refuses a journal out of order: a gap in `idx`, a number in the file name that is not the `idx`, a `when` not later than the one
+  <change>`; never edited once applied; never `drizzle-kit push`). 46 migrations exist, `0000_engines` to
+  `0045_audio-versions`. `npm test` refuses a journal out of order: a gap in `idx`, a number in the file name that is not the `idx`, a `when` not later than the one
   before it, or a snapshot that does not follow it (`checkMigrations`). `0044_user-review-languages` (Git Issue #61:
   the nullable column `users.review_languages`; its down is guarded by `-- guard: column users.review_languages`, so a
   rollback needs `--allow-data-loss` while any reviewer is stored). An image from before it does not know the reviewer
   roles: remove every reviewer before going back to one (`docs/migrations.md`).
+  `0045_audio-versions` (Git Issue #39: the new tables `library_audio_versions` and `library_grapheme_audio`, and
+  `library_media_drafts.note`; the only migration that also fills its tables: it gives a recording stored without a
+  fingerprint the one the code derived for it, makes every served recording version 1, with its uploader where an
+  accepted draft names one, and keeps what each letter's audio fingerprint is made of; its down is guarded on both tables
+  and the column, so with any recording a rollback needs `--allow-data-loss`; files stay).
   `0043_library-media-drafts` (Git Issue #83: the new table `library_media_drafts`; the asset tables are unchanged; its
   down is guarded by `-- guard: table library_media_drafts`, so a rollback is refused once any media draft was written,
   and with `--allow-data-loss` the drafts and their review history are lost, a pending draft's file staying behind
@@ -2203,7 +2264,7 @@ cutover steps `docs/prod-cutover-runbook.md`. **Not yet cleared to run against p
 the review findings (a) to (h) of Git Issue #84, each marked fixed by Git Issue #105; the notice stays until the fixes
 pass a trial into throwaway databases and buckets and that review accepts them.
 
-- **Plan** (`copy-plan.ts`): 29 moved tables in load order, each with how a row belongs to a language (its column, or
+- **Plan** (`copy-plan.ts`): 31 moved tables in load order, each with how a row belongs to a language (its column, or
   its parent row: `grapheme_sounds`, `word_segments`, `library_snapshot_items`, `app_content_versions`,
   `app_content_references`, `game_manifest_entries`) and its uploads-store key columns; 15 tables left behind with
   their reasons (users, sessions, MCP tokens and OAuth, upload claims, pending pack deletions, schema proposals (Git
@@ -2211,7 +2272,8 @@ pass a trial into throwaway databases and buckets and that review accepts them.
   publishing state, manifests (old model), `game_manifest_steps`, `audit_entries`). `game_manifests` (every purpose, by `lang_code`)
   and `game_manifest_entries` (through their manifest) move last, after the content items they pin and the overrides
   (Git Issue #121); on the target the start-up step finds each copied language's manifest and makes none. The requirement lists (`engine_requirement_versions`, `requirement_activations`) move after the engines
-  and books with no language and no files; their copied `seq` keeps the active version (Git Issue #105). A test fails
+  and books with no language and no files; their copied `seq` keeps the active version (Git Issue #105). `library_audio_versions`, with every version's file, and
+  `library_grapheme_audio` move after the snapshots (Git Issue #39), so a moved snapshot still leads to its recordings; the export leaves behind and reports (`skipped:`) their rows of a language that no longer exists, and an earlier recording's missing file is a warning of the export and the verify, while a served file's is refused. A test fails
   when a schema table is in neither list.
 - **Files**: uploads-store keys of moved rows; per moved content item `static/packs/<id>/` and
   `static/icons/<id>.png` in the content store. Never `static/v2/`.
@@ -2952,3 +3014,4 @@ Folder `src/features/review` (Git Issue #61, `specs/061-reviewer-roles`). Mount 
 - 2026-12-28 — George Dzavashvili — Reviewer roles, after the reviews (Git Issue #61): `REVIEWERS_ENABLED` (sections 4, 6.4, 9.2, 10.2), the conditional role change, token and deleted-language clean-up (10.2), the migration order check (33) and published games only (41).
 - 2026-12-28 — George Dzavashvili — Reviewer roles, after the second security review (Git Issue #61): a game reviewer reads the live revision (41); review languages and the active admins are locked in a user write, `expectedRole`, and connector grants are refused rather than deleted (6.4, 10); a migration's number is its journal `idx` (33).
 - 2026-12-28 — George Dzavashvili — Reviewer roles, after the third review (Git Issue #61): section 10 gives the one lock of the allowlist and its order, says an add needs a caller who is still an admin, and adds `expectedReviewLanguages`.
+- 2026-12-29 — George Dzavashvili — Audio as a managed asset (Git Issue #39, `specs/162-audio-managed-asset`): 14.2 describes the numbered recordings of letter sounds, words, syllables and sentences, which nothing overwrites or deletes, and how a snapshot leads to them; 14.1 adds the three audio version routes, 13.1 and 14.1 the `note` of an upload, 13.2 and the media drafts keep a replaced recording's file, 8.2 and 8.3 list the two new tables and the files' keys, 28.5 the `note` of `library_set_audio`, 12 the refused delete of a language with recordings, 33 the migration `0045_audio-versions` with its backfill, and 33.1 the two moved tables, the rows of a deleted language left behind and the warning for an earlier recording's missing file; 14.2 also says that an upload's or a draft's file stays when its commit is in doubt, and that a version's file route decides by the bytes it reads, with the limit for a recording without a size.

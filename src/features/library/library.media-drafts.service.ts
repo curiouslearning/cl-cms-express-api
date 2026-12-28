@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { CurrentUser } from '@/shared/auth/auth';
 import { fileFingerprint } from '@/shared/data/fingerprint';
-import type { AssetRegistryWriter } from '@/shared/data/asset-registry';
+import type { AssetRegistryWriter, SoundAudio } from '@/shared/data/asset-registry';
 import { BatchError, type UnitHandle, type UnitOfWork } from '@/shared/data/unit-of-work';
 import { BadRequestError, ConflictError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
 import { acceptedTypes, checkAudioContent, checkImageContent, mediaType, type MediaKind } from '@/shared/http/media-types';
 import type { UploadedFile } from '@/shared/http/multipart';
 import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
+import type { AudioVersionsService, ServedAudio } from './library.audio-versions.service';
 import { mediaDraftSlot, type MediaDraftRecord, type MediaDraftsRepository } from './library.media-drafts.repository';
 
 /** Who wrote: a token's write (`credential` not `session`) becomes a draft (Git Issue #83, as #120 for documents). */
@@ -40,12 +41,18 @@ export interface MediaRegistryFacts {
   text: string;
   contentFingerprint: string;
   audioFingerprint: string | null;
+  /** A grapheme's: the recording of each sound that has one (Git Issue #39). */
+  soundAudio?: readonly SoundAudio[] | undefined;
 }
 
 /** One asset type's media, as a person's accept writes it (phonics' targets are wired in app.ts). */
 export interface MediaDraftWriteTarget {
   /** The file the asset (or the grapheme's sound) serves now, null for none; undefined when it is gone. */
   servedKey: (assetId: string, field: MediaKind, soundId: string | null) => Promise<string | null | undefined>;
+  /** The recordings the asset serves now: one, or one per sound of a grapheme; none when it is gone. */
+  servedAudio: (assetId: string) => Promise<ServedAudio[]>;
+  /** A grapheme's sounds in order, each with its recording's fingerprint; other types have none (Git Issue #39). */
+  sounds?: (assetId: string) => Promise<{ soundId: string; fingerprint: string | null }[]>;
   /** Points the row at `stored` inside the unit and returns the asset's registry facts; `BatchError` when it is gone. */
   write: (unit: UnitHandle, assetId: string, field: MediaKind, soundId: string | null, stored: StoredMedia) => Promise<MediaRegistryFacts>;
 }
@@ -59,6 +66,8 @@ export interface MediaDraft {
   soundId: string | null;
   contentType: string;
   bytes: number;
+  /** What the sender wrote about a recording (Git Issue #39). */
+  note: string | null;
   status: MediaDraftRecord['status'];
   createdAt: string;
   createdBy: string;
@@ -74,16 +83,19 @@ export interface MediaDraftsServiceDeps {
   unitOfWork: UnitOfWork;
   registry: AssetRegistryWriter<UnitHandle>;
   targets: Record<MediaDraftAssetType, MediaDraftWriteTarget>;
+  /** An accepted recording is the slot's next version (Git Issue #39). */
+  versions: Pick<AudioVersionsService, 'adopt' | 'record'>;
   now?: () => Date;
   generateId?: () => string;
 }
 
 export interface MediaDraftsService {
-  /** Stores a token's file as a pending draft of the target; the slot's earlier pending draft is superseded. */
-  propose: (target: MediaDraftTarget, file: UploadedFile, by: MediaWriter) => Promise<MediaDraft>;
+  /** Stores a token's file, with what it wrote about it, as a pending draft of the target; the slot's earlier pending draft is superseded. */
+  propose: (target: MediaDraftTarget, file: UploadedFile, by: MediaWriter, note?: string | null) => Promise<MediaDraft>;
   /**
    * A person accepts a pending draft: in one unit the draft is marked accepted, the asset's row points at its file and
-   * the registry entry follows; then the file it served before is removed. 409 when not pending, 404 when the asset is gone.
+   * the registry entry follows; a recording is also recorded as the next version, by the draft's sender (#39), and a
+   * picture replaces the one served before, whose file is then removed. 409 when not pending, 404 when the asset is gone.
    */
   accept: (id: string, by: MediaWriter) => Promise<MediaDraft>;
   /** A person discards a pending draft; its file is removed. 409 when not pending. */
@@ -106,6 +118,7 @@ export const toMediaDraft = (row: MediaDraftRecord): MediaDraft => ({
   soundId: row.soundId,
   contentType: row.contentType,
   bytes: row.bytes,
+  note: row.note,
   status: row.status,
   createdAt: row.createdAt.toISOString(),
   createdBy: row.createdBy,
@@ -116,7 +129,7 @@ export const toMediaDraft = (row: MediaDraftRecord): MediaDraft => ({
 
 const NOT_PENDING = 'This media draft is no longer pending: it was accepted, discarded or replaced by a newer one';
 
-export function createMediaDraftsService({ repository, objects, unitOfWork, registry, targets, now = () => new Date(), generateId = randomUUID }: MediaDraftsServiceDeps): MediaDraftsService {
+export function createMediaDraftsService({ repository, objects, unitOfWork, registry, targets, versions, now = () => new Date(), generateId = randomUUID }: MediaDraftsServiceDeps): MediaDraftsService {
   /** Best effort: a file left behind is never served (no row points to it). */
   const discardFiles = async (keys: readonly string[]): Promise<void> => {
     await Promise.allSettled(keys.map((key) => objects.delete(key)));
@@ -138,12 +151,12 @@ export function createMediaDraftsService({ repository, objects, unitOfWork, regi
 
   const forget = async (assetId: string, soundId?: string): Promise<void> => {
     const gone = await repository.deleteFor(assetId, soundId);
-    // An accepted draft's file is the asset's file: the asset's own delete removes it.
+    // An accepted draft's file is the asset's: its delete removes a picture, and a recording is a version (#39).
     await discardFiles(gone.filter((row) => row.status === 'pending').map((row) => row.objectKey));
   };
 
   return {
-    propose: async (target, file, by) => {
+    propose: async (target, file, by, note = null) => {
       const type = mediaType(target.field, file.mimeType);
       if (!type) throw new UnsupportedMediaTypeError(`"${file.mimeType}" is not an accepted ${target.field} type (${acceptedTypes(target.field)})`);
       if (file.size === 0) throw new BadRequestError('The uploaded file is empty');
@@ -152,26 +165,34 @@ export function createMediaDraftsService({ repository, objects, unitOfWork, regi
       const id = generateId();
       const key = `${target.dir}/drafts/${id}.${type.extension}`;
       const { size, checksum } = await objects.putFile(key, file.path, type.contentType);
+      const row = {
+        id,
+        assetId: target.assetId,
+        assetType: target.assetType,
+        field: target.field,
+        soundId: target.soundId,
+        slot: mediaDraftSlot(target.assetId, target.field, target.soundId),
+        languageCode: target.languageCode,
+        objectKey: key,
+        contentType: type.contentType,
+        // The fingerprint the asset's row records once a person accepts it: the file keeps this key.
+        fingerprint: fileFingerprint(target.field, { key, contentType: type.contentType, size, checksum }),
+        bytes: size,
+        createdAt: now(),
+        createdBy: by.email,
+        note,
+      };
+      let written = false as boolean;
       let inserted: Awaited<ReturnType<MediaDraftsRepository['insert']>>;
       try {
-        inserted = await repository.insert({
-          id,
-          assetId: target.assetId,
-          assetType: target.assetType,
-          field: target.field,
-          soundId: target.soundId,
-          slot: mediaDraftSlot(target.assetId, target.field, target.soundId),
-          languageCode: target.languageCode,
-          objectKey: key,
-          contentType: type.contentType,
-          // The fingerprint the asset's row records once a person accepts it: the file keeps this key.
-          fingerprint: fileFingerprint(target.field, { key, contentType: type.contentType, size, checksum }),
-          bytes: size,
-          createdAt: now(),
-          createdBy: by.email,
+        inserted = await unitOfWork.run(async (unit) => {
+          const result = await repository.insert(row, unit);
+          written = true;
+          return result;
         });
       } catch (error: unknown) {
-        await discardFiles([key]);
+        // As an upload's (#39): once the work finished, the commit is in doubt and may still land, so the file stays.
+        if (!written) await discardFiles([key]);
         throw error;
       }
       const { draft, superseded } = inserted;
@@ -195,6 +216,8 @@ export function createMediaDraftsService({ repository, objects, unitOfWork, regi
       const previous = await target.servedKey(draft.assetId, field, draft.soundId);
       if (previous === undefined) throw gone();
       if (!(await objects.exists(draft.objectKey))) throw new ConflictError("This media draft's file is gone: discard it and upload the file again");
+      const assetType = draft.assetType as MediaDraftAssetType;
+      if (field === 'audio') await versions.adopt(assetType, draft.assetId);
       const stored = { key: draft.objectKey, contentType: draft.contentType, fingerprint: draft.fingerprint, bytes: draft.bytes };
       const at = now();
       let reviewed: MediaDraftRecord;
@@ -208,13 +231,17 @@ export function createMediaDraftsService({ repository, objects, unitOfWork, regi
             throw error instanceof BatchError ? gone() : error;
           }
           await registry.touch(unit, draft.assetId, { ...facts, at });
+          if (field === 'audio') {
+            const slot = { assetType, assetId: draft.assetId, soundId: draft.soundId, languageCode: draft.languageCode };
+            await versions.record(unit, slot, stored, { uploadedBy: draft.createdBy, uploadedAt: draft.createdAt, note: draft.note });
+          }
           return row;
         });
       } catch (error: unknown) {
         if (error instanceof BatchError) throw new ConflictError(NOT_PENDING);
         throw error;
       }
-      if (previous !== null && previous !== draft.objectKey) await discardFiles([previous]);
+      if (field === 'image' && previous !== null && previous !== draft.objectKey) await discardFiles([previous]);
       return toMediaDraft(reviewed);
     },
 

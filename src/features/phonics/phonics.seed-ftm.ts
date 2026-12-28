@@ -1,10 +1,9 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { fileFingerprint } from '@/shared/data/fingerprint';
 import type { ObjectStore } from '@/shared/storage/object-store';
-import { soundAudioKey, wordAudioKey } from './phonics.media';
 import type { GraphemeRecord, PhonemeRecord, PhonicsRepository, SoundRecord, WordRecord } from './phonics.repository';
 
 // Feed the Monster (FTM) seeder, `npm run db:seed:ftm` (spec 009, research R8). It only adds what is missing, so a
@@ -216,7 +215,7 @@ export async function seedFtm({
     if (s.audioKey !== null) continue;
     const bytes = audio(`${tile}.mp3`);
     if (!bytes) continue;
-    const key = soundAudioKey(g.id, s.id, 'mp3');
+    const key = `graphemes/${g.id}/sounds/${s.id}/audio/${randomUUID()}.mp3`;
     const stored = await objects.putBytes(key, bytes, AUDIO_TYPE);
     const audioFingerprint = fileFingerprint('audio', { key, contentType: AUDIO_TYPE, ...stored });
     await repository.updateSound(s.id, { audioKey: key, audioType: AUDIO_TYPE, audioFingerprint, audioBytes: stored.size, updatedAt: now() });
@@ -255,7 +254,7 @@ export async function seedFtm({
     if (row.audioKey !== null) continue;
     const bytes = audio(entry.audio);
     if (!bytes) continue;
-    const key = wordAudioKey(row.id, 'mp3');
+    const key = `words/${row.id}/audio/${randomUUID()}.mp3`;
     const stored = await objects.putBytes(key, bytes, AUDIO_TYPE);
     const audioFingerprint = fileFingerprint('audio', { key, contentType: AUDIO_TYPE, ...stored });
     await repository.updateWord(row.id, { audioKey: key, audioType: AUDIO_TYPE, audioFingerprint, audioBytes: stored.size, updatedAt: now() });

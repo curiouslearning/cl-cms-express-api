@@ -32,6 +32,8 @@ export interface LanguagesServiceDeps {
   countAppContents?: (code: string) => Promise<number>;
   /** The language library's own rows in a language (spec 019: syllables, sentences, snapshots; wired in app.ts). */
   countLibrary?: (code: string) => Promise<number>;
+  /** Recordings kept for a language, and what its letters' audio was made of (Git Issue #39; wired in app.ts). */
+  countRecordings?: (code: string) => Promise<number>;
   /**
    * Live library registry rows per language (graphemes, phonemes, words, sentences), in one grouped query; a language
    * without rows is absent. `codes` limits it. Supplied by the library feature (wired in app.ts; default: none).
@@ -101,6 +103,7 @@ export function createLanguagesService({
   countPhonics = () => Promise.resolve(0),
   countAppContents = () => Promise.resolve(0),
   countLibrary = () => Promise.resolve(0),
+  countRecordings = () => Promise.resolve(0),
   liveCounts = () => Promise.resolve(new Map()),
   seedFromTemplate = () => Promise.resolve({ words: 0, sentences: 0 }),
   onCreated = () => Promise.resolve(),
@@ -201,12 +204,13 @@ export function createLanguagesService({
       if ((await countLibrary(code)) > 0) {
         throw new ConflictError(`Language "${code}" has library assets (syllables, sentences or snapshots) and cannot be deleted${RETIRE_INSTEAD}`);
       }
-      // The repository checks again, atomically with the delete: a grapheme, phoneme, word or app content created
-      // meanwhile wins.
+      if ((await countRecordings(code)) > 0) throw new ConflictError(`This language has recordings that are kept; it cannot be deleted${RETIRE_INSTEAD}`);
+      // The repository checks again, atomically with the delete: a grapheme, phoneme, word, app content or recording
+      // created meanwhile wins.
       const deleted = await repository.deleteByCode(code);
       if (deleted === 'in-use') {
         throw new ConflictError(
-          `Language "${code}" has graphemes, phonemes, words, library assets or app contents and cannot be deleted${RETIRE_INSTEAD}`,
+          `Language "${code}" has graphemes, phonemes, words, library assets, recordings or app contents and cannot be deleted${RETIRE_INSTEAD}`,
         );
       }
       if (!deleted) throw new NotFoundError(`Language "${code}" not found`);

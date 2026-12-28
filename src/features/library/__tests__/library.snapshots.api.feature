@@ -119,7 +119,7 @@ Feature: Library snapshots (spec 019, contract §3)
     Then the response field "assetCount" should equal 3
     And the response field "items.1.text" should equal "ba"
 
-  Scenario: Replacing the audio with an identical file stays unchanged
+  Scenario: Replacing the audio is a change, even with an identical file: it is another recording (Git Issue #39)
     When I PUT a "audio/mpeg" file of 1000 bytes to "/api/words/{{kay}}/audio"
     And I POST "/api/library/snapshots" with:
       """
@@ -130,8 +130,8 @@ Feature: Library snapshots (spec 019, contract §3)
       """
       { "languageCode": "haitian-creole" }
       """
-    Then the response status should be 200
-    And the response field "unchanged" should equal true
+    Then the response status should be 201
+    And the response field "unchanged" should equal false
 
   Scenario: A snapshot read after edits is unchanged; latest, by id and the list
     When I POST "/api/library/snapshots" with:

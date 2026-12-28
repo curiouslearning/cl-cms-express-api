@@ -1,4 +1,4 @@
-import type { AssetType } from '@/shared/data/asset-registry';
+import type { AssetType, SoundAudio } from '@/shared/data/asset-registry';
 import { compareText } from '@/shared/data/collation';
 import type { UnitHandle } from '@/shared/data/unit-of-work';
 import type { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
@@ -112,6 +112,12 @@ export interface LibraryRepository {
   findAsset: (id: string) => Promise<LibraryAssetRecord | undefined>;
   /** The live registry row with this key (keys start with the language code, so they are unique); retired rows are not found. */
   findAssetByKey: (key: string) => Promise<LibraryAssetRecord | undefined>;
+  /** What a grapheme's audio fingerprint was made of (Git Issue #39); undefined when it was never stored. */
+  soundAudioOf: (audioFingerprint: string) => Promise<SoundAudio[] | undefined>;
+  /** How many of these sets a language has: with any, it cannot be deleted (R-60). */
+  countSoundAudio: (languageCode: string) => Promise<number>;
+  /** The live graphemes with audio whose fingerprint `soundAudioOf` does not know: a release from before versions wrote it. */
+  graphemesWithoutSoundAudio: (languageCode: string) => Promise<string[]>;
   /** Every row of a language (retired included), by key. */
   listAssets: (languageCode: string) => Promise<LibraryAssetRecord[]>;
   /**

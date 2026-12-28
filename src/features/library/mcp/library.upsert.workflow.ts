@@ -156,12 +156,12 @@ export class UpsertAssetsWorkflow {
       return found;
     };
     for (const id of createdIds) {
-      const { languageCode, text, keyText, contentFingerprint, audioFingerprint } = factsOf(id);
-      await this.deps.registry.register(unit, { id, languageCode, type, text, keyText, contentFingerprint, audioFingerprint, at });
+      const { languageCode, text, keyText, contentFingerprint, audioFingerprint, soundAudio } = factsOf(id);
+      await this.deps.registry.register(unit, { id, languageCode, type, text, keyText, contentFingerprint, audioFingerprint, soundAudio, at });
     }
     for (const { id } of plan.updates) {
-      const { text, contentFingerprint, audioFingerprint } = factsOf(id);
-      await this.deps.registry.touch(unit, id, { text, contentFingerprint, audioFingerprint, at });
+      const { text, contentFingerprint, audioFingerprint, soundAudio } = factsOf(id);
+      await this.deps.registry.touch(unit, id, { text, contentFingerprint, audioFingerprint, soundAudio, at });
     }
   }
 

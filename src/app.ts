@@ -446,8 +446,13 @@ export function buildCms({
     references: { usages: (targets) => apps.references.usages(targets) },
     // Git Issue #83: a token's picture or recording is a library media draft; the library is built next.
     mediaDrafts: {
-      propose: (target, file, by) => library.services.mediaDrafts.propose(target, file, by),
+      propose: (target, file, by, note) => library.services.mediaDrafts.propose(target, file, by, note),
       forget: (assetId, soundId) => library.services.mediaDrafts.forget(assetId, soundId),
+    },
+    // Git Issue #39: a person's recording is the next version; a removed one keeps its versions.
+    audioVersions: {
+      upload: (slot, file, type, by, note) => library.services.audioVersions.upload(slot, file, type, by, note),
+      adopt: (assetType, assetId) => library.services.audioVersions.adopt(assetType, assetId),
     },
   });
   const library = libraryModule({
@@ -466,6 +471,7 @@ export function buildCms({
     registryWriter: repos.registryWriter,
     listLanguages: async () => (await repos.languages.findAll()).map(({ code, displayName, status }) => ({ code, displayName, status })),
     mediaDrafts: repos.mediaDrafts,
+    audioVersions: repos.audioVersions,
     draftTargets: phonics.draftTargets,
   });
   mcp.register(
@@ -606,6 +612,7 @@ export function buildCms({
     listLangContent: () => repos.contentItems.findAll({ kind: 'lang' }),
     countPhonics: phonics.countForLanguage,
     countLibrary: library.countForLanguage,
+    countRecordings: library.countRecordings,
     liveCounts: library.liveCounts,
     seedFromTemplate: (code) => seedLanguage.run(TEMPLATE_LANGUAGE, code),
     countAppContents: (code) => repos.apps.countByLanguage(code),

@@ -1004,7 +1004,9 @@ paths:
       description: |
         `409` while the language still has language packs, graphemes, phonemes, words, syllables, sentences or
         **snapshots**. Library snapshots are immutable and cannot be removed, so a language with any snapshot cannot be
-        deleted; retire it instead (`POST /api/languages/{code}/status`). Every such `409` message ends with
+        deleted; retire it instead (`POST /api/languages/{code}/status`). The same holds for a language with any
+        **recording** (#39): each one is kept after its word, syllable, sentence or letter is deleted (`This language has
+        recordings that are kept; it cannot be deleted; retire it instead`). Every such `409` message ends with
         `; retire it instead`.
       x-roles: [admin, user]
       responses:
@@ -3077,7 +3079,7 @@ paths:
     delete:
       tags: [phonics]
       operationId: deleteGraphemeSound
-      summary: Delete a sound and its audio (409 while a word uses it, or a content references it or its grapheme)
+      summary: Delete a sound; its recordings are kept (409 while a word uses it, or a content references it or its grapheme)
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -3201,8 +3203,8 @@ paths:
         Session only (a bearer token gets 403 `FORBIDDEN`, checked before the role): a picture or recording a token wrote
         reaches what the apps are served only through a person. Checked again (the asset, or the grapheme's sound, and
         the draft's file must still exist: 404 / 409), then in one write the draft is marked `accepted` with
-        `reviewedBy`/`reviewedAt`, the asset's row points at the draft's file and its registry entry follows; the file it
-        served before is removed. 409 `CONFLICT` when the draft is not pending. No body.
+        `reviewedBy`/`reviewedAt`, the asset's row points at the draft's file and its registry entry follows; a picture it
+        served before is removed, a recording is kept (#39). 409 `CONFLICT` when the draft is not pending. No body.
       security:
         - cookieAuth: []
       x-roles: [admin, user]
@@ -3273,6 +3275,54 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Usage' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/assets/{id}/audio-versions:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: listLibraryAudioVersions
+      summary: "#39: every recording an asset has served, newest first"
+      description: >-
+        The numbered recordings of a word, syllable or sentence, or of each sound of a grapheme (in the order of its
+        sounds, those of removed sounds last, then newest first); empty for an asset with none or of another type. Replacing or removing a recording, or deleting the asset,
+        keeps its versions, so a deleted asset's id answers them too, none `current`. 404 for an id the library never had.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The versions.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AudioVersion' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/audio-versions/{versionId}/file:
+    parameters:
+      - name: versionId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [library]
+      operationId: getLibraryAudioVersionFile
+      summary: "#39: an audio version's file (never public)"
+      description: >-
+        The bytes of one recording, served now or before, with its type. 404 for an unknown version, and when its file is
+        gone from the store or was written over by a release from before versions.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The file, with its stored content type.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoCache' }
+          content:
+            audio/mpeg: { schema: { type: string, format: binary } }
+            audio/wav: { schema: { type: string, format: binary } }
+            audio/ogg: { schema: { type: string, format: binary } }
+            audio/webm: { schema: { type: string, format: binary } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3367,6 +3417,36 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/LibrarySnapshotDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/snapshots/{id}/assets/{assetId}/audio-versions:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: '`<languageCode>-<YYYY-MM-DD>.<n>`. Not a UUID: an unknown or malformed id is a 404.'
+        schema: { type: string }
+      - name: assetId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [library]
+      operationId: listLibrarySnapshotAudioVersions
+      summary: "#39: the recordings a snapshot pointed at"
+      description: >-
+        The version a word, syllable or sentence had in the snapshot, or one per sound of a grapheme that had a recording,
+        whatever was replaced, removed or deleted since; none for an item without audio. `notKept` names the sounds whose
+        recording was replaced before versions were kept. 404 for an unknown snapshot, an asset it does not hold, and when
+        no recording it pointed at was kept.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The versions, and the sounds whose recording was not kept.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SnapshotAudioVersions' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3583,7 +3663,7 @@ paths:
         required: true
         content:
           multipart/form-data:
-            schema: { $ref: '#/components/schemas/MediaUpload' }
+            schema: { $ref: '#/components/schemas/AudioUpload' }
             encoding:
               file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
       responses:
@@ -3664,7 +3744,7 @@ paths:
         required: true
         content:
           multipart/form-data:
-            schema: { $ref: '#/components/schemas/MediaUpload' }
+            schema: { $ref: '#/components/schemas/AudioUpload' }
             encoding:
               file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
       responses:
@@ -3931,6 +4011,9 @@ paths:
       tags: [library]
       operationId: putUiTextAudio
       summary: "Upload or replace the UI text's recording (same types and limit as word audio)"
+      description: >-
+        The recording replaces the one before, which is not kept (#39 is for words, syllables, sentences and graphemes). It
+        keeps no note either: a `note` that is not blank is a 400.
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -4090,7 +4173,7 @@ paths:
     delete:
       tags: [phonics]
       operationId: deleteWord
-      summary: Delete a word, its segments and its audio (409 while a content references it)
+      summary: Delete a word and its segments; its recordings are kept (409 while a content references it)
       x-roles: [admin, user]
       responses:
         '204': { description: Deleted. }
@@ -4229,7 +4312,7 @@ paths:
     put:
       tags: [phonics]
       operationId: putGraphemeSoundAudio
-      summary: Upload or replace the sound's audio (a replaced file of another type is deleted)
+      summary: Upload or replace the sound's audio (the replaced recording is kept)
       description: >-
         Multipart field `file` (≤ 5 MB), declared type `audio/mpeg`, `audio/wav`, `audio/ogg` or `audio/webm`.
         `audio/x-wav`, `audio/wave` and `audio/vnd.wave` are stored as `audio/wav`; `audio/mp3` as `audio/mpeg`;
@@ -4239,7 +4322,7 @@ paths:
         required: true
         content:
           multipart/form-data:
-            schema: { $ref: '#/components/schemas/MediaUpload' }
+            schema: { $ref: '#/components/schemas/AudioUpload' }
             encoding:
               file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
       responses:
@@ -4303,7 +4386,7 @@ paths:
         required: true
         content:
           multipart/form-data:
-            schema: { $ref: '#/components/schemas/MediaUpload' }
+            schema: { $ref: '#/components/schemas/AudioUpload' }
             encoding:
               file: { contentType: 'audio/mpeg, audio/wav, audio/ogg, audio/webm' }
       responses:
@@ -6558,6 +6641,12 @@ components:
       required: [file]
       properties:
         file: { type: string, format: binary, description: The only accepted part (any other file part is a 400). }
+    AudioUpload:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary, description: The only accepted file part (any other is a 400). }
+        note: { type: string, maxLength: 500, description: 'Git Issue #39: what the uploader says about the recording; trimmed, empty means none. Its version (or a token''s draft) keeps it.' }
     SegmentSound:
       allOf:
         - $ref: '#/components/schemas/Sound'
@@ -6938,7 +7027,7 @@ components:
       description: >-
         Git Issue #83: a picture or recording written with a bearer token, never served until an editor signed in with a
         session accepts it. One pending draft per asset, field and (for a grapheme's recording) sound.
-      required: [id, assetId, assetType, field, soundId, contentType, bytes, status, createdAt, createdBy, reviewedBy, reviewedAt, fileUrl]
+      required: [id, assetId, assetType, field, soundId, contentType, bytes, note, status, createdAt, createdBy, reviewedBy, reviewedAt, fileUrl]
       properties:
         id: { type: string, format: uuid }
         assetId: { type: string, format: uuid }
@@ -6947,12 +7036,36 @@ components:
         soundId: { type: [string, 'null'], format: uuid, description: "The grapheme's sound that holds the recording; null otherwise." }
         contentType: { type: string }
         bytes: { type: integer, minimum: 1 }
+        note: { type: [string, 'null'], description: 'Git Issue #39: what the sender says about a recording; null when none.' }
         status: { type: string, enum: [pending, superseded, discarded, accepted] }
         createdAt: { type: string, format: date-time }
         createdBy: { type: string, description: "The token owner's email." }
         reviewedBy: { type: [string, 'null'] }
         reviewedAt: { type: [string, 'null'], format: date-time }
         fileUrl: { type: string, description: 'The signed-in route of the file (`/api/library/media-drafts/{id}/file`); never public.' }
+    AudioVersion:
+      type: object
+      description: 'Git Issue #39: one recording that was served. Its file is never overwritten or deleted.'
+      required: [id, assetId, assetType, soundId, version, current, contentType, bytes, note, uploadedAt, uploadedBy, fileUrl]
+      properties:
+        id: { type: string, format: uuid }
+        assetId: { type: string, format: uuid }
+        assetType: { type: string, enum: [grapheme, word, syllable, sentence] }
+        soundId: { type: [string, 'null'], format: uuid, description: "The grapheme's sound the recording is of; null otherwise." }
+        version: { type: integer, minimum: 1, description: 'Per word, syllable or sentence, or per sound of a grapheme; never reused.' }
+        current: { type: boolean, description: Whether the asset serves this recording now. }
+        contentType: { type: string }
+        bytes: { type: [integer, 'null'], description: Null for a file stored before sizes were kept. }
+        note: { type: [string, 'null'], description: What the uploader wrote about it. }
+        uploadedAt: { type: [string, 'null'], format: date-time, description: Null for a recording from before versions. }
+        uploadedBy: { type: [string, 'null'], description: "The uploader's email (for a token's recording, its owner's); null when unknown, and for a caller who is not an editor." }
+        fileUrl: { type: string, description: 'The signed-in route of the file (`/api/library/audio-versions/{id}/file`); never public.' }
+    SnapshotAudioVersions:
+      type: object
+      required: [versions, notKept]
+      properties:
+        versions: { type: array, items: { $ref: '#/components/schemas/AudioVersion' } }
+        notKept: { type: array, items: { type: string }, description: The sounds of a grapheme whose recording was replaced before versions were kept. }
     LibraryCounts:
       type: object
       required: [total, missingAudio]

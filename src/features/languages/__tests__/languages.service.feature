@@ -105,6 +105,13 @@ Feature: Languages service
     Then a "ConflictError" should be raised
     And the error message should mention "app contents"
 
+  Scenario: A language that has recordings cannot be deleted; one without can (Git Issue #39, R-60)
+    Given the language "sw" has 1 kept recordings
+    When I try to delete the language "sw"
+    Then the refusal should be the conflict "This language has recordings that are kept; it cannot be deleted; retire it instead"
+    When I try to delete the language "fr"
+    Then nothing should be refused
+
   Scenario Outline: A change that leaves nothing to change answers the language as it is and asks for no rebuild (Git Issue #71)
     When I change the language "fr" with <body>
     Then the language should be answered as it is

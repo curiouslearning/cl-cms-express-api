@@ -2,6 +2,7 @@
 // the per-file limit, and the multipart and download helpers of their routes.
 import { createHash } from 'node:crypto';
 import type { Request, Response } from 'express';
+import { z } from 'zod';
 import type { StoredObject } from '@/shared/storage/object-store';
 import { BadRequestError, UnsupportedMediaTypeError } from './errors';
 import { parseMultipart, type UploadedFile } from './multipart';
@@ -91,8 +92,23 @@ export interface MediaLimits {
   tempRoot?: string | undefined;
 }
 
-/** Reads the multipart body's single `file` part, hands it to `use`, and always removes the temporary file. */
-export async function withFile<T>(req: Request, limits: MediaLimits, use: (file: UploadedFile) => Promise<T>): Promise<T> {
+/** What a person or a token writes about a recording they send (Git Issue #39): trimmed, at most 500 characters; empty is none. */
+export const audioNote = z
+  .string()
+  .normalize('NFC')
+  .trim()
+  .max(500)
+  .transform((value) => (value === '' ? null : value));
+const audioFields = z.object({ note: audioNote.nullable().default(null) });
+
+/** The `note` field of a recording's multipart body; null without one. */
+export const noteIn = (fields: Record<string, string>): string | null => audioFields.parse(fields).note;
+
+/**
+ * Reads the multipart body's single `file` part, hands it to `use` with the text fields, and always removes the
+ * temporary file.
+ */
+export async function withFile<T>(req: Request, limits: MediaLimits, use: (file: UploadedFile, fields: Record<string, string>) => Promise<T>): Promise<T> {
   const parsed = await parseMultipart(req, {
     files: { file: limits.media },
     ...(limits.tempRoot ? { tempRoot: limits.tempRoot } : {}),
@@ -100,7 +116,7 @@ export async function withFile<T>(req: Request, limits: MediaLimits, use: (file:
   try {
     const file = parsed.files['file'];
     if (!file) throw new BadRequestError('Attach the file as the multipart field "file"');
-    return await use(file);
+    return await use(file, parsed.fields);
   } finally {
     await parsed.cleanup();
   }

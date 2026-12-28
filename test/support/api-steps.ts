@@ -869,6 +869,8 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   /** The bytes of the last media upload, to compare with what a GET returns. */
   let lastMedia: Buffer | undefined;
+  /** The `note` field sent with the next media upload (Git Issue #39). */
+  let note: string | undefined;
 
   /** Deterministic bytes: a size and a type give the same content every time. */
   const mediaBytes = (contentType: string, size: number, contentOf = contentType): Buffer => {
@@ -884,11 +886,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     if (bearer) req = req.set('Authorization', `Bearer ${bearer}`);
     if (cookie) req = req.set('Cookie', `${SESSION_COOKIE}=${cookie}`);
     lastMedia = mediaBytes(contentType, size, contentOf);
+    if (note !== undefined) req = req.field('note', note);
     response = await req.attach(field, lastMedia, { filename, contentType });
   };
 
   when(/^I PUT a "([^"]*)" file of (\d+) bytes to "([^"]*)"$/, async (contentType: string, size: string, url: string) => {
     await putMedia(url, 'file', contentType, Number(size), 'upload.bin');
+  });
+
+  when(/^I PUT a "([^"]*)" file to "([^"]*)" with (the note "[^"]*"|a note of \d+ characters)$/, async (contentType: string, url: string, which: string) => {
+    const length = /of (\d+)/.exec(which)?.[1];
+    note = length === undefined ? which.slice('the note "'.length, -1) : 'n'.repeat(Number(length));
+    await putMedia(url, 'file', contentType, 64, 'upload.bin');
+    note = undefined;
   });
 
   when(/^I PUT a "([^"]*)" file with "([^"]*)" content to "([^"]*)"$/, async (contentType: string, contentOf: string, url: string) => {
@@ -1055,6 +1065,12 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(await ctx.repositories.objects.exists(fill(key))).toBe(!not);
   });
 
+  /** A recording's file has a key of its own (Git Issue #39): how many of a type are under an asset's folder. */
+  then(/^the object store should hold (\d+) "([^"]*)" files? under "([^"]*)"$/, async (count: string, extension: string, prefix: string) => {
+    const keys = await ctx.repositories.objects.list(fill(prefix));
+    expect(keys.filter((key) => key.endsWith(`.${extension}`))).toHaveLength(Number(count));
+  });
+
   /** The stored file fingerprint (spec 019 R8) of a word's audio, a sound's audio or a grapheme's image, by id. */
   const storedFingerprint = async (kind: string, id: string): Promise<string | null | undefined> => {
     if (kind === 'word') return (await ctx.repositories.phonics.findWord(fill(id)))?.audioFingerprint;
@@ -1099,6 +1115,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^the stored object "([^"]*)" disappears$/, async (key: string) => {
     await ctx.repositories.objects.delete(fill(key));
+  });
+
+  when(/^the stored objects under "([^"]*)" disappear$/, async (prefix: string) => {
+    for (const key of await ctx.repositories.objects.list(fill(prefix))) await ctx.repositories.objects.delete(key);
   });
 
   then(/^the response field "([^"]*)" should (be|differ from) the remembered "([^"]*)"$/, (path: string, how: string, name: string) => {

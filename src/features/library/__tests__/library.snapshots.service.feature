@@ -31,6 +31,10 @@ Feature: Snapshot service (spec 019)
     Then the snapshot id should be "pt-BR-2026-11-06.3"
     And the digest should equal the remembered one
 
+  Scenario: What the letters' audio fingerprints are made of is kept before the snapshot copies them (Git Issue #39)
+    When I create a snapshot by "ed@example.org"
+    Then the audio of "pt-BR" should have been settled once, before the snapshot
+
   Scenario: An unknown language is a validation error and a missing snapshot is not found
     When I try to create a snapshot of "zz"
     Then a "ValidationError" should be raised
