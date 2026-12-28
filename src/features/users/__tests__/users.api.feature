@@ -103,6 +103,26 @@ Feature: Users API
       """
     Then the response status should be 400
 
+  Scenario: A change of languages says which ones the admin saw, and is refused once they are others (Git Issue #61)
+    Given I am signed in as an admin
+    When I PATCH "/api/users/contributor@curiouslearning.org" with:
+      """
+      { "note": "x", "expectedReviewLanguages": ["fr"] }
+      """
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
+    When I PATCH "/api/users/contributor@curiouslearning.org" with:
+      """
+      { "note": "x", "expectedReviewLanguages": [] }
+      """
+    Then the response status should be 200
+    And the response field "note" should equal "x"
+    When I PATCH "/api/users/contributor@curiouslearning.org" with:
+      """
+      { "note": "x", "expectedReviewLanguages": "fr" }
+      """
+    Then the response status should be 400
+
   Scenario: Admins cannot demote themselves
     Given I am signed in as an admin
     When I PATCH "/api/users/admin@curiouslearning.org" with:

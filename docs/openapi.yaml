@@ -2771,6 +2771,14 @@ paths:
                   description: >-
                     The user's role as the admin saw it (Git Issue #61). Not stored. 409, and nothing changed, when it is
                     another now. Send it with a role change.
+                expectedReviewLanguages:
+                  type: array
+                  maxItems: 200
+                  items: { type: string, maxLength: 64 }
+                  description: >-
+                    The languages the admin saw the reviewer cover (Git Issue #61), in any order; `[]` for none. Not stored. 409,
+                    and nothing changed, when they are others now. Send it with `reviewLanguages`, so a language another admin
+                    just took away is not given back.
       responses:
         '200':
           description: The updated user.
@@ -2783,8 +2791,8 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: >-
-            Nothing was changed (Git Issue #61): the user's role is not `expectedRole` or was changed at the same moment, or
-            the caller was just demoted or removed as an admin. Read the users again and retry.
+            Nothing was changed (Git Issue #61): the user's role is not `expectedRole` or was changed at the same moment,
+            their languages are not `expectedReviewLanguages`, or the caller was just demoted or removed as an admin. Read the users again and retry.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

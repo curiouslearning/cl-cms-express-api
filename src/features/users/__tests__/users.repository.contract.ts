@@ -88,18 +88,30 @@ export const usersRepositoryContract =
     });
 
     when(/^I change the role of "([^"]*)" to "([^"]*)"(?: expecting the role "([^"]*)")?$/, async (email: string, role: string, expected?: string) => {
-      result = await repo.update(email, { role: role as Role }, expected as Role | undefined);
+      result = await repo.update(email, { role: role as Role }, { role: expected as Role | undefined });
     });
 
     when(/^two requests change "(.*)" from "(.*)" at the same time$/, async (email: string, from: string) => {
       outcomes = await Promise.all([
-        repo.update(email, { role: 'asset-reviewer', reviewLanguages: ['fr'] }, from as Role),
-        repo.update(email, { role: 'contributor', reviewLanguages: null }, from as Role),
+        repo.update(email, { role: 'asset-reviewer', reviewLanguages: ['fr'] }, { role: from as Role }),
+        repo.update(email, { role: 'contributor', reviewLanguages: null }, { role: from as Role }),
       ]);
     });
 
     when(/^I change "(.*)" to the role "(.*)" with the review languages (\[.*\]|null)$/, async (email: string, role: string, json: string) => {
       result = await repo.update(email, { role: role as Role, reviewLanguages: JSON.parse(json) as string[] | null });
+    });
+
+    when(/^I give "(.*)" the review languages (\[.*\]|null) expecting (\[.*\])$/, async (email: string, json: string, expected: string) => {
+      result = await repo.update(email, { reviewLanguages: JSON.parse(json) as string[] | null }, { reviewLanguages: JSON.parse(expected) as string[] });
+    });
+
+    when(/^two requests change the review languages of "(.*)" from (\[.*\]) at the same time$/, async (email: string, json: string) => {
+      const reviewLanguages = JSON.parse(json) as string[];
+      outcomes = await Promise.all([
+        repo.update(email, { reviewLanguages: ['fr'] }, { reviewLanguages }),
+        repo.update(email, { reviewLanguages: ['fr', 'es', 'de'] }, { reviewLanguages }),
+      ]);
     });
 
     when(/^the language "(.*)" is taken from every reviewer$/, async (code: string) => {
@@ -117,7 +129,7 @@ export const usersRepositoryContract =
     });
 
     when(/^I update "([^"]*)" with nothing(?: expecting the role "([^"]*)")?$/, async (email: string, expected?: string) => {
-      result = await repo.update(email, {}, expected as Role | undefined);
+      result = await repo.update(email, {}, { role: expected as Role | undefined });
     });
 
     then(/^the update should return "(.*)" with the role "(.*)"$/, async (email: string, role: string) => {

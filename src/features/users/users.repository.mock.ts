@@ -1,5 +1,5 @@
 import { usersFixtures } from './users.fixtures';
-import { byEmail, isActive, keepsAdmins, languagesToLock, NO_ADMIN, NO_LANGUAGE, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
+import { byEmail, isActive, isAsExpected, keepsAdmins, languagesToLock, NO_ADMIN, NO_LANGUAGE, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
 
 export interface MockUsersOptions {
   /** Whether a language exists (wired in src/shared/data/repositories.ts). Default: every one does. */
@@ -46,12 +46,12 @@ export function createMockUsersRepository(
       });
     },
 
-    update: (email, given, expectedRole, by) => {
+    update: (email, given, expected = {}, by) => {
       const patch = structuredClone(given);
       return withLanguages(patch, () => {
         if (!mayWrite(by, (patch.role ?? 'admin') === 'admin' ? undefined : email.toLowerCase())) return NO_ADMIN;
         const row = rows.get(email.toLowerCase());
-        if (!row || !isActive(row) || (expectedRole !== undefined && row.role !== expectedRole)) return undefined;
+        if (!row || !isActive(row) || !isAsExpected(row, expected)) return undefined;
         Object.assign(row, patch);
         return structuredClone(row);
       });

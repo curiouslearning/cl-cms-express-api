@@ -32,6 +32,19 @@ export const keepsAdmins = (admins: readonly Pick<UserRecord, 'id' | 'email'>[],
 /** The languages a write gives a reviewer, in the one order every write locks them. */
 export const languagesToLock = ({ reviewLanguages }: UserPatch): string[] => [...new Set(reviewLanguages ?? [])].sort();
 
+/** What the change was decided on: it is written only while this is still true. What is left out may be anything. */
+export interface Expected {
+  role?: Role | undefined;
+  /** Compared as a set; none is the same as an empty list. */
+  reviewLanguages?: readonly string[] | undefined;
+}
+
+export const sameLanguages = (a: readonly string[], b: readonly string[]): boolean => new Set(a).size === new Set(b).size && a.every((code) => b.includes(code));
+
+/** Whether the user is still as the change expects. */
+export const isAsExpected = (row: Pick<UserRecord, 'role' | 'reviewLanguages'>, { role, reviewLanguages }: Expected): boolean =>
+  (role === undefined || row.role === role) && (reviewLanguages === undefined || sameLanguages(row.reviewLanguages ?? [], reviewLanguages));
+
 /** Whether the user is on the allowlist (not removed). */
 export const isActive = (row: Pick<UserRecord, 'deactivatedAt'>): boolean => row.deactivatedAt === null;
 
@@ -59,10 +72,10 @@ export interface UsersRepository {
   insert: (row: UserRecord, by?: string) => Promise<UserRecord | typeof NO_LANGUAGE | typeof NO_ADMIN | undefined>;
   /**
    * An empty patch returns the user unchanged; undefined when the email is unknown or deactivated, or when
-   * `expectedRole` is given and is no longer the user's role. `by` is the id of the admin making the change. The checks
-   * and the write are one step.
+   * the user is no longer as `expected`. `by` is the id of the admin making the change. The checks and the write are one
+   * step.
    */
-  update: (email: string, patch: UserPatch, expectedRole?: Role, by?: string) => Promise<UserRecord | typeof NO_LANGUAGE | typeof NO_ADMIN | undefined>;
+  update: (email: string, patch: UserPatch, expected?: Expected, by?: string) => Promise<UserRecord | typeof NO_LANGUAGE | typeof NO_ADMIN | undefined>;
   /** Deactivates an active user, atomically; undefined when the email is unknown or already deactivated. */
   deactivate: (email: string, deactivation: Deactivation) => Promise<UserRecord | typeof NO_ADMIN | undefined>;
   /**

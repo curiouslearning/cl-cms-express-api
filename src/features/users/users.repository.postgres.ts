@@ -3,7 +3,7 @@ import type { DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { insertMissing } from '@/shared/db/rows';
 import { usersFixtures } from './users.fixtures';
-import { byEmail, isActive, keepsAdmins, languagesToLock, NO_ADMIN, NO_LANGUAGE, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
+import { byEmail, isActive, isAsExpected, keepsAdmins, languagesToLock, NO_ADMIN, NO_LANGUAGE, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
 import { usersTable } from './users.schema';
 
 /**
@@ -71,16 +71,17 @@ export function createPostgresUsersRepository(
         return (await tx.insert(usersTable).values(row).onConflictDoNothing().returning())[0];
       }),
 
-    update: async (email, patch, expectedRole, by) => {
+    update: async (email, patch, expected = {}, by) => {
       if (Object.keys(patch).length > 0) {
         return withLanguages(patch, async (tx) => {
           if (!(await mayWrite(tx, by, (patch.role ?? 'admin') === 'admin' ? undefined : email.toLowerCase()))) return NO_ADMIN;
-          const onRole = expectedRole === undefined ? undefined : eq(usersTable.role, expectedRole);
-          return (await tx.update(usersTable).set(patch).where(and(activeRow(email), onRole)).returning())[0];
+          const [current] = await tx.select().from(usersTable).where(activeRow(email)).for('update');
+          if (!current || !isAsExpected(current, expected)) return undefined;
+          return (await tx.update(usersTable).set(patch).where(eq(usersTable.id, current.id)).returning())[0];
         });
       }
       const row = await findByEmail(email);
-      return row && isActive(row) && (expectedRole === undefined || row.role === expectedRole) ? row : undefined;
+      return row && isActive(row) && isAsExpected(row, expected) ? row : undefined;
     },
 
     // One conditional UPDATE each: of two concurrent calls exactly one matches the row (research R6).

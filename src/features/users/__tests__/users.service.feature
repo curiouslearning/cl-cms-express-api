@@ -130,6 +130,21 @@ Feature: Users service
     When the admin, who saw "r@example.org" as an "asset-reviewer", changes them to "user"
     Then the role of "r@example.org" should be "user"
 
+  Scenario: Languages chosen on a page that still showed others are a conflict (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    When the admin, who saw "r@example.org" reviewing ["fr", "es"], has them review ["fr", "es"]
+    Then it should fail with "The languages of r@example.org were changed by someone else; reload and try again"
+    And the review languages stored for "r@example.org" should be ["fr"]
+    When the admin, who saw "r@example.org" reviewing ["fr"], has them review ["fr", "es"]
+    Then the review languages of "r@example.org" should be ["fr", "es"]
+
+  Scenario: Languages taken away at the same moment are not given back (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr", "es"]
+    And another admin has "r@example.org" review ["fr"] right after the next read
+    When the admin, who saw "r@example.org" reviewing ["fr", "es"], has them review ["es", "fr"]
+    Then it should fail with "The languages of r@example.org were changed by someone else; reload and try again"
+    And the review languages stored for "r@example.org" should be ["fr"]
+
   Scenario: A change of a user removed at the same moment is not found (Git Issue #61)
     Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
     And another admin removes "r@example.org" right after the next read

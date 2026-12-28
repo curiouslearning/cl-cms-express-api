@@ -59,6 +59,23 @@ Feature: Users (allowlist) repository contract
     When two requests change "editor@curiouslearning.org" from "user" at the same time
     Then exactly one change should succeed
 
+  Scenario: A change decided on a reviewer's languages is refused once they are others (Git Issue #61)
+    Given I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr", "es"]
+    When I give "editor@curiouslearning.org" the review languages ["fr", "es", "de"] expecting ["fr"]
+    Then the update should return nothing
+    When I give "editor@curiouslearning.org" the review languages ["fr", "es", "de"] expecting []
+    Then the update should return nothing
+    And the stored review languages of "editor@curiouslearning.org" should be ["fr", "es"]
+    When I give "editor@curiouslearning.org" the review languages ["de"] expecting ["es", "fr"]
+    Then the stored review languages of "editor@curiouslearning.org" should be ["de"]
+    When I give "contributor@curiouslearning.org" the review languages null expecting []
+    Then the update should return "contributor@curiouslearning.org" with the role "contributor"
+
+  Scenario: Two changes decided on the same languages: exactly one is written (Git Issue #61)
+    Given I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr", "es"]
+    When two requests change the review languages of "editor@curiouslearning.org" from ["fr", "es"] at the same time
+    Then exactly one change should succeed
+
   Scenario: A deleted language is taken from every reviewer, and only it (Git Issue #61)
     Given I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr", "es", "de"]
     And I change "contributor@curiouslearning.org" to the role "game-reviewer" with the review languages ["es"]

@@ -82,7 +82,7 @@ then implements. One commit per task, fast mode.
   manifest delete never wait on each other. Scenario: `users.repository.feature`.
 - [X] T034 L-3 Adding a user, and adding one back, need the caller to be an admin still. Scenarios:
   `users.repository.feature`, `users.service.feature`.
-- [ ] T035 L-1 `PATCH /api/users/{email}` takes `expectedReviewLanguages`, the languages the admin's page showed; 409 when
+- [X] T035 L-1 `PATCH /api/users/{email}` takes `expectedReviewLanguages`, the languages the admin's page showed; 409 when
   they are others. Scenarios: `users.repository.feature`, `users.service.feature`, `users.api.feature`.
 - [ ] T036 DEVSPEC 10 and `spec.md` (requiring `expectedRole`, L-4, waits for the new web's release).
 - [ ] T037 TESTSPEC: the scenario counts.

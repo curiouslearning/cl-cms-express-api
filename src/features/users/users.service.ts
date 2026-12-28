@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isReviewer, type CurrentUser, type Role } from '@/shared/auth/auth';
 import { BadRequestError, ConflictError, NotFoundError } from '@/shared/http/errors';
-import { isActive, NO_ADMIN, NO_LANGUAGE, type Reactivation, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
+import { isActive, NO_ADMIN, NO_LANGUAGE, sameLanguages, type Reactivation, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
 import type { User } from './users.types';
 import type { CreateUserInput, UpdateUserInput, UserListStatus } from './users.validation';
 
@@ -126,6 +126,14 @@ export function createUsersService({
   const roleChanged = (email: string): ConflictError =>
     new ConflictError(`The role of ${email} was changed by someone else; reload and try again`);
 
+  /** Refuses a change made on a page that showed another role, or other languages, than the user has now. */
+  const assertAsSeen = (row: UserRecord, { expectedRole, expectedReviewLanguages }: UpdateUserInput): void => {
+    if (expectedRole !== undefined && expectedRole !== row.role) throw roleChanged(row.email);
+    if (expectedReviewLanguages !== undefined && !sameLanguages(expectedReviewLanguages, row.reviewLanguages ?? [])) {
+      throw new ConflictError(`The languages of ${row.email} were changed by someone else; reload and try again`);
+    }
+  };
+
   const requireUser = async (email: string): Promise<UserRecord> => {
     const row = await repository.findByEmail(email);
     if (!row || !isActive(row)) throw new NotFoundError(`User ${email} not found`);
@@ -175,7 +183,7 @@ export function createUsersService({
       if (email === by.email && input.role !== undefined && input.role !== 'admin') {
         throw new BadRequestError('You cannot change your own admin role');
       }
-      if (input.expectedRole !== undefined && input.expectedRole !== current.role) throw roleChanged(email);
+      assertAsSeen(current, input);
       // A reviewer role, or another language for a reviewer; taking either away is always allowed.
       const role = input.role ?? current.role;
       const held = current.reviewLanguages ?? [];
@@ -200,10 +208,12 @@ export function createUsersService({
       if (wasReviewer && !becomes) await deleteTokens(email);
       const onRole = patch.role !== undefined || patch.reviewLanguages !== undefined || input.expectedRole !== undefined;
       const row = assertLanguagesStayed(
-        assertAdminsStayed(await repository.update(email, patch, onRole ? current.role : undefined, by.id)),
+        assertAdminsStayed(
+          await repository.update(email, patch, { role: onRole ? current.role : undefined, reviewLanguages: input.expectedReviewLanguages }, by.id),
+        ),
       );
       if (!row) {
-        await requireUser(email);
+        assertAsSeen(await requireUser(email), input);
         throw roleChanged(email);
       }
       if (!wasReviewer && becomes) {

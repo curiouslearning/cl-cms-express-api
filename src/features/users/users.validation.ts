@@ -42,6 +42,8 @@ export const updateUserSchema = z
     reviewLanguages,
     /** The user's role as the admin saw it (Git Issue #61): the change is refused once it is another. */
     expectedRole: z.enum(ROLES),
+    /** The review languages the admin saw (Git Issue #61): refused once they are others, in any order. */
+    expectedReviewLanguages: reviewLanguages,
   })
   .partial()
   .strict();

@@ -120,6 +120,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     error = await captureError(() => service.update(email, updateUserSchema.parse({ role, expectedRole }), ADMIN));
   });
 
+  when(/^the admin, who saw "([^"]*)" reviewing (\[.*\]), has them review (\[.*\])$/, async (email: string, seen: string, json: string) => {
+    const input = updateUserSchema.parse({ reviewLanguages: JSON.parse(json) as string[], expectedReviewLanguages: JSON.parse(seen) as string[] });
+    error = await captureError(() => service.update(email, input, ADMIN));
+  });
+
   given(/^the stored review languages of the staff member "(.*)" are (\[.*\])$/, async (email: string, json: string) => {
     await repository.update(email, { reviewLanguages: JSON.parse(json) as string[] });
   });
@@ -146,12 +151,16 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     afterNextRead((real) => real.update(email, { role: asRole(role), reviewLanguages: null }));
   });
 
+  and(/^another admin has "(.*)" review (\[.*\]) right after the next read$/, (email: string, json: string) => {
+    afterNextRead((real) => real.update(email, { reviewLanguages: JSON.parse(json) as string[] }));
+  });
+
   and(/^another admin removes "(.*)" right after the next read$/, (email: string) => {
     afterNextRead((real) => real.deactivate(email, { at: clock, by: ADMIN.id }));
   });
 
   and(/^the admin "(.*)" takes the acting admin's role away right after the next read$/, (email: string) => {
-    afterNextRead(async (real) => real.update(ADMIN.email, { role: 'user' }, 'admin', (await real.findByEmail(email))?.id));
+    afterNextRead(async (real) => real.update(ADMIN.email, { role: 'user' }, { role: 'admin' }, (await real.findByEmail(email))?.id));
   });
 
   and(/^"(.*)" removes the acting admin right before the next add is stored$/, (email: string) => {
@@ -166,8 +175,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     service = build(true);
   });
 
-  and(/^the review languages stored for "(.*)" should be null$/, async (email: string) => {
-    expect((await repository.findByEmail(email))?.reviewLanguages).toBeNull();
+  and(/^the review languages stored for "(.*)" should be (null|\[.*\])$/, async (email: string, json: string) => {
+    expect((await repository.findByEmail(email))?.reviewLanguages).toEqual(JSON.parse(json));
   });
 
   then(/^the tokens deleted should be those of "(.*)", at the role "(.*)"$/, (email: string, role: string) => {
