@@ -59,6 +59,16 @@ Feature: Export an environment's content into a bundle (spec 084 Story 1, Git Is
     And the bundle should not hold the uploads file "zips/ftm-lang-qa-v1-cccccccc.zip"
     And the manifest should name the excluded languages "qa"
 
+  Scenario: Recordings of a language that no longer exists stay behind and are reported (Git Issue #39)
+    Given the source also keeps the recordings of a deleted language "zz"
+    When I export the source
+    Then the export should succeed
+    And the bundle's "library_audio_versions" table should hold 1 row
+    And the bundle's "library_grapheme_audio" table should hold 0 rows
+    And the bundle should not hold the uploads file "words/w-zz/audio/one.mp3"
+    And the export report should say "skipped: library_audio_versions: 2 row(s) of the language zz, which no longer exists"
+    And the export report should say "skipped: library_grapheme_audio: 1 row(s) of the language zz, which no longer exists"
+
   Scenario: An excluded language that does not exist is refused
     When I export the source excluding "xx"
     Then the export should fail with exit code 2 naming "xx"

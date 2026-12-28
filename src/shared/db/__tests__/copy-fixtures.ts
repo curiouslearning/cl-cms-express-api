@@ -72,6 +72,9 @@ export const sourceRows = (): Record<string, Row[]> => ({
   revisions: [{ number: 1, state: 'published' }],
 });
 
+/** Version 1 of a word's recording (Git Issue #39). */
+export const audioVersion = (wordId: string, languageCode: string, key: string): Row => ({ id: `v-${wordId}`, asset_id: wordId, asset_type: 'word', language_code: languageCode, version: 1, object_key: key });
+
 export const sourceUploads = (): ObjectStore =>
   createMemoryObjectStore({
     'graphemes/g-fr/image.png': { bytes: bytes('png-fr'), contentType: 'image/png' },

@@ -52,6 +52,8 @@ export interface ExportReport {
   files: Record<StoreName, { count: number; bytes: number }>;
   missing: MissingFile[];
   excludedLanguages: string[];
+  /** Records of what was served whose language no longer exists, left behind (Git Issue #39). */
+  skipped: { table: string; language: string; rows: number }[];
 }
 
 interface FileRef {
@@ -117,13 +119,20 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
 
   const resolver = createLanguageResolver();
   const keptRows = new Map<string, Row[]>();
+  const skipped: ExportReport['skipped'] = [];
   for (const table of MOVED_TABLES) {
     const all = snapshot.get(table.name) ?? [];
     resolver.remember(table.name, all);
+    const orphans = new Map<string, number>();
     const kept = all.filter((row) => {
       const language = resolver.languageOf(table.name, row);
+      if (table.history && language !== null && !codes.has(language)) {
+        orphans.set(language, (orphans.get(language) ?? 0) + 1);
+        return false;
+      }
       return language === null || !excluded.includes(language);
     });
+    for (const [language, rows] of [...orphans].sort(([a], [b]) => (a < b ? -1 : 1))) skipped.push({ table: table.name, language, rows });
     keptRows.set(table.name, kept.sort(byJson));
   }
 
@@ -207,6 +216,7 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
     files: { uploads: totals('uploads'), content: totals('content') },
     missing: missing.map(({ store, key, table }) => ({ store, key, table })),
     excludedLanguages: excluded,
+    skipped,
   };
 }
 
@@ -219,6 +229,7 @@ export function formatExportReport(report: ExportReport): string {
     report.resolvedUrls > 0 ? `api base: ${String(report.apiBase)} (${String(report.resolvedUrls)} resolved URL(s))` : `api base: ${report.apiBase ?? 'none'} (no resolved URL)`,
     `excluded languages: ${report.excludedLanguages.length > 0 ? report.excludedLanguages.join(', ') : 'none'}`,
     ...report.tables.map((table) => `table ${table.name}: ${String(table.rows)} row(s)`),
+    ...report.skipped.map(({ table, language, rows }) => `skipped: ${table}: ${String(rows)} row(s) of the language ${language}, which no longer exists`),
     `files: uploads ${String(report.files.uploads.count)} (${String(report.files.uploads.bytes)} bytes), content ${String(report.files.content.count)} (${String(report.files.content.bytes)} bytes)`,
     ...report.missing.map((file) => `missing: ${file.store} ${file.key} (${file.table})`),
     ...report.typedLinks.map((link) => `warning: typed link under the source's API base, copied unchanged: ${link}`),

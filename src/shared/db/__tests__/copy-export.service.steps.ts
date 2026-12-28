@@ -7,7 +7,7 @@ import { MOVED_TABLES, createLanguageResolver } from '../copy/copy-plan';
 import { exportContent, formatExportReport, type ExportReport } from '../copy/export';
 import { createMemoryCopyTables, type Row } from '../copy/tables';
 import { exitCodeOf } from '../exit-codes';
-import { SOURCE_API_BASE, allKeys, emptyEnvironment, sourceEnvironment, sourceRows, temporaryFolder, type Environment } from './copy-fixtures';
+import { SOURCE_API_BASE, allKeys, audioVersion, emptyEnvironment, sourceEnvironment, sourceRows, temporaryFolder, type Environment } from './copy-fixtures';
 
 const list = (text: string): string[] => text.split(',').map((item) => item.trim()).filter((item) => item !== '');
 
@@ -41,6 +41,18 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       row['id'] === id ? { ...row, data: { ...(row['data'] as Record<string, unknown>), [key]: url } } : row,
     );
     source = { ...source, tables: createMemoryCopyTables(rows) };
+  });
+
+  given('the source also keeps the recordings of a deleted language "zz"', async () => {
+    await source.uploads.putBytes('words/w-zz/audio/one.mp3', new TextEncoder().encode('one'), 'audio/mpeg');
+    source = {
+      ...source,
+      tables: createMemoryCopyTables({
+        ...sourceRows(),
+        library_audio_versions: [audioVersion('w-fr', 'fr', 'words/w-fr/audio.mp3'), audioVersion('w-zz', 'zz', 'words/w-zz/audio/one.mp3'), audioVersion('w-yy', 'zz', 'words/w-yy/audio/lost.mp3')],
+        library_grapheme_audio: [{ fingerprint: 'f', grapheme_id: 'g-zz', language_code: 'zz', sounds: [] }],
+      }),
+    };
   });
 
   given('an empty source environment', () => {

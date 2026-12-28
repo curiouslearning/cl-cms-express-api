@@ -15,6 +15,11 @@ export interface MovedTable {
   language: LanguageLink;
   /** Columns holding uploads-store keys (null when the row has no file). */
   files: readonly string[];
+  /**
+   * Set on records of what was served (Git Issue #39): a row whose language is no longer in `languages` stays behind and
+   * is reported, as nothing on the target could lead to it.
+   */
+  history?: true;
 }
 
 export const MOVED_TABLES: readonly MovedTable[] = [
@@ -32,8 +37,8 @@ export const MOVED_TABLES: readonly MovedTable[] = [
   { name: 'library_snapshot_items', language: { parent: 'library_snapshots', via: 'snapshot_id' }, files: [] },
   // Git Issue #39: every recording that was served, with its file, and what a grapheme's audio fingerprint was made of,
   // so a moved snapshot still leads to the recordings it pointed at.
-  { name: 'library_audio_versions', language: { column: 'language_code' }, files: ['object_key'] },
-  { name: 'library_grapheme_audio', language: { column: 'language_code' }, files: [] },
+  { name: 'library_audio_versions', language: { column: 'language_code' }, files: ['object_key'], history: true },
+  { name: 'library_grapheme_audio', language: { column: 'language_code' }, files: [], history: true },
   { name: 'engine_slugs', language: null, files: [] },
   { name: 'core_slugs', language: null, files: [] },
   { name: 'engines', language: null, files: [] },
