@@ -38,7 +38,7 @@ implements. One commit per task (constitution VIII), fast mode.
 - [X] T012 The content copy export skips and reports recordings of a language that no longer exists (M2).
 - [X] T013 A missing file of an earlier recording is a warning of export and verify, a missing served file a refusal (M3).
 - [X] T014 An upload that failed deletes its file only when nothing points to it (M4).
-- [ ] T015 `current` and the file answers follow what the slot serves, not the highest number (L1).
+- [X] T015 `current` and the file answers follow what the slot serves, not the highest number (L1).
 - [ ] T016 One id names the version and its file (L2).
 - [ ] T017 A served recording that an accepted draft named keeps the draft's sender, time and note (L3).
 - [ ] T018 A note on a UI text's recording is refused (L4).

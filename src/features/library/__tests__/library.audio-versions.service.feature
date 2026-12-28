@@ -113,3 +113,13 @@ Feature: Numbered recordings: every one that was served is kept (Git Issue #39, 
     And the previous image writes the recording "over" in the same file of the word "w1"
     Then the file of version 1 of "w1" should be refused with 404
     And the file of version 2 of "w1" should be the recording "over"
+
+  Scenario: The previous image writes A, B and A again in one file: A is served again, so the file is A's
+    Given the word "w1" serves the recording "A" that nothing recorded
+    And the versions of "w1" are listed
+    And the previous image writes the recording "B" in the same file of the word "w1"
+    And the versions of "w1" are listed
+    And the previous image writes the recording "A" in the same file of the word "w1"
+    Then the current version of "w1" should be 1 of 2
+    And the file of version 1 of "w1" should be the recording "A"
+    And the file of version 2 of "w1" should be refused with 404

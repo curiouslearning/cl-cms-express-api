@@ -219,6 +219,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     await attempt(() => service.file(versionId));
     expect((refused as AppError).status).toBe(Number(status));
   });
+  then(/^the current version of "([^"]*)" should be (\d+) of (\d+)$/, async (id: string, current: string, count: string) => {
+    const versions = await service.list(id, true);
+    expect(versions).toHaveLength(Number(count));
+    expect(versions.filter((version) => version.current).map((version) => version.version)).toEqual([Number(current)]);
+  });
   then(/^the file of version (\d+) of "(.*)" should be the recording "(.*)"$/, async (version: string, id: string, name: string) => {
     expect(await nameIn(await versionOf(id, version))).toBe(name);
   });

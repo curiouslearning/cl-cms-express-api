@@ -172,7 +172,7 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
       assetType: row.assetType as MediaDraftAssetType,
       soundId: row.soundId,
       version: row.version,
-      current: audio.some((one) => one.soundId === row.soundId && one.fingerprint === row.fingerprint),
+      current: audio.some((one) => one.soundId === row.soundId && one.key === row.objectKey && one.fingerprint === row.fingerprint),
       contentType: row.contentType,
       bytes: row.bytes,
       note: row.note,
@@ -237,9 +237,14 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
     file: async (id) => {
       const row = await repository.find(id);
       if (!row) throw new NotFoundError(`Audio version "${id}" not found`);
-      // The previous image writes a new recording over the old one's file: those bytes are the later version's.
-      const versions = await settled(row.assetType, row.assetId, await servedBy(row.assetType, row.assetId));
-      const overwritten = versions.some((other) => other.slot === row.slot && other.version > row.version && other.objectKey === row.objectKey);
+      // The previous image writes a new recording over the old one's file. The bytes there are the ones the slot serves,
+      // which may be an earlier version again; when it serves another file, those of the last version that used this one.
+      const audio = await servedBy(row.assetType, row.assetId);
+      const versions = await settled(row.assetType, row.assetId, audio);
+      const now = audio.find((one) => one.soundId === row.soundId && one.key === row.objectKey);
+      const overwritten = now
+        ? now.fingerprint !== row.fingerprint
+        : versions.some((other) => other.slot === row.slot && other.version > row.version && other.objectKey === row.objectKey);
       const object = overwritten ? undefined : await objects.get(row.objectKey);
       if (!object) throw new NotFoundError("This version's file is no longer in the store");
       return { bytes: object.bytes, contentType: row.contentType };
