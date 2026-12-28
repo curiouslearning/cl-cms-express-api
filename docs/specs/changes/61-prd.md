@@ -1,1 +1,2 @@
 - George Dzavashvili — Reviewer roles (Git Issue #61, F18): new R-59 for the outside reviewer's limited sign-in, the two roles in section 3, and R-02 and R-04 say where reviewers stand.
+- George Dzavashvili — Reviewer roles, after the reviews (Git Issue #61): R-59 says a game reviewer reads published games only, that `REVIEWERS_ENABLED` is off by default and why, and that tokens and deleted languages do not come back; its rows name the web features `review`, `users` and `auth`.

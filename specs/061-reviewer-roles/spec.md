@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-28
 
-**Status**: Draft
+**Status**: Implemented; the findings of the code and security reviews are tasks T009 to T022
 
 **Input**: Git Issue #61, "F18 · Reviewer roles and login": outside reviewers get a limited login that shows only what
 is assigned to them. Asset reviewer and game reviewer are separate roles; most reviewers cover one language; reviewers
@@ -68,13 +68,15 @@ recordings; a game reviewer reads the games of their languages. Neither is told 
    address and nothing about games or staff.
 2. **Given** the same reviewer, **When** they ask for another language, **Then** it is 403, whether it exists or not.
 3. **Given** a game reviewer for `fr`, **When** they list the games, **Then** they get the titles and pack versions of
-   the games switched on in French; an asset reviewer is refused.
+   the published games in French; an asset reviewer is refused.
 4. **Given** a reviewer with no languages, **When** they list their languages, **Then** the list is empty.
 
 ### Edge Cases
 
 - A signed-in staff member made a reviewer loses staff access at their next request (roles are read live).
-- A reviewer turned back into staff: tokens made before work again until they end; they were the person's own.
+- A reviewer turned back into staff: their tokens from before are gone. They are deleted when the
+  person becomes a reviewer, and once more before a reviewer becomes staff (security review, 28 Dec 2026; the first
+  answer let them work again).
 - Rolling back to the previous image: it does not know the roles and treats a stored reviewer as an editor: a role without
   a rank counts as `user`, so the reviewer can create an `edit` token and change content (security review, 28 Dec 2026).
   The rollback starts the older image before it rolls the schema back, so the migration's guard cannot protect. Hence
@@ -99,6 +101,13 @@ recordings; a game reviewer reads the games of their languages. Neither is told 
   answers carry `usedByApps` and staff emails.
 - Q: Which asset types? → A: grapheme (letters), word, syllable and sentence: the kinds that have a public projection.
   UI text is not a review type yet, and phonemes carry nothing to listen to.
+- Q: Which games does a game reviewer see? → A: published games only (product owner, 28 Dec 2026): the language is active,
+  its manifest is not in Development, and the game is switched on with nothing missing. A game that pins a part that no
+  longer exists is left out.
+- Q: What happens to a reviewer's list when a language is deleted? → A: the code is taken out of every list in the
+  delete's own transaction, so a later language with the same code is nobody's until an admin gives it.
+- Q: Does the audit log record a user's old and new role? → A: No. An entry holds no request body (Git Issue #118's
+  design); it says who changed which user, when and with what outcome. Recording roles needs that design changed first.
 - Q: Can a game reviewer start a game? → A: Not yet. Creating a preview is a write and stays staff-only; a staff
   member can send a preview's address, which needs no sign-in. #62 assigns a game version and decides this.
 - Q: Can staff use `/api/review`? → A: No; they have the full pages. "Any user can be assigned" is #62's.
@@ -106,7 +115,7 @@ recordings; a game reviewer reads the games of their languages. Neither is told 
 
 ### Analyze session 2026-12-28
 
-- The three artifacts agree; no CRITICAL finding. FR-001 is tested once by enumeration (T004), so per-feature 403
+- The three artifacts agree; no CRITICAL finding. FR-001 is tested once by enumeration (T001), so per-feature 403
   scenarios for reviewers are not added.
 
 ## Merging with Git Issue #39
