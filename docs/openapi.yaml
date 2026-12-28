@@ -376,8 +376,9 @@ paths:
       operationId: listReviewGames
       summary: 'Git Issue #61: the published games of a language'
       description: >-
-        The games the public address serves: switched on, nothing missing, in an active language whose manifest is not in
-        Development; else an empty list. 403 for a language the reviewer does not cover, whether or not the CMS has it. Session only.
+        The language's games in the live revision, with the title and pack versions that were published: an edit to the
+        manifest shows only after the next Publish, and a rollback shows the restored games. An empty list when nothing
+        is live for the language or it is no longer active. 403 for a language the reviewer does not cover, whether or not the CMS has it. Session only.
       security: [{ cookieAuth: [] }]
       x-roles: [game-reviewer]
       parameters:

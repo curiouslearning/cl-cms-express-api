@@ -75,7 +75,7 @@ import {
   revisionsTools,
   type RevisionsServiceDeps,
 } from '@/features/revisions';
-import { createV2Validator } from '@/features/v2-format';
+import { createV2Validator, languagePath } from '@/features/v2-format';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
 import { createTestHeaderStrategy, createUserDirectory, ensureTestAllowlist, MOCK_USER_HEADER, usersModule } from '@/features/users';
 import { createAuthProvider, headersOf, requireAuth, requireSession, requireStaff, type AuthProvider, type AuthStrategy, type UsersById } from '@/shared/auth/auth';
@@ -848,10 +848,14 @@ export function buildCms({
         languages: async () => (await repos.languages.findAll()).map(({ code, displayName }) => ({ code, displayName })),
         assetPage: ({ language, type, limit, offset }) => library.services.read.list({ language, type, limit, offset, sort: 'text' }),
         project: referenceProjector(phonics.projectReferences, library.projectReferences),
-        games: async (code) => {
-          const [language, { apps, manifest }] = await Promise.all([repos.languages.findByCode(code), languageApps.build(code)]);
-          return { active: language?.status === 'active', manifestState: manifest?.state ?? null, apps };
+        isActive: async (code) => (await repos.languages.findByCode(code))?.status === 'active',
+        // The files the live revision wrote, as Home reads them: what the public address serves, not today's manifest.
+        liveLanguageFile: async (code) => {
+          const { live } = await revisionsService.status();
+          if (live === null) return undefined;
+          return (await revisionsService.get(live.number, true)).files.find(({ path }) => path === languagePath(code))?.json;
         },
+        packVersion: revisionsServiceDeps.packVersion,
         publicApiBase,
       }),
     },

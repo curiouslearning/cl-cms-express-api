@@ -30,7 +30,7 @@ export interface ReviewAssetPage {
   offset: number;
 }
 
-/** A game switched on in the language. */
+/** A game of the language that is live, as it was published. */
 export interface ReviewGame {
   appKey: string;
   title: string;

@@ -55,3 +55,23 @@ then implements. One commit per task, fast mode.
 - [X] T020 M4, Low 10 PRD: R-59 and its traceability; `spec.md` status and the enumeration's task.
 - [X] T021 DEVSPEC: the setting, the rules above, section 41.
 - [X] T022 TESTSPEC: the scenario counts and R-59's row.
+
+## Phase 6: Findings of the second security review (28 Dec 2026)
+
+- [X] T023 M1 A game reviewer sees what is live: the live revision's stored file for the language, not today's manifest.
+  Scenarios: `review.service.feature`, `review.api.feature` (an edit after Publish, a QA-only manifest, a rollback, no
+  live revision, a language retired since).
+- [ ] T024 M2 This branch merges before Git Issue #39: the migration is `0044_user-review-languages`, generated again, and
+  `checkMigrations` refuses a migration whose number is not its journal `idx`. Scenario: `migrations.service.feature`.
+- [ ] T025 L1 The users repository locks each review language in the write's transaction, and refuses one that is gone.
+  Scenarios: `language-references.repository.feature` (mock and Postgres).
+- [ ] T026 L3 Two admins demoting or removing each other leave one: `update` and `deactivate` check the active admins in
+  the write's transaction, else 409. Scenarios: `users.repository.feature`, `users.service.feature`.
+- [ ] T027 L4 `PATCH /api/users/{email}` takes `expectedRole`, the role the admin's page showed; 409 when it is another.
+  Scenarios: `users.service.feature`, `users.api.feature`.
+- [ ] T028 L5 While reviewer accounts are switched off, some of a reviewer's languages can be taken away.
+  Scenario: `users.service.feature`.
+- [ ] T029 L6 Scenarios for the setting's other values; `env.README.md` says an empty value is refused.
+- [ ] T030 PRD: R-59 and R-03; `spec.md`.
+- [ ] T031 DEVSPEC: sections 6.4, 10.2, 33 and 41.
+- [ ] T032 TESTSPEC: the scenario counts.

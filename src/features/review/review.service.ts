@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { appKey, PACK_KINDS } from '@/features/v2-format';
 import type { CurrentUser } from '@/shared/auth/auth';
 import { ForbiddenError } from '@/shared/http/errors';
 import type { ReviewAsset, ReviewAssetPage, ReviewAssetType, ReviewGame, ReviewLanguage } from './review.types';
@@ -23,17 +25,25 @@ export interface ReviewDeps {
   assetPage: (query: AssetsQuery) => Promise<{ items: readonly { id: string }[]; total: number }>;
   /** The public projections of assets, by `type:id`; one that is gone has none. */
   project: (language: string, refs: readonly { type: ReviewAssetType; id: string }[], base: string) => Promise<ReadonlyMap<string, { projection: ReviewProjection } | { problem: string }>>;
-  /**
-   * The language's app list, in its order, with the state of the manifest it is built from (null without one) and
-   * whether the language itself is active. `visible`: switched on, and nothing stops it from being published (a pinned
-   * part that no longer exists does).
-   */
-  games: (language: string) => Promise<{
-    active: boolean;
-    manifestState: 'development' | 'qa' | 'production' | null;
-    apps: readonly { appKey: string; title: string; visible: boolean; packs: readonly { kind: string; version: number }[] }[];
-  }>;
+  /** Whether the language is active in the CMS now. */
+  isActive: (language: string) => Promise<boolean>;
+  /** The JSON of the language's file in the live revision, as it was written; undefined when it has none. */
+  liveLanguageFile: (language: string) => Promise<unknown>;
+  /** A pack's version; null when the CMS no longer has it. */
+  packVersion: (id: string) => Promise<number | null>;
 }
+
+/** What a reviewer is shown of a published language file (`V2LanguageFile`). */
+const liveFileSchema = z.object({
+  apps: z.array(
+    z.object({
+      engine: z.string(),
+      book: z.string().nullable(),
+      title: z.string(),
+      packs: z.array(z.object({ kind: z.enum(PACK_KINDS), id: z.string() })),
+    }),
+  ),
+});
 
 export interface ReviewService {
   languages: (user: CurrentUser) => Promise<ReviewLanguage[]>;
@@ -75,12 +85,23 @@ export function createReviewService(deps: ReviewDeps): ReviewService {
 
     games: async (user, language) => {
       await requireLanguage(user, language);
-      const { active, manifestState, apps } = await deps.games(language);
-      // Published games only (product owner, 28 Dec 2026), by the publish rule: what the public address serves.
-      if (!active || manifestState === null || manifestState === 'development') return [];
-      return apps
-        .filter(({ visible }) => visible)
-        .map(({ appKey, title, packs }) => ({ appKey, title, packs: packs.map(({ kind, version }) => ({ kind, version })) }));
+      // Published games only (product owner, 28 Dec 2026): what the last Publish or rollback made live, never the
+      // manifest, which staff may have changed since. A language retired after that Publish shows nothing.
+      if (!(await deps.isActive(language))) return [];
+      const file = await deps.liveLanguageFile(language);
+      if (file === undefined) return [];
+      const parsed = liveFileSchema.safeParse(file);
+      // Not a ZodError, which would answer 400: the reviewer's request is fine, the stored file is not.
+      if (!parsed.success) throw new Error(`The live file of the language "${language}" cannot be read: ${parsed.error.message}`);
+      const games = await Promise.all(
+        parsed.data.apps.map(async ({ engine, book, title, packs }): Promise<ReviewGame[]> => {
+          const versions = await Promise.all(packs.map(async ({ kind, id }) => ({ kind, version: await deps.packVersion(id) })));
+          const known = versions.flatMap(({ kind, version }) => (version === null ? [] : [{ kind, version }]));
+          // A part the CMS no longer has must not go unsaid, so the whole game is left out.
+          return known.length === versions.length ? [{ appKey: appKey(engine, book), title, packs: known }] : [];
+        }),
+      );
+      return games.flat();
     },
   };
 }

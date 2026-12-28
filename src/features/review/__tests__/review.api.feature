@@ -33,44 +33,81 @@ Feature: A reviewer's reads through HTTP (Git Issue #61)
     And the response field "items.0.type" should equal "grapheme"
     And the response field "items.0.recordings.0.label" should equal "a"
 
-  Scenario: A game reviewer reads the published games of their language
+  Scenario: A game reviewer reads what the last Publish made live, not what staff changed since
+    Given the language "es" can be published with the app "ftm"
+    And I am signed in as an editor
+    And I GET "/api/game-manifests/language/es"
+    And the language manifest of "es" is in "qa"
+    And I POST "/api/revisions"
+    And a new ready version of the "ftm" engine pack is uploaded as "newEngine"
+    Then the response status should be 201
+    When I GET "/api/game-manifests/language/es"
+    And I remember the response field "id" as "es"
+    And I send PUT "/api/game-manifests/{{es}}/entries/ftm/pins/engine" with the body { "itemId": "{{newEngine}}" }
+    And I send PUT "/api/languages/es/apps/ftm/title" with the body { "title": "Alimenta al monstruo" }
+    Then the response status should be 200
+    Given a reviewer "game-reviewer" of "es" is signed in
+    When I GET "/api/review/games?language=es"
+    Then the response status should be 200
+    And the response should be a list of 1 items
+    And the response field "0.appKey" should equal "ftm"
+    And the response field "0.title" should equal "Feed The Monster"
+    And the response field "0.packs.0.kind" should equal "engine"
+    And I remember the response field "0.packs.0.version" as "publishedEngine"
+    Given I am signed in as an editor
+    When I POST "/api/revisions"
+    Then the response status should be 201
+    Given a reviewer "game-reviewer" of "es" is signed in
+    When I GET "/api/review/games?language=es"
+    Then the response field "0.title" should equal "Alimenta al monstruo"
+    And the response field "0.packs.0.version" should differ from the remembered "publishedEngine"
+
+  Scenario: After a rollback a game reviewer reads the restored games
+    Given the language "es" can be published with the app "ftm"
+    And I am signed in as an editor
+    And I GET "/api/game-manifests/language/es"
+    And the language manifest of "es" is in "qa"
+    And I POST "/api/revisions"
+    And I send PUT "/api/languages/es/apps/ftm/title" with the body { "title": "Alimenta al monstruo" }
+    And I POST "/api/revisions"
+    And I POST "/api/revisions/1/rollback"
+    Then the response status should be 201
+    Given a reviewer "game-reviewer" of "es" is signed in
+    When I GET "/api/review/games?language=es"
+    Then the response field "0.title" should equal "Feed The Monster"
+
+  Scenario: A game reviewer sees no game of a language that is only in QA, or before anything is published
     Given the language "en" can be published with the app "ftm"
-    And the language manifest of "en" is in "production"
+    And the language manifest of "en" is in "qa"
     And a reviewer "game-reviewer" of "en" is signed in
     When I GET "/api/review/games?language=en"
     Then the response status should be 200
-    And the response field "0.appKey" should equal "ftm"
-    And the response field "0.title" should equal "Feed The Monster (English)"
-
-  Scenario: A game reviewer sees no game while the language's manifest is in development
-    Given the language "en" can be published with the app "ftm"
-    And the language manifest of "en" is in "development"
+    And the response should be a list of 0 items
+    Given the language manifest of "en" is in "development"
+    And the language "es" can be published with the app "ftm"
+    And I am signed in as an editor
+    And I GET "/api/game-manifests/language/es"
+    And the language manifest of "es" is in "qa"
+    When I POST "/api/revisions"
+    Then the response status should be 201
+    Given the language manifest of "en" is in "qa"
     And a reviewer "game-reviewer" of "en" is signed in
     When I GET "/api/review/games?language=en"
     Then the response status should be 200
     And the response should be a list of 0 items
 
-  Scenario: A game that pins a part that no longer exists is left out
-    Given the language "en" can be published with the app "ftm"
-    And a new ready version of the "ftm" engine pack is uploaded as "newEngine"
+  Scenario: A language retired after the Publish shows no games
+    Given the language "es" can be published with the app "ftm"
     And I am signed in as an editor
-    And I GET "/api/game-manifests/language/en"
-    And I remember the response field "id" as "en"
-    And I send PUT "/api/game-manifests/{{en}}/entries/ftm/pins/engine" with the body { "itemId": "{{newEngine}}" }
-    And the language manifest of "en" is in "production"
-    And a reviewer "game-reviewer" of "en" is signed in
-    When I GET "/api/review/games?language=en"
-    Then the response list should contain an item matching:
-      """
-      { "appKey": "ftm" }
-      """
-    Given the content item remembered as "newEngine" is gone
-    When I GET "/api/review/games?language=en"
+    And I GET "/api/game-manifests/language/es"
+    And the language manifest of "es" is in "qa"
+    And I POST "/api/revisions"
+    And I send POST "/api/languages/es/status" with the body { "status": "retired" }
     Then the response status should be 200
-    And the response list should not contain an item matching:
-      """
-      { "appKey": "ftm" }
-      """
+    Given a reviewer "game-reviewer" of "es" is signed in
+    When I GET "/api/review/games?language=es"
+    Then the response status should be 200
+    And the response should be a list of 0 items
 
   Scenario Outline: What is not the reviewer's is refused
     Given a reviewer "<role>" of "en" is signed in

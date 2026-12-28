@@ -45,30 +45,43 @@ Feature: What a reviewer sees (Git Issue #61, F18)
          "recordings": [{ "label": "k", "audioUrl": "https://cms/s1" }, { "label": "s", "audioUrl": null }] }]
       """
 
-  Scenario Outline: The games are the published ones, with the versions of their packs
-    A game that is switched off, or pins a part that no longer exists, is not published.
-    Given the language is "active" and its manifest is "<state>"
+  Scenario: The games are those of the live file, with the versions of their packs
+    A game with a part the CMS no longer has is left out, not shown with a part missing.
+    Given the live revision holds this file of the language:
+      """
+      { "schemaVersion": 2, "revision": 4, "langCode": "fr", "apps": [
+        { "id": "ftm::fr", "engine": "ftm", "book": null, "title": "Feed The Monster", "url": "https://x", "packs": [
+          { "kind": "engine", "id": "e3", "size": 1 }, { "kind": "lang", "id": "l7", "size": 1 }] },
+        { "id": "crwp:the-dog::fr", "engine": "crwp", "book": "the-dog", "title": "The Dog", "url": "https://x", "packs": [
+          { "kind": "engine", "id": "e3", "size": 1 }, { "kind": "lang", "id": "gone", "size": 1 }] },
+        { "id": "crwp:the-cat::fr", "engine": "crwp", "book": "the-cat", "title": "The Cat", "url": "https://x", "packs": [
+          { "kind": "engine", "id": "e3", "size": 1 }] }] }
+      """
     When they ask for the games of "fr"
     Then the games should be:
       """
-      [{ "appKey": "ftm", "title": "Feed The Monster", "packs": [{ "kind": "engine", "version": 3 }] }]
+      [{ "appKey": "ftm", "title": "Feed The Monster", "packs": [{ "kind": "engine", "version": 3 }, { "kind": "lang", "version": 7 }] },
+       { "appKey": "crwp:the-cat", "title": "The Cat", "packs": [{ "kind": "engine", "version": 3 }] }]
       """
-
-    Examples:
-      | state      |
-      | qa         |
-      | production |
-
-  Scenario Outline: A language that is not published has no games to review
-    Given the language is "<status>" and its manifest is "<state>"
+    Given the language is "retired"
     When they ask for the games of "fr"
     Then the games should be:
       """
       []
       """
 
-    Examples:
-      | status | state       |
-      | active | development |
-      | active | missing     |
-      | draft  | production  |
+  Scenario: A language with nothing live has no games to review
+    Given the live revision holds no file of the language
+    When they ask for the games of "fr"
+    Then the games should be:
+      """
+      []
+      """
+
+  Scenario: A live file that cannot be read is an error of the server, not an empty list
+    Given the live revision holds this file of the language:
+      """
+      { "apps": [{ "engine": "ftm" }] }
+      """
+    When they ask for the games of "fr"
+    Then it should fail as a server error mentioning "The live file of the language"

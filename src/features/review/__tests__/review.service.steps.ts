@@ -29,9 +29,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let known: string[] = [];
   let mine: string[] = [];
   let active = true;
-  let manifestState: 'development' | 'qa' | 'production' | null = 'production';
+  let live: unknown;
   let answer: unknown;
   let error: unknown;
+
+  beforeEach(() => {
+    active = true;
+    live = undefined;
+  });
 
   const service = createReviewService({
     languagesOf: () => Promise.resolve(mine),
@@ -47,25 +52,25 @@ const steps: StepDefinitions = ({ given, when, then }) => {
           }),
         ),
       ),
-    games: () =>
-      Promise.resolve({
-        active,
-        manifestState,
-        apps: [
-          { appKey: 'ftm', title: 'Feed The Monster', visible: true, state: 'on', packs: [{ kind: 'engine', id: 'p1', version: 3, size: 1 }], problems: [] },
-          { appKey: 'crwp:the-cat', title: 'The Cat', visible: false, state: 'off', packs: [], problems: [] },
-          { appKey: 'crwp:the-dog', title: 'The Dog', visible: false, state: 'on', packs: [], problems: [{ code: 'pinned-version-missing', kind: 'lang', itemId: 'p9' }] },
-        ],
-      }),
+    isActive: () => Promise.resolve(active),
+    liveLanguageFile: () => Promise.resolve(live),
+    packVersion: (id) => Promise.resolve({ e3: 3, l7: 7 }[id] ?? null),
   });
 
   given(/^the CMS has the languages "(.*)"$/, (list: string) => {
     known = codes(list);
   });
 
-  given(/^the language is "(.*)" and its manifest is "(development|qa|production|missing)"$/, (status: string, state: 'development' | 'qa' | 'production' | 'missing') => {
+  given(/^the language is "(.*)"$/, (status: string) => {
     active = status === 'active';
-    manifestState = state === 'missing' ? null : state;
+  });
+
+  given('the live revision holds this file of the language:', (json: string) => {
+    live = JSON.parse(json);
+  });
+
+  given('the live revision holds no file of the language', () => {
+    live = undefined;
   });
 
   given(/^the reviewer covers "(.*)"$/, (list: string) => {
@@ -94,6 +99,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then(/^it should be refused with "(.*)"$/, (message: string) => {
     expectErrorNamed(error, 'ForbiddenError');
     expect((error as Error).message).toBe(message);
+  });
+
+  then(/^it should fail as a server error mentioning "(.*)"$/, (text: string) => {
+    expectErrorNamed(error, 'Error');
+    expect((error as Error).message).toContain(text);
   });
 
   then('the assets should be:', (json: string) => {
