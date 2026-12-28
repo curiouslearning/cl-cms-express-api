@@ -3313,15 +3313,16 @@ paths:
       summary: "#39: the recordings a snapshot pointed at"
       description: >-
         The version a word, syllable or sentence had in the snapshot, or one per sound of a grapheme that had a recording,
-        whatever was replaced, removed or deleted since; empty for an item without audio. 404 for an unknown snapshot, an
-        asset it does not hold, and a recording replaced before versions were kept.
+        whatever was replaced, removed or deleted since; none for an item without audio. `notKept` names the sounds whose
+        recording was replaced before versions were kept. 404 for an unknown snapshot, an asset it does not hold, and when
+        no recording it pointed at was kept.
       x-roles: [admin, user, contributor]
       responses:
         '200':
-          description: The versions.
+          description: The versions, and the sounds whose recording was not kept.
           content:
             application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/AudioVersion' } }
+              schema: { $ref: '#/components/schemas/SnapshotAudioVersions' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -6935,6 +6936,12 @@ components:
         uploadedAt: { type: [string, 'null'], format: date-time, description: Null for a recording from before versions. }
         uploadedBy: { type: [string, 'null'], description: "The uploader's email (for a token's recording, its owner's); null when unknown, and for a caller who is not an editor." }
         fileUrl: { type: string, description: 'The signed-in route of the file (`/api/library/audio-versions/{id}/file`); never public.' }
+    SnapshotAudioVersions:
+      type: object
+      required: [versions, notKept]
+      properties:
+        versions: { type: array, items: { $ref: '#/components/schemas/AudioVersion' } }
+        notKept: { type: array, items: { type: string }, description: The sounds of a grapheme whose recording was replaced before versions were kept. }
     LibraryCounts:
       type: object
       required: [total, missingAudio]

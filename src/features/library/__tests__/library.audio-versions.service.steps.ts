@@ -10,7 +10,7 @@ import type { UploadedFile } from '@/shared/http/multipart';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
 import { featurePath } from '@test/support/test-app';
 import { createMockAudioVersionsRepository } from '../library.audio-versions.repository.mock';
-import { createAudioVersionsService, type AudioVersion, type AudioVersionsService, type ServedAudio } from '../library.audio-versions.service';
+import { createAudioVersionsService, type AudioVersion, type AudioVersionsService, type ServedAudio, type SnapshotAudioVersions } from '../library.audio-versions.service';
 import type { MediaDraftWriteTarget } from '../library.media-drafts.service';
 
 const bytesOf = (name: string): Buffer => Buffer.from(`ID3 ${name}`);
@@ -24,6 +24,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let sounds: Map<string, ServedAudio | null>;
   let kept: Map<string, readonly SoundAudio[]>;
   let snapshot: string | null;
+  let answer: SnapshotAudioVersions;
   let touches: string[];
   let draft: { createdBy: string; createdAt: Date; note: string } | undefined;
   let registryFails: boolean;
@@ -124,20 +125,28 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   };
   given(/^the word "(.*)" serves the recording "(.*)" that nothing recorded$/, (id: string, name: string) => writeInPlace(name, id));
   given(/^the previous image writes the recording "(.*)" in the same file of the word "(.*)"$/, writeInPlace);
+  const writeSoundInPlace = async (name: string, soundId: string): Promise<void> => {
+    const key = `graphemes/g1/sounds/${soundId}/audio.mp3`;
+    const { size, checksum } = await objects.putFile(key, upload(name).path, MP3.contentType);
+    sounds.set(soundId, { soundId, languageCode: 'en', key, contentType: MP3.contentType, bytes: size, fingerprint: fileFingerprint('audio', { key, contentType: MP3.contentType, size, checksum }) });
+  };
   given(/^the letter "g1" whose sounds "([^"]*)" serve the recordings "([^"]*)" that nothing recorded$/, async (ids: string, names: string) => {
     const recordings = names.split(', ');
     for (const [index, soundId] of ids.split(', ').entries()) {
       const name = recordings[index] ?? '-';
-      const key = `graphemes/g1/sounds/${soundId}/audio.mp3`;
       if (name === '-') sounds.set(soundId, null);
-      else {
-        const { size, checksum } = await objects.putFile(key, upload(name).path, MP3.contentType);
-        sounds.set(soundId, { soundId, languageCode: 'en', key, contentType: MP3.contentType, bytes: size, fingerprint: fileFingerprint('audio', { key, contentType: MP3.contentType, size, checksum }) });
-      }
+      else await writeSoundInPlace(name, soundId);
     }
   });
-  given('a snapshot of the letter "g1" was taken', () => {
+  given(/^the sounds "([^"]*)" of the letter "g1" were recorded over before versions were kept$/, async (ids: string) => {
+    for (const soundId of ids.split(', ')) await writeSoundInPlace('over', soundId);
+  });
+  given(/^a snapshot of the letter "g1" was taken(, which kept what its audio is made of)?$/, (keeps: string | undefined) => {
     snapshot = graphemeAudioFingerprint([...sounds.values()].map((audio) => audio?.fingerprint ?? null));
+    if (keeps !== undefined) kept.set(snapshot ?? '', [...sounds].flatMap(([soundId, audio]) => (audio ? [{ soundId, fingerprint: audio.fingerprint }] : [])));
+  });
+  then(/^it should say that the recordings of the sounds "([^"]*)" were not kept$/, (expected: string) => {
+    expect(answer.notKept.join(', ')).toBe(expected);
   });
   when(/^the letter "g1" is (settled before a removal|given a new recording)$/, (moment: string) =>
     moment === 'given a new recording'
@@ -145,9 +154,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       : service.adopt('grapheme', 'g1'),
   );
   then(/^the snapshot of the letter should lead to the recordings "([^"]*)"$/, async (expected: string) => {
-    const versions = await service.ofSnapshotItem({ assetId: 'g1', assetType: 'grapheme', audioFingerprint: snapshot }, true);
+    answer = await service.ofSnapshotItem({ assetId: 'g1', assetType: 'grapheme', audioFingerprint: snapshot }, true);
     const found: string[] = [];
-    for (const version of versions) found.push(`${version.soundId ?? '-'} ${await nameIn(version)}`);
+    for (const version of answer.versions) found.push(`${version.soundId ?? '-'} ${await nameIn(version)}`);
     expect(found.join(', ')).toBe(expected);
   });
   given(/^the database commits the next write but the answer is lost(, and reads fail after that)?$/, (reads: string | undefined) => {

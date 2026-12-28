@@ -57,6 +57,13 @@ export interface AudioVersion {
   fileUrl: string;
 }
 
+/** The recordings a snapshot's item pointed at. */
+export interface SnapshotAudioVersions {
+  versions: AudioVersion[];
+  /** The ids of a grapheme's sounds whose recording was not kept. */
+  notKept: string[];
+}
+
 export interface AudioVersionsServiceDeps {
   repository: AudioVersionsRepository;
   objects: ObjectStore;
@@ -88,9 +95,9 @@ export interface AudioVersionsService {
   list: (assetId: string, showUploader: boolean) => Promise<AudioVersion[]>;
   /**
    * The versions a snapshot's item pointed at: one, or one per sound of a grapheme that had a recording; none for an item
-   * without audio. 404 when none of them was kept (replaced before versions were).
+   * without audio. `notKept`: the sounds whose recording was replaced before versions were kept; 404 when all were.
    */
-  ofSnapshotItem: (item: { assetId: string; assetType: string; audioFingerprint: string | null }, showUploader: boolean) => Promise<AudioVersion[]>;
+  ofSnapshotItem: (item: { assetId: string; assetType: string; audioFingerprint: string | null }, showUploader: boolean) => Promise<SnapshotAudioVersions>;
   /** A version's bytes; 404 when they are gone or a later recording took their place in the store. */
   file: (id: string) => Promise<StoredObject>;
 }
@@ -229,13 +236,14 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
     },
 
     ofSnapshotItem: async ({ assetId, assetType, audioFingerprint }, showUploader) => {
-      if (audioFingerprint === null) return [];
-      const recordings = assetType === 'grapheme' ? await soundAudioOf(audioFingerprint) : [{ soundId: null, fingerprint: audioFingerprint }];
+      if (audioFingerprint === null) return { versions: [], notKept: [] };
+      const recordings: readonly { soundId: string | null; fingerprint: string }[] = assetType === 'grapheme' ? ((await soundAudioOf(audioFingerprint)) ?? []) : [{ soundId: null, fingerprint: audioFingerprint }];
       const versions = await listed(assetType, assetId, showUploader, (row) =>
-        (recordings ?? []).some((one) => one.soundId === row.soundId && one.fingerprint === row.fingerprint),
+        recordings.some((one) => one.soundId === row.soundId && one.fingerprint === row.fingerprint),
       );
       if (versions.length === 0) throw new NotFoundError('The recording this snapshot pointed at was not kept: it was replaced before versions were');
-      return versions;
+      const notKept = recordings.flatMap(({ soundId }) => (soundId === null || versions.some((version) => version.soundId === soundId) ? [] : [soundId]));
+      return { versions, notKept };
     },
 
     file: async (id) => {

@@ -50,11 +50,19 @@ Feature: Numbered recordings: every one that was served is kept (Git Issue #39, 
     And a snapshot of the letter "g1" was taken
     When the letter "g1" is <moment>
     Then the snapshot of the letter should lead to the recordings "s1 one, s3 three"
+    And it should say that the recordings of the sounds "" were not kept
 
     Examples:
       | moment                   |
       | settled before a removal |
       | given a new recording    |
+
+  Scenario: A snapshot's letter says which sounds' recordings were replaced before versions were kept
+    Given the letter "g1" whose sounds "s1, s2, s3" serve the recordings "one, two, three" that nothing recorded
+    And a snapshot of the letter "g1" was taken, which kept what its audio is made of
+    And the sounds "s2, s3" of the letter "g1" were recorded over before versions were kept
+    Then the snapshot of the letter should lead to the recordings "s1 one"
+    And it should say that the recordings of the sounds "s2, s3" were not kept
 
   Scenario: Replacing a recording that nothing recorded keeps it as the version before
     Given the word "w1" serves the recording "old" that nothing recorded

@@ -170,11 +170,11 @@ Feature: An asset's recordings, numbered and kept, through the API (Git Issue #3
     And I DELETE "/api/words/{{word}}"
     And I GET "/api/library/snapshots/{{snapshot}}/assets/{{word}}/audio-versions"
     Then the response status should be 200
-    And the response should be a list of 1 items
-    And the response field "0.version" should equal 1
-    And the response field "0.current" should equal false
-    And the response field "0.bytes" should equal 1000
-    And I remember the response field "0.id" as "version"
+    And the response field "versions" should be a list of 1 items
+    And the response field "versions.0.version" should equal 1
+    And the response field "versions.0.current" should equal false
+    And the response field "versions.0.bytes" should equal 1000
+    And I remember the response field "versions.0.id" as "version"
     When I GET the file "/api/library/audio-versions/{{version}}/file"
     Then the response status should be 200
 
@@ -188,12 +188,13 @@ Feature: An asset's recordings, numbered and kept, through the API (Git Issue #3
     And I PUT a "audio/mpeg" file of 2000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
     And I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001"
     And I GET "/api/library/snapshots/{{snapshot}}/assets/10000000-0000-4000-8000-000000000001/audio-versions"
-    Then the response should be a list of 1 items
-    And the response field "0.soundId" should equal "30000000-0000-4000-8000-000000000001"
-    And the response field "0.bytes" should equal 1000
+    Then the response field "versions" should be a list of 1 items
+    And the response field "versions.0.soundId" should equal "30000000-0000-4000-8000-000000000001"
+    And the response field "versions.0.bytes" should equal 1000
     When I GET "/api/library/snapshots/{{snapshot}}/assets/10000000-0000-4000-8000-000000000002/audio-versions"
     Then the response status should be 200
-    And the response should be a list of 0 items
+    And the response field "versions" should be a list of 0 items
+    And the response field "notKept" should equal []
     When I GET "/api/library/snapshots/{{snapshot}}/assets/99999999-0000-4000-8000-000000000001/audio-versions"
     Then the response status should be 404
     When I GET "/api/library/snapshots/en-2020-01-01.1/assets/10000000-0000-4000-8000-000000000001/audio-versions"
