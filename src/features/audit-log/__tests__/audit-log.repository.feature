@@ -68,3 +68,11 @@ Feature: The audit log repository contract (Git Issue #63, change entries #118)
     And the page for the kind of record "manifest" should be "e1, c4" of 2
     And the page for the kind of record "publish" should be "e2" of 1
     And the page for the kind of record "user" should be "" of 0
+
+  Scenario: A person, a kind of record and a page of one work together, and the total counts every match (#171)
+    When the person "u-2" adds the entry "e1": a "publish" that "succeeded" at "2026-12-19T10:00:00.000Z"
+    And the person "u-2" adds the entry "e2": a "promote" that "succeeded" at "2026-12-19T11:00:00.000Z"
+    And the person "u-2" adds the entry "e3": a "rollback" that "failed" at "2026-12-19T12:00:00.000Z"
+    And the entry "e4" is appended: a "publish" that "succeeded" at "2026-12-19T13:00:00.000Z"
+    Then the page of 1 from 0 for the kind of record "publish" and the person "u-2" should be "e3" of 2
+    And the page of 1 from 1 for the kind of record "publish" and the person "u-2" should be "e1" of 2

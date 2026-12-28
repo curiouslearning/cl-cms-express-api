@@ -105,6 +105,12 @@ export const auditLogRepositoryContract =
       page(expected, total, { recordType: recordType as AuditRecordType, limit: 50, offset: 0 }),
     );
 
+    then(
+      /^the page of (\d+) from (\d+) for the kind of record "(.*)" and the person "(.*)" should be "(.*)" of (\d+)$/,
+      (limit: string, offset: string, recordType: string, actor: string, expected: string, total: string) =>
+        page(expected, total, { recordType: recordType as AuditRecordType, actor, limit: Number(limit), offset: Number(offset) }),
+    );
+
     and(/^the entry "(.*)" should read back whole$/, async (id: string) => {
       const found = (await repo.findPage({ limit: 50, offset: 0 })).rows.find((row) => row.id === id);
       expect(found).toEqual(appended.get(id));
