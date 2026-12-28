@@ -50,3 +50,4 @@ implements. One commit per task (constitution VIII), fast mode.
 - [X] T024 DEVSPEC and `docs/content-copy.md`: the review's changes and the `library_remove_grapheme_sound` row (L8).
 - [X] T025 PRD: R-60 says recordings are never deleted and that a language with recordings cannot be deleted.
 - [X] T026 TESTSPEC: the review's scenarios and counts.
+- [X] T027 `spec.md`: the review's rules (FR-007, FR-011, a UI text's note, the owner's decision).

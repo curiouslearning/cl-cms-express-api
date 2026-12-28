@@ -87,7 +87,7 @@ both, newest first, and the first one's file still answers its bytes.
 - The same file uploaded twice: two versions (each upload is an event with its own person, time and note).
 - A version whose file is missing from the store, or was overwritten by the previous image after a rollback: 404 for that
   file, never another recording's bytes.
-- UI text recordings: outside this feature, as today (replaced in place).
+- UI text recordings: outside this feature, as today (replaced in place); a note on one is a 400.
 - Pictures: outside this feature, as today.
 
 ## Requirements *(mandatory)*
@@ -106,12 +106,14 @@ both, newest first, and the first one's file still answers its bytes.
   means none; longer is 400), and `library_set_audio` an optional `note`. A media draft MUST keep and show it.
 - **FR-006**: The existing audio routes, public URLs, media drafts and token rules (R-58) MUST answer as before.
 - **FR-007**: `GET /api/library/snapshots/:id/assets/:assetId/audio-versions` (any signed-in caller) MUST list the versions
-  the snapshot pointed at: `[]` when the item had no recording, 404 for an unknown snapshot or item, and 404 saying the
-  recording was not kept when it is not known.
+  the snapshot pointed at, and in `notKept` the sounds whose recording was not kept: both empty when the item had no
+  recording, 404 for an unknown snapshot or item, and 404 saying so when no recording was kept.
 - **FR-008**: The migration MUST be expand-only and record the served recordings as version 1.
 - **FR-009**: The content copy MUST move the versions and their files, so moved snapshots still lead to them.
 - **FR-010**: A version MUST have its own id, so a review state (F20, #40) can be added per version later. No review
   state is added here.
+- **FR-011**: A language that has a version or a grapheme audio set MUST NOT be deleted: 409, checked in the delete's own
+  transaction too.
 
 ### Key Entities
 
@@ -146,6 +148,11 @@ both, newest first, and the first one's file still answers its bytes.
 - **How does a snapshot of a letter find its recordings?** Its audio fingerprint is a hash over its sounds', which cannot be
   read back, and the snapshot tables refuse every update. The registry write that stores the fingerprint also stores
   what it was made of, in a table keyed by it.
+
+### The owner's decision (28 December 2026, in the review)
+
+- **What happens to the recordings when their language is deleted?** The language cannot be deleted while it has any; it can
+  be retired. The content copy leaves behind and reports the rows of a language that was deleted before this.
 
 ### Analyze (2026-12-28)
 
