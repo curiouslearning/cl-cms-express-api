@@ -48,5 +48,5 @@ implements. One commit per task (constitution VIII), fast mode.
 - [X] T022 A language that has recordings cannot be deleted (M2, the owner's decision of 28 December 2026).
 - [X] T023 "Merging up" says everything the second branch to merge has to do (L7).
 - [X] T024 DEVSPEC and `docs/content-copy.md`: the review's changes and the `library_remove_grapheme_sound` row (L8).
-- [ ] T025 PRD: R-60 says recordings are never deleted and that a language with recordings cannot be deleted.
+- [X] T025 PRD: R-60 says recordings are never deleted and that a language with recordings cannot be deleted.
 - [ ] T026 TESTSPEC: the review's scenarios and counts.
