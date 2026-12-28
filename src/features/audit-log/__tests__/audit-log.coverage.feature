@@ -15,3 +15,11 @@ Feature: Every documented write is recorded in the audit log, or listed with why
     Then every tool listed as not recorded should be a registered write tool
     And every tool listed as not recorded should say why
     And every tool listed as recorded only when it stores something should be a registered write tool, and say why
+
+  Scenario: Every recorded write, through REST or MCP, has one kind of record (Git Issue #171)
+    Given the contract document "docs/openapi.yaml" and the mounted routes
+    And the registered MCP tools
+    Then every documented write that is recorded should have a kind of record
+    And every write tool that is recorded should have a kind of record
+    And every kind of entry but a change should have a kind of record
+    And no mount or tool prefix should belong to two kinds of record

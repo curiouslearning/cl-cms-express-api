@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { errorFields, type Logger } from '@/shared/http/logging';
 import { NOT_RECORDED_TOOLS, RECORDED_WHEN_STORED_TOOLS } from './audit-log.coverage';
+import { recordTypeOf } from './audit-log.record-types';
 import type { AuditEntryFilter, AuditEntryRecord, AuditLogRepository } from './audit-log.repository';
 import type { AuditActor, AuditChange, AuditEntry, AuditEntryList, AuditKind, AuditManifestRef, AuditOutcome, AuditReason } from './audit-log.types';
 
@@ -81,6 +82,7 @@ const toEntry = (row: AuditEntryRecord): AuditEntry => ({
     row.kind === 'change' && row.via !== null && row.operation !== null
       ? { via: row.via, operation: row.operation, path: row.path, records: row.records, status: row.status, tokenId: row.tokenId }
       : null,
+  recordType: recordTypeOf(row),
 });
 
 /** The `change` columns of an entry of another kind (#118). */

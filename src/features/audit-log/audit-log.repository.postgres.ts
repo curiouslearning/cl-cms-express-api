@@ -1,5 +1,6 @@
-import { and, arrayContains, count, desc, eq, gte, lt, type SQL } from 'drizzle-orm';
+import { and, arrayContains, count, desc, eq, gte, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '@/shared/db/client';
+import { ruleOf, type AuditRecordType } from './audit-log.record-types';
 import type { AuditEntryFilter, AuditLogRepository } from './audit-log.repository';
 import { auditEntriesTable as entries } from './audit-log.schema';
 
@@ -24,7 +25,17 @@ const columns = {
   tokenId: entries.tokenId,
 };
 
-const where = ({ kind, from, to, record, actor }: AuditEntryFilter): SQL | undefined =>
+/** `recordTypeOf` in SQL (#171): the entry's kind, the mount in a REST operation, or the start of an MCP tool's name. */
+const isOfType = (recordType: AuditRecordType): SQL | undefined => {
+  const { kinds, mounts, tools } = ruleOf(recordType);
+  return or(
+    kinds.length === 0 ? undefined : inArray(entries.kind, [...kinds]),
+    inArray(sql`split_part(${entries.operation}, '/', 3)`, [...mounts]),
+    ...tools.map((prefix) => sql`starts_with(${entries.operation}, ${prefix})`),
+  );
+};
+
+const where = ({ kind, from, to, record, actor, recordType }: AuditEntryFilter): SQL | undefined =>
   and(
     kind === undefined ? undefined : eq(entries.kind, kind),
     from === undefined ? undefined : gte(entries.at, from),
@@ -32,6 +43,7 @@ const where = ({ kind, from, to, record, actor }: AuditEntryFilter): SQL | undef
     // `records @> array[record]`, which the GIN index serves.
     record === undefined ? undefined : arrayContains(entries.records, [record]),
     actor === undefined ? undefined : eq(entries.actorUserId, actor),
+    recordType === undefined ? undefined : isOfType(recordType),
   );
 
 /** Postgres implementation of AuditLogRepository; behaves like the mock. */

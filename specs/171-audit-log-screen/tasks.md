@@ -7,7 +7,7 @@ then implements. One commit per task (constitution VIII), fast mode.
 
 - [X] T001 [US1] Filter by person: `actor` in the repository filter (mock and Postgres), the query schema and
   `docs/openapi.yaml`. Scenarios: the repository contract; over HTTP one read and the empty `actor` (400).
-- [ ] T002 [US2] Kind of record: `audit-log.record-types.ts`, `recordType` in the filter (mock and Postgres), the query
+- [X] T002 [US2] Kind of record: `audit-log.record-types.ts`, `recordType` in the filter (mock and Postgres), the query
   schema, each entry of the answer and `docs/openapi.yaml`. Scenarios: the coverage feature (every recorded write and
   write tool has one kind), the repository contract, the service's public shape; over HTTP one read and an unknown kind
   (400).

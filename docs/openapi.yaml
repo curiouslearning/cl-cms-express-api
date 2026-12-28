@@ -1918,6 +1918,10 @@ paths:
           description: >-
             #171: a person's user id (`User.id`); the entries of what they did, signed in or through a token of theirs.
           schema: { type: string, minLength: 1, maxLength: 200 }
+        - name: recordType
+          in: query
+          description: '#171: a kind of record; the entries whose `recordType` it is.'
+          schema: { $ref: '#/components/schemas/AuditRecordType' }
       responses:
         '200':
           description: The page; `total` counts every entry the filter matches.
@@ -7032,7 +7036,7 @@ components:
                 - type: 'null'
     AuditEntry:
       type: object
-      required: [id, kind, outcome, at, actor, revision, rollbackOf, languages, manifests, reason, change]
+      required: [id, kind, outcome, at, actor, revision, rollbackOf, languages, manifests, reason, change, recordType]
       properties:
         id: { type: string }
         kind: { type: string, enum: [publish, rollback, promote, demote, change] }
@@ -7069,6 +7073,19 @@ components:
           oneOf:
             - $ref: '#/components/schemas/AuditChange'
             - type: 'null'
+        recordType:
+          description: '#171: the kind of record the entry is about, worked out from its kind and operation; null when none fits (a route or tool since removed).'
+          oneOf:
+            - $ref: '#/components/schemas/AuditRecordType'
+            - type: 'null'
+    AuditRecordType:
+      type: string
+      enum: [language, library, app, engine, content-item, manifest, requirements, publish, user, token]
+      description: >-
+        A part of the CMS (#171). `library`: letters, sounds, words, syllables, sentences and UI text (one MCP tool
+        writes them all); `language`: languages with their app lists; `app`: gameplay apps, their schemas and documents;
+        `engine`: engines and the reserved slugs; `content-item`: uploaded versions; `manifest`: manifests, with promote
+        and move back; `publish`: Publish and rollback; `token`: MCP tokens.
     AuditChange:
       type: object
       description: What a change did (#118). Never a request body, a token or a file.

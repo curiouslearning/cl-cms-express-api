@@ -1,5 +1,5 @@
 Feature: Reading the audit log through the API (Git Issue #63)
-  Signed-in admins (a session; a bearer token is refused) read the audit log a page at a time, newest first, narrowed by kind, time, record (#118) and person (#171). Nothing edits or deletes an
+  Signed-in admins (a session; a bearer token is refused) read the audit log a page at a time, newest first, narrowed by kind, time, record (#118), person and kind of record (#171). Nothing edits or deletes an
   entry: the log has no write route.
 
   Background:
@@ -18,7 +18,7 @@ Feature: Reading the audit log through the API (Git Issue #63)
       """
       { "total": 3, "limit": 50, "offset": 0 }
       """
-    And the response field "items.0" should equal { "id": "e3", "kind": "rollback", "outcome": "succeeded", "at": "2026-12-19T10:00:00.000Z", "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" }, "revision": 3, "rollbackOf": 1, "languages": ["es"], "manifests": [], "reason": null, "change": null }
+    And the response field "items.0" should equal { "id": "e3", "kind": "rollback", "outcome": "succeeded", "at": "2026-12-19T10:00:00.000Z", "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" }, "revision": 3, "rollbackOf": 1, "languages": ["es"], "manifests": [], "reason": null, "change": null, "recordType": "publish" }
 
   Scenario: A page of the log
     Given I am signed in as an admin
@@ -56,6 +56,7 @@ Feature: Reading the audit log through the API (Git Issue #63)
       | empty record       | record=                                               |
       | negative offset    | offset=-1                                             |
       | empty actor        | actor=                                                |
+      | unknown record type | recordType=word                                      |
 
   Scenario: Narrowed to one record: the entries whose records include it, change entries with what they changed (#118)
     Given the audit log holds:
@@ -77,6 +78,16 @@ Feature: Reading the audit log through the API (Git Issue #63)
     When I GET "/api/audit-log?actor=nobody"
     Then the response status should be 200
     And the response field "total" should equal 0
+
+  Scenario: Narrowed to one kind of record, which each entry names (#171)
+    Given the audit log holds:
+      | id | kind   | outcome   | at                       | operation             | records |
+      | c1 | change | succeeded | 2026-12-20T09:00:00.000Z | PATCH /api/words/{id} | w1      |
+    And I am signed in as an admin
+    When I GET "/api/audit-log?recordType=library"
+    Then the response status should be 200
+    And the response field "items" should be a list whose "id" values are "c1"
+    And the response field "items.0.recordType" should equal "library"
 
   Scenario: A write on a path mounted three times is one entry (review of #118: /api/languages)
     Given the language app overrides of the mock data are stored

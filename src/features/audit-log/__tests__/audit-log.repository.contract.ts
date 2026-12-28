@@ -1,5 +1,6 @@
 import type { StepDefinitions } from 'jest-cucumber';
 import type { AuditEntryRecord, AuditLogRepository } from '../audit-log.repository';
+import type { AuditRecordType } from '../audit-log.record-types';
 import type { AuditKind, AuditOutcome, AuditVia } from '../audit-log.types';
 
 export type AuditLogRepositoryFactory = () => Promise<AuditLogRepository>;
@@ -98,6 +99,10 @@ export const auditLogRepositoryContract =
 
     and(/^the "(.*)" page for the person "(.*)" should be "(.*)" of (\d+)$/, (kind: string, actor: string, expected: string, total: string) =>
       page(expected, total, { kind: kind as AuditKind, actor, limit: 50, offset: 0 }),
+    );
+
+    then(/^the page for the kind of record "(.*)" should be "(.*)" of (\d+)$/, (recordType: string, expected: string, total: string) =>
+      page(expected, total, { recordType: recordType as AuditRecordType, limit: 50, offset: 0 }),
     );
 
     and(/^the entry "(.*)" should read back whole$/, async (id: string) => {
