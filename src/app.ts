@@ -441,7 +441,7 @@ export function buildCms({
     // Git Issue #39: a person's recording is the next version; a removed one keeps its versions.
     audioVersions: {
       upload: (slot, file, type, by, note) => library.services.audioVersions.upload(slot, file, type, by, note),
-      adopt: (assetType, assetId, soundId) => library.services.audioVersions.adopt(assetType, assetId, soundId),
+      adopt: (assetType, assetId) => library.services.audioVersions.adopt(assetType, assetId),
     },
   });
   const library = libraryModule({

@@ -7,6 +7,8 @@ export interface SnapshotsServiceDeps {
   repository: LibraryRepository;
   /** Supplied by the languages feature (wired in app.ts); the repository re-checks atomically with the write. */
   languageExists: (code: string) => Promise<boolean>;
+  /** Runs before the snapshot: keeps what a letter's audio fingerprint is made of where no write did (Git Issue #39). */
+  settleAudio?: (languageCode: string) => Promise<void>;
   /** The clock; its UTC day names the snapshot. */
   now?: () => Date;
 }
@@ -51,7 +53,7 @@ const presentItem = (item: SnapshotItemRecord): SnapshotItem => ({
 });
 
 /** Snapshot rules (spec 019, FR-016 to FR-018): on demand, deduplicated, immutable. */
-export function createSnapshotsService({ repository, languageExists, now = () => new Date() }: SnapshotsServiceDeps): SnapshotsService {
+export function createSnapshotsService({ repository, languageExists, settleAudio = () => Promise.resolve(), now = () => new Date() }: SnapshotsServiceDeps): SnapshotsService {
   const store = repository.snapshots;
 
   const detail = (record: SnapshotRecord, items: SnapshotItemRecord[], showAuthor: boolean): LibrarySnapshotDetail => {
@@ -65,6 +67,7 @@ export function createSnapshotsService({ repository, languageExists, now = () =>
   return {
     create: async (languageCode, createdBy) => {
       if (!(await languageExists(languageCode))) throw unknownLanguage(languageCode);
+      await settleAudio(languageCode);
       const result = await store.create(languageCode, now, createdBy);
       if (result === 'no-language') throw unknownLanguage(languageCode);
       return { snapshot: detail(result.snapshot, result.items, true), created: !result.unchanged };

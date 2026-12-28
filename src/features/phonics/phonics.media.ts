@@ -51,8 +51,8 @@ export interface PhonicsAudioVersions {
     by: MediaWriter,
     note?: string | null,
   ) => Promise<void>;
-  /** Before a removal or a delete: makes sure what the asset (or one sound) serves has a version. */
-  adopt: (assetType: 'grapheme' | 'word', assetId: string, soundId?: string) => Promise<void>;
+  /** Before a removal or a delete: makes sure every recording the asset serves has a version. */
+  adopt: (assetType: 'grapheme' | 'word', assetId: string) => Promise<void>;
 }
 
 export interface PhonicsMediaDeps {
@@ -211,7 +211,7 @@ export function createPhonicsMedia({ repository, objects, service, drafts, audio
       const sound = await requireSound(graphemeId, soundId);
       if (sound.audioKey === null) return;
       guardServed(by, [sound.audioKey]);
-      await audioVersions.adopt('grapheme', graphemeId, soundId);
+      await audioVersions.adopt('grapheme', graphemeId);
       await repository.updateSound(soundId, { audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, updatedAt: now() });
     },
 
@@ -252,7 +252,7 @@ export function createPhonicsMedia({ repository, objects, service, drafts, audio
 
     deleteSound: async (graphemeId, soundId, by) => {
       if (draftsFor(by)) guardServed(by, [(await requireSound(graphemeId, soundId)).audioKey]);
-      await audioVersions.adopt('grapheme', graphemeId, soundId);
+      await audioVersions.adopt('grapheme', graphemeId);
       await service.deleteSound(graphemeId, soundId);
       await drafts?.forget(graphemeId, soundId);
     },
@@ -298,6 +298,8 @@ export interface PhonicsDraftTarget {
   servedKey: (assetId: string, field: MediaKind, soundId: string | null) => Promise<string | null | undefined>;
   /** The recordings the asset serves now: a word's one, or one per sound of a grapheme; none when it is gone. */
   servedAudio: (assetId: string) => Promise<PhonicsServedAudio[]>;
+  /** A grapheme's sounds in order, each with its recording's fingerprint; a word has none (Git Issue #39). */
+  sounds?: (assetId: string) => Promise<{ soundId: string; fingerprint: string | null }[]>;
   /** Points the row at `stored` inside the unit and returns the asset's registry facts; `BatchError` when it is gone. */
   write: (unit: UnitHandle, assetId: string, field: MediaKind, soundId: string | null, stored: StoredMediaFile) => Promise<MediaRegistryFacts>;
 }
@@ -330,6 +332,8 @@ export function createPhonicsDraftTargets(repository: PhonicsRepository, now: ()
         if (!grapheme) return [];
         return (await repository.listSounds([graphemeId])).flatMap((sound) => servedOf(sound, sound.id, grapheme.languageCode));
       },
+      sounds: async (graphemeId) =>
+        (await repository.listSounds([graphemeId])).map((sound) => ({ soundId: sound.id, fingerprint: fileFingerprintOf(sound.audioKey, sound.audioType, sound.audioFingerprint, sound.updatedAt) })),
       write: async (unit, graphemeId, field, soundId, stored) => {
         // Lock order as in the REST writes: the grapheme, then its sound.
         await repository.lockAssets('grapheme', [graphemeId], unit);

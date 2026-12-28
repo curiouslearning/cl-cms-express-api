@@ -1,4 +1,4 @@
-import { and, count, eq, inArray, isNull } from 'drizzle-orm';
+import { and, count, eq, inArray, isNotNull, isNull, notExists } from 'drizzle-orm';
 import { atomic, noRegistry, type AssetRegistryWriter, type AssetType, type DbTx, type MockUnit, type SoundAudio } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { sentenceFacts, syllableFacts, uiTextFacts } from './library.facts';
@@ -73,6 +73,7 @@ export function createPostgresRegistryWriter(): AssetRegistryWriter<DbTx> {
       if (!row) throw new Error(`Asset ${id} has no live registry row`);
       await keepSoundAudio(tx, id, row.languageCode, change);
     },
+    keepSoundAudio: (tx, grapheme) => keepSoundAudio(tx, grapheme.id, grapheme.languageCode, grapheme),
     retire: async (tx, id, at) => {
       const rows = await tx
         .update(libraryAssetsTable)
@@ -133,6 +134,21 @@ export function createPostgresLibraryRepository(
       (await db.select().from(libraryAssetsTable).where(and(eq(libraryAssetsTable.key, key), isNull(libraryAssetsTable.retiredAt))))[0],
     soundAudioOf: async (audioFingerprint) =>
       (await db.select({ sounds: libraryGraphemeAudioTable.sounds }).from(libraryGraphemeAudioTable).where(eq(libraryGraphemeAudioTable.fingerprint, audioFingerprint)))[0]?.sounds,
+    graphemesWithoutSoundAudio: async (languageCode) =>
+      (
+        await db
+          .select({ id: libraryAssetsTable.id })
+          .from(libraryAssetsTable)
+          .where(
+            and(
+              eq(libraryAssetsTable.languageCode, languageCode),
+              eq(libraryAssetsTable.assetType, 'grapheme'),
+              isNull(libraryAssetsTable.retiredAt),
+              isNotNull(libraryAssetsTable.audioFingerprint),
+              notExists(db.select().from(libraryGraphemeAudioTable).where(eq(libraryGraphemeAudioTable.fingerprint, libraryAssetsTable.audioFingerprint))),
+            ),
+          )
+      ).map((row) => row.id),
     listAssets: async (languageCode) =>
       (await db.select().from(libraryAssetsTable).where(eq(libraryAssetsTable.languageCode, languageCode))).sort(byKey),
     countLive: async (languageCodes) => {
@@ -235,6 +251,10 @@ export function createMockRegistry({
       keepSoundAudio(unit, change);
       return Promise.resolve();
     },
+    keepSoundAudio: (unit, grapheme) => {
+      keepSoundAudio(unit, grapheme);
+      return Promise.resolve();
+    },
     retire: (unit, id, at) => {
       const row = rows.get(id);
       if (!row) return Promise.reject(new Error(`Asset ${id} has no registry row`));
@@ -268,6 +288,12 @@ export function createMockRegistry({
     findAsset: (id) => Promise.resolve(copy(rows.get(id))),
     findAssetByKey: (key) => Promise.resolve(copy([...rows.values()].find((row) => row.key === key && row.retiredAt === null))),
     soundAudioOf: (audioFingerprint) => Promise.resolve(copy(soundAudio.get(audioFingerprint))),
+    graphemesWithoutSoundAudio: (languageCode) =>
+      Promise.resolve(
+        [...rows.values()]
+          .filter((row) => row.languageCode === languageCode && row.assetType === 'grapheme' && row.retiredAt === null && row.audioFingerprint !== null && !soundAudio.has(row.audioFingerprint))
+          .map((row) => row.id),
+      ),
     listAssets: (languageCode) =>
       Promise.resolve(copy([...rows.values()].filter((row) => row.languageCode === languageCode)).sort(byKey)),
     countLive: (languageCodes) => {

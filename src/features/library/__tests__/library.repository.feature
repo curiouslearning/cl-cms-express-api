@@ -39,6 +39,21 @@ Feature: Asset registry repository (spec 019)
     When I touch "letter" with the audio fingerprint "a3" made of the recordings "r4" in a unit that then fails
     Then the audio fingerprint "a3" should lead to nothing
 
+  Scenario: A live grapheme whose audio fingerprint nothing explains is listed until it is kept (Git Issue #39)
+    Given I register the grapheme "a" in "sw" as "letter"
+    And I register the grapheme "b" in "sw" as "gone"
+    Then no grapheme of "sw" should lack what its audio is made of
+    When I touch "letter" with the audio fingerprint "a1" made of unknown recordings
+    And I touch "gone" with the audio fingerprint "a2" made of unknown recordings
+    And I retire "gone"
+    Then only "letter" of "sw" should lack what its audio is made of
+    And no grapheme of "en" should lack what its audio is made of
+    When I keep that the audio fingerprint "a1" of "letter" in "sw" is made of the recordings "r1, r2"
+    Then no grapheme of "sw" should lack what its audio is made of
+    And the audio fingerprint "a1" should lead to the recordings "r1, r2"
+    When I keep that the audio fingerprint "a1" of "letter" in "sw" is made of the recordings "r9"
+    Then the audio fingerprint "a1" should lead to the recordings "r1, r2"
+
   Scenario: Touching a missing or a retired asset fails
     When I touch an unknown asset
     Then the unit should have failed

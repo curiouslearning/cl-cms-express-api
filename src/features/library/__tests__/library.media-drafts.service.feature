@@ -55,7 +55,9 @@ Feature: Media drafts: a token's picture or recording waits for a person (Git Is
     Then it should be refused with the registry's error
     And the draft should be "pending", not reviewed
     And the word "w1" should serve "words/w1/audio.mp3"
-    And the word "w1" should have no versions
+    And the versions of the word "w1" should be:
+      | version | current | uploadedBy | file               |
+      | 1       | true    |            | words/w1/audio.mp3 |
 
   Scenario: An asset deleted since the draft was written cannot take it
     Given "ai@example.org" proposed an "audio/mpeg" recording for the word "w1"

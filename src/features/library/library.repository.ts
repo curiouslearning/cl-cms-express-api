@@ -114,6 +114,8 @@ export interface LibraryRepository {
   findAssetByKey: (key: string) => Promise<LibraryAssetRecord | undefined>;
   /** What a grapheme's audio fingerprint was made of (Git Issue #39); undefined when it was never stored. */
   soundAudioOf: (audioFingerprint: string) => Promise<SoundAudio[] | undefined>;
+  /** The live graphemes with audio whose fingerprint `soundAudioOf` does not know: a release from before versions wrote it. */
+  graphemesWithoutSoundAudio: (languageCode: string) => Promise<string[]>;
   /** Every row of a language (retired included), by key. */
   listAssets: (languageCode: string) => Promise<LibraryAssetRecord[]>;
   /**

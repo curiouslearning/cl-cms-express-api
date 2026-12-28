@@ -14,6 +14,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let remembered = '';
   let thrown: unknown;
   let ba = '';
+  let settled: { languageCode: string; snapshots: number }[] = [];
 
   given(/^a snapshot service for the language "(.*)" with the syllable "(.*)"$/, async (languageCode: string, text: string) => {
     clock = new Date('2026-11-06T09:00:00Z');
@@ -21,7 +22,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const registry = createMockRegistry({ languageExists: (code) => Promise.resolve(code !== 'zz') });
     const deps = { repository: registry.repository, languageExists: (code: string) => Promise.resolve(code !== 'zz'), now: () => clock };
     syllables = createSyllablesService(deps);
-    snapshots = createSnapshotsService(deps);
+    settled = [];
+    const settleAudio = async (code: string): Promise<void> => void settled.push({ languageCode: code, snapshots: (await registry.repository.snapshots.list(code, 1, 0)).total });
+    snapshots = createSnapshotsService({ ...deps, settleAudio });
     ba = (await syllables.create({ languageCode, text })).id;
   });
 
@@ -50,6 +53,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the snapshot id should be "(.*)"$/, (id: string) => {
     expect(snapshot?.id).toBe(id);
+  });
+  then(/^the audio of "(.*)" should have been settled once, before the snapshot$/, (languageCode: string) => {
+    expect(settled).toEqual([{ languageCode, snapshots: 0 }]);
   });
   then(/^the snapshot day should be "(.*)"$/, (day: string) => {
     expect(snapshot?.day).toBe(day);

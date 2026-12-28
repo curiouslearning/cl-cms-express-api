@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AssetRegistryWriter, SoundAudio } from '@/shared/data/asset-registry';
-import { fileFingerprint } from '@/shared/data/fingerprint';
+import { fileFingerprint, graphemeAudioFingerprint } from '@/shared/data/fingerprint';
 import { BatchError, type UnitHandle, type UnitOfWork } from '@/shared/data/unit-of-work';
 import { NotFoundError } from '@/shared/http/errors';
 import type { MediaKind, MediaType } from '@/shared/http/media-types';
@@ -73,17 +73,15 @@ export interface AudioVersionsServiceDeps {
 
 /** Numbered recordings (Git Issue #39, R-60): every one that was served is kept, with its file. */
 export interface AudioVersionsService {
-  /** The recording the slot serves now; undefined for none. Read it before the unit that replaces it. */
-  served: (assetType: MediaDraftAssetType, assetId: string, soundId: string | null) => Promise<ServedAudio | undefined>;
   /**
-   * Inside the unit that made `stored` the served recording, after its write: records it as the slot's next version. The
-   * one served before gets its own version first when it has none (its uploader is unknown).
+   * Before a write that replaces or removes a recording: makes sure every recording the asset serves has a version (its
+   * uploader unknown), and that what a grapheme's audio fingerprint is made of is kept.
    */
-  record: (unit: UnitHandle, slot: AudioSlot, before: ServedAudio | undefined, stored: { key: string; contentType: string; fingerprint: string; bytes: number }, origin: AudioOrigin) => Promise<void>;
+  adopt: (assetType: MediaDraftAssetType, assetId: string) => Promise<void>;
+  /** Inside the unit that made `stored` the served recording, after its write: records it as the slot's next version. */
+  record: (unit: UnitHandle, slot: AudioSlot, stored: { key: string; contentType: string; fingerprint: string; bytes: number }, origin: AudioOrigin) => Promise<void>;
   /** A person's upload: stores the checked file under `<dir>/audio/<version id>`, serves it and records it, in one unit. */
   upload: (slot: AudioSlot & { dir: string }, file: UploadedFile, type: MediaType, by: { email: string }, note?: string | null) => Promise<void>;
-  /** Before a removal or a delete: makes sure what the asset (or one sound) serves has a version. */
-  adopt: (assetType: MediaDraftAssetType, assetId: string, soundId?: string) => Promise<void>;
   /** An asset's versions, by sound and newest first; a deleted asset's too. 404 for an id the library never had. */
   list: (assetId: string, showUploader: boolean) => Promise<AudioVersion[]>;
   /**
@@ -121,19 +119,29 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
       unit,
     );
 
-  /** The asset's versions, once every recording it serves has one. */
+  /** What a grapheme's audio fingerprint is made of now, when no write kept it (a release from before versions wrote it). */
+  const unkeptSoundAudio = async (assetType: string, assetId: string): Promise<{ audioFingerprint: string; soundAudio: SoundAudio[] } | undefined> => {
+    const sounds = (await targetOf(assetType)?.sounds?.(assetId)) ?? [];
+    const audioFingerprint = graphemeAudioFingerprint(sounds.map((sound) => sound.fingerprint));
+    if (audioFingerprint === null || (await soundAudioOf(audioFingerprint)) !== undefined) return undefined;
+    return { audioFingerprint, soundAudio: sounds.flatMap(({ soundId, fingerprint }) => (fingerprint === null ? [] : [{ soundId, fingerprint }])) };
+  };
+
+  /** The asset's versions, once every recording it serves has one and a grapheme's set of them is kept. */
   const settled = async (assetType: string, assetId: string, served: readonly ServedAudio[]): Promise<AudioVersionRecord[]> => {
     const versions = await repository.listFor(assetId);
     const unknown = served.filter((audio) => !versions.some((row) => row.soundId === audio.soundId && row.fingerprint === audio.fingerprint));
-    if (unknown.length === 0) return versions;
+    const [first] = served;
+    const set = first === undefined ? undefined : await unkeptSoundAudio(assetType, assetId);
+    if (first === undefined || (unknown.length === 0 && set === undefined)) return versions;
     await unitOfWork.run(async (unit) => {
       for (const audio of unknown) await recordUnknown(unit, assetType, assetId, audio);
+      if (set) await registry.keepSoundAudio(unit, { id: assetId, languageCode: first.languageCode, ...set });
     });
     return repository.listFor(assetId);
   };
 
-  const record: AudioVersionsService['record'] = async (unit, { assetType, assetId, soundId, languageCode }, before, stored, origin) => {
-    if (before && before.fingerprint !== stored.fingerprint) await recordUnknown(unit, assetType, assetId, before);
+  const record: AudioVersionsService['record'] = async (unit, { assetType, assetId, soundId, languageCode }, stored, origin) => {
     await repository.record(
       {
         id: generateId(),
@@ -152,8 +160,9 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
       unit,
     );
   };
-  const served: AudioVersionsService['served'] = async (assetType, assetId, soundId) =>
-    (await servedBy(assetType, assetId)).find((audio) => audio.soundId === soundId);
+  const adopt: AudioVersionsService['adopt'] = async (assetType, assetId) => {
+    await settled(assetType, assetId, await servedBy(assetType, assetId));
+  };
 
   const listed = async (assetType: string, assetId: string, showUploader: boolean, wanted: (row: AudioVersionRecord) => boolean): Promise<AudioVersion[]> => {
     const audio = await servedBy(assetType, assetId);
@@ -174,13 +183,13 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
   };
 
   return {
-    served,
+    adopt,
     record,
 
     upload: async ({ dir, ...slot }, file, type, by, note = null) => {
       const field: MediaKind = 'audio';
       const key = `${dir}/audio/${generateId()}.${type.extension}`;
-      const before = await served(slot.assetType, slot.assetId, slot.soundId);
+      await adopt(slot.assetType, slot.assetId);
       const { size, checksum } = await objects.putFile(key, file.path, type.contentType);
       // From the object store's metadata, never from reading the file back.
       const stored = { key, contentType: type.contentType, fingerprint: fileFingerprint(field, { key, contentType: type.contentType, size, checksum }), bytes: size };
@@ -189,18 +198,13 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
         await unitOfWork.run(async (unit) => {
           const facts = await targets[slot.assetType].write(unit, slot.assetId, field, slot.soundId, stored);
           await registry.touch(unit, slot.assetId, { ...facts, at });
-          await record(unit, slot, before, stored, { uploadedBy: by.email, uploadedAt: at, note });
+          await record(unit, slot, stored, { uploadedBy: by.email, uploadedAt: at, note });
         });
       } catch (error: unknown) {
         // Best effort: nothing points to it.
         await Promise.allSettled([objects.delete(key)]);
         throw error instanceof BatchError ? new NotFoundError(`The ${slot.soundId === null ? slot.assetType : 'sound'} of this recording no longer exists`) : error;
       }
-    },
-
-    adopt: async (assetType, assetId, soundId) => {
-      const audio = await servedBy(assetType, assetId);
-      await settled(assetType, assetId, soundId === undefined ? audio : audio.filter((one) => one.soundId === soundId));
     },
 
     list: async (assetId, showUploader) => {

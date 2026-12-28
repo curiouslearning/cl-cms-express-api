@@ -37,6 +37,17 @@ Feature: Numbered recordings: every one that was served is kept (Git Issue #39, 
       | listed                   |
       | settled before a removal |
 
+  Scenario Outline: A letter's recordings that nothing recorded are found from a snapshot of then, once the letter is <moment>
+    Given the letter "g1" whose sounds "s1, s2, s3" serve the recordings "one, -, three" that nothing recorded
+    And a snapshot of the letter "g1" was taken
+    When the letter "g1" is <moment>
+    Then the snapshot of the letter should lead to the recordings "s1 one, s3 three"
+
+    Examples:
+      | moment                   |
+      | settled before a removal |
+      | given a new recording    |
+
   Scenario: Replacing a recording that nothing recorded keeps it as the version before
     Given the word "w1" serves the recording "old" that nothing recorded
     When "ed@example.org" uploads the recording "new" to the word "w1"

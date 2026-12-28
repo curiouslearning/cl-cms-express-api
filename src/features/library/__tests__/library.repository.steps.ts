@@ -16,6 +16,7 @@ autoBindSteps(
             work({
               register: (entry) => registry.writer.register(unit, entry),
               touch: (id, change) => registry.writer.touch(unit, id, change),
+              keepSoundAudio: (grapheme) => registry.writer.keepSoundAudio(unit, grapheme),
               retire: (id, at) => registry.writer.retire(unit, id, at),
               deleteByLanguage: (code) => registry.writer.deleteByLanguage(unit, code),
             }),

@@ -208,7 +208,12 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     versions: audioVersions,
     ...(deps.now ? { now: deps.now } : {}),
   });
-  const snapshots = createSnapshotsService(deps);
+  const snapshots = createSnapshotsService({
+    ...deps,
+    settleAudio: async (languageCode) => {
+      for (const id of await deps.repository.graphemesWithoutSoundAudio(languageCode)) await audioVersions.adopt('grapheme', id);
+    },
+  });
   const read = createLibraryReadService({
     latestSnapshotId: snapshots.latestId,
     registry: deps.repository,

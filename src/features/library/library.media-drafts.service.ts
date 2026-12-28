@@ -51,6 +51,8 @@ export interface MediaDraftWriteTarget {
   servedKey: (assetId: string, field: MediaKind, soundId: string | null) => Promise<string | null | undefined>;
   /** The recordings the asset serves now: one, or one per sound of a grapheme; none when it is gone. */
   servedAudio: (assetId: string) => Promise<ServedAudio[]>;
+  /** A grapheme's sounds in order, each with its recording's fingerprint; other types have none (Git Issue #39). */
+  sounds?: (assetId: string) => Promise<{ soundId: string; fingerprint: string | null }[]>;
   /** Points the row at `stored` inside the unit and returns the asset's registry facts; `BatchError` when it is gone. */
   write: (unit: UnitHandle, assetId: string, field: MediaKind, soundId: string | null, stored: StoredMedia) => Promise<MediaRegistryFacts>;
 }
@@ -82,7 +84,7 @@ export interface MediaDraftsServiceDeps {
   registry: AssetRegistryWriter<UnitHandle>;
   targets: Record<MediaDraftAssetType, MediaDraftWriteTarget>;
   /** An accepted recording is the slot's next version (Git Issue #39). */
-  versions: Pick<AudioVersionsService, 'served' | 'record'>;
+  versions: Pick<AudioVersionsService, 'adopt' | 'record'>;
   now?: () => Date;
   generateId?: () => string;
 }
@@ -208,7 +210,7 @@ export function createMediaDraftsService({ repository, objects, unitOfWork, regi
       if (previous === undefined) throw gone();
       if (!(await objects.exists(draft.objectKey))) throw new ConflictError("This media draft's file is gone: discard it and upload the file again");
       const assetType = draft.assetType as MediaDraftAssetType;
-      const before = field === 'audio' ? await versions.served(assetType, draft.assetId, draft.soundId) : undefined;
+      if (field === 'audio') await versions.adopt(assetType, draft.assetId);
       const stored = { key: draft.objectKey, contentType: draft.contentType, fingerprint: draft.fingerprint, bytes: draft.bytes };
       const at = now();
       let reviewed: MediaDraftRecord;
@@ -224,7 +226,7 @@ export function createMediaDraftsService({ repository, objects, unitOfWork, regi
           await registry.touch(unit, draft.assetId, { ...facts, at });
           if (field === 'audio') {
             const slot = { assetType, assetId: draft.assetId, soundId: draft.soundId, languageCode: draft.languageCode };
-            await versions.record(unit, slot, before, stored, { uploadedBy: draft.createdBy, uploadedAt: draft.createdAt, note: draft.note });
+            await versions.record(unit, slot, stored, { uploadedBy: draft.createdBy, uploadedAt: draft.createdAt, note: draft.note });
           }
           return row;
         });

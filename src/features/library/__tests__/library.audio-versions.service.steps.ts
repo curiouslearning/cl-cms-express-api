@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import type { AssetRegistryWriter } from '@/shared/data/asset-registry';
-import { fileFingerprint } from '@/shared/data/fingerprint';
+import type { AssetRegistryWriter, SoundAudio } from '@/shared/data/asset-registry';
+import { fileFingerprint, graphemeAudioFingerprint } from '@/shared/data/fingerprint';
 import { asMockUnit, BatchError, createMockUnitOfWork, type UnitHandle } from '@/shared/data/unit-of-work';
 import type { AppError } from '@/shared/http/errors';
 import type { UploadedFile } from '@/shared/http/multipart';
@@ -21,6 +21,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let service: AudioVersionsService;
   let objects: ObjectStore;
   let words: Map<string, ServedAudio | null>;
+  let sounds: Map<string, ServedAudio | null>;
+  let kept: Map<string, readonly SoundAudio[]>;
+  let snapshot: string | null;
   let touches: string[];
   let registryFails: boolean;
   let refused: unknown;
@@ -60,22 +63,36 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     },
   };
 
+  /** The one letter, "g1": its sounds in the order of the map. */
+  const letter: MediaDraftWriteTarget = {
+    servedKey: (_id, _field, soundId) => Promise.resolve(sounds.get(soundId ?? '')?.key ?? null),
+    servedAudio: () => Promise.resolve([...sounds.values()].flatMap((audio) => (audio ? [audio] : []))),
+    sounds: () => Promise.resolve([...sounds].map(([soundId, audio]) => ({ soundId, fingerprint: audio?.fingerprint ?? null }))),
+    write: (_unit, id, _field, soundId, stored) => {
+      sounds.set(soundId ?? '', { ...stored, soundId, languageCode: 'en' });
+      return Promise.resolve({ text: id, contentFingerprint: 'c', audioFingerprint: null });
+    },
+  };
+
   given(/^an audio versions service with the word "(.*)" serving nothing$/, (id: string) => {
     objects = createMemoryObjectStore();
     words = new Map([[id, null]]);
+    sounds = new Map();
+    kept = new Map();
     touches = [];
     registryFails = false;
     const registry = {
       touch: (_unit: UnitHandle, touched: string) => (registryFails ? Promise.reject(new Error('the registry write failed')) : Promise.resolve(void touches.push(touched))),
+      keepSoundAudio: (_unit: UnitHandle, set: { audioFingerprint: string; soundAudio: readonly SoundAudio[] }) => Promise.resolve(void kept.set(set.audioFingerprint, set.soundAudio)),
     } as unknown as AssetRegistryWriter<UnitHandle>;
     service = createAudioVersionsService({
       repository: createMockAudioVersionsRepository(),
       objects,
       unitOfWork: createMockUnitOfWork(),
       registry,
-      targets: { word: target, grapheme: target, syllable: target, sentence: target },
-      findAsset: (asset) => Promise.resolve(asset === id ? { assetType: 'word' } : undefined),
-      soundAudioOf: () => Promise.resolve(undefined),
+      targets: { word: target, grapheme: letter, syllable: target, sentence: target },
+      findAsset: (asset) => Promise.resolve(asset === id ? { assetType: 'word' } : asset === 'g1' ? { assetType: 'grapheme' } : undefined),
+      soundAudioOf: (fingerprint) => Promise.resolve(kept.get(fingerprint)?.map((one) => ({ ...one }))),
     });
   });
 
@@ -86,6 +103,32 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   };
   given(/^the word "(.*)" serves the recording "(.*)" that nothing recorded$/, (id: string, name: string) => writeInPlace(name, id));
   given(/^the previous image writes the recording "(.*)" in the same file of the word "(.*)"$/, writeInPlace);
+  given(/^the letter "g1" whose sounds "([^"]*)" serve the recordings "([^"]*)" that nothing recorded$/, async (ids: string, names: string) => {
+    const recordings = names.split(', ');
+    for (const [index, soundId] of ids.split(', ').entries()) {
+      const name = recordings[index] ?? '-';
+      const key = `graphemes/g1/sounds/${soundId}/audio.mp3`;
+      if (name === '-') sounds.set(soundId, null);
+      else {
+        const { size, checksum } = await objects.putFile(key, upload(name).path, MP3.contentType);
+        sounds.set(soundId, { soundId, languageCode: 'en', key, contentType: MP3.contentType, bytes: size, fingerprint: fileFingerprint('audio', { key, contentType: MP3.contentType, size, checksum }) });
+      }
+    }
+  });
+  given('a snapshot of the letter "g1" was taken', () => {
+    snapshot = graphemeAudioFingerprint([...sounds.values()].map((audio) => audio?.fingerprint ?? null));
+  });
+  when(/^the letter "g1" is (settled before a removal|given a new recording)$/, (moment: string) =>
+    moment === 'given a new recording'
+      ? service.upload({ assetType: 'grapheme', assetId: 'g1', soundId: 's1', languageCode: 'en', dir: 'graphemes/g1/sounds/s1' }, upload('new'), MP3, { email: 'ed@example.org' })
+      : service.adopt('grapheme', 'g1'),
+  );
+  then(/^the snapshot of the letter should lead to the recordings "([^"]*)"$/, async (expected: string) => {
+    const versions = await service.ofSnapshotItem({ assetId: 'g1', assetType: 'grapheme', audioFingerprint: snapshot }, true);
+    const found: string[] = [];
+    for (const version of versions) found.push(`${version.soundId ?? '-'} ${await nameIn(version)}`);
+    expect(found.join(', ')).toBe(expected);
+  });
   given('the registry fails to write', () => {
     registryFails = true;
   });
