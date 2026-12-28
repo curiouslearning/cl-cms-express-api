@@ -136,3 +136,33 @@ Feature: Users (allowlist) repository contract
     Given "editor@curiouslearning.org" is deactivated
     When two requests reactivate "editor@curiouslearning.org" at the same time
     Then exactly one write should succeed
+
+  Scenario: The last active admin is neither demoted nor removed (Git Issue #61)
+    When "admin@curiouslearning.org" demotes "admin@curiouslearning.org"
+    Then it should be refused for the sake of the admins
+    When "admin@curiouslearning.org" removes "ADMIN@curiouslearning.org"
+    Then it should be refused for the sake of the admins
+    And looking up "admin@curiouslearning.org" should find the role "admin"
+    And no user should be deactivated
+
+  Scenario: Someone who is no longer an admin changes and removes nobody (Git Issue #61)
+    Given I allowlist "second@example.org" as "admin" at "2026-12-28T00:00:00.000Z"
+    When "admin@curiouslearning.org" demotes "second@example.org"
+    Then "second@example.org" should be written
+    When "second@example.org" demotes "contributor@curiouslearning.org"
+    Then it should be refused for the sake of the admins
+    When "second@example.org" removes "editor@curiouslearning.org"
+    Then it should be refused for the sake of the admins
+    And looking up "contributor@curiouslearning.org" should find the role "contributor"
+    And no user should be deactivated
+    When "admin@curiouslearning.org" removes "second@example.org"
+    Then "second@example.org" should be written
+
+  Scenario Outline: Two admins who <change> each other at the same time leave one (Git Issue #61)
+    When two admins <change> each other at the same time, 20 times
+    Then one admin should be left every time
+
+    Examples:
+      | change |
+      | demote |
+      | remove |

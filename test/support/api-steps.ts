@@ -30,6 +30,7 @@ import { eventually, hasTestDatabase, testDatabase } from './database';
 import { decodeEverything, encodedPath } from './encoding';
 import { storedLanguageManifest } from './language-manifest';
 import { createTestContext, featurePath, REVISIONS_TEST_NOW, roleFromPhrase, type TestContext, type TestObjectStore } from './test-app';
+import { giveRole, removeUser } from './user-changes';
 
 /** Language pack uploads need an icon (spec 029 T008). */
 const LANG_ICON = Buffer.from(solidPng('test'));
@@ -197,7 +198,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^"(.*)" is removed from the allowlist$/, async (email: string) => {
-    await ctx.repositories.users.deactivate(email, { at: new Date(), by: MOCK_USER_IDS.admin });
+    await removeUser(ctx.repositories.users, email);
   });
 
   then(/^the user id "(.*)" should stand for "(.*)", (active|removed)$/, async (id: string, email: string, state: string) => {
@@ -213,7 +214,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   given(/^"(.*)" now has the role "(.*)"$/, async (email: string, role: string) => {
     const known = ROLES.find((r) => r === role);
     if (!known) throw new Error(`Unknown role ${role}`);
-    await ctx.repositories.users.update(email, { role: known });
+    await giveRole(ctx.repositories.users, email, known);
   });
 
   /** REVIEWERS_ENABLED is off, as it is by default on a server (Git Issue #61). */

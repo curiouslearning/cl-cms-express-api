@@ -1,5 +1,5 @@
 import { usersFixtures } from './users.fixtures';
-import { byEmail, isActive, languagesToLock, NO_LANGUAGE, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
+import { byEmail, isActive, keepsAdmins, languagesToLock, NO_ADMIN, NO_LANGUAGE, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
 
 export interface MockUsersOptions {
   /** Whether a language exists (wired in src/shared/data/repositories.ts). Default: every one does. */
@@ -16,11 +16,14 @@ export function createMockUsersRepository(
   const rows = new Map(structuredClone(seed).map((row) => [row.email, row]));
 
   /** Runs a write while holding the languages it gives, one after the other in their order. */
-  const withLanguages = (patch: UserPatch, write: () => UserRecord | undefined): Promise<UserRecord | typeof NO_LANGUAGE | undefined> => {
-    const hold = async ([code, ...rest]: string[]): Promise<UserRecord | typeof NO_LANGUAGE | undefined> =>
+  const withLanguages = <T>(patch: UserPatch, write: () => T): Promise<T | typeof NO_LANGUAGE> => {
+    const hold = async ([code, ...rest]: string[]): Promise<T | typeof NO_LANGUAGE> =>
       code === undefined ? write() : lockLanguage(code, async () => ((await languageExists(code)) ? hold(rest) : NO_LANGUAGE));
     return hold(languagesToLock(patch));
   };
+
+  const mayWrite = (by: string | undefined, leaves: string | undefined): boolean =>
+    keepsAdmins([...rows.values()].filter((row) => row.role === 'admin' && isActive(row)), by, leaves);
 
   return {
     findAll: () =>
@@ -42,9 +45,10 @@ export function createMockUsersRepository(
       });
     },
 
-    update: (email, given, expectedRole) => {
+    update: (email, given, expectedRole, by) => {
       const patch = structuredClone(given);
       return withLanguages(patch, () => {
+        if (!mayWrite(by, (patch.role ?? 'admin') === 'admin' ? undefined : email.toLowerCase())) return NO_ADMIN;
         const row = rows.get(email.toLowerCase());
         if (!row || !isActive(row) || (expectedRole !== undefined && row.role !== expectedRole)) return undefined;
         Object.assign(row, patch);
@@ -53,6 +57,7 @@ export function createMockUsersRepository(
     },
 
     deactivate: (email, { at, by }) => {
+      if (!mayWrite(by, email.toLowerCase())) return Promise.resolve(NO_ADMIN);
       const row = rows.get(email.toLowerCase());
       if (!row || !isActive(row)) return Promise.resolve(undefined);
       Object.assign(row, { deactivatedAt: new Date(at), deactivatedBy: by });

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isReviewer, type CurrentUser, type Role } from '@/shared/auth/auth';
 import { BadRequestError, ConflictError, NotFoundError } from '@/shared/http/errors';
-import { isActive, NO_LANGUAGE, type Reactivation, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
+import { isActive, NO_ADMIN, NO_LANGUAGE, type Reactivation, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
 import type { User } from './users.types';
 import type { CreateUserInput, UpdateUserInput, UserListStatus } from './users.validation';
 
@@ -116,6 +116,12 @@ export function createUsersService({
     return row;
   };
 
+  /** The admin making the change was demoted or removed meanwhile, or nobody would be left to manage users. */
+  const assertAdminsStayed = <T>(row: T | typeof NO_ADMIN): T => {
+    if (row === NO_ADMIN) throw new ConflictError('The admins were changed by someone else at the same moment; reload and try again');
+    return row;
+  };
+
   const requireUser = async (email: string): Promise<UserRecord> => {
     const row = await repository.findByEmail(email);
     if (!row || !isActive(row)) throw new NotFoundError(`User ${email} not found`);
@@ -162,7 +168,7 @@ export function createUsersService({
 
     update: async (email, input, by) => {
       const current = await requireUser(email);
-      // Admins cannot demote themselves: it would lock the last admin out of user management.
+      // Admins cannot demote themselves; the repository refuses two who demote each other at once.
       if (email === by.email && input.role !== undefined && input.role !== 'admin') {
         throw new BadRequestError('You cannot change your own admin role');
       }
@@ -188,7 +194,9 @@ export function createUsersService({
       // Back to staff: what a failed clean-up left would work again, so it goes first, and a failure stops the change.
       if (wasReviewer && !becomes) await deleteTokens(email);
       const row = assertLanguagesStayed(
-        await repository.update(email, patch, patch.role !== undefined || patch.reviewLanguages !== undefined ? current.role : undefined),
+        assertAdminsStayed(
+          await repository.update(email, patch, patch.role !== undefined || patch.reviewLanguages !== undefined ? current.role : undefined, by.id),
+        ),
       );
       if (!row) {
         await requireUser(email);
@@ -208,7 +216,7 @@ export function createUsersService({
       // The row stays, deactivated, so the user's id keeps resolving (spec 037-user-ids). Deactivating first refuses
       // every credential at once and stops new sign-ins and tokens; what is left is then deleted. Should that fail, the
       // leftovers stay refused (and older than any later re-add's entry), and a re-add tidies them after reactivating.
-      if (!(await repository.deactivate(email, { at: now(), by: by.id }))) throw new NotFoundError(`User ${email} not found`);
+      if (!assertAdminsStayed(await repository.deactivate(email, { at: now(), by: by.id }))) throw new NotFoundError(`User ${email} not found`);
       // Only tidying, as on a re-add: a 500 here would hide that the user is removed, and turn the retry into a 404.
       await tidy(email);
     },

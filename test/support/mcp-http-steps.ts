@@ -4,9 +4,10 @@ import { Router } from 'express';
 import request, { type Response } from 'supertest';
 import type { Mount } from '@/app';
 import { mcpContextOf, type TokenPermission } from '@/features/mcp';
-import { MOCK_USER_IDS, MOCK_USERS } from '@/features/users';
+import { MOCK_USERS } from '@/features/users';
 import { mintToken, registerProbeTool, type TokenOwner } from './mcp-token-fixture';
 import { createTestContext, featurePath, type TestContext, type TestContextOptions } from './test-app';
+import { giveRole, removeUser } from './user-changes';
 
 const pick = (value: unknown, dotted: string): unknown =>
   dotted === '' ? value : dotted.split('.').reduce<unknown>((v, key) => (v as Record<string, unknown> | undefined)?.[key], value);
@@ -86,7 +87,7 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
 
   given(/^the token's owner is removed$/, async () => {
     if (ownerEmail === undefined) throw new Error('No token has been minted yet');
-    await ctx.repositories.users.deactivate(ownerEmail, { at: new Date(), by: MOCK_USER_IDS.admin });
+    await removeUser(ctx.repositories.users, ownerEmail);
   });
 
   given(/^the Authorization header is "(.*)"$/, (value: string) => {
@@ -124,7 +125,7 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
 
   given(/^the token's owner is demoted to "(admin|user|contributor)"$/, async (role: 'admin' | 'user' | 'contributor') => {
     if (ownerEmail === undefined) throw new Error('No token has been minted yet');
-    await ctx.repositories.users.update(ownerEmail, { role });
+    await giveRole(ctx.repositories.users, ownerEmail, role);
   });
 
   given('the MCP endpoint is turned off', async () => {

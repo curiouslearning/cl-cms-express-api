@@ -128,6 +128,20 @@ Feature: Users service
     When the admin changes "r@example.org" reviewing ["es"]
     Then it should fail as not found
 
+  Scenario: An admin who was just demoted changes nobody (Git Issue #61)
+    Given the admin adds "second@example.org" as an "admin" with no review languages
+    And the admin "second@example.org" takes the acting admin's role away right after the next read
+    When the admin changes "second@example.org" to "user"
+    Then it should fail as a conflict
+    And the stored role of "second@example.org" should be "admin"
+
+  Scenario: An admin who was just demoted removes nobody (Git Issue #61)
+    Given the admin adds "second@example.org" as an "admin" with no review languages
+    And the admin "second@example.org" takes the acting admin's role away right after the next read
+    When the admin removes "second@example.org"
+    Then it should fail as a conflict
+    And the allowlist should be "admin@curiouslearning.org, contributor@curiouslearning.org, editor@curiouslearning.org, second@example.org"
+
   Scenario: A token from before someone became a reviewer does not come back with them (Git Issue #61)
     When the admin changes "editor@curiouslearning.org" to "asset-reviewer"
     Then the tokens deleted should be those of "editor@curiouslearning.org", at the role "asset-reviewer"

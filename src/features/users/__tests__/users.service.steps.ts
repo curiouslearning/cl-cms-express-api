@@ -147,6 +147,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     afterNextRead((real) => real.deactivate(email, { at: clock, by: ADMIN.id }));
   });
 
+  and(/^the admin "(.*)" takes the acting admin's role away right after the next read$/, (email: string) => {
+    afterNextRead(async (real) => real.update(ADMIN.email, { role: 'user' }, 'admin', (await real.findByEmail(email))?.id));
+  });
+
   and(/^the review languages stored for "(.*)" should be null$/, async (email: string) => {
     expect((await repository.findByEmail(email))?.reviewLanguages).toBeNull();
   });

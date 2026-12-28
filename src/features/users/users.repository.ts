@@ -18,6 +18,17 @@ export type Reactivation = Pick<UserRecord, 'role' | 'note' | 'autoAddManifest' 
 /** A write named a review language the CMS does not have (Git Issue #61); nothing was written. */
 export const NO_LANGUAGE = 'no-language';
 
+/**
+ * A write by someone who is no longer an active admin, or one that would leave no active admin (Git Issue #61): two
+ * admins demoting or removing each other at the same moment. Nothing was written.
+ */
+export const NO_ADMIN = 'no-admin';
+
+/** Whether a write by `by` may go ahead, given the active admins: `leaves` is the admin it takes away, if any. */
+export const keepsAdmins = (admins: readonly Pick<UserRecord, 'id' | 'email'>[], by: string | undefined, leaves: string | undefined): boolean =>
+  (by === undefined || admins.some(({ id }) => id === by)) &&
+  (leaves === undefined || admins.every(({ email }) => email !== leaves) || admins.length > 1);
+
 /** The languages a write gives a reviewer, in the one order every write locks them. */
 export const languagesToLock = ({ reviewLanguages }: UserPatch): string[] => [...new Set(reviewLanguages ?? [])].sort();
 
@@ -31,7 +42,8 @@ export const byEmail = (a: UserRecord, b: UserRecord): number => a.email.localeC
  * Data-access port for the CMS users. Emails are stored lower-cased; lookups and writes lower-case the email they are
  * given. Reads answer every row, active or deactivated (`isActive`); users are never deleted (spec 037-user-ids).
  * A write that gives review languages holds each language until it is done, so a language is never deleted between the
- * check that it exists and the write; `no-language` when one is gone.
+ * check that it exists and the write; `no-language` when one is gone. A write that may take an admin away holds the
+ * active admins until it is done; `no-admin` when it may not go ahead (`keepsAdmins`).
  * Implementations: `users.repository.mock.ts` and `users.repository.postgres.ts`; both pass
  * `__tests__/users.repository.feature`.
  */
@@ -46,11 +58,12 @@ export interface UsersRepository {
   insert: (row: UserRecord) => Promise<UserRecord | typeof NO_LANGUAGE | undefined>;
   /**
    * An empty patch returns the user unchanged; undefined when the email is unknown or deactivated, or when
-   * `expectedRole` is given and is no longer the user's role. The check and the write are one step.
+   * `expectedRole` is given and is no longer the user's role. `by` is the id of the admin making the change. The checks
+   * and the write are one step.
    */
-  update: (email: string, patch: UserPatch, expectedRole?: Role) => Promise<UserRecord | typeof NO_LANGUAGE | undefined>;
+  update: (email: string, patch: UserPatch, expectedRole?: Role, by?: string) => Promise<UserRecord | typeof NO_LANGUAGE | typeof NO_ADMIN | undefined>;
   /** Deactivates an active user, atomically; undefined when the email is unknown or already deactivated. */
-  deactivate: (email: string, deactivation: Deactivation) => Promise<UserRecord | undefined>;
+  deactivate: (email: string, deactivation: Deactivation) => Promise<UserRecord | typeof NO_ADMIN | undefined>;
   /**
    * Gives a deactivated user a new allowlist entry and makes them active again, on the same row and id, atomically;
    * undefined when the email is unknown or active.

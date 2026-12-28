@@ -203,6 +203,45 @@ export const usersRepositoryContract =
       ]);
     });
 
+    when(/^"([^"]*)" (demotes|removes) "([^"]*)"$/, async (by: string, what: string, email: string) => {
+      const caller = (await repo.findByEmail(by))?.id ?? '';
+      result = await adminWrite(what, email, caller);
+    });
+
+    const adminWrite = (what: string, email: string, by: string): Promise<unknown> =>
+      what === 'demotes' ? repo.update(email, { role: 'user' }, undefined, by) : repo.deactivate(email, { at: new Date('2026-12-28T10:00:00.000Z'), by });
+
+    then('it should be refused for the sake of the admins', () => {
+      expect(result).toBe('no-admin');
+    });
+
+    then(/^"(.*)" should be written$/, (email: string) => {
+      expect((result as UserRecord | undefined)?.email).toBe(email);
+    });
+
+    /** The active admins left after each round. */
+    let adminsLeft: number[] = [];
+
+    when(/^two admins (demote|remove) each other at the same time, (\d+) times$/, async (what: string, times: string) => {
+      adminsLeft = [];
+      for (let i = 0; i < Number(times); i += 1) {
+        const [a, b] = [user(`a${String(i)}@example.org`, 'admin', '2026-12-28T00:00:00.000Z'), user(`b${String(i)}@example.org`, 'admin', '2026-12-28T00:00:00.000Z')];
+        await repo.insert(a);
+        await repo.insert(b);
+        // Whoever was an admin before this round is staff now, so these two are the only ones.
+        for (const row of await repo.findAll()) {
+          if (row.role === 'admin' && row.deactivatedAt === null && row.id !== a.id && row.id !== b.id) await repo.update(row.email, { role: 'user' });
+        }
+        await Promise.all([adminWrite(`${what}s`, b.email, a.id), adminWrite(`${what}s`, a.email, b.id)]);
+        adminsLeft.push((await repo.findAll()).filter((row) => row.role === 'admin' && row.deactivatedAt === null).length);
+      }
+    });
+
+    then('one admin should be left every time', () => {
+      expect(adminsLeft.length).toBeGreaterThan(0);
+      expect(adminsLeft.filter((left) => left !== 1)).toEqual([]);
+    });
+
     then('exactly one write should succeed', () => {
       expect(outcomes.filter((outcome) => outcome !== undefined)).toHaveLength(1);
     });
