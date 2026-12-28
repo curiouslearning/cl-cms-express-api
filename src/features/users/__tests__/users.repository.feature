@@ -37,6 +37,15 @@ Feature: Users (allowlist) repository contract
     When two requests allowlist "race@example.org" at the same time
     Then exactly one insert should succeed
 
+  Scenario: A reviewer's languages are kept in order, an empty list stays a list, and staff have none (Git Issue #61)
+    Then the stored review languages of "editor@curiouslearning.org" should be null
+    When I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr", "es"]
+    Then the stored review languages of "editor@curiouslearning.org" should be ["fr", "es"]
+    When I change "editor@curiouslearning.org" to the role "game-reviewer" with the review languages []
+    Then the stored review languages of "editor@curiouslearning.org" should be []
+    When I change "editor@curiouslearning.org" to the role "user" with the review languages null
+    Then the stored review languages of "editor@curiouslearning.org" should be null
+
   Scenario: Updating a user, whatever the case of the email
     When I change the role of "Editor@CuriousLearning.org" to "admin"
     Then the update should return "editor@curiouslearning.org" with the role "admin"

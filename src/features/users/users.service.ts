@@ -108,7 +108,7 @@ export function createUsersService({
       const autoAddManifest =
         input.autoAddManifest === undefined ? await defaultAutoAddManifest() : input.autoAddManifest;
       await assertManifest(autoAddManifest);
-      const entry = { role: input.role, note: input.note, autoAddManifest, addedBy: by.email, createdAt: now() };
+      const entry = { role: input.role, note: input.note, autoAddManifest, reviewLanguages: null, addedBy: by.email, createdAt: now() };
       const row =
         (await repository.insert({ ...entry, id: generateId(), email: input.email, deactivatedAt: null, deactivatedBy: null })) ??
         (await reactivate(input.email, entry));

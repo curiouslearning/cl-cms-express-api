@@ -3,7 +3,7 @@ import type { usersTable } from './users.schema';
 /** An allowlisted user: the table row (constitution II). */
 export type UserRecord = typeof usersTable.$inferSelect;
 
-export type UserPatch = Partial<Pick<UserRecord, 'role' | 'note' | 'autoAddManifest'>>;
+export type UserPatch = Partial<Pick<UserRecord, 'role' | 'note' | 'autoAddManifest' | 'reviewLanguages'>>;
 
 /** What a removal records (spec 037-user-ids): when, and the removing admin's user id. */
 export interface Deactivation {
@@ -12,7 +12,7 @@ export interface Deactivation {
 }
 
 /** The allowlist entry a re-added user gets; their id and email stay. */
-export type Reactivation = Pick<UserRecord, 'role' | 'note' | 'autoAddManifest' | 'addedBy' | 'createdAt'>;
+export type Reactivation = Pick<UserRecord, 'role' | 'note' | 'autoAddManifest' | 'reviewLanguages' | 'addedBy' | 'createdAt'>;
 
 /** Whether the user is on the allowlist (not removed). */
 export const isActive = (row: Pick<UserRecord, 'deactivatedAt'>): boolean => row.deactivatedAt === null;

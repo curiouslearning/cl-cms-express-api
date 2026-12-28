@@ -67,6 +67,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       note: null,
       addedBy: null,
       autoAddManifest: null,
+      reviewLanguages: ['fr'],
       createdAt: new Date('2026-12-28T00:00:00.000Z'),
       deactivatedAt: null,
       deactivatedBy: null,

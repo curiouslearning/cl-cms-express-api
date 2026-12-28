@@ -28,6 +28,7 @@ export async function ensureTestAllowlist(
       note: TEST_SEED_NOTE,
       addedBy: null,
       autoAddManifest: null,
+      reviewLanguages: null,
       createdAt: now(),
       deactivatedAt: null,
       deactivatedBy: null,

@@ -14,6 +14,7 @@ const user = (email: string, role: Role, createdAt: string, id: string = freshId
   note: null,
   addedBy: 'admin@curiouslearning.org',
   autoAddManifest: null,
+  reviewLanguages: null,
   createdAt: new Date(createdAt),
   deactivatedAt: null,
   deactivatedBy: null,
@@ -90,6 +91,14 @@ export const usersRepositoryContract =
       result = await repo.update(email, { role: role as Role });
     });
 
+    when(/^I change "(.*)" to the role "(.*)" with the review languages (\[.*\]|null)$/, async (email: string, role: string, json: string) => {
+      result = await repo.update(email, { role: role as Role, reviewLanguages: JSON.parse(json) as string[] | null });
+    });
+
+    then(/^the stored review languages of "(.*)" should be (\[.*\]|null)$/, async (email: string, json: string) => {
+      expect((await repo.findByEmail(email))?.reviewLanguages).toEqual(JSON.parse(json));
+    });
+
     when(/^I update "(.*)" with nothing$/, async (email: string) => {
       result = await repo.update(email, {});
     });
@@ -108,6 +117,7 @@ export const usersRepositoryContract =
       role,
       note: null,
       autoAddManifest: null,
+      reviewLanguages: null,
       addedBy,
       createdAt: new Date(at),
     });

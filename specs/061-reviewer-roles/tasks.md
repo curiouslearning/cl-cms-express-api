@@ -16,7 +16,7 @@ then implements. One commit per task, fast mode.
 
 ## Phase 2: Letting a reviewer in
 
-- [ ] T003 [US2] Storage: `users.review_languages`, its migration and guarded down, the `docs/migrations.md` row;
+- [X] T003 [US2] Storage: `users.review_languages`, its migration and guarded down, the `docs/migrations.md` row;
   repository contract (mock and Postgres).
 - [ ] T004 [US2] `reviewLanguages` on `/api/users`: rules in `users.service.feature`, one API scenario (added, signs in,
   permissions false, removed, refused); `docs/openapi.yaml`.
