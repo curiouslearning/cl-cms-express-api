@@ -1,0 +1,1 @@
+- George Dzavashvili — Reviewer roles (Git Issue #61): new section 48 (`review`), `reviewer-access.api.feature` in section 10, and the traceability row of R-59.

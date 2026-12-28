@@ -245,6 +245,7 @@ check the two fields too) and `users.service.feature` (5). The repository contra
 |---|---|---|---|
 | `src/shared/auth/__tests__/auth.service.feature` | 5 | test | R-02, R-05 |
 | `src/shared/http/__tests__/access.api.feature` | 6 (1 outline) | test, db | R-02, R-05 |
+| `src/shared/http/__tests__/reviewer-access.api.feature` | 5 (2 outlines) | test, db | R-02, R-04, R-59 (every mounted operation and every registered MCP tool tried as each reviewer role; what they reach is the written list; the public writes are listed) |
 
 Session-only refusals of bearer tokens are also checked per feature: `revisions.access.api.feature` (publish, rollback),
 `publishing.api.feature` (publish and rebuild requests), `content-items.api.feature` (promote, demote, preview
@@ -749,7 +750,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
-| `rollback.db.feature` | 51 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-58 (the down of 0043, Git Issue #83) |
+| `rollback.db.feature` | 51 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-58 (the down of 0043, Git Issue #83), R-59 (the down of 0045, Git Issue #61) |
 | `rollback.service.feature` | 11 (3 outlines) | test, db | R-44 |
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
@@ -948,6 +949,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `audit-log.states.api` (promote and demote, #122); `audit-log.changes.api` and `audit-log.coverage` (change entries, #118); `rollback.db` (0038, 0042) |
 | R-56 | §18 `apps.drafts.service` (the rules), `apps.drafts.api` (the routes, session only), `apps.repository` (the drafts table and proposed documents on the mock and on Postgres), `apps.write.mcp` (the tools' writes are drafts); `rollback.db` (0040) |
 | R-58 | §13 `library.media-drafts.service` (the rules), `library.media-drafts.repository` (the table on the mock and on Postgres), `library.media-drafts.api` (the routes, session only), `library.audio.mcp` and `library.image.mcp` (the tools' writes are drafts); `rollback.db` (0042) |
+| R-59 | §10 `auth.service` (`requireStaff`), `reviewer-access.api` (every route and MCP tool); §8 `users.service`, `users.api` (an admin lets a reviewer in and out), `users.repository`; §9 `mcp-tokens.principal.service`, `mcp-tokens.service`; §7 `session.service`; §48 `review.service`, `review.api` |
 | R-57 | §13 `library.match.service` (the match by library key), §18 `apps.language-version.service` (the rules), `apps.language-version.api` (the route), `apps.write.mcp` (the tool `app_contents_copy_to_language`) |
 
 ## 40. Checks done by hand [manual]
@@ -1424,6 +1426,19 @@ scenario in `apps.write.mcp`, 2
 scenarios in `audit-log.repository`, 5 in `audit-log.service`, 3 in `audit-log.api` (and one more row of its
 malformed-query outline), 2 in `mcp.errors.service`, 1 in `rollback.db`, and one step in the every-write-tool
 scenario; none removed.
+
+## 48. Reviewer reads (R-59) · 18 scenarios [auto]
+
+Git Issue #61, `specs/061-reviewer-roles`.
+
+| File | Scenarios | Runs in | R-ids |
+|---|---|---|---|
+| `src/features/review/__tests__/review.api.feature` | 8 (1 outline) | test, db | R-59 |
+| `src/features/review/__tests__/review.service.feature` | 10 (1 outline) | test | R-59 |
+
+Checks: only the reviewer's own languages, the same refusal for a language the CMS has and one it has not, a language
+taken away refused at the next request, what an asset and a game carry (and that usages and staff emails are left out),
+and the wiring over the seeded library and games.
 
 ## 44. Change log
 

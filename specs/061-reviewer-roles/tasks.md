@@ -30,4 +30,4 @@ then implements. One commit per task, fast mode.
 
 - [X] T006 PRD: users and roles table, R-01 to R-04, the new requirement and its traceability row; `61-prd.md`.
 - [X] T007 DEVSPEC: 6.2 mounts, 6.3, 6.4 (where reviewers are let in), users, tokens, the review feature; `61-devspec.md`.
-- [ ] T008 TESTSPEC: the new feature files' rows; `61-testspec.md`.
+- [X] T008 TESTSPEC: the new feature files' rows; `61-testspec.md`.
