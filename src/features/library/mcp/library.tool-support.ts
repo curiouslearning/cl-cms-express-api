@@ -9,7 +9,7 @@ import type { MediaWriter } from '../library.media-drafts.service';
 import type { UploadedFile } from '@/shared/http/multipart';
 import type { LibraryAssetDetail, LibraryAssetSummary } from '../library.types';
 import type { ApplyGate } from './library.upsert.gate';
-import type { AssetRegistryWriter, AssetType } from '@/shared/data/asset-registry';
+import type { AssetRegistryWriter, AssetType, SoundAudio } from '@/shared/data/asset-registry';
 import type { UnitHandle, UnitOfWork } from '@/shared/data/unit-of-work';
 import type { SentenceRecord, SyllableRecord, TextAssetRepository, UiTextRecord } from '../library.repository';
 
@@ -39,7 +39,7 @@ export interface PhonicsBatchPort {
   insertWords: (unit: UnitHandle, language: string, items: readonly { text: string; gloss: string | null; tags: readonly string[] }[]) => Promise<string[]>;
   updateWords: (unit: UnitHandle, items: readonly { id: string; text?: string; gloss?: string | null; tags?: readonly string[] }[]) => Promise<void>;
   setWordSegments: (unit: UnitHandle, items: readonly { wordId: string; soundIds: readonly string[] }[]) => Promise<void>;
-  registryFacts: (unit: UnitHandle, ids: readonly string[]) => Promise<{ id: string; languageCode: string; text: string; contentFingerprint: string; audioFingerprint: string | null }[]>;
+  registryFacts: (unit: UnitHandle, ids: readonly string[]) => Promise<{ id: string; languageCode: string; text: string; contentFingerprint: string; audioFingerprint: string | null; soundAudio?: readonly SoundAudio[] }[]>;
 }
 
 /** The text asset repository's batch methods (a syllable or sentence kind). */

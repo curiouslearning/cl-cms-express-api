@@ -1,4 +1,4 @@
-import type { AssetType } from '@/shared/data/asset-registry';
+import type { AssetType, SoundAudio } from '@/shared/data/asset-registry';
 import { compareText } from '@/shared/data/collation';
 import type { UnitHandle } from '@/shared/data/unit-of-work';
 import type { libraryAssetsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
@@ -112,6 +112,8 @@ export interface LibraryRepository {
   findAsset: (id: string) => Promise<LibraryAssetRecord | undefined>;
   /** The live registry row with this key (keys start with the language code, so they are unique); retired rows are not found. */
   findAssetByKey: (key: string) => Promise<LibraryAssetRecord | undefined>;
+  /** What a grapheme's audio fingerprint was made of (Git Issue #39); undefined when it was never stored. */
+  soundAudioOf: (audioFingerprint: string) => Promise<SoundAudio[] | undefined>;
   /** Every row of a language (retired included), by key. */
   listAssets: (languageCode: string) => Promise<LibraryAssetRecord[]>;
   /**

@@ -3296,6 +3296,35 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/snapshots/{id}/assets/{assetId}/audio-versions:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: '`<languageCode>-<YYYY-MM-DD>.<n>`. Not a UUID: an unknown or malformed id is a 404.'
+        schema: { type: string }
+      - name: assetId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [library]
+      operationId: listLibrarySnapshotAudioVersions
+      summary: "#39: the recordings a snapshot pointed at"
+      description: >-
+        The version a word, syllable or sentence had in the snapshot, or one per sound of a grapheme that had a recording,
+        whatever was replaced, removed or deleted since; empty for an item without audio. 404 for an unknown snapshot, an
+        asset it does not hold, and a recording replaced before versions were kept.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The versions.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AudioVersion' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/syllables:
     get:
       tags: [library]

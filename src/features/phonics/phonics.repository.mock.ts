@@ -2,7 +2,7 @@ import { atomic, noRegistry, type AssetRegistryWriter, type MockUnit } from '@/s
 import { asMockUnit, BatchError } from '@/shared/data/unit-of-work';
 import type { BatchRegistryFacts } from './phonics.batch';
 import { phonicsFixtures } from './phonics.fixtures';
-import { graphemeFacts, phonemeFacts, wordFacts } from './phonics.registry';
+import { graphemeFacts, phonemeFacts, wordFacts, type RegistryFacts } from './phonics.registry';
 import {
   type ReferenceTargetKey,
   byLabel,
@@ -111,7 +111,7 @@ export function createMockPhonicsRepository(
     at: Date,
     mode: 'register' | 'touch',
   ): Promise<void> => {
-    let facts: { text: string; contentFingerprint: string; audioFingerprint: string | null };
+    let facts: RegistryFacts;
     let languageCode: string;
     if (kind === 'grapheme') {
       const row = graphemes.get(id);

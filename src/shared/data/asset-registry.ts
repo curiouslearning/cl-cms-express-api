@@ -19,6 +19,12 @@ export const isGameAssetType = (type: string): type is GameAssetType => (GAME_AS
 export const ASSET_TYPES = [...GAME_ASSET_TYPES, 'ui_text'] as const;
 export type AssetType = (typeof ASSET_TYPES)[number];
 
+/** One sound of a grapheme and its recording's fingerprint: what a grapheme's audio fingerprint is made of (Git Issue #39). */
+export interface SoundAudio {
+  soundId: string;
+  fingerprint: string;
+}
+
 export interface RegistryEntry {
   /** The asset's own id. */
   id: string;
@@ -29,6 +35,8 @@ export interface RegistryEntry {
   keyText?: string | undefined;
   contentFingerprint: string;
   audioFingerprint: string | null;
+  /** A grapheme with audio: which recording each of its sounds has, kept under `audioFingerprint` (Git Issue #39). */
+  soundAudio?: readonly SoundAudio[] | undefined;
   at: Date;
 }
 
@@ -36,6 +44,8 @@ export interface RegistryChange {
   text?: string;
   contentFingerprint: string;
   audioFingerprint: string | null;
+  /** A grapheme with audio: which recording each of its sounds has, kept under `audioFingerprint` (Git Issue #39). */
+  soundAudio?: readonly SoundAudio[] | undefined;
   at: Date;
 }
 

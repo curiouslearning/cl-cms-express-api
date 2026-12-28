@@ -100,7 +100,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const unrelated = { servedKey: () => Promise.resolve(undefined), servedAudio: () => Promise.resolve([]), write: () => Promise.reject(new BatchError(0, 'not-found')) };
     versions = createMockAudioVersionsRepository();
     const shared = { objects, unitOfWork: createMockUnitOfWork(), registry, targets: { word: wordTarget, grapheme: unrelated, syllable: unrelated, sentence: unrelated } };
-    service = createMediaDraftsService({ ...shared, repository, versions: createAudioVersionsService({ ...shared, repository: versions, findAsset: () => Promise.resolve(undefined) }) });
+    service = createMediaDraftsService({ ...shared, repository, versions: createAudioVersionsService({ ...shared, repository: versions, findAsset: () => Promise.resolve(undefined), soundAudioOf: () => Promise.resolve(undefined) }) });
   });
 
   const propose = async (by: string, file: string, word: string): Promise<void> => {

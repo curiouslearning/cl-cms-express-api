@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { CurrentUser } from '@/shared/auth/auth';
 import { fileFingerprint } from '@/shared/data/fingerprint';
-import type { AssetRegistryWriter } from '@/shared/data/asset-registry';
+import type { AssetRegistryWriter, SoundAudio } from '@/shared/data/asset-registry';
 import { BatchError, type UnitHandle, type UnitOfWork } from '@/shared/data/unit-of-work';
 import { BadRequestError, ConflictError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
 import { acceptedTypes, checkAudioContent, checkImageContent, mediaType, type MediaKind } from '@/shared/http/media-types';
@@ -41,6 +41,8 @@ export interface MediaRegistryFacts {
   text: string;
   contentFingerprint: string;
   audioFingerprint: string | null;
+  /** A grapheme's: the recording of each sound that has one (Git Issue #39). */
+  soundAudio?: readonly SoundAudio[] | undefined;
 }
 
 /** One asset type's media, as a person's accept writes it (phonics' targets are wired in app.ts). */

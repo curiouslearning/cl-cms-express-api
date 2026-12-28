@@ -75,6 +75,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       registry,
       targets: { word: target, grapheme: target, syllable: target, sentence: target },
       findAsset: (asset) => Promise.resolve(asset === id ? { assetType: 'word' } : undefined),
+      soundAudioOf: () => Promise.resolve(undefined),
     });
   });
 
@@ -100,6 +101,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   );
   when(/^the versions of "(.*)" are (listed|settled before a removal)$/, (id: string, action: string) =>
     attempt(() => (action === 'listed' ? service.list(id, true) : service.adopt('word', id))),
+  );
+  when(/^the recordings of a snapshot of "(.*)" whose recording was not kept are listed$/, (id: string) =>
+    attempt(() => service.ofSnapshotItem({ assetId: id, assetType: 'word', audioFingerprint: 'gone' }, true)),
   );
   when(/^the file of the version "(.*)" is read$/, (id: string) => attempt(() => service.file(id)));
 

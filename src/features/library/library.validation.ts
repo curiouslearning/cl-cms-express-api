@@ -5,6 +5,8 @@ import { ASSET_TYPES } from '@/shared/data/asset-registry';
 export const idParamsSchema = z.object({ id: z.uuid() });
 /** A media draft id (Git Issue #83). */
 export const draftParamsSchema = z.object({ draftId: z.uuid() });
+/** A snapshot's item (#39): the snapshot id is not a UUID, so an unknown or malformed one is a 404. */
+export const snapshotItemParamsSchema = z.object({ id: z.string(), assetId: z.uuid() });
 /** An audio version id (Git Issue #39). */
 export const versionParamsSchema = z.object({ versionId: z.uuid() });
 

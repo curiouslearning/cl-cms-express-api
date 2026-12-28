@@ -73,6 +73,11 @@ Feature: Numbered recordings: every one that was served is kept (Git Issue #39, 
     Given "ed@example.org" uploads the recording "one" to the word "w1"
     Then the versions of "w1" for a caller who is not an editor should name no uploader
 
+  Scenario: A snapshot's recording that was replaced before versions were kept is a 404, never another one
+    Given "ed@example.org" uploads the recording "one" to the word "w1"
+    When the recordings of a snapshot of "w1" whose recording was not kept are listed
+    Then it should be refused with 404
+
   Scenario: An asset the library never had, and a version that does not exist, are 404
     When the versions of "nobody" are listed
     Then it should be refused with 404

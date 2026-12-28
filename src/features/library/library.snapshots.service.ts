@@ -19,6 +19,8 @@ export interface SnapshotsService {
    * (a creator's email is personal data). `create` is editor-only and answers with the email.
    */
   get: (id: string, showAuthor: boolean) => Promise<LibrarySnapshotDetail>;
+  /** One item as the snapshot holds it; 404 for an unknown snapshot, or an asset it does not hold. */
+  item: (id: string, assetId: string) => Promise<SnapshotItemRecord>;
   latest: (languageCode: string, showAuthor: boolean) => Promise<LibrarySnapshotDetail>;
   list: (languageCode: string, limit: number, offset: number, showAuthor: boolean) => Promise<LibrarySnapshotPage>;
   /** The newest snapshot's id, or null (for the library summary). */
@@ -72,6 +74,12 @@ export function createSnapshotsService({ repository, languageExists, now = () =>
       const found = await store.get(id);
       if (!found) throw new NotFoundError(`Snapshot "${id}" not found`);
       return detail(found.snapshot, found.items, showAuthor);
+    },
+
+    item: async (id, assetId) => {
+      const found = (await store.get(id))?.items.find((item) => item.assetId === assetId);
+      if (!found) throw new NotFoundError(`Snapshot "${id}" holds no asset "${assetId}"`);
+      return found;
     },
 
     latest: async (languageCode, showAuthor) => {

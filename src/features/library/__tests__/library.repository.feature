@@ -29,6 +29,16 @@ Feature: Asset registry repository (spec 019)
     And the registry fingerprints of "book" should be "c2" and "a2"
     And the registry row "book" should have been updated after it was created
 
+  Scenario: What a grapheme's audio fingerprint is made of is kept with it, and stays when the grapheme changes (Git Issue #39)
+    Given I register the grapheme "a" in "sw" as "letter"
+    Then the audio fingerprint "a1" should lead to nothing
+    When I touch "letter" with the audio fingerprint "a1" made of the recordings "r1, r2"
+    And I touch "letter" with the audio fingerprint "a2" made of the recordings "r3"
+    Then the audio fingerprint "a1" should lead to the recordings "r1, r2"
+    And the audio fingerprint "a2" should lead to the recordings "r3"
+    When I touch "letter" with the audio fingerprint "a3" made of the recordings "r4" in a unit that then fails
+    Then the audio fingerprint "a3" should lead to nothing
+
   Scenario: Touching a missing or a retired asset fails
     When I touch an unknown asset
     Then the unit should have failed

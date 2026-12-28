@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { AssetRegistryWriter } from '@/shared/data/asset-registry';
+import type { AssetRegistryWriter, SoundAudio } from '@/shared/data/asset-registry';
 import { fileFingerprint } from '@/shared/data/fingerprint';
 import { BatchError, type UnitHandle, type UnitOfWork } from '@/shared/data/unit-of-work';
 import { NotFoundError } from '@/shared/http/errors';
@@ -65,6 +65,8 @@ export interface AudioVersionsServiceDeps {
   targets: Record<MediaDraftAssetType, MediaDraftWriteTarget>;
   /** The registry's row of an asset, a deleted one's too. */
   findAsset: (id: string) => Promise<{ assetType: string } | undefined>;
+  /** What a grapheme's audio fingerprint was made of; undefined when it was never stored. */
+  soundAudioOf: (audioFingerprint: string) => Promise<SoundAudio[] | undefined>;
   now?: () => Date;
   generateId?: () => string;
 }
@@ -84,11 +86,16 @@ export interface AudioVersionsService {
   adopt: (assetType: MediaDraftAssetType, assetId: string, soundId?: string) => Promise<void>;
   /** An asset's versions, by sound and newest first; a deleted asset's too. 404 for an id the library never had. */
   list: (assetId: string, showUploader: boolean) => Promise<AudioVersion[]>;
+  /**
+   * The versions a snapshot's item pointed at: one, or one per sound of a grapheme that had a recording; none for an item
+   * without audio. 404 when none of them was kept (replaced before versions were).
+   */
+  ofSnapshotItem: (item: { assetId: string; assetType: string; audioFingerprint: string | null }, showUploader: boolean) => Promise<AudioVersion[]>;
   /** A version's bytes; 404 when they are gone or a later recording took their place in the store. */
   file: (id: string) => Promise<StoredObject>;
 }
 
-export function createAudioVersionsService({ repository, objects, unitOfWork, registry, targets, findAsset, now = () => new Date(), generateId = randomUUID }: AudioVersionsServiceDeps): AudioVersionsService {
+export function createAudioVersionsService({ repository, objects, unitOfWork, registry, targets, findAsset, soundAudioOf, now = () => new Date(), generateId = randomUUID }: AudioVersionsServiceDeps): AudioVersionsService {
   const targetOf = (assetType: string): MediaDraftWriteTarget | undefined => (targets as Partial<Record<string, MediaDraftWriteTarget>>)[assetType];
   const servedBy = async (assetType: string, assetId: string): Promise<ServedAudio[]> => (await targetOf(assetType)?.servedAudio(assetId)) ?? [];
 
@@ -148,6 +155,24 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
   const served: AudioVersionsService['served'] = async (assetType, assetId, soundId) =>
     (await servedBy(assetType, assetId)).find((audio) => audio.soundId === soundId);
 
+  const listed = async (assetType: string, assetId: string, showUploader: boolean, wanted: (row: AudioVersionRecord) => boolean): Promise<AudioVersion[]> => {
+    const audio = await servedBy(assetType, assetId);
+    return (await settled(assetType, assetId, audio)).filter(wanted).map((row) => ({
+      id: row.id,
+      assetId: row.assetId,
+      assetType: row.assetType as MediaDraftAssetType,
+      soundId: row.soundId,
+      version: row.version,
+      current: audio.some((one) => one.soundId === row.soundId && one.fingerprint === row.fingerprint),
+      contentType: row.contentType,
+      bytes: row.bytes,
+      note: row.note,
+      uploadedAt: row.uploadedAt?.toISOString() ?? null,
+      uploadedBy: showUploader ? row.uploadedBy : null,
+      fileUrl: `/api/library/audio-versions/${row.id}/file`,
+    }));
+  };
+
   return {
     served,
     record,
@@ -181,21 +206,17 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
     list: async (assetId, showUploader) => {
       const asset = await findAsset(assetId);
       if (!asset) throw new NotFoundError(`Library asset "${assetId}" not found`);
-      const audio = await servedBy(asset.assetType, assetId);
-      return (await settled(asset.assetType, assetId, audio)).map((row) => ({
-        id: row.id,
-        assetId: row.assetId,
-        assetType: row.assetType as MediaDraftAssetType,
-        soundId: row.soundId,
-        version: row.version,
-        current: audio.some((one) => one.soundId === row.soundId && one.fingerprint === row.fingerprint),
-        contentType: row.contentType,
-        bytes: row.bytes,
-        note: row.note,
-        uploadedAt: row.uploadedAt?.toISOString() ?? null,
-        uploadedBy: showUploader ? row.uploadedBy : null,
-        fileUrl: `/api/library/audio-versions/${row.id}/file`,
-      }));
+      return listed(asset.assetType, assetId, showUploader, () => true);
+    },
+
+    ofSnapshotItem: async ({ assetId, assetType, audioFingerprint }, showUploader) => {
+      if (audioFingerprint === null) return [];
+      const recordings = assetType === 'grapheme' ? await soundAudioOf(audioFingerprint) : [{ soundId: null, fingerprint: audioFingerprint }];
+      const versions = await listed(assetType, assetId, showUploader, (row) =>
+        (recordings ?? []).some((one) => one.soundId === row.soundId && one.fingerprint === row.fingerprint),
+      );
+      if (versions.length === 0) throw new NotFoundError('The recording this snapshot pointed at was not kept: it was replaced before versions were');
+      return versions;
     },
 
     file: async (id) => {

@@ -1,6 +1,7 @@
 import type { CurrentUser } from '@/shared/auth/auth';
 import { BadRequestError, ForbiddenError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
 import type { UploadedFile } from '@/shared/http/multipart';
+import type { SoundAudio } from '@/shared/data/asset-registry';
 import { fileFingerprint } from '@/shared/data/fingerprint';
 import { BatchError, type UnitHandle } from '@/shared/data/unit-of-work';
 import { acceptedTypes, checkAudioContent, checkImageContent, DEFAULT_MEDIA_LIMIT, mediaType, type MediaKind, type MediaType } from '@/shared/http/media-types';
@@ -288,6 +289,7 @@ export interface MediaRegistryFacts {
   text: string;
   contentFingerprint: string;
   audioFingerprint: string | null;
+  soundAudio?: readonly SoundAudio[] | undefined;
 }
 
 /** One asset type's media as a person's accept of a token's media draft writes it (Git Issue #83; wired in app.ts). */
@@ -305,7 +307,7 @@ export function createPhonicsDraftTargets(repository: PhonicsRepository, now: ()
   const factsOf = async (unit: UnitHandle, id: string): Promise<MediaRegistryFacts> => {
     const [facts] = await repository.registryFacts([id], unit);
     if (!facts) throw new BatchError(0, 'not-found');
-    return { text: facts.text, contentFingerprint: facts.contentFingerprint, audioFingerprint: facts.audioFingerprint };
+    return { text: facts.text, contentFingerprint: facts.contentFingerprint, audioFingerprint: facts.audioFingerprint, soundAudio: facts.soundAudio };
   };
   const servedOf = (
     row: { audioKey: string | null; audioType: string | null; audioFingerprint: string | null; audioBytes: number | null; updatedAt: Date },

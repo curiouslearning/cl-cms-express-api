@@ -196,6 +196,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     registry: registryWriter,
     targets,
     findAsset: (id) => deps.repository.findAsset(id),
+    soundAudioOf: (fingerprint) => deps.repository.soundAudioOf(fingerprint),
     ...(deps.now ? { now: deps.now } : {}),
   });
   const mediaDrafts = createMediaDraftsService({

@@ -1,5 +1,5 @@
 import { and, count, eq, inArray, isNull } from 'drizzle-orm';
-import { atomic, noRegistry, type AssetRegistryWriter, type AssetType, type DbTx, type MockUnit } from '@/shared/data/asset-registry';
+import { atomic, noRegistry, type AssetRegistryWriter, type AssetType, type DbTx, type MockUnit, type SoundAudio } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { sentenceFacts, syllableFacts, uiTextFacts } from './library.facts';
 import { baseKeyOf, candidateKey } from './library.keys';
@@ -13,7 +13,7 @@ import {
   type UiTextRecord,
   type UiTextRepository,
 } from './library.repository';
-import { libraryAssetsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
+import { libraryAssetsTable, libraryGraphemeAudioTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
 import { createMockSnapshots, createPostgresSnapshots } from './library.snapshots.repository';
 import { createMockTextAssets } from './library.textassets.mock';
 import { createPostgresTextAssets } from './library.textassets.postgres';
@@ -23,11 +23,17 @@ const COUNTED_TYPES: readonly AssetType[] = ['grapheme', 'phoneme', 'word', 'sen
 
 /** Postgres: the registry writer for the transaction of the asset's own write. */
 export function createPostgresRegistryWriter(): AssetRegistryWriter<DbTx> {
+  /** The fingerprint is a hash of these, so the same one always has the same sounds: the first write stays. */
+  const keepSoundAudio = async (tx: DbTx, graphemeId: string, languageCode: string, facts: { audioFingerprint: string | null; soundAudio?: readonly SoundAudio[] | undefined }): Promise<void> => {
+    if (facts.audioFingerprint === null || !facts.soundAudio) return;
+    await tx.insert(libraryGraphemeAudioTable).values({ fingerprint: facts.audioFingerprint, graphemeId, languageCode, sounds: [...facts.soundAudio] }).onConflictDoNothing();
+  };
   return {
     register: async (tx, entry) => {
       const exists = async (): Promise<boolean> =>
         (await tx.select({ id: libraryAssetsTable.id }).from(libraryAssetsTable).where(eq(libraryAssetsTable.id, entry.id))).length > 0;
       if (await exists()) return;
+      await keepSoundAudio(tx, entry.id, entry.languageCode, entry);
       const base = baseKeyOf(entry.languageCode, entry.type, entry.keyText ?? entry.text);
       // A racing transaction holding the same key makes the insert wait for its commit, then take the next suffix;
       // nothing is aborted by a unique violation.
@@ -62,8 +68,10 @@ export function createPostgresRegistryWriter(): AssetRegistryWriter<DbTx> {
           updatedAt: change.at,
         })
         .where(and(eq(libraryAssetsTable.id, id), isNull(libraryAssetsTable.retiredAt)))
-        .returning({ id: libraryAssetsTable.id });
-      if (rows.length === 0) throw new Error(`Asset ${id} has no live registry row`);
+        .returning({ languageCode: libraryAssetsTable.languageCode });
+      const [row] = rows;
+      if (!row) throw new Error(`Asset ${id} has no live registry row`);
+      await keepSoundAudio(tx, id, row.languageCode, change);
     },
     retire: async (tx, id, at) => {
       const rows = await tx
@@ -123,6 +131,8 @@ export function createPostgresLibraryRepository(
     findAsset: async (id) => (await db.select().from(libraryAssetsTable).where(eq(libraryAssetsTable.id, id)))[0],
     findAssetByKey: async (key) =>
       (await db.select().from(libraryAssetsTable).where(and(eq(libraryAssetsTable.key, key), isNull(libraryAssetsTable.retiredAt))))[0],
+    soundAudioOf: async (audioFingerprint) =>
+      (await db.select({ sounds: libraryGraphemeAudioTable.sounds }).from(libraryGraphemeAudioTable).where(eq(libraryGraphemeAudioTable.fingerprint, audioFingerprint)))[0]?.sounds,
     listAssets: async (languageCode) =>
       (await db.select().from(libraryAssetsTable).where(eq(libraryAssetsTable.languageCode, languageCode))).sort(byKey),
     countLive: async (languageCodes) => {
@@ -179,6 +189,13 @@ export function createMockRegistry({
   beforeSnapshotItems = () => Promise.resolve(),
 }: MockLibraryOptions = {}): MockRegistry {
   const rows = new Map<string, LibraryAssetRecord>();
+  const soundAudio = new Map<string, SoundAudio[]>();
+  const keepSoundAudio = (unit: MockUnit, facts: { audioFingerprint: string | null; soundAudio?: readonly SoundAudio[] | undefined }): void => {
+    const { audioFingerprint } = facts;
+    if (audioFingerprint === null || !facts.soundAudio || soundAudio.has(audioFingerprint)) return;
+    soundAudio.set(audioFingerprint, [...facts.soundAudio]);
+    unit.undo.push(() => soundAudio.delete(audioFingerprint));
+  };
   const keyTaken = (languageCode: string, key: string): boolean =>
     [...rows.values()].some((row) => row.languageCode === languageCode && row.key === key);
 
@@ -201,6 +218,7 @@ export function createMockRegistry({
         retiredAt: null,
       });
       unit.undo.push(() => rows.delete(entry.id));
+      keepSoundAudio(unit, entry);
       return Promise.resolve();
     },
     touch: (unit, id, change) => {
@@ -214,6 +232,7 @@ export function createMockRegistry({
         updatedAt: change.at,
       });
       unit.undo.push(() => Object.assign(row, before));
+      keepSoundAudio(unit, change);
       return Promise.resolve();
     },
     retire: (unit, id, at) => {
@@ -248,6 +267,7 @@ export function createMockRegistry({
   const repository: LibraryRepository = {
     findAsset: (id) => Promise.resolve(copy(rows.get(id))),
     findAssetByKey: (key) => Promise.resolve(copy([...rows.values()].find((row) => row.key === key && row.retiredAt === null))),
+    soundAudioOf: (audioFingerprint) => Promise.resolve(copy(soundAudio.get(audioFingerprint))),
     listAssets: (languageCode) =>
       Promise.resolve(copy([...rows.values()].filter((row) => row.languageCode === languageCode)).sort(byKey)),
     countLive: (languageCodes) => {

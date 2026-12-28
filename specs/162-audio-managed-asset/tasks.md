@@ -23,7 +23,7 @@ implements. One commit per task (constitution VIII), fast mode.
 - [X] T005 [US1] `GET /api/library/assets/:id/audio-versions` and `GET /api/library/audio-versions/:versionId/file`;
   `docs/openapi.yaml`; scenarios in `library.audio-versions.api.feature`.
 - [X] T006 [US1] [US3] The `note` of an upload, a draft and `library_set_audio`; `docs/openapi.yaml`, `docs/mcp-tools.md`.
-- [ ] T007 [US4] The registry writer stores a grapheme's audio set with its fingerprint; a snapshot's recordings
+- [X] T007 [US4] The registry writer stores a grapheme's audio set with its fingerprint; a snapshot's recordings
   (`GET /api/library/snapshots/:id/assets/:assetId/audio-versions`); `docs/openapi.yaml`.
 
 ## Phase 4: Living documents (fragments in `docs/specs/changes/`)
