@@ -86,8 +86,9 @@ both, newest first, and the first one's file still answers its bytes.
 - Two uploads to one recording at the same time: both are kept, with different numbers; the last to commit is served.
 - The same file uploaded twice: two versions (each upload is an event with its own person, time and note).
 - A version whose file is missing from the store, or was overwritten by the previous image after a rollback: 404 for that
-  file, never another recording's bytes. The bytes read decide, by their fingerprint; only a recording from before
-  fingerprints, whose own holds no checksum, is told by the other versions of its file.
+  file, never another recording's bytes. The bytes read decide, by their fingerprint; only a recording without a
+  size (from before fingerprints, whose own holds no checksum, or from before sizes) is told by the other versions of
+  its file.
 - An upload whose commit is in doubt (the connection drops while the database finishes it): the file is kept, since the
   version may still appear; a file left behind is never served. A failed or refused write leaves no file.
 - UI text recordings: outside this feature, as today (replaced in place); a note on one is a 400.

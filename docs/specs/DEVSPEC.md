@@ -1041,7 +1041,9 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   every role); accepting and discarding need an editor's session. Deleting the asset (or the sound) deletes its drafts
   and their files; a draft stored while a person deletes its asset is found by propose's check after the insert,
   forgotten with its file, and answered 404. A file stored for a draft whose row cannot be written is removed; one whose
-  commit is in doubt stays, as an upload's does (Git Issue #39). Known
+  commit is in doubt stays, as an upload's does (Git Issue #39). If that commit does land, propose has already answered
+  the error, so what follows an insert was not done: the superseded draft's file stays in the store, unserved, and the
+  check for an asset deleted meanwhile did not run, so a draft of a deleted asset can stay pending. Known
   race, left as is: accept reads the file served before its unit and removes it afterwards, so a person's upload
   landing between the two is replaced by the draft (accept wins); a recording's upload keeps its own version, and a
   picture's file stays in the store, unserved, as any file no row points at; taking the asset's write lock in accept would need the target's write to return the key it
@@ -1071,7 +1073,11 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
     makes the fingerprint again from them, with each checksum kind the store drivers report (`sha256`, `md5`), and answers
     them only for a version with that fingerprint; any other one, and a version whose file is gone, is a 404, never other
     bytes. A recording from before fingerprints was given one that holds no checksum (`legacyFileFingerprint`), which no
-    bytes match: it is answered while the bytes are no other version's and no later version names its key.
+    bytes match: it is answered while the bytes are no other version's and no later version names its key. Only a
+    version without a size is answered this way: sizes came later (`0028_library_file_sizes`) than fingerprints
+    (`0016_phonics_fingerprints`), no migration filled them in, and every write of a size writes a fingerprint with a
+    checksum. Known limit: a recording stored between the two has a checksum and no size, and cannot be told from one
+    before fingerprints, so if its file holds bytes that no version has, they are answered as its own.
   - `uploadedBy` is shown to editors only, null to others, as a snapshot's `createdBy` is on REST.
   - **From a snapshot**: a word's, syllable's or sentence's item leads to the version with its `audio_fingerprint`. A
     letter's fingerprint is a hash over its sounds', so the registry writer keeps what each was made of in
