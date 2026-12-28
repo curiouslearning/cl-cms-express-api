@@ -63,7 +63,7 @@ then implements. One commit per task, fast mode.
   live revision, a language retired since).
 - [X] T024 M2 This branch merges before Git Issue #39: the migration is `0044_user-review-languages`, generated again, and
   `checkMigrations` refuses a migration whose number is not its journal `idx`. Scenario: `migrations.service.feature`.
-- [ ] T025 L1 The users repository locks each review language in the write's transaction, and refuses one that is gone.
+- [X] T025 L1 The users repository locks each review language in the write's transaction, and refuses one that is gone.
   Scenarios: `language-references.repository.feature` (mock and Postgres).
 - [ ] T026 L3 Two admins demoting or removing each other leave one: `update` and `deactivate` check the active admins in
   the write's transaction, else 409. Scenarios: `users.repository.feature`, `users.service.feature`.

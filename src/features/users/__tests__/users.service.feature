@@ -156,6 +156,13 @@ Feature: Users service
       | user           | ["fr"]        | Only a reviewer has review languages |
       | asset-reviewer | ["fr", "xx"]  | Unknown language                    |
 
+  Scenario: A language deleted while it is being given to a reviewer is refused (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["es"]
+    And the language "fr" is deleted right after the service checks it
+    When the admin adds "new@example.org" as an "asset-reviewer" reviewing ["fr"]
+    Then it should fail as a bad request mentioning "Unknown language"
+    And the allowlist should be "admin@curiouslearning.org, contributor@curiouslearning.org, editor@curiouslearning.org, r@example.org"
+
   Scenario: No reviewer role is given while reviewer accounts are switched off (Git Issue #61)
     Given reviewer accounts are switched off
     When the admin adds "r@example.org" as an "asset-reviewer" with no review languages

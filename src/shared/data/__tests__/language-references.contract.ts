@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { StepDefinitions } from 'jest-cucumber';
 import type { LanguageRecord } from '@/features/languages';
+import { MOCK_USER_IDS } from '@/features/users';
 import type { Repositories } from '../repositories';
 
 /** The language/phonics reference contract (language-references.repository.feature), for any data source. */
@@ -172,6 +173,67 @@ export const languageReferencesContract =
         }
       },
     );
+
+    const reviewer = (email: string, reviewLanguages: string[]) => ({
+      id: randomUUID(),
+      email,
+      role: 'asset-reviewer' as const,
+      note: null,
+      addedBy: null,
+      autoAddManifest: null,
+      reviewLanguages,
+      createdAt: at,
+      deactivatedAt: null,
+      deactivatedBy: null,
+    });
+    const EDITOR = 'editor@curiouslearning.org';
+    /** The three writes that give a reviewer languages, each on a user of its own. */
+    const reviewerWrites = (codes: string[], round: string) => {
+      const { id, email, deactivatedAt, deactivatedBy, ...entry } = reviewer(`new${round}@example.org`, codes);
+      return [
+        { email, write: () => repos.users.insert({ id, email, deactivatedAt, deactivatedBy, ...entry }) },
+        { email: EDITOR, write: () => repos.users.update(EDITOR, { role: 'asset-reviewer', reviewLanguages: codes }) },
+        { email: 'removed@example.org', write: () => repos.users.reactivate('removed@example.org', entry) },
+      ];
+    };
+    const removeUser = (email: string) => repos.users.deactivate(email, { at, by: MOCK_USER_IDS.admin });
+
+    given('a removed reviewer', async () => {
+      await repos.users.insert(reviewer('removed@example.org', []));
+      await removeUser('removed@example.org');
+    });
+
+    then(/^adding, changing and re-adding a reviewer of "(.*)" should each report "(.*)"$/, async (codes: string, outcome: string) => {
+      for (const { write } of reviewerWrites(codes.split(', '), '')) expect(await write()).toBe(outcome);
+      expect(await repos.users.findByEmail('new@example.org')).toBeUndefined();
+      expect((await repos.users.findByEmail(EDITOR))?.reviewLanguages).toBeNull();
+      expect((await repos.users.findByEmail('removed@example.org'))?.deactivatedAt).not.toBeNull();
+    });
+
+    let staleReviewers: string[] = [];
+
+    when(/^the language "(.*)" is deleted while reviewers of it are added, changed and re-added, (\d+) times$/, async (code: string, times: string) => {
+      staleReviewers = [];
+      for (let i = 0; i < Number(times); i += 1) {
+        if (!(await repos.languages.findByCode(code))) await repos.languages.insert(language(code));
+        const writes = reviewerWrites([code, 'en'], String(i));
+        // Each round starts the writes a little later in the delete: before it, in the middle, after it.
+        const started = writes.map(async ({ write }) => {
+          await new Promise((resolve) => setTimeout(resolve, i));
+          return write();
+        });
+        const [deleted] = await Promise.all([repos.languages.deleteByCode(code), ...started]);
+        expect(deleted).toBe(true);
+        for (const { email } of writes) {
+          if ((await repos.users.findByEmail(email))?.reviewLanguages?.includes(code)) staleReviewers.push(`${String(i)} ${email}`);
+        }
+        await removeUser('removed@example.org');
+      }
+    });
+
+    then('no reviewer should be left with the deleted language', () => {
+      expect(staleReviewers).toEqual([]);
+    });
 
     then('no round should have both deleted the language and kept the new row', () => {
       expect(rounds.length).toBeGreaterThan(0);

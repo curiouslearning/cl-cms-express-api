@@ -180,7 +180,10 @@ export const createMockRepositories = (): Repositories => {
   const lockLanguage = createKeyedLock();
   const languageAppOverrides = createMockLanguageAppOverridesRepository();
   const gameManifests = createMockGameManifestsRepository();
-  const users = createMockUsersRepository();
+  const users = createMockUsersRepository(undefined, {
+    languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
+    lockLanguage,
+  });
   const languages = createMockLanguagesRepository(undefined, {
     // Phonics rows, app contents and the library's own rows refer to languages (specs 009, 010 and 019).
     countReferences: async (code) =>
@@ -273,7 +276,8 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   pendingPackDeletions: createPostgresPendingPackDeletionsRepository(db),
   schemaProposals: createPostgresSchemaProposalsRepository(db),
   manifests: createPostgresManifestsRepository(db),
-  users: createPostgresUsersRepository(db),
+  // A reviewer's languages are locked as they are given, so none is deleted in between (Git Issue #61).
+  users: createPostgresUsersRepository(db, { lockLanguage: lockLanguageForShare }),
   mcpTokens: createPostgresMcpTokensRepository(db),
   mcpOAuth: createPostgresMcpOAuthRepository(db),
   publishing: createPostgresPublishingRepository(db),

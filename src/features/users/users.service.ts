@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isReviewer, type CurrentUser, type Role } from '@/shared/auth/auth';
 import { BadRequestError, ConflictError, NotFoundError } from '@/shared/http/errors';
-import { isActive, type Reactivation, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
+import { isActive, NO_LANGUAGE, type Reactivation, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
 import type { User } from './users.types';
 import type { CreateUserInput, UpdateUserInput, UserListStatus } from './users.validation';
 
@@ -110,6 +110,12 @@ export function createUsersService({
     return [...(given ?? [])];
   };
 
+  /** A language that was there when `reviewLanguagesFor` looked was deleted before the write, which wrote nothing. */
+  const assertLanguagesStayed = <T>(row: T | typeof NO_LANGUAGE): T => {
+    if (row === NO_LANGUAGE) throw new BadRequestError('Unknown language: one of the languages chosen was just deleted');
+    return row;
+  };
+
   const requireUser = async (email: string): Promise<UserRecord> => {
     const row = await repository.findByEmail(email);
     if (!row || !isActive(row)) throw new NotFoundError(`User ${email} not found`);
@@ -129,7 +135,7 @@ export function createUsersService({
    * research R6), so a losing request never signs out the user the winner brought back.
    */
   const reactivate = async (email: string, entry: Reactivation): Promise<UserRecord | undefined> => {
-    const row = await repository.reactivate(email, entry);
+    const row = assertLanguagesStayed(await repository.reactivate(email, entry));
     // Only tidying: a 500 here would hide that the user is back, and turn the admin's retry into a 409.
     if (row) await tidy(email);
     return row;
@@ -148,7 +154,7 @@ export function createUsersService({
       const reviewLanguages = await reviewLanguagesFor(input.role, input.reviewLanguages);
       const entry = { role: input.role, note: input.note, autoAddManifest, reviewLanguages, addedBy: by.email, createdAt: now() };
       const row =
-        (await repository.insert({ ...entry, id: generateId(), email: input.email, deactivatedAt: null, deactivatedBy: null })) ??
+        assertLanguagesStayed(await repository.insert({ ...entry, id: generateId(), email: input.email, deactivatedAt: null, deactivatedBy: null })) ??
         (await reactivate(input.email, entry));
       if (!row) throw new ConflictError(`${input.email} is already allowlisted`);
       return toUser(row);
@@ -181,7 +187,9 @@ export function createUsersService({
       const becomes = isReviewer(input.role ?? current.role);
       // Back to staff: what a failed clean-up left would work again, so it goes first, and a failure stops the change.
       if (wasReviewer && !becomes) await deleteTokens(email);
-      const row = await repository.update(email, patch, patch.role !== undefined || patch.reviewLanguages !== undefined ? current.role : undefined);
+      const row = assertLanguagesStayed(
+        await repository.update(email, patch, patch.role !== undefined || patch.reviewLanguages !== undefined ? current.role : undefined),
+      );
       if (!row) {
         await requireUser(email);
         throw new ConflictError(`The role of ${email} was changed by someone else at the same moment; reload and try again`);

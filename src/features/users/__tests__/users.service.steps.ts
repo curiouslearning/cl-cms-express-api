@@ -31,6 +31,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let listed: User[] = [];
   /** The email and stored role of each deleteTokens call. */
   let tokensDeleted: string[];
+  /** The languages of the CMS. */
+  let languages: Set<string>;
+  /** A language deleted right after the service looked whether it exists. */
+  let deletedAfterCheck: string | undefined;
 
   beforeEach(() => {
     clock = new Date();
@@ -40,7 +44,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     cleanupFails = false;
     reported = [];
     tokensDeleted = [];
-    repository = createMockUsersRepository();
+    languages = new Set(['fr', 'es']);
+    deletedAfterCheck = undefined;
+    repository = createMockUsersRepository(undefined, { languageExists: (code) => Promise.resolve(languages.has(code)) });
     service = build(true);
   });
 
@@ -49,7 +55,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       repository,
       reviewersEnabled,
       manifestExists: () => Promise.resolve(true),
-      languageExists: (code) => Promise.resolve(['fr', 'es'].includes(code)),
+      languageExists: (code) => {
+        const exists = languages.has(code);
+        if (code === deletedAfterCheck) languages.delete(code);
+        return Promise.resolve(exists);
+      },
       onRemoved: async (email) => {
         const active = (await repository.findByEmail(email))?.deactivatedAt === null;
         removals.set(email, [...(removals.get(email) ?? []), active]);
@@ -68,6 +78,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   given('reviewer accounts are switched off', () => {
     service = build(false);
+  });
+
+  given(/^the language "(.*)" is deleted right after the service checks it$/, (code: string) => {
+    deletedAfterCheck = code;
   });
 
   given('the clean-up of tokens and sessions fails', () => {

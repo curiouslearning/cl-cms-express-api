@@ -1,8 +1,9 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import type { DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { insertMissing } from '@/shared/db/rows';
 import { usersFixtures } from './users.fixtures';
-import { byEmail, isActive, type UserRecord, type UsersRepository } from './users.repository';
+import { byEmail, isActive, languagesToLock, NO_LANGUAGE, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
 import { usersTable } from './users.schema';
 
 /** Takes a language from every reviewer inside the caller's transaction (the language delete's `deleteDependents`). */
@@ -15,8 +16,28 @@ export async function removeReviewLanguage(tx: Pick<Database, 'update'>, code: s
     .where(sql`exists (select 1 from json_array_elements_text(${languages}) as covered(code) where covered.code = ${code})`);
 }
 
+export interface PostgresUsersOptions {
+  /**
+   * Locks a language row inside the write's transaction and says whether it exists (the languages feature's
+   * `lockLanguageForShare`, wired in src/shared/data/repositories.ts). Default: every language exists.
+   */
+  lockLanguage?: (tx: Pick<Database, 'select'>, code: string) => Promise<boolean>;
+}
+
 /** Postgres implementation of UsersRepository; behaves like the mock (users.repository.feature). */
-export function createPostgresUsersRepository(db: Database): UsersRepository {
+export function createPostgresUsersRepository(
+  db: Database,
+  { lockLanguage = () => Promise.resolve(true) }: PostgresUsersOptions = {},
+): UsersRepository {
+  /** One transaction that locks the languages a write gives, language rows first as the language delete does. */
+  const withLanguages = (
+    patch: UserPatch,
+    write: (tx: DbTx) => Promise<UserRecord | undefined>,
+  ): Promise<UserRecord | typeof NO_LANGUAGE | undefined> =>
+    db.transaction(async (tx) => {
+      for (const code of languagesToLock(patch)) if (!(await lockLanguage(tx, code))) return NO_LANGUAGE;
+      return write(tx);
+    });
   const activeRow = (email: string) => and(eq(usersTable.email, email.toLowerCase()), isNull(usersTable.deactivatedAt));
   const findByEmail = async (email: string) =>
     (await db.select().from(usersTable).where(eq(usersTable.email, email.toLowerCase())))[0];
@@ -29,11 +50,15 @@ export function createPostgresUsersRepository(db: Database): UsersRepository {
     findByIds: async (ids) =>
       ids.length === 0 ? [] : (await db.select().from(usersTable).where(inArray(usersTable.id, [...new Set(ids)]))).sort(byEmail),
 
-    insert: async (row) => (await db.insert(usersTable).values(row).onConflictDoNothing().returning())[0],
+    insert: (row) => withLanguages(row, async (tx) => (await tx.insert(usersTable).values(row).onConflictDoNothing().returning())[0]),
 
     update: async (email, patch, expectedRole) => {
       if (Object.keys(patch).length > 0) {
-        return (await db.update(usersTable).set(patch).where(and(activeRow(email), expectedRole === undefined ? undefined : eq(usersTable.role, expectedRole))).returning())[0];
+        return withLanguages(
+          patch,
+          async (tx) =>
+            (await tx.update(usersTable).set(patch).where(and(activeRow(email), expectedRole === undefined ? undefined : eq(usersTable.role, expectedRole))).returning())[0],
+        );
       }
       const row = await findByEmail(email);
       return row && isActive(row) && (expectedRole === undefined || row.role === expectedRole) ? row : undefined;
@@ -43,14 +68,18 @@ export function createPostgresUsersRepository(db: Database): UsersRepository {
     deactivate: async (email, { at, by }) =>
       (await db.update(usersTable).set({ deactivatedAt: at, deactivatedBy: by }).where(activeRow(email)).returning())[0],
 
-    reactivate: async (email, entry) =>
-      (
-        await db
-          .update(usersTable)
-          .set({ ...entry, deactivatedAt: null, deactivatedBy: null })
-          .where(and(eq(usersTable.email, email.toLowerCase()), isNotNull(usersTable.deactivatedAt)))
-          .returning()
-      )[0],
+    reactivate: (email, entry) =>
+      withLanguages(
+        entry,
+        async (tx) =>
+          (
+            await tx
+              .update(usersTable)
+              .set({ ...entry, deactivatedAt: null, deactivatedBy: null })
+              .where(and(eq(usersTable.email, email.toLowerCase()), isNotNull(usersTable.deactivatedAt)))
+              .returning()
+          )[0],
+      ),
 
     removeReviewLanguage: (code) => removeReviewLanguage(db, code),
 

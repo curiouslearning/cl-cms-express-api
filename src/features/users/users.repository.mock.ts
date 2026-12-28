@@ -1,9 +1,26 @@
 import { usersFixtures } from './users.fixtures';
-import { byEmail, isActive, type UserRecord, type UsersRepository } from './users.repository';
+import { byEmail, isActive, languagesToLock, NO_LANGUAGE, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
+
+export interface MockUsersOptions {
+  /** Whether a language exists (wired in src/shared/data/repositories.ts). Default: every one does. */
+  languageExists?: (code: string) => Promise<boolean>;
+  /** Serialises work per language with its delete (the mock's stand-in for row locks). */
+  lockLanguage?: <T>(code: string, run: () => Promise<T>) => Promise<T>;
+}
 
 /** In-memory allowlist over a private copy of the seed. */
-export function createMockUsersRepository(seed: UserRecord[] = usersFixtures()): UsersRepository {
+export function createMockUsersRepository(
+  seed: UserRecord[] = usersFixtures(),
+  { languageExists = () => Promise.resolve(true), lockLanguage = (_code, run) => run() }: MockUsersOptions = {},
+): UsersRepository {
   const rows = new Map(structuredClone(seed).map((row) => [row.email, row]));
+
+  /** Runs a write while holding the languages it gives, one after the other in their order. */
+  const withLanguages = (patch: UserPatch, write: () => UserRecord | undefined): Promise<UserRecord | typeof NO_LANGUAGE | undefined> => {
+    const hold = async ([code, ...rest]: string[]): Promise<UserRecord | typeof NO_LANGUAGE | undefined> =>
+      code === undefined ? write() : lockLanguage(code, async () => ((await languageExists(code)) ? hold(rest) : NO_LANGUAGE));
+    return hold(languagesToLock(patch));
+  };
 
   return {
     findAll: () =>
@@ -16,17 +33,23 @@ export function createMockUsersRepository(seed: UserRecord[] = usersFixtures()):
       return Promise.resolve(structuredClone([...rows.values()].filter((row) => wanted.has(row.id))).sort(byEmail));
     },
 
-    insert: (row) => {
-      if (rows.has(row.email) || [...rows.values()].some((other) => other.id === row.id)) return Promise.resolve(undefined);
-      rows.set(row.email, structuredClone(row));
-      return Promise.resolve(structuredClone(row));
+    insert: (given) => {
+      const row = structuredClone(given);
+      return withLanguages(row, () => {
+        if (rows.has(row.email) || [...rows.values()].some((other) => other.id === row.id)) return undefined;
+        rows.set(row.email, row);
+        return structuredClone(row);
+      });
     },
 
-    update: (email, patch, expectedRole) => {
-      const row = rows.get(email.toLowerCase());
-      if (!row || !isActive(row) || (expectedRole !== undefined && row.role !== expectedRole)) return Promise.resolve(undefined);
-      Object.assign(row, structuredClone(patch));
-      return Promise.resolve(structuredClone(row));
+    update: (email, given, expectedRole) => {
+      const patch = structuredClone(given);
+      return withLanguages(patch, () => {
+        const row = rows.get(email.toLowerCase());
+        if (!row || !isActive(row) || (expectedRole !== undefined && row.role !== expectedRole)) return undefined;
+        Object.assign(row, patch);
+        return structuredClone(row);
+      });
     },
 
     deactivate: (email, { at, by }) => {
@@ -36,11 +59,14 @@ export function createMockUsersRepository(seed: UserRecord[] = usersFixtures()):
       return Promise.resolve(structuredClone(row));
     },
 
-    reactivate: (email, entry) => {
-      const row = rows.get(email.toLowerCase());
-      if (!row || isActive(row)) return Promise.resolve(undefined);
-      Object.assign(row, structuredClone(entry), { deactivatedAt: null, deactivatedBy: null });
-      return Promise.resolve(structuredClone(row));
+    reactivate: (email, given) => {
+      const entry = structuredClone(given);
+      return withLanguages(entry, () => {
+        const row = rows.get(email.toLowerCase());
+        if (!row || isActive(row)) return undefined;
+        Object.assign(row, entry, { deactivatedAt: null, deactivatedBy: null });
+        return structuredClone(row);
+      });
     },
 
     removeReviewLanguage: (code) => {
