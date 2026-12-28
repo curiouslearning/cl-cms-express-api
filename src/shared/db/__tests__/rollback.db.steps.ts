@@ -7,6 +7,7 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import pg from 'pg';
 import { createScratchDatabase, eventually, type ScratchDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
+import { graphemeAudioFingerprint, legacyFileFingerprint } from '@/shared/data/fingerprint';
 import { createDatabase, type Database, type DatabaseHandle } from '../client';
 import { DbCommandError, exitCodeOf } from '../exit-codes';
 import { MIGRATIONS_FOLDER, runMigrations } from '../migrate';
@@ -397,6 +398,59 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       sql`insert into library_media_drafts (id, asset_id, asset_type, field, slot, language_code, object_key, content_type, fingerprint, bytes, status, created_at, created_by)
           values (gen_random_uuid()::text, ${graphemeId}, 'grapheme', 'image', ${`${graphemeId}:image`}, 'en', ${`graphemes/${graphemeId}/drafts/d.png`}, 'image/png', 'fp', 64, 'pending', now(), 'ai@curiouslearning.org')`,
     );
+  });
+
+  // Git Issue #39: a grapheme's sound and a syllable whose recordings have no fingerprint, a sentence's with one, and a
+  // word's that came from an accepted draft. The registry holds the grapheme's fingerprint as the code derives it.
+  const LEGACY_AT = '2026-03-04T05:06:07.089Z';
+  const legacySound = legacyFileFingerprint('graphemes/g9/audio.mp3', 'audio/mpeg', new Date(LEGACY_AT));
+
+  when('recordings are stored the way the previous image stores them', async () => {
+    const at = sql`${LEGACY_AT}::timestamptz`;
+    await db().execute(sql`insert into graphemes (id, language_code, text, created_at, updated_at) values ('g9', 'xx', 'q', ${at}, ${at})`);
+    await db().execute(sql`insert into grapheme_sounds (id, grapheme_id, phoneme_id, audio_key, audio_type, sort_order, created_at, updated_at)
+      values ('s8', 'g9', 'p8', null, null, 0, ${at}, ${at}), ('s9', 'g9', 'p9', 'graphemes/g9/audio.mp3', 'audio/mpeg', 1, ${at}, ${at})`);
+    await db().execute(sql`insert into library_assets (id, language_code, asset_type, key, text, content_fingerprint, audio_fingerprint, created_at, updated_at)
+      values ('g9', 'xx', 'grapheme', 'xx.grapheme.q', 'q', 'c', ${graphemeAudioFingerprint([null, legacySound])}, ${at}, ${at})`);
+    await db().execute(sql`insert into syllables (id, language_code, text, audio_key, audio_type, created_at, updated_at) values ('y9', 'xx', 'qa', 'syllables/y9/audio.mp3', 'audio/mpeg', ${at}, ${at})`);
+    await db().execute(sql`insert into sentences (id, language_code, text, audio_key, audio_type, audio_fingerprint, audio_bytes, created_at, updated_at)
+      values ('n9', 'xx', 'qa qa', 'sentences/n9/audio.mp3', 'audio/mpeg', 'fp-n9', 9, ${at}, ${at})`);
+    await db().execute(sql`insert into words (id, language_code, text, audio_key, audio_type, audio_fingerprint, audio_bytes, created_at, updated_at)
+      values ('w9', 'xx', 'qaq', 'words/w9/drafts/d9.mp3', 'audio/mpeg', 'fp-w9', 7, ${at}, ${at})`);
+    await db().execute(sql`insert into library_media_drafts (id, asset_id, asset_type, field, slot, language_code, object_key, content_type, fingerprint, bytes, status, created_at, created_by, reviewed_by, reviewed_at)
+      values ('d9', 'w9', 'word', 'audio', 'w9:audio', 'xx', 'words/w9/drafts/d9.mp3', 'audio/mpeg', 'fp-w9', 7, 'accepted', ${at}, 'ai@curiouslearning.org', 'editor@curiouslearning.org', ${at})`);
+  });
+
+  then('the audio versions should be:', async (rows: Record<string, string>[]) => {
+    const { rows: stored } = await db().execute<{ slot: string; version: number; object_key: string; fingerprint: string; bytes: number | null; uploaded_by: string | null; undated: boolean }>(
+      sql`select slot, version, object_key, fingerprint, bytes, uploaded_by, uploaded_at is null as undated from library_audio_versions order by slot`,
+    );
+    expect(
+      stored.map((row) => ({
+        slot: row.slot,
+        version: String(row.version),
+        objectKey: row.object_key,
+        fingerprint: /^[0-9a-f]{64}$/.test(row.fingerprint) ? 'legacy' : row.fingerprint,
+        bytes: String(row.bytes ?? ''),
+        uploadedBy: row.uploaded_by ?? '',
+      })),
+    ).toEqual(rows);
+    // The date is known exactly where the uploader is.
+    expect(stored.every((row) => row.undated === (row.uploaded_by === null))).toBe(true);
+  });
+
+  and(/^the sound "(.*)" should keep the fingerprint the code gave it before$/, async (soundId: string) => {
+    const { rows } = await db().execute(
+      sql`select s.audio_fingerprint, v.fingerprint from grapheme_sounds s join library_audio_versions v on v.sound_id = s.id where s.id = ${soundId}`,
+    );
+    expect(rows).toEqual([{ audio_fingerprint: legacySound, fingerprint: legacySound }]);
+  });
+
+  and(/^the grapheme "(.*)"'s registered audio fingerprint should lead to the sound "(.*)"$/, async (graphemeId: string, soundId: string) => {
+    const { rows } = await db().execute(
+      sql`select g.sounds from library_grapheme_audio g join library_assets a on a.audio_fingerprint = g.fingerprint where a.id = ${graphemeId} and g.grapheme_id = a.id`,
+    );
+    expect(rows).toEqual([{ sounds: [{ soundId, fingerprint: legacySound }] }]);
   });
 
   // #121 T042: the manifests' one-time start-up step, recorded as done.

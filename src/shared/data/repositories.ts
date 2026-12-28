@@ -52,8 +52,11 @@ import {
   createPostgresRegistryWriter,
   lockLibraryReferenceTargets,
   mockLibraryReferenceLocker,
+  createMockAudioVersionsRepository,
+  createPostgresAudioVersionsRepository,
   createMockMediaDraftsRepository,
   createPostgresMediaDraftsRepository,
+  type AudioVersionsRepository,
   type LibraryRepository,
   type MediaDraftsRepository,
 } from '@/features/library';
@@ -146,6 +149,8 @@ export interface Repositories {
   library: LibraryRepository;
   /** Pictures and recordings a token wrote, waiting for a signed-in editor (Git Issue #83). */
   mediaDrafts: MediaDraftsRepository;
+  /** Every recording that was served, numbered (Git Issue #39). */
+  audioVersions: AudioVersionsRepository;
   /** Saved game asset requirement lists (CLT-129 POC). */
   requirements: RequirementsRepository;
   /** v2 publish attempts (spec 032): the publish lock and the live revision. */
@@ -234,6 +239,7 @@ export const createMockRepositories = (): Repositories => {
     apps,
     library: registry.repository,
     mediaDrafts: createMockMediaDraftsRepository(),
+    audioVersions: createMockAudioVersionsRepository(),
     requirements: createMockRequirementsRepository(),
     revisions: createMockRevisionsRepository(),
     auditLog: createMockAuditLogRepository(),
@@ -293,6 +299,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
     countReferences: countReferencesIn,
   }),
   mediaDrafts: createPostgresMediaDraftsRepository(db),
+  audioVersions: createPostgresAudioVersionsRepository(db),
   requirements: createPostgresRequirementsRepository(db),
   revisions: createPostgresRevisionsRepository(db),
   auditLog: createPostgresAuditLogRepository(db),

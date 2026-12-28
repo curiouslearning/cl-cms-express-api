@@ -4,8 +4,8 @@ import * as schema from '@/shared/db/schema';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
 
 /**
- * One coherent source for the Postgres copy scenarios (Git Issue #105, finding (e)): rows in every one of the 29 moved
- * tables, inserted through the typed Drizzle tables (so the compiler checks every column), and the files the rows
+ * One coherent source for the Postgres copy scenarios (Git Issue #105, finding (e)): rows in every moved
+ * table, inserted through the typed Drizzle tables (so the compiler checks every column), and the files the rows
  * point to. A step asserts every moved table holds rows, so a table added to the copy plan without rows here fails.
  */
 
@@ -284,6 +284,26 @@ export async function insertEveryMovedTable(db: Database): Promise<void> {
     updatedAt: later,
     updatedBy: by,
   });
+  // Git Issue #39: a word's recording and the one it replaced, and what the grapheme's audio fingerprint was made of.
+  await db.insert(schema.libraryAudioVersionsTable).values(
+    [1, 2].map((version) => ({
+      id: `av-${String(version)}`,
+      assetId: 'w1',
+      assetType: 'word',
+      slot: 'w1:audio',
+      languageCode: 'fr',
+      version,
+      objectKey: version === 1 ? 'words/w1/audio/av-1.mp3' : 'words/w1/audio.mp3',
+      contentType: 'audio/mpeg',
+      fingerprint: `fp-av-${String(version)}`,
+      bytes: 8,
+      note: 'première prise',
+      uploadedAt: at,
+      uploadedBy: by,
+      createdAt: at,
+    })),
+  );
+  await db.insert(schema.libraryGraphemeAudioTable).values({ fingerprint: 'fp-g1', graphemeId: 'g1', languageCode: 'fr', sounds: [{ soundId: 's1', fingerprint: 'fp-s1' }] });
 }
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -293,6 +313,7 @@ export const sourceUploadsForRows = (): ObjectStore =>
   createMemoryObjectStore({
     'graphemes/g1/image.png': { bytes: bytes('png-g1'), contentType: 'image/png' },
     'graphemes/g1/sounds/s1/audio.mp3': { bytes: bytes('mp3-s1'), contentType: 'audio/mpeg' },
+    'words/w1/audio/av-1.mp3': { bytes: bytes('mp3-old1'), contentType: 'audio/mpeg' },
     'words/w1/audio.mp3': { bytes: bytes('mp3-w1'), contentType: 'audio/mpeg' },
     'zips/ftm-core-v1-aaaaaaaa.zip': { bytes: bytes('zip-engine'), contentType: 'application/zip' },
     'zips/ftm-lang-fr-v1-bbbbbbbb.zip': { bytes: bytes('zip-fr'), contentType: 'application/zip' },

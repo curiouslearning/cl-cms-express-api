@@ -30,6 +30,10 @@ export const MOVED_TABLES: readonly MovedTable[] = [
   { name: 'library_assets', language: { column: 'language_code' }, files: [] },
   { name: 'library_snapshots', language: { column: 'language_code' }, files: [] },
   { name: 'library_snapshot_items', language: { parent: 'library_snapshots', via: 'snapshot_id' }, files: [] },
+  // Git Issue #39: every recording that was served, with its file, and what a grapheme's audio fingerprint was made of,
+  // so a moved snapshot still leads to the recordings it pointed at.
+  { name: 'library_audio_versions', language: { column: 'language_code' }, files: ['object_key'] },
+  { name: 'library_grapheme_audio', language: { column: 'language_code' }, files: [] },
   { name: 'engine_slugs', language: null, files: [] },
   { name: 'core_slugs', language: null, files: [] },
   { name: 'engines', language: null, files: [] },

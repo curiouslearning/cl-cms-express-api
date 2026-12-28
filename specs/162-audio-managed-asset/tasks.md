@@ -5,7 +5,7 @@ implements. One commit per task (constitution VIII), fast mode.
 
 ## Phase 1: Storage
 
-- [ ] T001 [US1] [US2] `library_audio_versions`, `library_grapheme_audio` and `library_media_drafts.note`
+- [X] T001 [US1] [US2] `library_audio_versions`, `library_grapheme_audio` and `library_media_drafts.note`
   (`library.schema.ts`), migration `0044_audio-versions` with its backfill, its guarded down and its `docs/migrations.md`
   row; the repository, mock and Postgres under one contract (`library.audio-versions.repository.feature`); a database
   scenario of the backfill; the rollback and script scenarios name the new head; the content copy moves both tables.

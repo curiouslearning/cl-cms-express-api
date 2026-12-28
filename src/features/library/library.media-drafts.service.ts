@@ -169,6 +169,7 @@ export function createMediaDraftsService({ repository, objects, unitOfWork, regi
           bytes: size,
           createdAt: now(),
           createdBy: by.email,
+          note: null,
         });
       } catch (error: unknown) {
         await discardFiles([key]);

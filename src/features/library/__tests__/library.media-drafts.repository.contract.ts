@@ -33,6 +33,7 @@ export const mediaDraftsContract =
         bytes: 64,
         createdAt: AT,
         createdBy: by,
+        note: null,
       });
       expect(result.draft).toMatchObject({ id, status: 'pending' });
       superseded = result.superseded;

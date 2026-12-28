@@ -50,7 +50,7 @@ in one of its two lists.
 | Moves | Tables |
 |---|---|
 | Languages | `languages` |
-| Language library | `graphemes`, `phonemes`, `grapheme_sounds`, `words`, `word_segments`, `syllables`, `sentences`, `ui_texts`, `library_assets`, `library_snapshots`, `library_snapshot_items` |
+| Language library | `graphemes`, `phonemes`, `grapheme_sounds`, `words`, `word_segments`, `syllables`, `sentences`, `ui_texts`, `library_assets`, `library_snapshots`, `library_snapshot_items`, `library_audio_versions`, `library_grapheme_audio` (every recording that was served, #39, so a moved snapshot still leads to its recordings) |
 | Engines and books | `engine_slugs`, `core_slugs`, `engines`, `cores` |
 | Requirement lists | `engine_requirement_versions`, `requirement_activations` (no language: they belong to engines and books; the copied order keeps each engine's and book's active version) |
 | Game files | `content_items`, `content_item_versions` |
@@ -58,7 +58,7 @@ in one of its two lists.
 | Each language's app list | `language_app_overrides` |
 | Manifests (#121) | `game_manifests`, `game_manifest_entries` (every purpose, with the versions they pin; the target's start-up makes none for a language that already has its language manifest) |
 
-Files that move: every uploads-store file a moved row points to (letter pictures, recordings, uploaded ZIPs, language
+Files that move: every uploads-store file a moved row points to (letter pictures, recordings, earlier recordings too, uploaded ZIPs, language
 pack icons), and for each moved content item its public pack (`static/packs/<id>/`) and public icon
 (`static/icons/<id>.png`). Published language files and the index (`static/v2/`) do not move: Publish on the target
 writes them.

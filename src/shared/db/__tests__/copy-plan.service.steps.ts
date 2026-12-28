@@ -62,6 +62,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(
+    /^the table "(.*)" should be moved after "(.*)", its language in "(.*)", with the files "(.*)"$/,
+    (name: string, before: string, column: string, files: string) => {
+      movedAfter(name, before);
+      expect(MOVED_TABLES.find((table) => table.name === name)).toEqual({ name, language: { column }, files: files.split(', ') });
+    },
+  );
+
+  then(
     /^the table "(.*)" should be moved after "(.*)", its language from "(.*)" through "(.*)", with no files$/,
     (name: string, before: string, parent: string, via: string) => {
       movedAfter(name, before);
