@@ -107,6 +107,33 @@ Feature: Manifest states: promote, move back (#122)
     Then the error "NOT_FOUND" should be raised
     And the state changes should be ""
 
+  Scenario Outline: A token refused on promote or move back is told, whatever the manifest's state (#172)
+    When a token of "admin@curiouslearning.org" is refused to <action> "m-1"
+    Then the state changes should be "m-1 sw study v2: development to <to>, <action>, refused TOKEN_NOT_ALLOWED, by admin@curiouslearning.org (u-admin) at 11:00"
+    And the last state change's reason should be "TOKEN_NOT_ALLOWED: This action requires a signed-in session"
+    And the stored manifest "m-1" should be in the state "development"
+
+    Examples:
+      | action    | to          |
+      | promote   | qa          |
+      | move-back | development |
+
+  Scenario: A token refused on an unknown manifest is not told (#172)
+    When a token of "admin@curiouslearning.org" is refused to promote "m-9"
+    Then the state changes should be ""
+
+  Scenario: A token refused on a manifest that cannot be read leaves a warning (#172)
+    Given the manifests cannot be read
+    When a token of "admin@curiouslearning.org" is refused to promote "m-1"
+    Then the state changes should be ""
+    And a warning "a token refused on a manifest could not be recorded" should have been logged
+
+  Scenario: A refused token's entry that cannot be made for any other cause leaves a warning too, and never throws (#172)
+    Given the clock breaks
+    When a token of "admin@curiouslearning.org" is refused to promote "m-1"
+    Then the state changes should be ""
+    And a warning "a token refused on a manifest could not be recorded" should have been logged
+
   Scenario Outline: A manifest in QA cannot be changed: move it back first (Story 3)
     Given the manifest "m-1" is in "qa"
     When "editor@curiouslearning.org" tries to <change> "m-1"
