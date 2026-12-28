@@ -41,8 +41,9 @@ export interface UsersServiceDeps {
    */
   onRemoved?: (email: string) => Promise<void>;
   /**
-   * Deletes the user's MCP tokens and connector grants (tokens too) when they become a reviewer or stop being one (Git
-   * Issue #61): a reviewer's token is refused, but would work again once they are staff. Default: nothing to do.
+   * Deletes the user's MCP tokens when they become a reviewer or stop being one (Git Issue #61): a reviewer's token is
+   * refused, but would work again once they are staff. A connector grant names a token, so without it the grant is
+   * refused and expires. Default: nothing to do.
    */
   deleteTokens?: (email: string) => Promise<void>;
   /**

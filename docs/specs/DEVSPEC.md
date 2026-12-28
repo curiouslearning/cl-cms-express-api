@@ -371,7 +371,8 @@ One path stays **open**, left for the removal of the old publishing flow (Git Is
 
 `STAFF_ROLES` and `REVIEWER_ROLES` (`src/shared/auth/auth.ts`) make up `ROLES`. No token of a reviewer works: `principalOf`
 answers nobody for one (REST, MCP and the connector share it; a token from an earlier staff role is
-deleted when they become a reviewer, and before they are staff again, section 10.2), `POST /api/mcp-tokens` is closed to them, and MCP's `mayCall` refuses every tool to a
+deleted when they become a reviewer, and before they are staff again, section 10.2; the connector grants of a deleted token are
+refused and expire), `POST /api/mcp-tokens` is closed to them, and MCP's `mayCall` refuses every tool to a
 reviewer owner as a second lock.
 
 **Where reviewers are let in.** One place: an admin adds the person with a reviewer role, `POST /api/users` or a role
@@ -701,8 +702,8 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
 | GET | `/?status=active\|deactivated\|all` | 200 `User[]` by email; `active` (the default) lists the allowlist, `deactivated` the removed users, `all` both | 400 `VALIDATION_ERROR` any other `status`; 401, 403 |
 | GET | `/:email` | 200 `User` | 404 unknown or deactivated |
 | POST | `/` | 201, `Location: /api/users/<encoded email>` | 400 `BAD_REQUEST` unknown manifest, or review languages (10.2); 400 a reviewer role that is switched off (10.2); 409 already allowlisted |
-| PATCH | `/:email` | 200 `User` | 400 `BAD_REQUEST` "You cannot change your own admin role"; 400 unknown manifest, or review languages (10.2); 400 a reviewer role that is switched off (10.2); 404; 409 the role was changed at the same moment |
-| DELETE | `/:email` | 204 | 400 `BAD_REQUEST` "You cannot remove yourself from the allowlist"; 404 |
+| PATCH | `/:email` | 200 `User` | 400 `BAD_REQUEST` "You cannot change your own admin role"; 400 unknown manifest, or review languages (10.2); 400 a reviewer role that is switched off (10.2); 404; 409 the role is not `expectedRole` or was changed at the same moment, or the caller is no longer an admin (10.2) |
+| DELETE | `/:email` | 204 | 400 `BAD_REQUEST` "You cannot remove yourself from the allowlist"; 404; 409 the caller is no longer an admin (10.2) |
 
 ### 10.2 Rules
 
@@ -720,12 +721,18 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
   staff role with any ("Only a reviewer has review languages") or a language the CMS does not have. Answered `[]` for
   staff.
 - While `REVIEWERS_ENABLED` is off (the default), 400 "Reviewer accounts are not switched on in this environment" for a
-  reviewer role (create, re-add, change) and for giving a stored reviewer languages. Emptying their list, changing them
-  to staff and removing them stay possible. An admin's `/api/me` says which it is (`canAddReviewers`, section 9.2).
+  reviewer role (create, re-add, change) and for giving a stored reviewer a language they do not have yet. Taking some or
+  all of their languages, changing them to staff and removing them stay possible. An admin's `/api/me` says which it is (`canAddReviewers`, section 9.2).
 - A change of role or languages is written only while the role is still the one it was decided on
   (`UsersRepository.update`'s `expectedRole`), else 409 `CONFLICT`. Languages are kept only from reviewer to reviewer.
-- `deleteTokens(email)` deletes the user's MCP tokens, connector grants included, when they become a reviewer (after the
-  change; a failure is logged) and when they stop being one (before it; a failure stops the change).
+  The PATCH also takes an optional `expectedRole`, the role the admin's page showed (never stored): 409 and nothing
+  changed when the user has another by now.
+- `deleteTokens(email)` deletes the user's MCP tokens when they become a reviewer (after the change; a failure is logged)
+  and when they stop being one (before it; a failure stops the change). Their connector grants are not deleted: each
+  names one of these tokens (`mcp_token_id`), so without it they are refused, and they expire and are purged (section 29).
+- Adding, changing and re-adding a user lock each review language (`lockLanguageForShare`, in code order) in the write's
+  transaction, language rows before user rows as the language delete does; a language that is gone answers 400 "Unknown
+  language", and nothing is written.
 - Deleting a language takes its code out of every `review_languages`, in the delete's transaction
   (`removeReviewLanguage`, `src/shared/data/repositories.ts`), so a new language with that code is nobody's.
 - `addedBy` is the acting admin's email; `createdAt` is now.
@@ -735,7 +742,9 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
   and sessions stay refused, and a later re-add deletes them (Git Issue #71).
 - Re-adding a deactivated email reactivates the same row and id with a fresh entry (role, note, manifest, `addedBy`,
   `createdAt`). Old tokens and sessions stay refused because they predate the new entry.
-- Admins cannot demote or remove themselves. There is no other last-admin protection.
+- Admins cannot demote or remove themselves. `update` and `deactivate` lock the active admins (by email) in the write's
+  transaction and answer 409 `CONFLICT` when the caller is no longer one of them or none would be left, so two admins
+  who demote or remove each other at once leave one.
 - Ports: `repository`, `manifestExists(id)`, `languageExists(code)`, `defaultAutoAddManifest()`, `onRemoved(email)`,
   `deleteTokens(email)`, `onCleanupFailed(email, error)`; the setting `reviewersEnabled`.
 - `UserDirectory` is the single allowlist view for every credential: `findAllowlisted` (active only),
@@ -2779,7 +2788,7 @@ Folder `src/features/review` (Git Issue #61, `specs/061-reviewer-roles`). Mount 
 |---|---|---|---|---|
 | GET | `/languages` | both | 200 `[{ code, displayName }]`, the reviewer's languages | 401, 403 |
 | GET | `/assets?language=&type=&limit=&offset=` | `asset-reviewer` | 200 `{ items, total, limit, offset }` by text; `type` is `grapheme`, `word`, `syllable` or `sentence`; `limit` 1 to 200 (default 50) | 400, 401, 403 |
-| GET | `/games?language=` | `game-reviewer` | 200 `[{ appKey, title, packs: [{ kind, version }] }]`, the published games, in list order | 400, 401, 403 |
+| GET | `/games?language=` | `game-reviewer` | 200 `[{ appKey, title, packs: [{ kind, version }] }]`, the live revision's games, in list order | 400, 401, 403 |
 
 - A reviewer's languages are `users.review_languages`, read at every request. Any other language is 403 "You do not
   review this language", whether or not the CMS has it.
@@ -2787,13 +2796,16 @@ Folder `src/features/review` (Git Issue #61, `specs/061-reviewer-roles`). Mount 
   or sentence, one per sound for a letter. It is built from the public projections games get, so its addresses are the
   public ones, and it never carries which games use the asset, staff emails or drafts. An item deleted between the list
   and its projection is left out.
-- A game is listed when the public address serves it (product owner, 28 Dec 2026): the language is `active`, its language
-  manifest exists and is not in `development`, and the game is `visible` (section 21: switched on and without a problem,
-  so one that pins a part that no longer exists is left out). Otherwise the list is empty or shorter, never an error.
+- Games are read from what is live (product owner, 28 Dec 2026: published games only): the live revision's stored file
+  `static/v2/languages/<code>.json` (section 25), parsed with a Zod schema, never today's manifest. An edit to a
+  manifest shows after the next Publish, a manifest only in QA not at all, and a rollback shows the restored games. The
+  file names packs by id; `version` is looked up, and a game with a pack the CMS no longer has is left out whole. The list
+  is empty when nothing is live for the language or the language is no longer `active`. A stored file that cannot be read
+  is a 500, not an empty list.
 - Not built: phonemes and UI text, starting a game (creating a preview is a write, closed to reviewers; a preview's
   address sent by a staff member needs no sign-in), review states (Git Issue #40), assignments and checklists (#62).
 - Ports (wired in `src/app.ts`): `languagesOf`, `languages`, `assetPage` (the library's list), `project`
-  (`referenceProjector`), `games` (the language app builder).
+  (`referenceProjector`), `isActive`, `liveLanguageFile` (the revisions service, as Home reads it), `packVersion`.
 
 ## 37. Change log
 
