@@ -204,6 +204,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     unitOfWork,
     registry: registryWriter,
     targets,
+    versions: audioVersions,
     ...(deps.now ? { now: deps.now } : {}),
   });
   const snapshots = createSnapshotsService(deps);

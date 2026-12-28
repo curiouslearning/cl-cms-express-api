@@ -16,7 +16,7 @@ implements. One commit per task (constitution VIII), fast mode.
   scenarios in `library.audio-versions.service.feature`.
 - [X] T003 [US1] [US2] A person's upload, removal and delete go through it, for words, sounds, syllables and sentences
   (`phonics.media.ts`, `library.media.ts`, `src/app.ts`); the suites that said a replaced file leaves the store follow.
-- [ ] T004 [US3] A draft's accept records a version and keeps the recording served before.
+- [X] T004 [US3] A draft's accept records a version and keeps the recording served before.
 
 ## Phase 3: Routes and tools
 

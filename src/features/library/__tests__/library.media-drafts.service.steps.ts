@@ -8,6 +8,9 @@ import type { AppError } from '@/shared/http/errors';
 import type { UploadedFile } from '@/shared/http/multipart';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
 import { featurePath } from '@test/support/test-app';
+import { createMockAudioVersionsRepository } from '../library.audio-versions.repository.mock';
+import type { AudioVersionsRepository } from '../library.audio-versions.repository';
+import { createAudioVersionsService } from '../library.audio-versions.service';
 import { createMockMediaDraftsRepository } from '../library.media-drafts.repository.mock';
 import type { MediaDraftsRepository } from '../library.media-drafts.repository';
 import { createMediaDraftsService, type MediaDraft, type MediaDraftsService, type MediaDraftWriteTarget } from '../library.media-drafts.service';
@@ -19,6 +22,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let service: MediaDraftsService;
   let repository: MediaDraftsRepository;
   let objects: ObjectStore;
+  let versions: AudioVersionsRepository;
   let words: Map<string, string | null>;
   let touches: string[];
   let registryFails: boolean;
@@ -44,7 +48,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   };
   const wordTarget: MediaDraftWriteTarget = {
     servedKey: (id) => Promise.resolve(words.has(id) ? (words.get(id) ?? null) : undefined),
-    servedAudio: () => Promise.resolve([]),
+    servedAudio: (id) => {
+      const key = words.get(id) ?? null;
+      return Promise.resolve(key === null ? [] : [{ soundId: null, languageCode: 'en', key, contentType: 'audio/mpeg', fingerprint: `fp ${key}`, bytes: null }]);
+    },
     write: (unit, id, _field, _sound, stored) => {
       if (!words.has(id)) return Promise.reject(new BatchError(0, 'not-found'));
       const before = words.get(id) ?? null;
@@ -91,7 +98,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     deleteOnInsert = undefined;
     earlier = undefined;
     const unrelated = { servedKey: () => Promise.resolve(undefined), servedAudio: () => Promise.resolve([]), write: () => Promise.reject(new BatchError(0, 'not-found')) };
-    service = createMediaDraftsService({ repository, objects, unitOfWork: createMockUnitOfWork(), registry, targets: { word: wordTarget, grapheme: unrelated, syllable: unrelated, sentence: unrelated } });
+    versions = createMockAudioVersionsRepository();
+    const shared = { objects, unitOfWork: createMockUnitOfWork(), registry, targets: { word: wordTarget, grapheme: unrelated, syllable: unrelated, sentence: unrelated } };
+    service = createMediaDraftsService({ ...shared, repository, versions: createAudioVersionsService({ ...shared, repository: versions, findAsset: () => Promise.resolve(undefined) }) });
   });
 
   const propose = async (by: string, file: string, word: string): Promise<void> => {
@@ -103,6 +112,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^"(.*)" proposed (.*) for the word "(.*)"$/, async (by: string, file: string, word: string) => {
     await propose(by, file, word);
     expect(refused).toBeUndefined();
+  });
+  // The service takes a picture for any asset; which assets have one is their routes' rule.
+  given(/^"(.*)" sent a picture as a draft of the word "(.*)"$/, async (by: string, word: string) => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+    draft = await service.propose({ assetType: 'word', assetId: word, field: 'image', soundId: null, languageCode: 'en', dir: `words/${word}` }, upload('image/png', png), { email: by, credential: 'bearer' });
   });
   when(/^"(.*)" proposes (.*) for the word "(.*)"$/, propose);
 
@@ -167,6 +181,22 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   then(/^the registry entry of "(.*)" should have been touched once$/, (word: string) => {
     expect(touches).toEqual([word]);
+  });
+  then(/^the versions of the word "(.*)" should be:$/, async (word: string, rows: Record<string, string>[]) => {
+    const draftKey = (await current()).objectKey;
+    const stored = await versions.listFor(word);
+    for (const { objectKey } of stored) expect(await objects.exists(objectKey)).toBe(true);
+    expect(
+      stored.map((row) => ({
+        version: String(row.version),
+        current: String(row.objectKey === words.get(word)),
+        uploadedBy: row.uploadedBy ?? '',
+        file: row.objectKey === draftKey ? "the draft's" : row.objectKey,
+      })),
+    ).toEqual(rows);
+  });
+  then(/^the word "(.*)" should have no versions$/, async (word: string) => {
+    expect(await versions.listFor(word)).toEqual([]);
   });
   then(/^"(.*)" should be removed from the store$/, async (key: string) => {
     expect(await objects.exists(key)).toBe(false);
