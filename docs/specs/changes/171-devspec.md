@@ -1,1 +1,0 @@
-- George Dzavashvili — Audit log screen (Git Issue #171): 40.1 adds the `actor` and `recordType` filters, `recordType` on each entry and the table that works it out from the kind and operation (nothing stored, no migration), 40.2 points at the "Lines to alert on" of `docs/deploy.md`, and 6.2 says when the contract test finds a text cut short or a key without a value.

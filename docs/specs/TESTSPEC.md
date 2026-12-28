@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.53 (Git Issue #172) · **Last updated:** 2026-12-28
-**Trace targets:** PRD v0.33 · DEVSPEC v0.49 · UISPEC v0.1
+**Status:** v0.54 (Git Issue #171) · **Last updated:** 2026-12-28
+**Trace targets:** PRD v0.34 · DEVSPEC v0.50 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
@@ -43,7 +43,7 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 309 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3541, of which 485 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 3549, of which 486 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 339 `*.steps.ts`: 292 run in `npm test`, 164 run in `npm run test:db` (some run in both) |
 | MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
@@ -661,7 +661,7 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `origin.api.feature` | 9 (3 outlines) | test, db | R-45, R-05 (the `Origin` check with the request's scheme, and the `Sec-Fetch-Site` allow-list without an `Origin`, Git Issue #68) |
-| `contract.feature` | 14 (3 outlines) | test | R-41, R-05 |
+| `contract.feature` | 16 (4 outlines) | test | R-41, R-05 |
 | `cors-and-security.api.feature` | 13 (1 outline) | test, db | R-45 |
 | `error-handling.service.feature` | 15 | test | R-41 |
 | `logging.api.feature` | 13 (7 outlines) | test, db | R-45 |
@@ -1370,20 +1370,20 @@ open for several apps, none for no apps, other errors thrown), `startup.db` and 
 #121: 84 scenarios (73 here, 11 in other sections), 10 of them by the review of pull request #130; none removed. Checked by hand later: SC-007 (speed on a copy of real data,
 before `develop` goes into `main`).
 
-## 47. Audit log (R-54) · 57 scenarios [auto]
+## 47. Audit log (R-54) · 63 scenarios [auto]
 
 Git Issue #63, `specs/063-publish-audit-log`. Placed after section 46 because sections are never renumbered; the
 change log stays last.
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `src/features/audit-log/__tests__/audit-log.repository.feature` | 6 | test, db | R-54 |
+| `src/features/audit-log/__tests__/audit-log.repository.feature` | 9 | test, db | R-54 |
 | `src/features/audit-log/__tests__/audit-log.service.feature` | 9 (1 outline) | test | R-54 |
-| `src/features/audit-log/__tests__/audit-log.api.feature` | 12 (4 outlines) | test, db | R-02, R-41, R-54 |
+| `src/features/audit-log/__tests__/audit-log.api.feature` | 14 (4 outlines) | test, db | R-02, R-41, R-54 |
 | `src/features/audit-log/__tests__/audit-log.publish.api.feature` | 11 | test, db | R-05, R-34, R-54 |
 | `src/features/audit-log/__tests__/audit-log.states.api.feature` | 6 | test, db | R-54, R-55 |
 | `src/features/audit-log/__tests__/audit-log.changes.api.feature` | 11 (1 outline) | test, db | R-42, R-54 (every REST change is an entry; Git Issue #118) |
-| `src/features/audit-log/__tests__/audit-log.coverage.feature` | 2 | test | R-42, R-54 (every documented write and write tool recorded or listed; Git Issue #118) |
+| `src/features/audit-log/__tests__/audit-log.coverage.feature` | 3 | test | R-42, R-54 (every documented write and write tool recorded or listed; Git Issue #118) |
 
 Checks: the repository contract on the mock and on Postgres (an entry reads back whole; newest first, ties the
 later-stored first; paging; kind and time-range filters with `from` inclusive and `to` exclusive; a repeated id keeps
@@ -1587,3 +1587,4 @@ belongs to two, whichever is listed first. The error line of a lost entry keeps 
 - 2026-12-23 — George Dzavashvili — Tokens can't change app-facing content without a person, the rest of Git Issue #83 (`specs/161-tokens-and-publish-rest`): section 13 adds `library.media-drafts.api.feature`, `library.media-drafts.repository.feature` and `library.media-drafts.service.feature` with a paragraph on what each proves, and `library.audio.mcp` and `library.image.mcp` expect drafts; section 15's `content-items.uploads.api.feature` refuses a contributor signed in, keeps every `upload` token uploading, and proves a contributor's upload rules with an `upload` token; section 18's `apps.activation.api`, `apps.service` and `apps.admin.mcp` refuse a token's activation and first schema version, the activation tool's scenarios removed; section 34's `rollback.db.feature` round-trips `0043_library-media-drafts`; sections 27 and 39 count 69 tools; section 39 adds R-58 and extends R-05; the media drafts rows count the list scenario, the language count of the repository contract and the propose leftovers; at the merge of `develop` (#118), `library.media-drafts.api.feature` checks that the audit entry of an accept or a discard names the draft and the asset, and a refused discard adds none.
 - 2026-12-28 — George Dzavashvili — Git Issue #173: the traceability table gains R-62, tested in the web repository, and the introduction's range reads R-01 to R-62.
 - 2026-12-28 — George Dzavashvili — A token's refused promote and move back (Git Issue #172): section 47's `audit-log.states.api` gains two scenarios and section 46's `game-manifests.states.service` four, and section 31's `contract` two (every key of the contract is a keyword; what the check finds), none removed; R-54's coverage row names them.
+- 2026-12-28 — George Dzavashvili — Audit log screen (Git Issue #171): section 47 describes the scenarios of the person and kind-of-record filters and the check that every recorded write has exactly one kind of record, and the person and kind filters together on a page of one; section 31's `contract` gains the check of texts cut short and the rows for keys without a value.
