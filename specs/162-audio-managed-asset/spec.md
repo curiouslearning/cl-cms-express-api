@@ -156,20 +156,30 @@ both, newest first, and the first one's file still answers its bytes.
 
 ## Merging up: the migration's number
 
-This branch's migration is `0044_audio-versions` (`when` 1798453882088, on `0043`'s snapshot). The branch of Git Issue #61
-has `0045` (`when` 1798454232971), whose snapshot is also on `0043`'s. The one that merges into `develop` second moves its
-migration on top of the other's. When it is this branch, after merging `develop`:
+**The order that applies** (settled on 28 December 2026): the branch of Git Issue #61 merges into `develop` first and its
+migration is `0044_user-review-languages`. This branch merges second, so its migration, `0044_audio-versions` until then,
+is generated again as `0045_audio-versions` on top of #61's journal and snapshot.
+
+**Precondition**: #61 is on `develop`, and `develop`'s `drizzle/meta/_journal.json` ends with `0044_user-review-languages`.
+Nothing is renumbered before that. If its tag is another one, or another migration came in between, the number is the
+next one after `develop`'s head and the names below follow it. After merging `develop`:
 
 1. Keep a copy of `drizzle/0044_audio-versions.sql`: its second half, from the comment on the backfill (one `UPDATE` per
    table for the missing fingerprints and the `INSERT … SELECT`s), is hand-written, and `db:generate` does not write it.
-2. Remove `drizzle/0044_audio-versions.sql`, `drizzle/meta/0044_snapshot.json` and its entry in `_journal.json`; take
-   `develop`'s `_journal.json` and snapshots as they are.
-3. `npm run db:generate -- --name audio-versions`: it takes the next number, a later `when` and the right `prevId`. Check
-   that it holds only this branch's two tables, their indexes and `library_media_drafts.note`; append the backfill.
-4. Rename `drizzle/down/0044_audio-versions.sql` to the new tag; follow the tag in `docs/migrations.md` (its row, in
-   order) and DEVSPEC section 33 (the head and the number of migrations) and 8.2.
-5. Tests that hold the head's tag, the count or the list of tags: `src/shared/db/__tests__/rollback.db.feature` (every
+2. Remove `drizzle/0044_audio-versions.sql`, `drizzle/meta/0044_snapshot.json` of this branch and its entry in
+   `_journal.json`; take `develop`'s `_journal.json` and its `0044_snapshot.json` as they are.
+3. `npm run db:generate -- --name audio-versions`. Check that the new file is `0045_audio-versions.sql` and holds only this
+   branch's two tables, their indexes and `library_media_drafts.note`. Append `--> statement-breakpoint` to its last
+   statement (the generator ends the file without one, and the two would run as one statement), then the backfill.
+4. #61 brings a guard, which checks what the generator must have done: the tag's number equals its journal `idx` (45),
+   its `when` is later than the one before, and its snapshot's `prevId` is the `id` of `0044_snapshot.json`.
+5. Rename `drizzle/down/0044_audio-versions.sql` to the new tag, and the tag in its header comment; follow the tag in
+   `docs/migrations.md` (its row, after #61's), DEVSPEC section 33 (the head and the number of migrations) and 8.2, and the
+   TESTSPEC lines that name it.
+6. Tests that hold the head's tag, the count or the list of tags: `src/shared/db/__tests__/rollback.db.feature` (every
    "rolled back …" list, "head", the "applied of" counts, and the two scenarios of this migration, which roll back to the
-   one before it) and `scripts.db.feature` ("head", the "rolled back" list). `copy-plan.ts` and its tests go by table
-   name; `copy-plan.service` fails when a table of the other branch is in no list.
-6. A local database that ran the old `0044` is reset (`npm run db:reset`), never edited. Then `npm run test:db`.
+   one before it, now `0044_user-review-languages`), `rollback.db.steps.ts` (the steps of those two scenarios) and
+   `scripts.db.feature` ("head", the "rolled back" list). `copy-plan.ts` and its tests go by table name;
+   `copy-plan.service` fails when a table of the other branch is in no list.
+7. A local database that ran the old `0044_audio-versions` is reset (`npm run db:reset`), never edited. Then
+   `npm run test:db`.
