@@ -31,4 +31,4 @@ then implements. One commit per task (constitution VIII), fast mode.
   (mock and Postgres).
 - [X] T009 `docs/deploy.md`: the lost-entry line means the entry could not be confirmed as stored (its `id` is looked for
   first), and says nothing about the action's outcome: failed and refused actions are entries too.
-- [ ] T010 TESTSPEC: section 47 (T007, T008); fragment `171-testspec.md`.
+- [X] T010 TESTSPEC: section 47 (T007, T008); fragment `171-testspec.md`.

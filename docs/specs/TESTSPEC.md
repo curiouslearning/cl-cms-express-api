@@ -1427,10 +1427,11 @@ scenario; none removed.
 
 Who and which kind of record (Git Issue #171, `specs/171-audit-log-screen`): the repository contract narrows by person,
 together with a kind, and by kind of record (changes through REST and MCP, and the kinds of entry that belong to one),
-the same on the mock and on Postgres; over HTTP one read of each, an empty `actor` and an unknown `recordType` 400, and
-`recordType` on the entry; the service's public shape holds it. `audit-log.coverage` fails when a recorded write or write
-tool has no kind of record, or a mount or tool prefix belongs to two. The error line of a lost entry keeps its scenarios
-(`audit-log.service`, `audit-log.publish.api`): `docs/deploy.md` now points operators at it.
+and by both on a page of one with the total of every match, the same on the mock and on Postgres; over HTTP one read of
+each, an empty `actor` and an unknown `recordType` 400, and `recordType` on the entry; the service's public shape holds
+it. `audit-log.coverage` fails when a recorded write or write tool has no kind of record, or a mount or tool prefix
+belongs to two, whichever is listed first. The error line of a lost entry keeps its scenarios (`audit-log.service`,
+`audit-log.publish.api`): `docs/deploy.md` now points operators at it.
 
 ## 44. Change log
 
