@@ -8,7 +8,7 @@ import type { PhonicsRepository } from '../phonics.repository';
 import type { UploadedFile } from '@/shared/http/multipart';
 import { createMockUnitOfWork } from '@/shared/data/unit-of-work';
 import { createMemoryObjectStore } from '@/shared/storage/object-store';
-import { createPhonicsDraftTargets, createPhonicsMedia, graphemeImageKey, mediaType, soundAudioKey, wordAudioKey, type MediaKind } from '../phonics.media';
+import { createPhonicsDraftTargets, createPhonicsMedia, graphemeImageKey, mediaType, type MediaKind } from '../phonics.media';
 import { createMockPhonicsRepository } from '../phonics.repository.mock';
 import { projectReferences, type Projected, type ReferenceTarget } from '../phonics.projection';
 import { createPhonicsService, type PhonicsService } from '../phonics.service';
@@ -117,17 +117,6 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the image key of grapheme "([^"]*)" as "([^"]*)" should be "([^"]*)"$/, (id: string, ext: string, key: string) => {
     expect(graphemeImageKey(id, ext)).toBe(key);
-  });
-
-  then(
-    /^the audio key of sound "([^"]*)" of grapheme "([^"]*)" as "([^"]*)" should be "([^"]*)"$/,
-    (soundId: string, graphemeId: string, ext: string, key: string) => {
-      expect(soundAudioKey(graphemeId, soundId, ext)).toBe(key);
-    },
-  );
-
-  then(/^the audio key of word "([^"]*)" as "([^"]*)" should be "([^"]*)"$/, (id: string, ext: string, key: string) => {
-    expect(wordAudioKey(id, ext)).toBe(key);
   });
 
   // Media and update times ----------------------------------------------------------------------------------------

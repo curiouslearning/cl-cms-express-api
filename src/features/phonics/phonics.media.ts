@@ -17,9 +17,6 @@ export { DEFAULT_MEDIA_LIMIT, mediaType, type MediaKind, type MediaType };
 export const PHONICS_OBJECT_PREFIXES = ['graphemes', 'words'] as const;
 
 export const graphemeImageKey = (graphemeId: string, extension: string): string => `graphemes/${graphemeId}/image.${extension}`;
-export const soundAudioKey = (graphemeId: string, soundId: string, extension: string): string =>
-  `graphemes/${graphemeId}/sounds/${soundId}/audio.${extension}`;
-export const wordAudioKey = (wordId: string, extension: string): string => `words/${wordId}/audio.${extension}`;
 
 /** Who writes: a token's picture or recording becomes a media draft (Git Issue #83); a person's is live. */
 export type MediaWriter = Pick<CurrentUser, 'email' | 'credential'>;

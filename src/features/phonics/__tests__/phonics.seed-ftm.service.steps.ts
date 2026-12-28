@@ -5,7 +5,6 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { featurePath } from '@test/support/test-app';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
 import { baseGraphemeId } from '../phonics.fixtures';
-import { soundAudioKey } from '../phonics.media';
 import type { PhonicsRepository, SoundRecord } from '../phonics.repository';
 import { createMockPhonicsRepository } from '../phonics.repository.mock';
 import { ftmSourceDir, seedFtm, type FtmSeedReport } from '../phonics.seed-ftm';
@@ -109,6 +108,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const object = await objects.get(key);
     return object && `${object.contentType}:${text(object.bytes)}`;
   };
+  /** A file of its own, as an upload's (Git Issue #39): a second write never takes the place of the first. */
+  const expectOwnFile = (key: string | null, dir: string): void => {
+    expect(key?.startsWith(`${dir}/audio/`)).toBe(true);
+    expect(key?.slice(dir.length)).toMatch(/^\/audio\/[0-9a-f-]{36}\.mp3$/);
+  };
   const mp3 = (file: string): string => `audio/mpeg:${readFileSync(path.join(AUDIOS, file), 'utf8')}`;
 
   then(
@@ -142,7 +146,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then(/^the sounds of (.*) should have the audio of their mp3$/, async (list: string) => {
     for (const [, tile = ''] of list.matchAll(/"([^"]+)"/g)) {
       const sound = await soundOf(tile);
-      expect(sound.audioKey).toBe(soundAudioKey(sound.graphemeId, sound.id, 'mp3'));
+      expectOwnFile(sound.audioKey, `graphemes/${sound.graphemeId}/sounds/${sound.id}`);
       expect(await stored(sound.audioKey)).toBe(mp3(`${tile}.mp3`));
       // CLT-130: the size of the stored file is kept with its key.
       expect(sound.audioBytes).toBe(statSync(path.join(AUDIOS, `${tile}.mp3`)).size);
@@ -173,7 +177,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the word "(.*)" should have the audio of "(.*)"$/, async (value: string, file: string) => {
     const row = await word(value);
-    expect(row.audioKey).toBe(`words/${row.id}/audio.mp3`);
+    expectOwnFile(row.audioKey, `words/${row.id}`);
     expect(await stored(row.audioKey)).toBe(mp3(file));
     expect(row.audioBytes).toBe(statSync(path.join(AUDIOS, file)).size);
   });
@@ -227,7 +231,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   given(/^the sound of "(.*)" already has its own audio$/, async (tile: string) => {
     const sound = await soundOf(tile);
-    const key = soundAudioKey(sound.graphemeId, sound.id, 'ogg');
+    const key = `graphemes/${sound.graphemeId}/sounds/${sound.id}/audio.ogg`;
     await objects.putBytes(key, new TextEncoder().encode('my own'), 'audio/ogg');
     await repository.updateSound(sound.id, { audioKey: key, audioType: 'audio/ogg' });
   });
