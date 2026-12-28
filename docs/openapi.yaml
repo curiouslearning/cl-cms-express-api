@@ -7548,10 +7548,10 @@ components:
         type: { $ref: '#/components/schemas/ReviewAssetType' }
         id: { type: string, format: uuid }
         text: { type: string }
-        imageUrl: { type: [string, 'null'], description: A letter's picture; null when it has none, and for other types. }
+        imageUrl: { type: [string, 'null'], description: "A letter's picture; null when it has none, and for other types." }
         recordings:
           type: array
-          description: One for a word, syllable or sentence (`label` null); one per sound for a letter.
+          description: 'One for a word, syllable or sentence (`label` null); one per sound for a letter.'
           items:
             type: object
             required: [label, audioUrl]
