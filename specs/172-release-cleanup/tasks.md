@@ -27,3 +27,8 @@ workers); a documents-only commit runs lint, the `env-docs`, `developer-spec.ser
   `172-devspec.md`.
 
 `UISPEC.md` is unchanged. The independent review's findings, if any, become tasks here, one commit each.
+
+## Phase 3: Review findings (28 Dec, approve with nits)
+
+- [X] T005 (L1) `docs/openapi.yaml`: 16 one-line descriptions with an unquoted comma are quoted: YAML cut the text there
+  and read the rest as a key. `contract.feature` fails on a key that is not an OpenAPI or JSON Schema keyword.
