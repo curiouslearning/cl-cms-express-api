@@ -1,0 +1,29 @@
+# Tasks: Cleanup after the 23 Dec release, API part
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md)
+
+**Tests**: required by the constitution (Principle III): scenarios first, seen to fail, then the code. One commit per
+task: its code, its tests and its `[X]`.
+
+**Gates**: fast mode before each commit (`npm run typecheck`, `npm run lint`, the touched folders' tests at two
+workers); a documents-only commit runs lint, the `env-docs`, `developer-spec.service` and `architecture` tests and
+`npm run specs:check`.
+
+## Phase 1: Behaviour
+
+- [ ] T001 [US1] A bearer token refused on a manifest's promote or move back leaves one audit entry (FR-001 to FR-005):
+  `game-manifests.service.ts` (`tokenRefused`), `game-manifests.routes.ts` (called before the session guard, not
+  awaited), the audit log's description in `docs/openapi.yaml`. Scenarios: `game-manifests.states.service.feature` (told
+  for each action; an unknown manifest not told; a manifest that cannot be read is a warning),
+  `audit-log.states.api.feature` (both entries read back, no token text; a store that never answers does not hold the
+  403).
+
+## Phase 2: Living documents
+
+- [ ] T002 `docs/specs/TESTSPEC.md` sections 46 and 47 and R-54's coverage; fragment `172-testspec.md`. The counts are
+  the stamp's. First, as `specs:check` accepts T001's new scenarios only with this fragment.
+- [ ] T003 `docs/specs/PRD.md` R-54 and R-55: these refusals are entries; fragment `172-prd.md`.
+- [ ] T004 `docs/specs/DEVSPEC.md` 39.6 and 40.2, and why `language_app_overrides` stays (section 8's row); fragment
+  `172-devspec.md`.
+
+`UISPEC.md` is unchanged. The independent review's findings, if any, become tasks here, one commit each.
