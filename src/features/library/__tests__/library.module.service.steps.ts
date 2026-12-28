@@ -8,7 +8,7 @@ import { libraryModule, type LibraryModule } from '../index';
 import { createMockRegistry } from '../library.registry';
 import { createMockMediaDraftsRepository } from '../library.media-drafts.repository.mock';
 
-const noTarget = { servedKey: () => Promise.resolve(undefined), write: () => Promise.reject(new Error('no asset')) };
+const noTarget = { servedKey: () => Promise.resolve(undefined), servedAudio: () => Promise.resolve([]), write: () => Promise.reject(new Error('no asset')) };
 const createPhonicsDraftTargets = () => ({ grapheme: noTarget, word: noTarget });
 
 const steps: StepDefinitions = ({ when, then }) => {

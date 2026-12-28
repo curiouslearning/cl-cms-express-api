@@ -15,7 +15,7 @@ export interface RegistryFacts {
 }
 
 /** A stored file's fingerprint, or the legacy form for a file stored before fingerprints existed. */
-const fileFingerprintOf = (
+export const fileFingerprintOf = (
   key: string | null,
   type: string | null,
   fingerprint: string | null,

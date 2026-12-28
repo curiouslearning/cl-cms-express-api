@@ -7,6 +7,7 @@ import { BadRequestError, ConflictError, NotFoundError, UnsupportedMediaTypeErro
 import { acceptedTypes, checkAudioContent, checkImageContent, mediaType, type MediaKind } from '@/shared/http/media-types';
 import type { UploadedFile } from '@/shared/http/multipart';
 import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
+import type { ServedAudio } from './library.audio-versions.service';
 import { mediaDraftSlot, type MediaDraftRecord, type MediaDraftsRepository } from './library.media-drafts.repository';
 
 /** Who wrote: a token's write (`credential` not `session`) becomes a draft (Git Issue #83, as #120 for documents). */
@@ -46,6 +47,8 @@ export interface MediaRegistryFacts {
 export interface MediaDraftWriteTarget {
   /** The file the asset (or the grapheme's sound) serves now, null for none; undefined when it is gone. */
   servedKey: (assetId: string, field: MediaKind, soundId: string | null) => Promise<string | null | undefined>;
+  /** The recordings the asset serves now: one, or one per sound of a grapheme; none when it is gone. */
+  servedAudio: (assetId: string) => Promise<ServedAudio[]>;
   /** Points the row at `stored` inside the unit and returns the asset's registry facts; `BatchError` when it is gone. */
   write: (unit: UnitHandle, assetId: string, field: MediaKind, soundId: string | null, stored: StoredMedia) => Promise<MediaRegistryFacts>;
 }

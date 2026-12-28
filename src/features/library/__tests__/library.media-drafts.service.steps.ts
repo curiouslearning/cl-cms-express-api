@@ -44,6 +44,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   };
   const wordTarget: MediaDraftWriteTarget = {
     servedKey: (id) => Promise.resolve(words.has(id) ? (words.get(id) ?? null) : undefined),
+    servedAudio: () => Promise.resolve([]),
     write: (unit, id, _field, _sound, stored) => {
       if (!words.has(id)) return Promise.reject(new BatchError(0, 'not-found'));
       const before = words.get(id) ?? null;
@@ -89,7 +90,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     insertFails = false;
     deleteOnInsert = undefined;
     earlier = undefined;
-    const unrelated = { servedKey: () => Promise.resolve(undefined), write: () => Promise.reject(new BatchError(0, 'not-found')) };
+    const unrelated = { servedKey: () => Promise.resolve(undefined), servedAudio: () => Promise.resolve([]), write: () => Promise.reject(new BatchError(0, 'not-found')) };
     service = createMediaDraftsService({ repository, objects, unitOfWork: createMockUnitOfWork(), registry, targets: { word: wordTarget, grapheme: unrelated, syllable: unrelated, sentence: unrelated } });
   });
 

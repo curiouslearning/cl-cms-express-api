@@ -1,6 +1,6 @@
 import { fileFingerprint } from '@/shared/data/fingerprint';
 import { BatchError } from '@/shared/data/unit-of-work';
-import type { RegistryFacts } from './library.facts';
+import { fileFingerprintOf, type RegistryFacts } from './library.facts';
 import { isDraftWriter, type MediaDraft, type MediaDraftAssetType, type MediaDraftsService, type MediaDraftWriteTarget, type MediaWriter } from './library.media-drafts.service';
 import { BadRequestError, ForbiddenError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
 import { acceptedTypes, checkAudioContent, mediaType, type MediaType } from '@/shared/http/media-types';
@@ -12,7 +12,7 @@ import type { TextAssetService } from './library.service';
 /** Top-level key prefixes of every library file (db:reset clears them from a local store). */
 export const LIBRARY_OBJECT_PREFIXES = ['syllables', 'sentences', 'ui-texts'] as const;
 
-type AudioRow = { id: string; audioKey: string | null; audioType: string | null; audioBytes: number | null };
+type AudioRow = { id: string; audioKey: string | null; audioType: string | null; audioFingerprint: string | null; audioBytes: number | null; updatedAt: Date };
 
 export interface TextAssetMediaDeps<R extends AudioRow, V> {
   /** `syllables`, `sentences` or `ui-texts`: the key prefix `<prefix>/<id>/audio.<ext>`. */
@@ -132,6 +132,12 @@ export function textAssetDraftTarget<R extends AudioRow & { languageCode: string
 ): MediaDraftWriteTarget {
   return {
     servedKey: async (id) => (await store.find(id))?.audioKey,
+    servedAudio: async (id) => {
+      const row = await store.find(id);
+      const fingerprint = row ? fileFingerprintOf(row) : null;
+      if (!row || row.audioKey === null || fingerprint === null) return [];
+      return [{ soundId: null, languageCode: row.languageCode, key: row.audioKey, contentType: row.audioType ?? 'application/octet-stream', fingerprint, bytes: row.audioBytes }];
+    },
     write: async (unit, id, _field, _soundId, stored) => {
       const [row] = await store.updateMany(
         [{ id, patch: { audioKey: stored.key, audioType: stored.contentType, audioFingerprint: stored.fingerprint, audioBytes: stored.bytes, updatedAt: now() } as unknown as TextAssetPatch<R> }],

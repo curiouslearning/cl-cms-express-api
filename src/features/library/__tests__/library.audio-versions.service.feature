@@ -1,0 +1,87 @@
+Feature: Numbered recordings: every one that was served is kept (Git Issue #39, R-60)
+  A recording that becomes the served one is recorded as the next version of its slot (a word, syllable or sentence, or
+  a grapheme's sound) in the write that serves it, with its own file, who uploaded it, when and a note. Nothing overwrites
+  or deletes a version's file. A served recording that nothing recorded (the previous image, a seed) is recorded first,
+  its uploader unknown. The routes and the database are in the API and repository features.
+
+  Background:
+    Given an audio versions service with the word "w1" serving nothing
+
+  Scenario: Each upload is the next version with its own file; the newest is served
+    When "ed@example.org" uploads the recording "one" to the word "w1"
+    And "di@example.org" uploads the recording "two" to the word "w1" with the note "less echo"
+    Then the versions of "w1" should be:
+      | version | current | file | uploadedBy     | note      |
+      | 2       | true    | two  | di@example.org | less echo |
+      | 1       | false   | one  | ed@example.org |           |
+    And the word "w1" should serve the recording "two"
+    And the registry entry of "w1" should have been touched 2 times
+
+  Scenario: The same file uploaded twice is two versions
+    When "ed@example.org" uploads the recording "one" to the word "w1"
+    And "di@example.org" uploads the recording "one" to the word "w1"
+    Then the versions of "w1" should be:
+      | version | current | file | uploadedBy     | note |
+      | 2       | true    | one  | di@example.org |      |
+      | 1       | false   | one  | ed@example.org |      |
+
+  Scenario Outline: A served recording that nothing recorded gets its version first, uploader unknown
+    Given the word "w1" serves the recording "old" that nothing recorded
+    When the versions of "w1" are <action>
+    Then the versions of "w1" should be:
+      | version | current | file | uploadedBy | note |
+      | 1       | true    | old  |            |      |
+
+    Examples:
+      | action                   |
+      | listed                   |
+      | settled before a removal |
+
+  Scenario: Replacing a recording that nothing recorded keeps it as the version before
+    Given the word "w1" serves the recording "old" that nothing recorded
+    When "ed@example.org" uploads the recording "new" to the word "w1"
+    Then the versions of "w1" should be:
+      | version | current | file | uploadedBy     | note |
+      | 2       | true    | new  | ed@example.org |      |
+      | 1       | false   | old  |                |      |
+
+  Scenario: A write that fails records nothing and leaves no file behind
+    Given "ed@example.org" uploads the recording "one" to the word "w1"
+    And the registry fails to write
+    When "ed@example.org" uploads the recording "two" to the word "w1"
+    Then it should fail with "the registry write failed"
+    And the word "w1" should serve the recording "one"
+    And the versions of "w1" should be:
+      | version | current | file | uploadedBy     | note |
+      | 1       | true    | one  | ed@example.org |      |
+    And the store should hold 1 file
+
+  Scenario: A word deleted before the write lands is a 404, and no file is left behind
+    Given the word "w1" is deleted
+    When "ed@example.org" uploads the recording "one" to the word "w1"
+    Then it should be refused with 404
+    And the store should hold 0 files
+
+  Scenario: A deleted word's versions are still listed, none current
+    Given "ed@example.org" uploads the recording "one" to the word "w1"
+    And the word "w1" is deleted
+    Then the versions of "w1" should be:
+      | version | current | file | uploadedBy     | note |
+      | 1       | false   | one  | ed@example.org |      |
+
+  Scenario: Who uploaded a recording is for editors
+    Given "ed@example.org" uploads the recording "one" to the word "w1"
+    Then the versions of "w1" for a caller who is not an editor should name no uploader
+
+  Scenario: An asset the library never had, and a version that does not exist, are 404
+    When the versions of "nobody" are listed
+    Then it should be refused with 404
+    When the file of the version "nothing" is read
+    Then it should be refused with 404
+
+  Scenario: A file the previous image wrote over is not answered for the version it replaced
+    Given the word "w1" serves the recording "old" that nothing recorded
+    And the versions of "w1" are listed
+    And the previous image writes the recording "over" in the same file of the word "w1"
+    Then the file of version 1 of "w1" should be refused with 404
+    And the file of version 2 of "w1" should be the recording "over"

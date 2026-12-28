@@ -5,6 +5,7 @@ import { fileFingerprint } from '@/shared/data/fingerprint';
 import { BatchError, type UnitHandle } from '@/shared/data/unit-of-work';
 import { acceptedTypes, checkAudioContent, checkImageContent, DEFAULT_MEDIA_LIMIT, mediaType, type MediaKind, type MediaType } from '@/shared/http/media-types';
 import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
+import { fileFingerprintOf } from './phonics.registry';
 import type { PhonicsRepository } from './phonics.repository';
 import type { PhonicsService } from './phonics.service';
 import type { Grapheme, Sound, Word } from './phonics.types';
@@ -260,6 +261,16 @@ export interface StoredMediaFile {
   bytes: number;
 }
 
+/** A recording an asset (or one of a grapheme's sounds) serves now, as the library's versions read it (Git Issue #39). */
+export interface PhonicsServedAudio {
+  soundId: string | null;
+  languageCode: string;
+  key: string;
+  contentType: string;
+  fingerprint: string;
+  bytes: number | null;
+}
+
 /** What the registry stores for an asset after a write (the library touches its entry from these). */
 export interface MediaRegistryFacts {
   text: string;
@@ -271,6 +282,8 @@ export interface MediaRegistryFacts {
 export interface PhonicsDraftTarget {
   /** The file the asset (or the grapheme's sound) serves now, null for none; undefined when it is gone. */
   servedKey: (assetId: string, field: MediaKind, soundId: string | null) => Promise<string | null | undefined>;
+  /** The recordings the asset serves now: a word's one, or one per sound of a grapheme; none when it is gone. */
+  servedAudio: (assetId: string) => Promise<PhonicsServedAudio[]>;
   /** Points the row at `stored` inside the unit and returns the asset's registry facts; `BatchError` when it is gone. */
   write: (unit: UnitHandle, assetId: string, field: MediaKind, soundId: string | null, stored: StoredMediaFile) => Promise<MediaRegistryFacts>;
 }
@@ -282,12 +295,26 @@ export function createPhonicsDraftTargets(repository: PhonicsRepository, now: ()
     if (!facts) throw new BatchError(0, 'not-found');
     return { text: facts.text, contentFingerprint: facts.contentFingerprint, audioFingerprint: facts.audioFingerprint };
   };
+  const servedOf = (
+    row: { audioKey: string | null; audioType: string | null; audioFingerprint: string | null; audioBytes: number | null; updatedAt: Date },
+    soundId: string | null,
+    languageCode: string,
+  ): PhonicsServedAudio[] => {
+    const fingerprint = fileFingerprintOf(row.audioKey, row.audioType, row.audioFingerprint, row.updatedAt);
+    if (row.audioKey === null || fingerprint === null) return [];
+    return [{ soundId, languageCode, key: row.audioKey, contentType: row.audioType ?? 'application/octet-stream', fingerprint, bytes: row.audioBytes }];
+  };
   return {
     grapheme: {
       servedKey: async (graphemeId, field, soundId) => {
         if (field === 'image') return (await repository.findGrapheme(graphemeId))?.imageKey;
         const sound = soundId === null ? undefined : await repository.findSound(soundId);
         return sound?.graphemeId === graphemeId ? sound.audioKey : undefined;
+      },
+      servedAudio: async (graphemeId) => {
+        const grapheme = await repository.findGrapheme(graphemeId);
+        if (!grapheme) return [];
+        return (await repository.listSounds([graphemeId])).flatMap((sound) => servedOf(sound, sound.id, grapheme.languageCode));
       },
       write: async (unit, graphemeId, field, soundId, stored) => {
         // Lock order as in the REST writes: the grapheme, then its sound.
@@ -303,6 +330,10 @@ export function createPhonicsDraftTargets(repository: PhonicsRepository, now: ()
     },
     word: {
       servedKey: async (wordId) => (await repository.findWord(wordId))?.audioKey,
+      servedAudio: async (wordId) => {
+        const word = await repository.findWord(wordId);
+        return word ? servedOf(word, null, word.languageCode) : [];
+      },
       write: async (unit, wordId, _field, _soundId, stored) => {
         await repository.updateWords([{ id: wordId, patch: { audioKey: stored.key, audioType: stored.contentType, audioFingerprint: stored.fingerprint, audioBytes: stored.bytes, updatedAt: now() } }], unit);
         return factsOf(unit, wordId);

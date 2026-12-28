@@ -12,7 +12,7 @@ implements. One commit per task (constitution VIII), fast mode.
 
 ## Phase 2: Rules
 
-- [ ] T002 [US1] [US2] The audio versions service (upload, record, adopt, list, file) and the targets' `servedAudio`;
+- [X] T002 [US1] [US2] The audio versions service (upload, record, adopt, list, file) and the targets' `servedAudio`;
   scenarios in `library.audio-versions.service.feature`.
 - [ ] T003 [US1] [US2] A person's upload, removal and delete go through it, for words, sounds, syllables and sentences
   (`phonics.media.ts`, `library.media.ts`, `src/app.ts`); the suites that said a replaced file leaves the store follow.
