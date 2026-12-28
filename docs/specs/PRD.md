@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.34 (Git Issue #171) · **Last updated:** 2026-12-28
-**Trace targets:** DEVSPEC v0.50 · UISPEC v0.1 · TESTSPEC v0.54
+**Status:** v0.35 (Git Issue #61) · **Last updated:** 2026-12-28
+**Trace targets:** DEVSPEC v0.51 · UISPEC v0.1 · TESTSPEC v0.55
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -378,3 +378,6 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-28 — George Dzavashvili — Git Issue #173: R-14 says listing and reading snapshots has no web screen until after cutover, by decision (#78, 2026-12-28).
 - 2026-12-28 — George Dzavashvili — A token's refused promote and move back (Git Issue #172): R-54 and R-55 say a bearer token refused on promoting a manifest or moving it back is an audit entry, as one refused on Publish or rollback is.
 - 2026-12-28 — George Dzavashvili — Audit log screen (Git Issue #171): R-54 lets admins narrow the log by person and by kind of record and read it on a page of the web app; its traceability row names the web feature, with the history panel per record still open.
+- 2026-12-28 — George Dzavashvili — Reviewer roles (Git Issue #61, F18): new R-59 for the outside reviewer's limited sign-in, the two roles in section 3, and R-02 and R-04 say where reviewers stand.
+- 2026-12-28 — George Dzavashvili — Reviewer roles, after the reviews (Git Issue #61): R-59 says a game reviewer reads published games only, that `REVIEWERS_ENABLED` is off by default and why, and that tokens and deleted languages do not come back; its rows name the web features `review`, `users` and `auth`.
+- 2026-12-28 — George Dzavashvili — Reviewer roles, after the second security review (Git Issue #61): R-59 says published games are those of the live revision, and R-03 that an admin is always left.

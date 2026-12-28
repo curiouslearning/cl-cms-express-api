@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.50 (Git Issue #171) · **Last updated:** 2026-12-28
-**Trace targets:** PRD v0.34 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.54
+**Status:** v0.51 (Git Issue #61) · **Last updated:** 2026-12-28
+**Trace targets:** PRD v0.35 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.55
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -2948,3 +2948,7 @@ Folder `src/features/review` (Git Issue #61, `specs/061-reviewer-roles`). Mount 
 - 2026-12-28 — George Dzavashvili — Git Issue #173: the introduction's requirement range reads R-01 to R-62.
 - 2026-12-28 — George Dzavashvili — Cleanup after the 23 Dec release (Git Issue #172): 39.6 and 40.2 record a bearer token refused on promote or move back (`tokenRefused` in the manifests service, called by the router before the session guard and not awaited); 8's row for `language_app_overrides` says what still uses the table, why it was not dropped, and the two releases that remove it, the first after a read-only check of the live database; 6.2 says the contract test also fails on a key that is not an OpenAPI or JSON Schema keyword (a description cut at an unquoted comma).
 - 2026-12-28 — George Dzavashvili — Audit log screen (Git Issue #171): 40.1 adds the `actor` and `recordType` filters, `recordType` on each entry and the table that works it out from the kind and operation (nothing stored, no migration), 40.2 points at the "Lines to alert on" of `docs/deploy.md`, and 6.2 says when the contract test finds a text cut short or a key without a value.
+- 2026-12-28 — George Dzavashvili — Reviewer roles (Git Issue #61, `specs/061-reviewer-roles`): sections 6.2 to 6.4 (mounts closed to reviewers by default, their roles, the one place they are let in), 8.2 and 10 (`review_languages`), 11 (no token), 33 (migration 0044 and the rollback rule), and new section 41 for `/api/review`.
+- 2026-12-28 — George Dzavashvili — Reviewer roles, after the reviews (Git Issue #61): `REVIEWERS_ENABLED` (sections 4, 6.4, 9.2, 10.2), the conditional role change, token and deleted-language clean-up (10.2), the migration order check (33) and published games only (41).
+- 2026-12-28 — George Dzavashvili — Reviewer roles, after the second security review (Git Issue #61): a game reviewer reads the live revision (41); review languages and the active admins are locked in a user write, `expectedRole`, and connector grants are refused rather than deleted (6.4, 10); a migration's number is its journal `idx` (33).
+- 2026-12-28 — George Dzavashvili — Reviewer roles, after the third review (Git Issue #61): section 10 gives the one lock of the allowlist and its order, says an add needs a caller who is still an admin, and adds `expectedReviewLanguages`.
