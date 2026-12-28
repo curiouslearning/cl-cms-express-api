@@ -195,15 +195,6 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
     }));
   };
 
-  /** Whether a version or a served row holds this file; when that cannot be read, it may. */
-  const pointedAt = async (assetType: string, assetId: string, key: string): Promise<boolean> => {
-    try {
-      return (await repository.listFor(assetId)).some((row) => row.objectKey === key) || (await servedBy(assetType, assetId)).some((audio) => audio.key === key);
-    } catch {
-      return true;
-    }
-  };
-
   return {
     adopt,
     record,
@@ -217,18 +208,20 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
       // From the object store's metadata, never from reading the file back.
       const stored = { key, contentType: type.contentType, fingerprint: fileFingerprint(field, { key, contentType: type.contentType, size, checksum }), bytes: size };
       const at = now();
+      let written = false as boolean;
       try {
         await unitOfWork.run(async (unit) => {
           const facts = await targets[slot.assetType].write(unit, slot.assetId, field, slot.soundId, stored);
           await registry.touch(unit, slot.assetId, { ...facts, at });
           await record(unit, slot, stored, { uploadedBy: by.email, uploadedAt: at, note }, id);
+          written = true;
         });
       } catch (error: unknown) {
-        // A refused unit wrote nothing. Any other error may come after the commit (the connection dropped): the file stays
-        // while something points to it. Best effort: a file left behind is never served.
-        const refused = error instanceof BatchError;
-        if (refused || !(await pointedAt(slot.assetType, slot.assetId, key))) await Promise.allSettled([objects.delete(key)]);
-        throw refused ? new NotFoundError(`The ${slot.soundId === null ? slot.assetType : 'sound'} of this recording no longer exists`) : error;
+        // Work that did not finish cannot be committed: its file goes. Once it finished, the error is the commit's, which
+        // the database may still complete after the connection dropped, unseen by any read now: the file stays. Best
+        // effort: a file left behind is never served.
+        if (!written) await Promise.allSettled([objects.delete(key)]);
+        throw error instanceof BatchError ? new NotFoundError(`The ${slot.soundId === null ? slot.assetType : 'sound'} of this recording no longer exists`) : error;
       }
     },
 

@@ -58,3 +58,11 @@ implements. One commit per task (constitution VIII), fast mode.
 - [X] T029 A language kept for its recordings stays with its reviewers; a delete, an upload and a reviewer write at once all
   finish (one lock order: language row, then allowlist).
 - [X] T030 `spec.md` ("Merging up" done as `0045_audio-versions`), DEVSPEC 12 and TESTSPEC for T029.
+
+## Phase 7: Second review
+
+- [X] T031 An upload whose commit is in doubt keeps its file; one whose work failed deletes it, without a read.
+- [ ] T032 A token's draft follows the same rule: its file is deleted only when its write failed.
+- [ ] T033 A version's file route decides by the bytes: a version is never answered with another one's.
+- [ ] T034 A real upload to a real syllable races with the delete of its language (mock and Postgres).
+- [ ] T035 DEVSPEC, TESTSPEC (every count this branch touched) and `spec.md`: the second review's changes.
