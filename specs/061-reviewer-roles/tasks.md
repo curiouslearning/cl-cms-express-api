@@ -48,7 +48,7 @@ then implements. One commit per task, fast mode.
   change, in case the first clean-up failed. Scenarios: `users.service`, `users.api`.
 - [X] T015 M1, S-L4 Deleting a language takes it from every reviewer, in the delete's transaction. Scenarios:
   `users.repository.feature`, `users.api.feature` (deleted and created again gives nobody access).
-- [ ] T016 M3, S-L6 A game reviewer sees published games only. Scenarios: `review.service`, `review.api`.
+- [X] T016 M3, S-L6 A game reviewer sees published games only. Scenarios: `review.service`, `review.api`.
 - [ ] T017 M2 `docs/openapi.yaml`: `ReviewAsset.imageUrl`'s description is quoted.
 - [ ] T018 Low 7 The mock users repository keeps a copy of a patch. Scenario: `users.repository.feature`.
 - [ ] T019 Low 12 `reviewer-access.api.steps.ts` fails on a router it cannot list.

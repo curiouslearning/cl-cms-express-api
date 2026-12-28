@@ -848,7 +848,10 @@ export function buildCms({
         languages: async () => (await repos.languages.findAll()).map(({ code, displayName }) => ({ code, displayName })),
         assetPage: ({ language, type, limit, offset }) => library.services.read.list({ language, type, limit, offset, sort: 'text' }),
         project: referenceProjector(phonics.projectReferences, library.projectReferences),
-        games: async (code) => (await languageApps.build(code)).apps,
+        games: async (code) => {
+          const [language, { apps, manifest }] = await Promise.all([repos.languages.findByCode(code), languageApps.build(code)]);
+          return { active: language?.status === 'active', manifestState: manifest?.state ?? null, apps };
+        },
         publicApiBase,
       }),
     },

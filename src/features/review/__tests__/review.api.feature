@@ -33,12 +33,44 @@ Feature: A reviewer's reads through HTTP (Git Issue #61)
     And the response field "items.0.type" should equal "grapheme"
     And the response field "items.0.recordings.0.label" should equal "a"
 
-  Scenario: A game reviewer reads the games switched on in their language
-    Given a reviewer "game-reviewer" of "en" is signed in
+  Scenario: A game reviewer reads the published games of their language
+    Given the language "en" can be published with the app "ftm"
+    And the language manifest of "en" is in "production"
+    And a reviewer "game-reviewer" of "en" is signed in
     When I GET "/api/review/games?language=en"
     Then the response status should be 200
     And the response field "0.appKey" should equal "ftm"
     And the response field "0.title" should equal "Feed The Monster (English)"
+
+  Scenario: A game reviewer sees no game while the language's manifest is in development
+    Given the language "en" can be published with the app "ftm"
+    And the language manifest of "en" is in "development"
+    And a reviewer "game-reviewer" of "en" is signed in
+    When I GET "/api/review/games?language=en"
+    Then the response status should be 200
+    And the response should be a list of 0 items
+
+  Scenario: A game that pins a part that no longer exists is left out
+    Given the language "en" can be published with the app "ftm"
+    And a new ready version of the "ftm" engine pack is uploaded as "newEngine"
+    And I am signed in as an editor
+    And I GET "/api/game-manifests/language/en"
+    And I remember the response field "id" as "en"
+    And I send PUT "/api/game-manifests/{{en}}/entries/ftm/pins/engine" with the body { "itemId": "{{newEngine}}" }
+    And the language manifest of "en" is in "production"
+    And a reviewer "game-reviewer" of "en" is signed in
+    When I GET "/api/review/games?language=en"
+    Then the response list should contain an item matching:
+      """
+      { "appKey": "ftm" }
+      """
+    Given the content item remembered as "newEngine" is gone
+    When I GET "/api/review/games?language=en"
+    Then the response status should be 200
+    And the response list should not contain an item matching:
+      """
+      { "appKey": "ftm" }
+      """
 
   Scenario Outline: What is not the reviewer's is refused
     Given a reviewer "<role>" of "en" is signed in

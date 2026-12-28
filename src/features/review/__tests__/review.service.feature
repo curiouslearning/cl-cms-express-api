@@ -45,9 +45,30 @@ Feature: What a reviewer sees (Git Issue #61, F18)
          "recordings": [{ "label": "k", "audioUrl": "https://cms/s1" }, { "label": "s", "audioUrl": null }] }]
       """
 
-  Scenario: The games are those switched on, with the versions of their packs
+  Scenario Outline: The games are the published ones, with the versions of their packs
+    A game that is switched off, or pins a part that no longer exists, is not published.
+    Given the language is "active" and its manifest is "<state>"
     When they ask for the games of "fr"
     Then the games should be:
       """
       [{ "appKey": "ftm", "title": "Feed The Monster", "packs": [{ "kind": "engine", "version": 3 }] }]
       """
+
+    Examples:
+      | state      |
+      | qa         |
+      | production |
+
+  Scenario Outline: A language that is not published has no games to review
+    Given the language is "<status>" and its manifest is "<state>"
+    When they ask for the games of "fr"
+    Then the games should be:
+      """
+      []
+      """
+
+    Examples:
+      | status | state       |
+      | active | development |
+      | active | missing     |
+      | draft  | production  |

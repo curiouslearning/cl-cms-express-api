@@ -28,6 +28,8 @@ const PROJECTIONS: Record<string, ReviewProjection & Record<string, unknown>> = 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let known: string[] = [];
   let mine: string[] = [];
+  let active = true;
+  let manifestState: 'development' | 'qa' | 'production' | null = 'production';
   let answer: unknown;
   let error: unknown;
 
@@ -46,14 +48,24 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         ),
       ),
     games: () =>
-      Promise.resolve([
-        { appKey: 'ftm', title: 'Feed The Monster', state: 'on', packs: [{ kind: 'engine', id: 'p1', version: 3, size: 1 }], problems: [] },
-        { appKey: 'crwp:the-cat', title: 'The Cat', state: 'off', packs: [] },
-      ]),
+      Promise.resolve({
+        active,
+        manifestState,
+        apps: [
+          { appKey: 'ftm', title: 'Feed The Monster', visible: true, state: 'on', packs: [{ kind: 'engine', id: 'p1', version: 3, size: 1 }], problems: [] },
+          { appKey: 'crwp:the-cat', title: 'The Cat', visible: false, state: 'off', packs: [], problems: [] },
+          { appKey: 'crwp:the-dog', title: 'The Dog', visible: false, state: 'on', packs: [], problems: [{ code: 'pinned-version-missing', kind: 'lang', itemId: 'p9' }] },
+        ],
+      }),
   });
 
   given(/^the CMS has the languages "(.*)"$/, (list: string) => {
     known = codes(list);
+  });
+
+  given(/^the language is "(.*)" and its manifest is "(development|qa|production|missing)"$/, (status: string, state: 'development' | 'qa' | 'production' | 'missing') => {
+    active = status === 'active';
+    manifestState = state === 'missing' ? null : state;
   });
 
   given(/^the reviewer covers "(.*)"$/, (list: string) => {

@@ -23,8 +23,16 @@ export interface ReviewDeps {
   assetPage: (query: AssetsQuery) => Promise<{ items: readonly { id: string }[]; total: number }>;
   /** The public projections of assets, by `type:id`; one that is gone has none. */
   project: (language: string, refs: readonly { type: ReviewAssetType; id: string }[], base: string) => Promise<ReadonlyMap<string, { projection: ReviewProjection } | { problem: string }>>;
-  /** The language's app list, in its order. */
-  games: (language: string) => Promise<readonly { appKey: string; title: string; state: string; packs: readonly { kind: string; version: number }[] }[]>;
+  /**
+   * The language's app list, in its order, with the state of the manifest it is built from (null without one) and
+   * whether the language itself is active. `visible`: switched on, and nothing stops it from being published (a pinned
+   * part that no longer exists does).
+   */
+  games: (language: string) => Promise<{
+    active: boolean;
+    manifestState: 'development' | 'qa' | 'production' | null;
+    apps: readonly { appKey: string; title: string; visible: boolean; packs: readonly { kind: string; version: number }[] }[];
+  }>;
 }
 
 export interface ReviewService {
@@ -67,8 +75,11 @@ export function createReviewService(deps: ReviewDeps): ReviewService {
 
     games: async (user, language) => {
       await requireLanguage(user, language);
-      return (await deps.games(language))
-        .filter(({ state }) => state === 'on')
+      const { active, manifestState, apps } = await deps.games(language);
+      // Published games only (product owner, 28 Dec 2026), by the publish rule: what the public address serves.
+      if (!active || manifestState === null || manifestState === 'development') return [];
+      return apps
+        .filter(({ visible }) => visible)
         .map(({ appKey, title, packs }) => ({ appKey, title, packs: packs.map(({ kind, version }) => ({ kind, version })) }));
     },
   };
