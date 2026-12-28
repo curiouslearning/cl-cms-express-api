@@ -217,8 +217,11 @@ export const languageReferencesContract =
           const id = randomUUID();
           await repos.languages.insert(language(code));
           await repos.library.syllables.insert({ id, languageCode: code, text: 'ba', audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, createdAt: at, updatedAt: at });
-          // The delete starts when the file is stored, as the upload's unit begins. Every other round it starts at once and
-          // the syllable goes first, so that the language can really be deleted under the upload.
+          // Even rounds start the delete when the file is stored, as the upload's unit begins. The syllable is still there,
+          // so the delete is refused whatever the upload locks: they prove that the two finish without a deadlock, not that
+          // the upload holds the language. Odd rounds start at once and delete the syllable first, so the language can go;
+          // the upload is then mostly refused for its missing syllable, before it reaches the language. That a recording
+          // holds its language is proved by the round above, which records one with no item under it.
           const storing = new Promise<void>((resolve) => {
             stored = resolve;
           });

@@ -70,6 +70,6 @@ implements. One commit per task (constitution VIII), fast mode.
 ## Phase 8: Third review
 
 - [X] T036 Only a recording without a size is answered on a fingerprint that no bytes match: one with a size has a checksum.
-- [ ] T037 The upload race says what its even and odd rounds prove.
+- [X] T037 The upload race says what its even and odd rounds prove.
 - [ ] T038 A commit in doubt that did land leaves the row and its file, for an upload and for a token's draft.
 - [ ] T039 DEVSPEC, TESTSPEC, `spec.md` and the fragments: the third review's changes.
