@@ -146,6 +146,37 @@ const securityMismatches = (doc: Contract, mounted: Map<string, Access>): string
   return mismatches;
 };
 
+/** The OpenAPI and JSON Schema keywords the contract uses. A new one is added here when the contract starts to use it. */
+const KEYWORDS = new Set(
+  `openapi info version title servers url paths components securitySchemes schemas security scheme
+  get put post patch delete tags operationId summary description deprecated x-roles parameters requestBody responses
+  name in required schema content headers encoding contentType example examples
+  type format enum const default properties additionalProperties propertyNames items oneOf allOf $ref
+  minimum maximum minLength maxLength minItems maxItems minProperties maxProperties pattern`.split(/\s+/),
+);
+/** Keywords whose value maps names of our own (a path, a property, a status) to objects. */
+const NAME_MAPS = new Set(['paths', 'securitySchemes', 'schemas', 'parameters', 'properties', 'responses', 'headers', 'content', 'encoding']);
+/** Keywords whose value is data, not contract. */
+const DATA = new Set(['example', 'examples', 'default', 'const', 'enum']);
+
+/**
+ * The keys that are not keywords, by their path. In `{ description: One, two }` the comma ends the text, and YAML reads
+ * `two` as a key of its own: the description is cut and a stray key is left.
+ */
+const unknownKeys = (value: unknown, at: string[] = [], named = false): string[] => {
+  if (Array.isArray(value)) {
+    // A security requirement's keys are the names of schemes.
+    return at.at(-1) === 'security' ? [] : value.flatMap((item, index) => unknownKeys(item, [...at, String(index)]));
+  }
+  if (!isRecord(value)) return [];
+  return Object.entries(value).flatMap(([key, child]) => {
+    const here = [...at, key];
+    if (named) return unknownKeys(child, here);
+    if (!KEYWORDS.has(key)) return [here.join(' > ')];
+    return DATA.has(key) ? [] : unknownKeys(child, here, NAME_MAPS.has(key));
+  });
+};
+
 const steps: StepDefinitions = ({ given, when, then }) => {
   let contract: Contract;
   /** `METHOD path` → access level of the mount that serves it. */
@@ -342,6 +373,20 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then("every code in the Error schema's code enum should be one of them", () => {
     expect(errorCodeEnum().filter((code) => typeof code !== 'string' || !sentCodes.includes(code))).toEqual([]);
+  });
+
+  then('every key of the contract should be an OpenAPI or JSON Schema keyword', () => {
+    expect(unknownKeys(contract)).toEqual([]);
+  });
+
+  let unknown: string[] = [];
+
+  when(/^the keys of the contract (.*) are checked$/, (yaml: string) => {
+    unknown = unknownKeys(parse(yaml));
+  });
+
+  then(/^the unknown keys should be "(.*)"$/, (keys: string) => {
+    expect(unknown).toEqual(keys === '' ? [] : [keys]);
   });
 
   then('every operation should declare its roles', () => {

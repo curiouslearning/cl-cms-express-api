@@ -4,7 +4,8 @@ import { ForbiddenError, UnauthorizedError } from '@/shared/http/errors';
 /**
  * Three-tier permission model carried over from the CMS:
  * `admin` = everything incl. user management; `user` = everything except user management;
- * `contributor` = upload content, read-only everywhere else.
+ * `contributor` = reserve slugs and create previews, read-only everywhere else. Signed in to the CMS, a contributor does
+ * not upload (Git Issue #83); an `upload` token does.
  */
 export const STAFF_ROLES = ['admin', 'user', 'contributor'] as const;
 /**
