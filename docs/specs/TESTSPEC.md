@@ -945,7 +945,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-51 | §45 `home.api` (through HTTP, on mocks and on Postgres: access, the seeded summary, after a publish, UI text, a running publish, a retired language), `home.service` (every count, row and table rule with fakes, the preview's error). The Home page itself: web repo |
 | R-52 | §46 `game-manifests.repository` (mock and Postgres), `.service`, `.adopt.service`, `.api`, `.mcp`; §11 `languages.api` and `languages.service` (a new language's manifest, a deleted language's manifests); §34 `startup.db`, `rollback.db` (the down of 0036) |
 | R-53 | §46 `game-manifests.view.service`, `.service`, `.api`; §21 `language-apps.assemble.service` (`assembleManifestApps`) |
-| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `audit-log.states.api` (promote and demote, #122); `audit-log.changes.api` and `audit-log.coverage` (change entries, #118); `rollback.db` (0038, 0042) |
+| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `audit-log.states.api` (promote and demote, #122; a bearer token refused on them, #172), `game-manifests.states.service` (§46: the refused token told, an unknown manifest not); `audit-log.changes.api` and `audit-log.coverage` (change entries, #118); `rollback.db` (0038, 0042) |
 | R-56 | §18 `apps.drafts.service` (the rules), `apps.drafts.api` (the routes, session only), `apps.repository` (the drafts table and proposed documents on the mock and on Postgres), `apps.write.mcp` (the tools' writes are drafts); `rollback.db` (0040) |
 | R-58 | §13 `library.media-drafts.service` (the rules), `library.media-drafts.repository` (the table on the mock and on Postgres), `library.media-drafts.api` (the routes, session only), `library.audio.mcp` and `library.image.mcp` (the tools' writes are drafts); `rollback.db` (0042) |
 | R-57 | §13 `library.match.service` (the match by library key), §18 `apps.language-version.service` (the rules), `apps.language-version.api` (the route), `apps.write.mcp` (the tool `app_contents_copy_to_language`) |
@@ -1343,6 +1343,8 @@ without manifests: three); §34's `rollback.db` (an untouched 0039 rolls back wi
 Production needs it); §47's `audit-log.states.api` (four: a promote, a move back and a refused promote recorded,
 and a Publish of a promoted language manifest recorded once, as the Publish). 52 scenarios added; 42 rewritten (§29's two developer-spec scenarios read the contract's version
 1.3; §34's `rollback.db` (36) and `scripts.db` (4) read the new head, 0039); none removed.
+Refused tokens (Git Issue #172): `game-manifests.states.service` adds three (one an outline of two: told as refused on
+promote and on move back; an unknown manifest not told; one that cannot be read leaves a warning); none removed.
 
 Checks: the repository contract on the mock and on Postgres (one language manifest per language, list order, locked
 writes, deletes by language, a game listed twice refused on insert and write); the view (pinned and newest versions, newer available, a pinned version gone, the
@@ -1395,7 +1397,9 @@ rollback of 0038 need the flag). The promote and move back wiring (Git Issue #12
 promote (who, the language, the manifest and its version), a move back (`demote`) and a promote refused by the
 cross-check (`refused`, `CROSS_CHECK_FAILED`) each leave one entry, and a Publish of a promoted language manifest
 leaves one publish and one promote entry, nothing for its move to Production (the scenarios read one kind at a time,
-as the Background's manifest writes are `change` entries). Tests added by #63: the scenarios of the four files here, one in `revisions.service.feature` (§24) and one in `rollback.db.feature` (§34); none removed.
+as the Background's manifest writes are `change` entries). A bearer token refused on promote and on move back (Git Issue
+#172) leaves one `refused` entry each (the token's owner, the manifest, no token text; written in the background, so the
+scenario reads the log until they are there), and gets its 403 at once while the audit store never answers. Tests added by #63: the scenarios of the four files here, one in `revisions.service.feature` (§24) and one in `rollback.db.feature` (§34); none removed.
 
 Change entries (Git Issue #118, `specs/118-audit-log-every-change`): the repository reads a `change` entry back whole
 and filters by record; the service stores a change with the same tries and error-log fallback, lists entries with

@@ -1,0 +1,1 @@
+- George Dzavashvili — A token's refused promote and move back (Git Issue #172): section 47's `audit-log.states.api` gains two scenarios and section 46's `game-manifests.states.service` three, none removed; R-54's coverage row names them.
