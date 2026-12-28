@@ -61,7 +61,7 @@ then implements. One commit per task, fast mode.
 - [X] T023 M1 A game reviewer sees what is live: the live revision's stored file for the language, not today's manifest.
   Scenarios: `review.service.feature`, `review.api.feature` (an edit after Publish, a QA-only manifest, a rollback, no
   live revision, a language retired since).
-- [ ] T024 M2 This branch merges before Git Issue #39: the migration is `0044_user-review-languages`, generated again, and
+- [X] T024 M2 This branch merges before Git Issue #39: the migration is `0044_user-review-languages`, generated again, and
   `checkMigrations` refuses a migration whose number is not its journal `idx`. Scenario: `migrations.service.feature`.
 - [ ] T025 L1 The users repository locks each review language in the write's transaction, and refuses one that is gone.
   Scenarios: `language-references.repository.feature` (mock and Postgres).

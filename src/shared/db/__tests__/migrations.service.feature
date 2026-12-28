@@ -42,6 +42,12 @@ Feature: Every migration has a down (spec 016)
       | previous snapshot | s0      | 0002_c: its snapshot does not follow 0001_b's: generate it again                                        |
       | snapshot          | missing | 0002_c: no snapshot (drizzle/meta/0002_snapshot.json)                                                   |
 
+  Scenario: A migration whose number is not its place in the journal is a problem (Git Issue #61)
+    Given a migrations folder with the migrations "0000_a, 0001_b, 0003_c"
+    And every migration of that folder has a down
+    When that folder is checked
+    Then the problems should be "0003_c: its number is not its journal idx 2: generate it again"
+
   Scenario Outline: A down that breaks the rules is a problem
     Given a migrations folder with the migrations "0000_a"
     And the down of "0000_a" is "<down>"

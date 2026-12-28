@@ -1,4 +1,4 @@
--- Down of 0045_user-review-languages (Git Issue #61): the languages an outside reviewer covers. The column is null for
+-- Down of 0044_user-review-languages (Git Issue #61): the languages an outside reviewer covers. The column is null for
 -- staff and never null for a reviewer (an empty list when none was given), so the guard asks for --allow-data-loss as
 -- long as any reviewer is stored, removed ones included. An image from before the reviewer roles
 -- treats a stored reviewer as an editor, who can create an edit token and change content. A rollback starts that image

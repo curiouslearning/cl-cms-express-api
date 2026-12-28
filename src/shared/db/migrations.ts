@@ -317,6 +317,7 @@ function orderProblems(folder: string, entries: readonly JournalEntry[]): string
   let previous: { tag: string; when: number; snapshotId: string | undefined } | undefined;
   entries.forEach(({ idx, tag, when }, position) => {
     if (idx !== position) problems.push(`${tag}: journal idx ${String(idx)}, expected ${String(position)}`);
+    else if (Number(tag.split('_')[0]) !== idx) problems.push(`${tag}: its number is not its journal idx ${String(idx)}: generate it again`);
     if (previous !== undefined && when <= previous.when) {
       problems.push(`${tag}: its "when" is not later than ${previous.tag}'s, so a database at ${previous.tag} would skip it: generate it again`);
     }
