@@ -21,4 +21,4 @@ then implements. One commit per task (constitution VIII), fast mode.
 
 - [X] T004 DEVSPEC: 40.1, 40.2; fragment `171-devspec.md`.
 - [X] T005 PRD: R-54 and its traceability row; fragment `171-prd.md`.
-- [ ] T006 TESTSPEC: section 47; fragment `171-testspec.md`.
+- [X] T006 TESTSPEC: section 47; fragment `171-testspec.md`.

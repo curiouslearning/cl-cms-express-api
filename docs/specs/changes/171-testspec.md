@@ -1,0 +1,1 @@
+- George Dzavashvili — Audit log screen (Git Issue #171): section 47 describes the scenarios of the person and kind-of-record filters and the check that every recorded write has exactly one kind of record.
