@@ -1,5 +1,5 @@
 Feature: Syllable audio and usages (spec 019, contract §4)
-  A syllable has at most one audio file, stored at `syllables/<id>/audio.<ext>` and replaced in place. The stored
+  A syllable has at most one audio file, and every one it had stays in the store (Git Issue #39). The stored
   fingerprint is written with the key (from the object store's checksum, never from reading the file), and the library
   list shows the audio at once.
 
@@ -17,7 +17,7 @@ Feature: Syllable audio and usages (spec 019, contract §4)
     And the response field "hasAudio" should equal true
     And the stored fingerprint of the syllable "{{ba}}" should be set
     And the stored size of the syllable "{{ba}}" should be 1000
-    And the object store should hold "syllables/{{ba}}/audio.mp3"
+    And the object store should hold 1 "mp3" file under "syllables/{{ba}}/audio/"
     When I GET "/api/library/assets?language=en&type=syllable&audio=linked"
     Then the response field "total" should equal 1
     And the response field "items.0.audioUrl" should equal "/api/syllables/{{ba}}/audio"
@@ -32,14 +32,14 @@ Feature: Syllable audio and usages (spec 019, contract §4)
     And the response header "Content-Type" should be "audio/ogg"
     And the response header "Cache-Control" should be "private, no-cache"
 
-  Scenario: Replacing the audio keeps the key; a file of another type replaces the old object
+  Scenario: Replacing the audio keeps the files it had, whatever their type (Git Issue #39)
     When I PUT a "audio/mpeg" file of 1000 bytes to "/api/syllables/{{ba}}/audio"
     And I remember the stored fingerprint of the syllable "{{ba}}" as "first"
     And I PUT a "audio/mpeg" file of 2000 bytes to "/api/syllables/{{ba}}/audio"
     Then the stored fingerprint of the syllable "{{ba}}" should not equal the remembered "first"
     When I PUT a "audio/wav" file of 500 bytes to "/api/syllables/{{ba}}/audio"
-    Then the object store should hold "syllables/{{ba}}/audio.wav"
-    And the object store should not hold "syllables/{{ba}}/audio.mp3"
+    Then the object store should hold 1 "wav" file under "syllables/{{ba}}/audio/"
+    And the object store should hold 2 "mp3" files under "syllables/{{ba}}/audio/"
 
   Scenario: Removing the audio is idempotent and clears the fingerprint
     When I PUT a "audio/mpeg" file of 1000 bytes to "/api/syllables/{{ba}}/audio"
@@ -47,7 +47,7 @@ Feature: Syllable audio and usages (spec 019, contract §4)
     Then the response status should be 204
     And the stored fingerprint of the syllable "{{ba}}" should be none
     And the stored size of the syllable "{{ba}}" should be none
-    And the object store should not hold "syllables/{{ba}}/audio.mp3"
+    And the object store should hold 1 "mp3" file under "syllables/{{ba}}/audio/"
     When I DELETE "/api/syllables/{{ba}}/audio"
     Then the response status should be 204
     When I GET the file "/api/syllables/{{ba}}/audio"
@@ -88,11 +88,11 @@ Feature: Syllable audio and usages (spec 019, contract §4)
     When I DELETE "/api/syllables/{{ba}}/audio"
     Then the response status should be 403
 
-  Scenario: Deleting the syllable removes its audio object
+  Scenario: Deleting the syllable keeps its recording in the store (Git Issue #39)
     When I PUT a "audio/mpeg" file of 1000 bytes to "/api/syllables/{{ba}}/audio"
     And I DELETE "/api/syllables/{{ba}}"
     Then the response status should be 204
-    And the object store should not hold "syllables/{{ba}}/audio.mp3"
+    And the object store should hold 1 "mp3" file under "syllables/{{ba}}/audio/"
 
   Scenario: A syllable's usages are empty until a game can reference syllables
     When I GET "/api/syllables/{{ba}}/usages"
@@ -105,7 +105,7 @@ Feature: Syllable audio and usages (spec 019, contract §4)
     When I PUT a "<declared>" file with "<actual>" content to "/api/syllables/{{ba}}/audio"
     Then the response status should be 415
     And the error code should be "UNSUPPORTED_MEDIA_TYPE"
-    And the object store should not hold "syllables/{{ba}}/audio.<ext>"
+    And the object store should hold 0 "<ext>" files under "syllables/{{ba}}/"
 
     Examples:
       | declared   | actual     | ext  |

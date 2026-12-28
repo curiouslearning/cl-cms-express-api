@@ -1,6 +1,7 @@
 import { fileFingerprint } from '@/shared/data/fingerprint';
 import { BatchError } from '@/shared/data/unit-of-work';
 import { fileFingerprintOf, type RegistryFacts } from './library.facts';
+import type { AudioVersionsService } from './library.audio-versions.service';
 import { isDraftWriter, type MediaDraft, type MediaDraftAssetType, type MediaDraftsService, type MediaDraftWriteTarget, type MediaWriter } from './library.media-drafts.service';
 import { BadRequestError, ForbiddenError, NotFoundError, UnsupportedMediaTypeError } from '@/shared/http/errors';
 import { acceptedTypes, checkAudioContent, mediaType, type MediaType } from '@/shared/http/media-types';
@@ -22,8 +23,11 @@ export interface TextAssetMediaDeps<R extends AudioRow, V> {
   store: TextAssetRepository<R & { languageCode: string; text: string }>;
   service: TextAssetService<V, never, never, R>;
   objects: ObjectStore;
-  /** Syllables and sentences: a token's recording is a media draft (Git Issue #83). UI text has none: its writes stay live. */
-  drafts?: { assetType: MediaDraftAssetType; service: () => MediaDraftsService } | undefined;
+  /**
+   * Syllables and sentences: a token's recording is a media draft (Git Issue #83), and every recording that was served is
+   * a numbered version whose file is never deleted (#39). UI text has neither: its writes stay live and in place.
+   */
+  managed?: { assetType: MediaDraftAssetType; drafts: () => MediaDraftsService; versions: () => AudioVersionsService } | undefined;
   now?: () => Date;
 }
 
@@ -32,15 +36,14 @@ export const SERVED_FILE_NEEDS_A_PERSON =
   'A token cannot remove a picture or recording the apps are served: a person signed in to the CMS removes it';
 
 /**
- * Uploads, downloads and removal of one kind's audio files, and the delete that removes the file too. `by` = who
- * writes: with drafts, a token's recording becomes a media draft (answered `{ draft }`) and a token never removes a
+ * Uploads, downloads and removal of one kind's audio, and the delete that does both. `by` = who writes: when managed, a token's recording becomes a media draft (answered `{ draft }`) and a token never removes a
  * served file (403).
  */
 export interface TextAssetMedia<V, R> {
-  putAudio: (id: string, file: UploadedFile, by?: MediaWriter) => Promise<V | { draft: MediaDraft }>;
+  putAudio: (id: string, file: UploadedFile, by: MediaWriter) => Promise<V | { draft: MediaDraft }>;
   audio: (id: string) => Promise<StoredObject>;
   deleteAudio: (id: string, by?: MediaWriter) => Promise<void>;
-  /** Deletes the asset (refused while referenced), then its audio object and its drafts. */
+  /** Deletes the asset (refused while referenced) and its drafts, and an unmanaged one's audio object. */
   deleteAsset: (id: string, by?: MediaWriter) => Promise<R>;
 }
 
@@ -50,11 +53,11 @@ export function createTextAssetMedia<R extends AudioRow, V>({
   store,
   service,
   objects,
-  drafts,
+  managed,
   now = () => new Date(),
 }: TextAssetMediaDeps<R, V>): TextAssetMedia<V, R> {
   const guardServed = (by: MediaWriter | undefined, key: string | null): void => {
-    if (drafts && by !== undefined && isDraftWriter(by) && key !== null) throw new ForbiddenError(SERVED_FILE_NEEDS_A_PERSON);
+    if (managed && by !== undefined && isDraftWriter(by) && key !== null) throw new ForbiddenError(SERVED_FILE_NEEDS_A_PERSON);
   };
   const accept = (file: UploadedFile): MediaType => {
     const type = mediaType('audio', file.mimeType);
@@ -82,8 +85,12 @@ export function createTextAssetMedia<R extends AudioRow, V>({
     putAudio: async (id, file, by) => {
       const type = accept(file);
       const row = await requireRow(id);
-      if (drafts && by !== undefined && isDraftWriter(by)) {
-        return { draft: await drafts.service().propose({ assetType: drafts.assetType, assetId: id, field: 'audio', soundId: null, languageCode: row.languageCode, dir: `${prefix}/${id}` }, file, by) };
+      if (managed && isDraftWriter(by)) {
+        return { draft: await managed.drafts().propose({ assetType: managed.assetType, assetId: id, field: 'audio', soundId: null, languageCode: row.languageCode, dir: `${prefix}/${id}` }, file, by) };
+      }
+      if (managed) {
+        await managed.versions().upload({ assetType: managed.assetType, assetId: id, soundId: null, languageCode: row.languageCode, dir: `${prefix}/${id}` }, file, type, by);
+        return service.get(id);
       }
       const key = `${prefix}/${id}/audio.${type.extension}`;
       const { size, checksum } = await objects.putFile(key, file.path, type.contentType);
@@ -110,15 +117,17 @@ export function createTextAssetMedia<R extends AudioRow, V>({
       const row = await requireRow(id);
       if (row.audioKey === null) return;
       guardServed(by, row.audioKey);
+      await managed?.versions().adopt(managed.assetType, id);
       await store.update(id, patch({ audioKey: null, audioType: null, audioFingerprint: null, audioBytes: null, updatedAt: now() }));
-      await discard([row.audioKey]);
+      if (!managed) await discard([row.audioKey]);
     },
 
     deleteAsset: async (id, by) => {
-      if (drafts && by !== undefined && isDraftWriter(by)) guardServed(by, (await requireRow(id)).audioKey);
+      if (managed && by !== undefined && isDraftWriter(by)) guardServed(by, (await requireRow(id)).audioKey);
+      await managed?.versions().adopt(managed.assetType, id);
       const row = await service.delete(id);
-      await discard([row.audioKey]);
-      await drafts?.service().forget(id);
+      if (managed) await managed.drafts().forget(id);
+      else await discard([row.audioKey]);
       return row;
     },
   };

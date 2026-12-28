@@ -118,9 +118,9 @@ export const uiTextAdapter = ({ library, upsert: batch }: Pick<LibraryToolDeps, 
       registryFacts: async (unit, ids) => (await batch.uiTexts.findMany(ids, unit)).map((row) => ({ id: row.id, languageCode: row.languageCode, ...uiTextFacts(row) })),
     },
     audio: {
-      set: async (_ctx, { id }, soundId, file) => {
+      set: async (ctx, { id }, soundId, file) => {
         if (soundId !== undefined) throw invalidField('soundId', 'Only a grapheme has sounds: do not give "soundId"');
-        await library.uiTextMedia.putAudio(id, file);
+        await library.uiTextMedia.putAudio(id, file, ctx.user);
       },
       remove: async (_ctx, { id }, soundId) => {
         if (soundId !== undefined) throw invalidField('soundId', 'Only a grapheme has sounds: do not give "soundId"');

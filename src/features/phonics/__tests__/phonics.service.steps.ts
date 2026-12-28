@@ -6,14 +6,17 @@ import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import type { PhonicsRepository } from '../phonics.repository';
 import type { UploadedFile } from '@/shared/http/multipart';
+import { createMockUnitOfWork } from '@/shared/data/unit-of-work';
 import { createMemoryObjectStore } from '@/shared/storage/object-store';
-import { createPhonicsMedia, graphemeImageKey, mediaType, soundAudioKey, wordAudioKey, type MediaKind } from '../phonics.media';
+import { createPhonicsDraftTargets, createPhonicsMedia, graphemeImageKey, mediaType, soundAudioKey, wordAudioKey, type MediaKind } from '../phonics.media';
 import { createMockPhonicsRepository } from '../phonics.repository.mock';
 import { projectReferences, type Projected, type ReferenceTarget } from '../phonics.projection';
 import { createPhonicsService, type PhonicsService } from '../phonics.service';
 
 const LANGUAGES = new Set(['en', 'fr']);
 const BASE = 'http://api.test';
+
+const EDITOR = { email: 'ed@example.org', credential: 'session' } as const;
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let repository: PhonicsRepository;
@@ -152,7 +155,21 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   };
 
   const media = () =>
-    createPhonicsMedia({ repository, objects: createMemoryObjectStore(), service, now: () => clock });
+    createPhonicsMedia({
+      repository,
+      objects: createMemoryObjectStore(),
+      service,
+      // The library's side is in library.audio-versions.service.feature; here the row is written as it writes it.
+      audioVersions: {
+        upload: ({ assetType, assetId, soundId, dir }, file, type) =>
+          createMockUnitOfWork().run(async (unit) => {
+            const stored = { key: `${dir}/audio/v1.${type.extension}`, contentType: type.contentType, fingerprint: 'fp', bytes: file.size };
+            await createPhonicsDraftTargets(repository, () => clock)[assetType].write(unit, assetId, 'audio', soundId, stored);
+          }),
+        adopt: () => Promise.resolve(),
+      },
+      now: () => clock,
+    });
 
   const graphemeId = async (text: string): Promise<string> => {
     const row = await repository.findGraphemeByText('en', text);
@@ -178,7 +195,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const sound = await service.addSound(id, { phonemeId: phoneme.id }, BASE);
     await service.updateSound(id, sound.id, { sortOrder: 4 }, BASE);
     const files = media();
-    await files.putSoundAudio(id, sound.id, upload('audio/mpeg'), BASE);
+    await files.putSoundAudio(id, sound.id, upload('audio/mpeg'), BASE, EDITOR);
     await files.deleteSoundAudio(id, sound.id);
     await files.deleteSound(id, sound.id);
   });
@@ -194,7 +211,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when(/^audio is uploaded for the first sound of the grapheme "(.*)" with the base "(.*)"$/, async (text: string, base: string) => {
-    result = await media().putSoundAudio(await graphemeId(text), await firstSound(text), upload('audio/mpeg'), base);
+    result = await media().putSoundAudio(await graphemeId(text), await firstSound(text), upload('audio/mpeg'), base, EDITOR);
   });
 
   when(/^I create the word "(.*)" from the first sounds of "(.*)" and "(.*)" with the base "(.*)"$/, async (text: string, a: string, b: string, base: string) => {
@@ -205,7 +222,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   when(/^audio is uploaded for the word "(.*)" with the base "(.*)"$/, async (text: string, base: string) => {
     const word = await repository.findWordByText('en', text);
     if (!word) throw new Error(`No word ${text}`);
-    result = await media().putWordAudio(word.id, upload('audio/mpeg'), base);
+    result = await media().putWordAudio(word.id, upload('audio/mpeg'), base, EDITOR);
   });
 
   then(/^the result field "(.*)" should equal (.+)$/, (path: string, json: string) => {

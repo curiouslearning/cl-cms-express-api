@@ -1020,6 +1020,12 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(await ctx.repositories.objects.exists(fill(key))).toBe(!not);
   });
 
+  /** A recording's file has a key of its own (Git Issue #39): how many of a type are under an asset's folder. */
+  then(/^the object store should hold (\d+) "([^"]*)" files? under "([^"]*)"$/, async (count: string, extension: string, prefix: string) => {
+    const keys = await ctx.repositories.objects.list(fill(prefix));
+    expect(keys.filter((key) => key.endsWith(`.${extension}`))).toHaveLength(Number(count));
+  });
+
   /** The stored file fingerprint (spec 019 R8) of a word's audio, a sound's audio or a grapheme's image, by id. */
   const storedFingerprint = async (kind: string, id: string): Promise<string | null | undefined> => {
     if (kind === 'word') return (await ctx.repositories.phonics.findWord(fill(id)))?.audioFingerprint;
@@ -1064,6 +1070,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^the stored object "([^"]*)" disappears$/, async (key: string) => {
     await ctx.repositories.objects.delete(fill(key));
+  });
+
+  when(/^the stored objects under "([^"]*)" disappear$/, async (prefix: string) => {
+    for (const key of await ctx.repositories.objects.list(fill(prefix))) await ctx.repositories.objects.delete(key);
   });
 
   then(/^the response field "([^"]*)" should (be|differ from) the remembered "([^"]*)"$/, (path: string, how: string, name: string) => {

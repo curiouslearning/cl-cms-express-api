@@ -139,7 +139,7 @@ export interface PhonicsToolPort {
 
 /** The audio uploads of a text asset kind, and the delete that removes the file too. */
 export interface AudioMedia {
-  putAudio: (id: string, file: UploadedFile, by?: MediaWriter) => Promise<unknown>;
+  putAudio: (id: string, file: UploadedFile, by: MediaWriter) => Promise<unknown>;
   deleteAudio: (id: string, by?: MediaWriter) => Promise<void>;
   deleteAsset: (id: string, by?: MediaWriter) => Promise<unknown>;
 }

@@ -6,6 +6,7 @@ import { createMockPhonicsRepository, phonicsModule } from '@/features/phonics';
 import { featurePath } from '@test/support/test-app';
 import { libraryModule, type LibraryModule } from '../index';
 import { createMockRegistry } from '../library.registry';
+import { createMockAudioVersionsRepository } from '../library.audio-versions.repository.mock';
 import { createMockMediaDraftsRepository } from '../library.media-drafts.repository.mock';
 
 const noTarget = { servedKey: () => Promise.resolve(undefined), servedAudio: () => Promise.resolve([]), write: () => Promise.reject(new Error('no asset')) };
@@ -28,6 +29,7 @@ const steps: StepDefinitions = ({ when, then }) => {
       registryWriter: registry.writer as unknown as AssetRegistryWriter<UnitHandle>,
       listLanguages: () => Promise.resolve([]),
       mediaDrafts: createMockMediaDraftsRepository(),
+      audioVersions: createMockAudioVersionsRepository(),
       draftTargets: createPhonicsDraftTargets(),
     });
   });
@@ -37,6 +39,7 @@ const steps: StepDefinitions = ({ when, then }) => {
       languageExists: () => Promise.resolve(true),
       objects: createMemoryObjectStore(),
       references: { usages: () => Promise.resolve([]) },
+      audioVersions: { upload: () => Promise.resolve(), adopt: () => Promise.resolve() },
     });
   });
 

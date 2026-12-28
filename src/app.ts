@@ -438,6 +438,11 @@ export function buildCms({
       propose: (target, file, by) => library.services.mediaDrafts.propose(target, file, by),
       forget: (assetId, soundId) => library.services.mediaDrafts.forget(assetId, soundId),
     },
+    // Git Issue #39: a person's recording is the next version; a removed one keeps its versions.
+    audioVersions: {
+      upload: (slot, file, type, by) => library.services.audioVersions.upload(slot, file, type, by),
+      adopt: (assetType, assetId, soundId) => library.services.audioVersions.adopt(assetType, assetId, soundId),
+    },
   });
   const library = libraryModule({
     repository: repos.library,
@@ -455,6 +460,7 @@ export function buildCms({
     registryWriter: repos.registryWriter,
     listLanguages: async () => (await repos.languages.findAll()).map(({ code, displayName, status }) => ({ code, displayName, status })),
     mediaDrafts: repos.mediaDrafts,
+    audioVersions: repos.audioVersions,
     draftTargets: phonics.draftTargets,
   });
   mcp.register(
