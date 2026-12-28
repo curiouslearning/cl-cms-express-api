@@ -218,7 +218,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
   });
   return {
     services: { read, snapshots, syllables, sentences, syllableMedia, sentenceMedia, uiTexts, uiTextMedia, mediaDrafts, audioVersions },
-    library: createLibraryRouter(read, snapshots, mediaDrafts),
+    library: createLibraryRouter(read, snapshots, mediaDrafts, audioVersions),
     syllables: createTextAssetRouter({
       service: syllables,
       createSchema: createSyllableSchema,

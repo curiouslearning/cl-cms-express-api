@@ -2,13 +2,14 @@ import { Router } from 'express';
 import { currentUser, EDITOR_ROLES, hasRole, requireRole, requireSession } from '@/shared/auth/auth';
 import { sendFile } from '@/shared/http/media-types';
 import { addStoredRecords } from '@/shared/http/stored';
+import type { AudioVersionsService } from './library.audio-versions.service';
 import type { MediaDraftsService } from './library.media-drafts.service';
 import type { LibraryReadService } from './library.read.service';
 import type { SnapshotsService } from './library.snapshots.service';
-import { createSnapshotSchema, draftParamsSchema, idParamsSchema, listQuerySchema, snapshotListQuerySchema, summaryQuerySchema } from './library.validation';
+import { createSnapshotSchema, draftParamsSchema, idParamsSchema, listQuerySchema, snapshotListQuerySchema, summaryQuerySchema, versionParamsSchema } from './library.validation';
 
 /** Mounted at /api/library: the unified read API (spec 019). Reads need a signed-in user, nothing more. */
-export function createLibraryRouter(read: LibraryReadService, snapshots: SnapshotsService, mediaDrafts: MediaDraftsService): Router {
+export function createLibraryRouter(read: LibraryReadService, snapshots: SnapshotsService, mediaDrafts: MediaDraftsService, audioVersions: AudioVersionsService): Router {
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
   // Git Issue #83: accepting or discarding a token's picture or recording is a person's act (as #120's drafts), so a
@@ -43,6 +44,15 @@ export function createLibraryRouter(read: LibraryReadService, snapshots: Snapsho
 
   router.get('/assets/:id/usages', async (req, res) => {
     res.json(await read.usages(idParamsSchema.parse(req.params).id));
+  });
+
+  // Git Issue #39: every recording the asset ever served; who uploaded each is for editors, as a snapshot's author is.
+  router.get('/assets/:id/audio-versions', async (req, res) => {
+    res.json(await audioVersions.list(idParamsSchema.parse(req.params).id, hasRole(currentUser(req), EDITOR_ROLES)));
+  });
+
+  router.get('/audio-versions/:versionId/file', async (req, res) => {
+    sendFile(res, await audioVersions.file(versionParamsSchema.parse(req.params).versionId));
   });
 
   router.get('/assets/:id', async (req, res) => {

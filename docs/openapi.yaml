@@ -3154,6 +3154,54 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/assets/{id}/audio-versions:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: listLibraryAudioVersions
+      summary: "#39: every recording an asset has served, newest first"
+      description: >-
+        The numbered recordings of a word, syllable or sentence, or of each sound of a grapheme (by sound, then newest
+        first); empty for an asset with none or of another type. Replacing or removing a recording, or deleting the asset,
+        keeps its versions, so a deleted asset's id answers them too, none `current`. 404 for an id the library never had.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The versions.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AudioVersion' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/audio-versions/{versionId}/file:
+    parameters:
+      - name: versionId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [library]
+      operationId: getLibraryAudioVersionFile
+      summary: "#39: an audio version's file (never public)"
+      description: >-
+        The bytes of one recording, served now or before, with its type. 404 for an unknown version, and when its file is
+        gone from the store or was written over by a release from before versions.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The file, with its stored content type.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoCache' }
+          content:
+            audio/mpeg: { schema: { type: string, format: binary } }
+            audio/wav: { schema: { type: string, format: binary } }
+            audio/ogg: { schema: { type: string, format: binary } }
+            audio/webm: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/library/snapshots:
     get:
       tags: [library]
@@ -6831,6 +6879,23 @@ components:
         reviewedBy: { type: [string, 'null'] }
         reviewedAt: { type: [string, 'null'], format: date-time }
         fileUrl: { type: string, description: 'The signed-in route of the file (`/api/library/media-drafts/{id}/file`); never public.' }
+    AudioVersion:
+      type: object
+      description: 'Git Issue #39: one recording that was served. Its file is never overwritten or deleted.'
+      required: [id, assetId, assetType, soundId, version, current, contentType, bytes, note, uploadedAt, uploadedBy, fileUrl]
+      properties:
+        id: { type: string, format: uuid }
+        assetId: { type: string, format: uuid }
+        assetType: { type: string, enum: [grapheme, word, syllable, sentence] }
+        soundId: { type: [string, 'null'], format: uuid, description: "The grapheme's sound the recording is of; null otherwise." }
+        version: { type: integer, minimum: 1, description: 'Per word, syllable or sentence, or per sound of a grapheme; never reused.' }
+        current: { type: boolean, description: Whether the asset serves this recording now. }
+        contentType: { type: string }
+        bytes: { type: [integer, 'null'], description: Null for a file stored before sizes were kept. }
+        note: { type: [string, 'null'], description: What the uploader wrote about it. }
+        uploadedAt: { type: [string, 'null'], format: date-time, description: Null for a recording from before versions. }
+        uploadedBy: { type: [string, 'null'], description: "The uploader's email (for a token's recording, its owner's); null when unknown, and for a caller who is not an editor." }
+        fileUrl: { type: string, description: 'The signed-in route of the file (`/api/library/audio-versions/{id}/file`); never public.' }
     LibraryCounts:
       type: object
       required: [total, missingAudio]
