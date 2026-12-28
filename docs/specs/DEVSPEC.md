@@ -132,6 +132,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `TRUST_PROXY` | Express `trust proxy` hop count | `0` (the image sets `1`) |
 | `AUTH_PROVIDER` | `mock` or `firebase` | `mock` |
 | `ALLOW_MOCK_AUTH` | Required (`true`) to run `mock` auth with `NODE_ENV=production` | `false` |
+| `REVIEWERS_ENABLED` | Whether an admin may give anyone a reviewer role (Git Issue #61, sections 6.4 and 10.2) | `false` |
 | `CMS_DEPLOYMENT` | Deployment name, `^[a-z][a-z0-9-]{0,31}$`, never `none`, never trimmed. Marks the database; `test` adds the test admins | unset |
 | `LOG_LEVEL` | `debug`, `info`, `warn`, `error` or `silent` | `info` |
 | `RATE_LIMIT_ENABLED` | Per-IP limits on or off | `true` |
@@ -369,15 +370,19 @@ One path stays **open**, left for the removal of the old publishing flow (Git Is
 | `asset-reviewer`, `game-reviewer` | -1 | Outside reviewers (Git Issue #61): their reads under `/api/review` (section 41) and nothing else |
 
 `STAFF_ROLES` and `REVIEWER_ROLES` (`src/shared/auth/auth.ts`) make up `ROLES`. No token of a reviewer works: `principalOf`
-answers nobody for one (REST, MCP and the connector share it; a token from an earlier staff role works again if they
-return to staff before it ends), `POST /api/mcp-tokens` is closed to them, and MCP's `mayCall` refuses every tool to a
+answers nobody for one (REST, MCP and the connector share it; a token from an earlier staff role is
+deleted when they become a reviewer, and before they are staff again, section 10.2), `POST /api/mcp-tokens` is closed to them, and MCP's `mayCall` refuses every tool to a
 reviewer owner as a second lock.
 
 **Where reviewers are let in.** One place: an admin adds the person with a reviewer role, `POST /api/users` or a role
-change with `PATCH` (section 10). There is no environment flag, and no fixture, seed or start-up step adds one, so on
-every environment no reviewer can sign in until an admin does that. Do not add one before the product owner says so
-(after cutover, decided 28 Dec 2026). To close it again, remove the reviewers, which is
-also needed before going back to an image from before these roles (section 33).
+change with `PATCH` (section 10), and only where `REVIEWERS_ENABLED` is on. It is off by default, so on every environment
+nobody can be given a reviewer role until it is switched on there; no fixture, seed or start-up step adds one. Switching
+it off again gives nobody anything more, but keeps the reads of reviewers already stored: remove them to close it.
+
+Switch it on only when the product owner says so (after cutover, decided 28 Dec 2026) **and** the previous release
+already contains Git Issue #61. An image from before these roles treats a stored reviewer as an editor (a role it cannot
+rank counts as `user`): they could create an `edit` token and change content. A rollback starts that image before it
+rolls the schema back, so the down migration's guard does not protect (section 33).
 
 A bearer token acts as `lowerRole(owner's current role, cap)`, where an `edit` token is capped at `user` and an
 `upload` token at `contributor` (`TOKEN_ROLE` in `src/features/mcp-tokens/mcp-tokens.principal.ts`). An `upload` token
@@ -653,7 +658,8 @@ Folder `src/features/session`. Mounts `/api/me` and `/api/session` (public).
 
 - `Session` = `{ authenticated, provider, user | null, firebase? }`. `firebase` (the web config) is present only when
   the provider is `firebase`. `user` has `email`, `role`, `name`, `picture` (from the stored profile; null for bearer
-  and mock callers) and `permissions { canUpload: true, canEdit: role is editor, canManageUsers: role is admin }`.
+  and mock callers) and `permissions { canUpload: true, canEdit: role is editor, canManageUsers: role is admin,
+  canAddReviewers: role is admin and `REVIEWERS_ENABLED` is on }`.
   A bearer caller sees its capped role.
 - Mock body: exactly one of `{ email }` or `{ role }` (strict). By role, the alphabetically first active user with
   that role is used.
@@ -694,8 +700,8 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
 |---|---|---|---|
 | GET | `/?status=active\|deactivated\|all` | 200 `User[]` by email; `active` (the default) lists the allowlist, `deactivated` the removed users, `all` both | 400 `VALIDATION_ERROR` any other `status`; 401, 403 |
 | GET | `/:email` | 200 `User` | 404 unknown or deactivated |
-| POST | `/` | 201, `Location: /api/users/<encoded email>` | 400 `BAD_REQUEST` unknown manifest, or review languages (10.2); 409 already allowlisted |
-| PATCH | `/:email` | 200 `User` | 400 `BAD_REQUEST` "You cannot change your own admin role"; 400 unknown manifest, or review languages (10.2); 404 |
+| POST | `/` | 201, `Location: /api/users/<encoded email>` | 400 `BAD_REQUEST` unknown manifest, or review languages (10.2); 400 a reviewer role that is switched off (10.2); 409 already allowlisted |
+| PATCH | `/:email` | 200 `User` | 400 `BAD_REQUEST` "You cannot change your own admin role"; 400 unknown manifest, or review languages (10.2); 400 a reviewer role that is switched off (10.2); 404; 409 the role was changed at the same moment |
 | DELETE | `/:email` | 204 | 400 `BAD_REQUEST` "You cannot remove yourself from the allowlist"; 404 |
 
 ### 10.2 Rules
@@ -713,6 +719,15 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
   create means none, omitted on change keeps them, and a change to a staff role clears them. 400 `BAD_REQUEST` for a
   staff role with any ("Only a reviewer has review languages") or a language the CMS does not have. Answered `[]` for
   staff.
+- While `REVIEWERS_ENABLED` is off (the default), 400 "Reviewer accounts are not switched on in this environment" for a
+  reviewer role (create, re-add, change) and for giving a stored reviewer languages. Emptying their list, changing them
+  to staff and removing them stay possible. An admin's `/api/me` says which it is (`canAddReviewers`, section 9.2).
+- A change of role or languages is written only while the role is still the one it was decided on
+  (`UsersRepository.update`'s `expectedRole`), else 409 `CONFLICT`. Languages are kept only from reviewer to reviewer.
+- `deleteTokens(email)` deletes the user's MCP tokens, connector grants included, when they become a reviewer (after the
+  change; a failure is logged) and when they stop being one (before it; a failure stops the change).
+- Deleting a language takes its code out of every `review_languages`, in the delete's transaction
+  (`removeReviewLanguage`, `src/shared/data/repositories.ts`), so a new language with that code is nobody's.
 - `addedBy` is the acting admin's email; `createdAt` is now.
 - Remove = deactivate (`deactivatedAt`, `deactivatedBy` = the admin's id), then `onRemoved(email)` deletes all the
   user's MCP tokens and sessions. A cleanup failure, on remove or when a removed user is added back, is logged as a
@@ -722,7 +737,7 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
   `createdAt`). Old tokens and sessions stay refused because they predate the new entry.
 - Admins cannot demote or remove themselves. There is no other last-admin protection.
 - Ports: `repository`, `manifestExists(id)`, `languageExists(code)`, `defaultAutoAddManifest()`, `onRemoved(email)`,
-  `onCleanupFailed(email, error)`.
+  `deleteTokens(email)`, `onCleanupFailed(email, error)`; the setting `reviewersEnabled`.
 - `UserDirectory` is the single allowlist view for every credential: `findAllowlisted` (active only),
   `listAllowlisted`, `usersById` (includes inactive users, flagged).
 
@@ -2764,7 +2779,7 @@ Folder `src/features/review` (Git Issue #61, `specs/061-reviewer-roles`). Mount 
 |---|---|---|---|---|
 | GET | `/languages` | both | 200 `[{ code, displayName }]`, the reviewer's languages | 401, 403 |
 | GET | `/assets?language=&type=&limit=&offset=` | `asset-reviewer` | 200 `{ items, total, limit, offset }` by text; `type` is `grapheme`, `word`, `syllable` or `sentence`; `limit` 1 to 200 (default 50) | 400, 401, 403 |
-| GET | `/games?language=` | `game-reviewer` | 200 `[{ appKey, title, packs: [{ kind, version }] }]`, the games switched on, in list order | 400, 401, 403 |
+| GET | `/games?language=` | `game-reviewer` | 200 `[{ appKey, title, packs: [{ kind, version }] }]`, the published games, in list order | 400, 401, 403 |
 
 - A reviewer's languages are `users.review_languages`, read at every request. Any other language is 403 "You do not
   review this language", whether or not the CMS has it.
@@ -2772,6 +2787,9 @@ Folder `src/features/review` (Git Issue #61, `specs/061-reviewer-roles`). Mount 
   or sentence, one per sound for a letter. It is built from the public projections games get, so its addresses are the
   public ones, and it never carries which games use the asset, staff emails or drafts. An item deleted between the list
   and its projection is left out.
+- A game is listed when the public address serves it (product owner, 28 Dec 2026): the language is `active`, its language
+  manifest exists and is not in `development`, and the game is `visible` (section 21: switched on and without a problem,
+  so one that pins a part that no longer exists is left out). Otherwise the list is empty or shorter, never an error.
 - Not built: phonemes and UI text, starting a game (creating a preview is a write, closed to reviewers; a preview's
   address sent by a staff member needs no sign-in), review states (Git Issue #40), assignments and checklists (#62).
 - Ports (wired in `src/app.ts`): `languagesOf`, `languages`, `assetPage` (the library's list), `project`
