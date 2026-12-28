@@ -290,7 +290,10 @@ checks it stays in step with `env.ts` and `.env.example`.
 The contract test (`src/shared/http/__tests__/contract.feature`) fails when this table, each route's security and its
 `x-roles` differ from `docs/openapi.yaml`, when the `Error` schema's code list and the codes the API sends differ
 (section 7.2), and when a key of the document is not an OpenAPI or JSON Schema keyword: in a one-line
-`{ description: One, two }` YAML ends the text at the comma and reads the rest as a key, so such a text is quoted.
+`{ description: One, two }` YAML ends the text at the comma and reads the rest as a key, so such a text is quoted. It
+fails too when a key outside example data has no value (what is left when the rest is itself a keyword), and when a
+description or summary is cut at an unquoted ` #`, which starts a comment, or leaves a bracket or backtick open (Git
+Issue #171).
 
 ### 6.3 Access levels and credentials
 
