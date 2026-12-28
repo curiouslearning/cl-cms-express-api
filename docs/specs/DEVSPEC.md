@@ -1078,7 +1078,9 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
     pictures have no versions, and a `note` that is not blank on a UI text's recording is a 400. No route makes an old version current again: download it and upload it.
   - **A language with recordings cannot be deleted** (12): recordings outlive their item, so `countRecordings` counts the
     language's versions and sound sets. Recording a version locks the language row `FOR SHARE`, as every write that adds
-    a row to a language does, so a delete and an upload at once never leave a recording without its language.
+    a row to a language does, so a delete and an upload at once never leave a recording without its language. The delete counts the recordings before it
+    takes the language from reviewers (Git Issue #61), so a refused one changes no reviewer; the order of locks is the
+    language row, then the allowlist.
 - **Bulk import** (`library_upsert_assets`, MCP only, R-15): see section 28.5. One type per call, 1 to 500 items. A dry
   run (default) returns `{ created, changed, unchanged, conflicts, planHash }` and takes no locks. Apply needs
   `dryRun: false` and `expectedPlanHash`; it waits for the process gate (`MCP_UPSERT_CONCURRENCY` slots, FIFO, 15 s,

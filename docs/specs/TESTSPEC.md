@@ -371,8 +371,8 @@ Audio versions (Git Issue #39): `library.audio-versions.service.feature` holds t
 `library.audio-versions.api.feature` the wiring of each kind, the routes and the note. `library.repository.feature` shows
 that what a letter's audio fingerprint is made of is kept with it, and `library.snapshots.service.feature` that a
 snapshot first keeps it for the letters that have none. A language with recordings cannot be deleted: the rule is in
-`languages.service.feature`, the answer in `languages.api.feature`, and the table's part, with deletes and recordings
-racing, in `language-references.repository.feature` (sections 11 and 34). `phonics.seed-ftm.service.feature` expects each
+`languages.service.feature`, the answer in `languages.api.feature`, and the table's part, with deletes, recordings
+and new reviewers racing, in `language-references.repository.feature` (sections 11 and 34). `phonics.seed-ftm.service.feature` expects each
 seeded recording in a file of its own. The audio scenarios of `phonics.api`,
 `library.syllables.audio.api` and `library.sentences.audio.api` that expected a replaced, removed or deleted recording to
 leave the store now expect it to stay.

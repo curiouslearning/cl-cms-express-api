@@ -57,4 +57,4 @@ implements. One commit per task (constitution VIII), fast mode.
 
 - [X] T029 A language kept for its recordings stays with its reviewers; a delete, an upload and a reviewer write at once all
   finish (one lock order: language row, then allowlist).
-- [ ] T030 `spec.md` ("Merging up" done as `0045_audio-versions`), DEVSPEC 12 and TESTSPEC for T029.
+- [X] T030 `spec.md` ("Merging up" done as `0045_audio-versions`), DEVSPEC 12 and TESTSPEC for T029.

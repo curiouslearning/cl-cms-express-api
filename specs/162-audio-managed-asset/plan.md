@@ -22,7 +22,7 @@ TypeScript 5 (strict), Node 22, Express 5, Zod 4, Drizzle on PostgreSQL 16, Jest
 - V: one expand-only migration (two tables, one nullable column) with its guarded down. Pass.
 - VII: no abstraction beyond the port the feature boundary needs. Pass.
 
-## Data (migration `0044_audio-versions`)
+## Data (migration `0045_audio-versions`)
 
 - `library_audio_versions`: `id`, `asset_id`, `asset_type`, `sound_id?`, `slot` (the drafts' `<asset>:audio[:<sound>]`),
   `language_code`, `version`, `object_key`, `content_type`, `fingerprint`, `bytes?`, `note?`, `uploaded_at?`,
