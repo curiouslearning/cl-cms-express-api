@@ -144,8 +144,8 @@ export function createUsersService({
    * deletes the tokens and sessions left from before (tidying: anything older than the new entry is refused anyway,
    * research R6), so a losing request never signs out the user the winner brought back.
    */
-  const reactivate = async (email: string, entry: Reactivation): Promise<UserRecord | undefined> => {
-    const row = assertLanguagesStayed(await repository.reactivate(email, entry));
+  const reactivate = async (email: string, entry: Reactivation, by: Actor): Promise<UserRecord | undefined> => {
+    const row = assertLanguagesStayed(assertAdminsStayed(await repository.reactivate(email, entry, by.id)));
     // Only tidying: a 500 here would hide that the user is back, and turn the admin's retry into a 409.
     if (row) await tidy(email);
     return row;
@@ -163,9 +163,8 @@ export function createUsersService({
       await assertManifest(autoAddManifest);
       const reviewLanguages = await reviewLanguagesFor(input.role, input.reviewLanguages);
       const entry = { role: input.role, note: input.note, autoAddManifest, reviewLanguages, addedBy: by.email, createdAt: now() };
-      const row =
-        assertLanguagesStayed(await repository.insert({ ...entry, id: generateId(), email: input.email, deactivatedAt: null, deactivatedBy: null })) ??
-        (await reactivate(input.email, entry));
+      const added = await repository.insert({ ...entry, id: generateId(), email: input.email, deactivatedAt: null, deactivatedBy: null }, by.id);
+      const row = assertLanguagesStayed(assertAdminsStayed(added)) ?? (await reactivate(input.email, entry, by));
       if (!row) throw new ConflictError(`${input.email} is already allowlisted`);
       return toUser(row);
     },

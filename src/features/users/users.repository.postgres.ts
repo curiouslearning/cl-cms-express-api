@@ -65,7 +65,11 @@ export function createPostgresUsersRepository(
     findByIds: async (ids) =>
       ids.length === 0 ? [] : (await db.select().from(usersTable).where(inArray(usersTable.id, [...new Set(ids)]))).sort(byEmail),
 
-    insert: (row) => withLanguages(row, async (tx) => (await tx.insert(usersTable).values(row).onConflictDoNothing().returning())[0]),
+    insert: (row, by) =>
+      withLanguages(row, async (tx) => {
+        if (!(await mayWrite(tx, by, undefined))) return NO_ADMIN;
+        return (await tx.insert(usersTable).values(row).onConflictDoNothing().returning())[0];
+      }),
 
     update: async (email, patch, expectedRole, by) => {
       if (Object.keys(patch).length > 0) {
@@ -87,18 +91,16 @@ export function createPostgresUsersRepository(
         return (await tx.update(usersTable).set({ deactivatedAt: at, deactivatedBy: by }).where(activeRow(email)).returning())[0];
       }),
 
-    reactivate: (email, entry) =>
-      withLanguages(
-        entry,
-        async (tx) =>
-          (
-            await tx
-              .update(usersTable)
-              .set({ ...entry, deactivatedAt: null, deactivatedBy: null })
-              .where(and(eq(usersTable.email, email.toLowerCase()), isNotNull(usersTable.deactivatedAt)))
-              .returning()
-          )[0],
-      ),
+    reactivate: (email, entry, by) =>
+      withLanguages(entry, async (tx) => {
+        if (!(await mayWrite(tx, by, undefined))) return NO_ADMIN;
+        const rows = await tx
+          .update(usersTable)
+          .set({ ...entry, deactivatedAt: null, deactivatedBy: null })
+          .where(and(eq(usersTable.email, email.toLowerCase()), isNotNull(usersTable.deactivatedAt)))
+          .returning();
+        return rows[0];
+      }),
 
     removeReviewLanguage: (code) => db.transaction((tx) => removeReviewLanguage(tx, code)),
 

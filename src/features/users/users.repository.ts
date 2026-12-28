@@ -55,8 +55,8 @@ export interface UsersRepository {
   findByEmail: (email: string) => Promise<UserRecord | undefined>;
   /** The users with these ids, active or not, by email; unknown ids are left out. */
   findByIds: (ids: readonly string[]) => Promise<UserRecord[]>;
-  /** Returns undefined when the email or the id is already taken. */
-  insert: (row: UserRecord) => Promise<UserRecord | typeof NO_LANGUAGE | undefined>;
+  /** Returns undefined when the email or the id is already taken. `by` is the id of the admin adding them; none at start-up. */
+  insert: (row: UserRecord, by?: string) => Promise<UserRecord | typeof NO_LANGUAGE | typeof NO_ADMIN | undefined>;
   /**
    * An empty patch returns the user unchanged; undefined when the email is unknown or deactivated, or when
    * `expectedRole` is given and is no longer the user's role. `by` is the id of the admin making the change. The checks
@@ -69,7 +69,7 @@ export interface UsersRepository {
    * Gives a deactivated user a new allowlist entry and makes them active again, on the same row and id, atomically;
    * undefined when the email is unknown or active.
    */
-  reactivate: (email: string, entry: Reactivation) => Promise<UserRecord | typeof NO_LANGUAGE | undefined>;
+  reactivate: (email: string, entry: Reactivation, by?: string) => Promise<UserRecord | typeof NO_LANGUAGE | typeof NO_ADMIN | undefined>;
   /** Takes a language from every reviewer who covers it (Git Issue #61): it was deleted, and its code may be used again. */
   removeReviewLanguage: (code: string) => Promise<void>;
   /** Points every user whose auto-add target is `fromId` at `toId`. */

@@ -80,7 +80,7 @@ then implements. One commit per task, fast mode.
 
 - [X] T033 L-2 Every write of an existing user, and `reassignAutoAddManifest`, take one lock first, so a user change and a
   manifest delete never wait on each other. Scenario: `users.repository.feature`.
-- [ ] T034 L-3 Adding a user, and adding one back, need the caller to be an admin still. Scenarios:
+- [X] T034 L-3 Adding a user, and adding one back, need the caller to be an admin still. Scenarios:
   `users.repository.feature`, `users.service.feature`.
 - [ ] T035 L-1 `PATCH /api/users/{email}` takes `expectedReviewLanguages`, the languages the admin's page showed; 409 when
   they are others. Scenarios: `users.repository.feature`, `users.service.feature`, `users.api.feature`.

@@ -163,6 +163,20 @@ Feature: Users (allowlist) repository contract
     When "admin@curiouslearning.org" removes "second@example.org"
     Then "second@example.org" should be written
 
+  Scenario: Someone who is no longer an admin adds nobody and brings nobody back (Git Issue #61)
+    Given I allowlist "second@example.org" as "admin" at "2026-12-28T00:00:00.000Z"
+    And "editor@curiouslearning.org" is deactivated
+    When "second@example.org" adds "new@example.org"
+    Then "new@example.org" should be written
+    Given "second@example.org" is deactivated
+    When "second@example.org" adds "newer@example.org"
+    Then it should be refused for the sake of the admins
+    When "second@example.org" brings back "editor@curiouslearning.org"
+    Then it should be refused for the sake of the admins
+    And the allowlisted emails should be "admin@curiouslearning.org, contributor@curiouslearning.org, editor@curiouslearning.org, new@example.org, second@example.org"
+    When "admin@curiouslearning.org" brings back "editor@curiouslearning.org"
+    Then "editor@curiouslearning.org" should be written
+
   Scenario Outline: Two admins who <change> each other at the same time leave one (Git Issue #61)
     When two admins <change> each other at the same time, 20 times
     Then one admin should be left every time

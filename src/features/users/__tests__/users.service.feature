@@ -3,8 +3,8 @@ Feature: Users service
 
   Scenario: Adding a user records who added them and when
     Given the clock reads "2026-10-01T09:00:00.000Z"
-    When "admin@example.org" adds "new@example.org" as a "contributor"
-    Then the user should have been added by "admin@example.org" at "2026-10-01T09:00:00.000Z"
+    When "admin@curiouslearning.org" adds "new@example.org" as a "contributor"
+    Then the user should have been added by "admin@curiouslearning.org" at "2026-10-01T09:00:00.000Z"
 
   Scenario: A new user gets a new id (CLT-185)
     When "admin@curiouslearning.org" adds "new@example.org" as a "user"
@@ -149,6 +149,16 @@ Feature: Users service
     When the admin removes "second@example.org"
     Then it should fail as a conflict
     And the allowlist should be "admin@curiouslearning.org, contributor@curiouslearning.org, editor@curiouslearning.org, second@example.org"
+
+  Scenario: An admin removed while their add is in flight adds nobody and brings nobody back (Git Issue #61)
+    Given "editor@curiouslearning.org" has been removed
+    And the admin adds "second@example.org" as an "admin" with no review languages
+    And "second@example.org" removes the acting admin right before the next add is stored
+    When the admin adds "new@example.org" as an "admin" with no review languages
+    Then it should fail with "The admins were changed by someone else at the same moment; reload and try again"
+    When the admin adds "editor@curiouslearning.org" as a "user" with no review languages
+    Then it should fail as a conflict
+    And the allowlist should be "contributor@curiouslearning.org, second@example.org"
 
   Scenario: A token from before someone became a reviewer does not come back with them (Git Issue #61)
     When the admin changes "editor@curiouslearning.org" to "asset-reviewer"

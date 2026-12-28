@@ -203,13 +203,18 @@ export const usersRepositoryContract =
       ]);
     });
 
-    when(/^"([^"]*)" (demotes|removes) "([^"]*)"$/, async (by: string, what: string, email: string) => {
+    when(/^"([^"]*)" (demotes|removes|adds|brings back) "([^"]*)"$/, async (by: string, what: string, email: string) => {
       const caller = (await repo.findByEmail(by))?.id ?? '';
       result = await adminWrite(what, email, caller);
     });
 
-    const adminWrite = (what: string, email: string, by: string): Promise<unknown> =>
-      what === 'demotes' ? repo.update(email, { role: 'user' }, undefined, by) : repo.deactivate(email, { at: new Date('2026-12-28T10:00:00.000Z'), by });
+    const adminWrite = (what: string, email: string, by: string): Promise<unknown> => {
+      const at = '2026-12-28T10:00:00.000Z';
+      if (what === 'demotes') return repo.update(email, { role: 'user' }, undefined, by);
+      if (what === 'removes') return repo.deactivate(email, { at: new Date(at), by });
+      if (what === 'adds') return repo.insert(user(email, 'user', at), by);
+      return repo.reactivate(email, entry('user', 'admin@curiouslearning.org', at), by);
+    };
 
     then('it should be refused for the sake of the admins', () => {
       expect(result).toBe('no-admin');

@@ -36,9 +36,10 @@ export function createMockUsersRepository(
       return Promise.resolve(structuredClone([...rows.values()].filter((row) => wanted.has(row.id))).sort(byEmail));
     },
 
-    insert: (given) => {
+    insert: (given, by) => {
       const row = structuredClone(given);
       return withLanguages(row, () => {
+        if (!mayWrite(by, undefined)) return NO_ADMIN;
         if (rows.has(row.email) || [...rows.values()].some((other) => other.id === row.id)) return undefined;
         rows.set(row.email, row);
         return structuredClone(row);
@@ -64,9 +65,10 @@ export function createMockUsersRepository(
       return Promise.resolve(structuredClone(row));
     },
 
-    reactivate: (email, given) => {
+    reactivate: (email, given, by) => {
       const entry = structuredClone(given);
       return withLanguages(entry, () => {
+        if (!mayWrite(by, undefined)) return NO_ADMIN;
         const row = rows.get(email.toLowerCase());
         if (!row || isActive(row)) return undefined;
         Object.assign(row, entry, { deactivatedAt: null, deactivatedBy: null });

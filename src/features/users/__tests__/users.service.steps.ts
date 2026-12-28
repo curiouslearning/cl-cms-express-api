@@ -101,9 +101,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   when(/^"(.*)" adds "(.*)" as a "(.*)"$/, async (by: string, email: string, role: string) => {
-    const caller = by === ADMIN.email ? ADMIN : { id: 'c3000000-0000-4000-8000-0000000000ff', email: by };
     error = await captureError(async () => {
-      created = await service.create({ email, role: asRole(role), note: null, autoAddManifest: null }, caller);
+      created = await service.create({ email, role: asRole(role), note: null, autoAddManifest: null }, { ...ADMIN, email: by });
     });
   });
 
@@ -153,6 +152,18 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and(/^the admin "(.*)" takes the acting admin's role away right after the next read$/, (email: string) => {
     afterNextRead(async (real) => real.update(ADMIN.email, { role: 'user' }, 'admin', (await real.findByEmail(email))?.id));
+  });
+
+  and(/^"(.*)" removes the acting admin right before the next add is stored$/, (email: string) => {
+    const real = repository;
+    repository = {
+      ...real,
+      insert: async (row, by) => {
+        await real.deactivate(ADMIN.email, { at: clock, by: (await real.findByEmail(email))?.id ?? '' });
+        return real.insert(row, by);
+      },
+    };
+    service = build(true);
   });
 
   and(/^the review languages stored for "(.*)" should be null$/, async (email: string) => {
