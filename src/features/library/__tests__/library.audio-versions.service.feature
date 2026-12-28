@@ -15,6 +15,7 @@ Feature: Numbered recordings: every one that was served is kept (Git Issue #39, 
       | 2       | true    | two  | di@example.org | less echo |
       | 1       | false   | one  | ed@example.org |           |
     And the word "w1" should serve the recording "two"
+    And each version of "w1" should have its file under its own id
     And the registry entry of "w1" should have been touched 2 times
 
   Scenario: The same file uploaded twice is two versions

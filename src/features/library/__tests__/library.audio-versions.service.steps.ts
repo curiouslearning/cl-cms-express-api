@@ -197,6 +197,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const object = await objects.get(words.get(id)?.key ?? '');
     expect(Buffer.from(object?.bytes ?? []).equals(bytesOf(name))).toBe(true);
   });
+  then(/^each version of "(.*)" should have its file under its own id$/, async (id: string) => {
+    const versions = await service.list(id, true);
+    expect((await objects.list(`words/${id}/audio/`)).sort()).toEqual(versions.map((version) => `words/${id}/audio/${version.id}.mp3`).sort());
+  });
   then(/^the registry entry of "(.*)" should have been touched (\d+) times$/, (id: string, times: string) => {
     expect(touches).toEqual(Array.from({ length: Number(times) }, () => id));
   });

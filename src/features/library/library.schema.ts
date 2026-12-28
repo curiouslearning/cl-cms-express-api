@@ -35,7 +35,7 @@ export const syllablesTable = pgTable(
     id: text('id').primaryKey(),
     languageCode: text('language_code').notNull(),
     text: text('text').notNull(),
-    /** Object key of the served version's file (`syllables/<id>/audio/<version>.<ext>`, #39) and its content type; both null without audio. */
+    /** Object key of the served version's file (`syllables/<id>/audio/<version id>.<ext>`, #39) and its content type; both null without audio. */
     audioKey: text('audio_key'),
     audioType: text('audio_type'),
     audioFingerprint: text('audio_fingerprint'),
@@ -55,7 +55,7 @@ export const sentencesTable = pgTable(
     languageCode: text('language_code').notNull(),
     text: text('text').notNull(),
     gloss: text('gloss'),
-    /** Object key of the served version's file (`sentences/<id>/audio/<version>.<ext>`, #39) and its content type; both null without audio. */
+    /** Object key of the served version's file (`sentences/<id>/audio/<version id>.<ext>`, #39) and its content type; both null without audio. */
     audioKey: text('audio_key'),
     audioType: text('audio_type'),
     audioFingerprint: text('audio_fingerprint'),

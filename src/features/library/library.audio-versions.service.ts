@@ -78,8 +78,8 @@ export interface AudioVersionsService {
    * uploader unknown), and that what a grapheme's audio fingerprint is made of is kept.
    */
   adopt: (assetType: MediaDraftAssetType, assetId: string) => Promise<void>;
-  /** Inside the unit that made `stored` the served recording, after its write: records it as the slot's next version. */
-  record: (unit: UnitHandle, slot: AudioSlot, stored: { key: string; contentType: string; fingerprint: string; bytes: number }, origin: AudioOrigin) => Promise<void>;
+  /** Inside the unit that made `stored` the served recording, after its write: records it as the slot's next version (`id`, or a new one). */
+  record: (unit: UnitHandle, slot: AudioSlot, stored: { key: string; contentType: string; fingerprint: string; bytes: number }, origin: AudioOrigin, id?: string) => Promise<void>;
   /** A person's upload: stores the checked file under `<dir>/audio/<version id>`, serves it and records it, in one unit. */
   upload: (slot: AudioSlot & { dir: string }, file: UploadedFile, type: MediaType, by: { email: string }, note?: string | null) => Promise<void>;
   /** An asset's versions, by sound and newest first; a deleted asset's too. 404 for an id the library never had. */
@@ -141,10 +141,10 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
     return repository.listFor(assetId);
   };
 
-  const record: AudioVersionsService['record'] = async (unit, { assetType, assetId, soundId, languageCode }, stored, origin) => {
+  const record: AudioVersionsService['record'] = async (unit, { assetType, assetId, soundId, languageCode }, stored, origin, id = generateId()) => {
     await repository.record(
       {
-        id: generateId(),
+        id,
         assetId,
         assetType,
         soundId,
@@ -197,7 +197,8 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
 
     upload: async ({ dir, ...slot }, file, type, by, note = null) => {
       const field: MediaKind = 'audio';
-      const key = `${dir}/audio/${generateId()}.${type.extension}`;
+      const id = generateId();
+      const key = `${dir}/audio/${id}.${type.extension}`;
       await adopt(slot.assetType, slot.assetId);
       const { size, checksum } = await objects.putFile(key, file.path, type.contentType);
       // From the object store's metadata, never from reading the file back.
@@ -207,7 +208,7 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
         await unitOfWork.run(async (unit) => {
           const facts = await targets[slot.assetType].write(unit, slot.assetId, field, slot.soundId, stored);
           await registry.touch(unit, slot.assetId, { ...facts, at });
-          await record(unit, slot, stored, { uploadedBy: by.email, uploadedAt: at, note });
+          await record(unit, slot, stored, { uploadedBy: by.email, uploadedAt: at, note }, id);
         });
       } catch (error: unknown) {
         // A refused unit wrote nothing. Any other error may come after the commit (the connection dropped): the file stays
