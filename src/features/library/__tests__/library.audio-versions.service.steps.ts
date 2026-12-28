@@ -25,6 +25,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let kept: Map<string, readonly SoundAudio[]>;
   let snapshot: string | null;
   let touches: string[];
+  let draft: { createdBy: string; createdAt: Date; note: string } | undefined;
   let registryFails: boolean;
   let answerLost: boolean;
   let loseNextAnswer: boolean;
@@ -83,6 +84,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     sounds = new Map();
     kept = new Map();
     touches = [];
+    draft = undefined;
     registryFails = false;
     answerLost = false;
     loseNextAnswer = false;
@@ -111,6 +113,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       targets: { word: target, grapheme: letter, syllable: target, sentence: target },
       findAsset: (asset) => Promise.resolve(asset === id ? { assetType: 'word' } : asset === 'g1' ? { assetType: 'grapheme' } : undefined),
       soundAudioOf: (fingerprint) => Promise.resolve(kept.get(fingerprint)?.map((one) => ({ ...one }))),
+      acceptedDraft: (key) => Promise.resolve(key === OLD_KEY ? draft : undefined),
     });
   });
 
@@ -153,6 +156,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   given('the registry fails to write', () => {
     registryFails = true;
+  });
+  given(/^an accepted draft of "([^"]*)" with the note "([^"]*)" put that recording in place$/, (createdBy: string, note: string) => {
+    draft = { createdBy, createdAt: new Date('2026-12-22T10:00:00.000Z'), note };
   });
   given(/^the word "(.*)" is deleted$/, (id: string) => {
     words.delete(id);

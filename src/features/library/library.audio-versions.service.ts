@@ -67,6 +67,8 @@ export interface AudioVersionsServiceDeps {
   findAsset: (id: string) => Promise<{ assetType: string } | undefined>;
   /** What a grapheme's audio fingerprint was made of; undefined when it was never stored. */
   soundAudioOf: (audioFingerprint: string) => Promise<SoundAudio[] | undefined>;
+  /** The accepted media draft that put this file in place, if one did. */
+  acceptedDraft: (objectKey: string) => Promise<{ createdBy: string; createdAt: Date; note: string | null } | undefined>;
   now?: () => Date;
   generateId?: () => string;
 }
@@ -75,7 +77,7 @@ export interface AudioVersionsServiceDeps {
 export interface AudioVersionsService {
   /**
    * Before a write that replaces or removes a recording: makes sure every recording the asset serves has a version (its
-   * uploader unknown), and that what a grapheme's audio fingerprint is made of is kept.
+   * uploader unknown, unless an accepted draft names the file), and that what a grapheme's audio fingerprint is made of is kept.
    */
   adopt: (assetType: MediaDraftAssetType, assetId: string) => Promise<void>;
   /** Inside the unit that made `stored` the served recording, after its write: records it as the slot's next version (`id`, or a new one). */
@@ -93,12 +95,12 @@ export interface AudioVersionsService {
   file: (id: string) => Promise<StoredObject>;
 }
 
-export function createAudioVersionsService({ repository, objects, unitOfWork, registry, targets, findAsset, soundAudioOf, now = () => new Date(), generateId = randomUUID }: AudioVersionsServiceDeps): AudioVersionsService {
+export function createAudioVersionsService({ repository, objects, unitOfWork, registry, targets, findAsset, soundAudioOf, acceptedDraft, now = () => new Date(), generateId = randomUUID }: AudioVersionsServiceDeps): AudioVersionsService {
   const targetOf = (assetType: string): MediaDraftWriteTarget | undefined => (targets as Partial<Record<string, MediaDraftWriteTarget>>)[assetType];
   const servedBy = async (assetType: string, assetId: string): Promise<ServedAudio[]> => (await targetOf(assetType)?.servedAudio(assetId)) ?? [];
 
-  /** A served recording nothing recorded: the previous image or a seed wrote it. */
-  const recordUnknown = (unit: UnitHandle, assetType: string, assetId: string, served: ServedAudio): Promise<AudioVersionRecord> =>
+  /** A served recording nothing recorded: the previous image or a seed wrote it, or a person accepted a token's draft there. */
+  const recordUnknown = (unit: UnitHandle, assetType: string, assetId: string, served: ServedAudio, draft: Awaited<ReturnType<AudioVersionsServiceDeps['acceptedDraft']>>): Promise<AudioVersionRecord> =>
     repository.record(
       {
         id: generateId(),
@@ -111,9 +113,9 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
         contentType: served.contentType,
         fingerprint: served.fingerprint,
         bytes: served.bytes,
-        note: null,
-        uploadedAt: null,
-        uploadedBy: null,
+        note: draft?.note ?? null,
+        uploadedAt: draft?.createdAt ?? null,
+        uploadedBy: draft?.createdBy ?? null,
         createdAt: now(),
       },
       unit,
@@ -134,8 +136,9 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
     const [first] = served;
     const set = first === undefined ? undefined : await unkeptSoundAudio(assetType, assetId);
     if (first === undefined || (unknown.length === 0 && set === undefined)) return versions;
+    const drafts = await Promise.all(unknown.map((audio) => acceptedDraft(audio.key)));
     await unitOfWork.run(async (unit) => {
-      for (const audio of unknown) await recordUnknown(unit, assetType, assetId, audio);
+      for (const [index, audio] of unknown.entries()) await recordUnknown(unit, assetType, assetId, audio, drafts[index]);
       if (set) await registry.keepSoundAudio(unit, { id: assetId, languageCode: first.languageCode, ...set });
     });
     return repository.listFor(assetId);

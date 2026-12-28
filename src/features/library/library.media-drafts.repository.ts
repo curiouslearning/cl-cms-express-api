@@ -31,6 +31,8 @@ export interface MediaDraftsRepository {
   /** Stores a pending draft; the slot's earlier pending draft becomes `superseded` in the same write and is returned. */
   insert: (draft: NewMediaDraft) => Promise<{ draft: MediaDraftRecord; superseded: MediaDraftRecord | undefined }>;
   find: (id: string) => Promise<MediaDraftRecord | undefined>;
+  /** The newest accepted draft whose file has this key (Git Issue #39). */
+  findAccepted: (objectKey: string) => Promise<MediaDraftRecord | undefined>;
   /** How many pending drafts each asset of a language has (assets with none are absent), in one read. */
   countPending: (languageCode: string) => Promise<Map<string, number>>;
   /** The pending drafts of these assets, newest first. */

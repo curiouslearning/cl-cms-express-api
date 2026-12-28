@@ -107,6 +107,11 @@ export const mediaDraftsContract =
       expect(ids(await rig.repo.listPending(assets.split(', ')))).toBe(expected);
     });
 
+    then(/^the accepted draft of the files "([^"]*)" should be "([^"]*)"$/, async (keys: string, expected: string) => {
+      const found = await Promise.all(keys.split(', ').map((key) => rig.repo.findAccepted(key)));
+      expect(found.map((row) => row?.id ?? '-').join(', ')).toBe(expected);
+    });
+
     then(/^the pending draft counts of "([^"]*)" should be "([^"]*)"$/, async (language: string, expected: string) => {
       const counts = await rig.repo.countPending(language);
       expect([...counts].sort(([a], [b]) => a.localeCompare(b)).map(([id, n]) => `${id}: ${String(n)}`).join(', ')).toBe(expected);

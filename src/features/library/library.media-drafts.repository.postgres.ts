@@ -22,6 +22,7 @@ export function createPostgresMediaDraftsRepository(db: Database): MediaDraftsRe
         return { draft: row, superseded };
       }),
     find: async (id) => (await db.select().from(t).where(eq(t.id, id)))[0],
+    findAccepted: async (objectKey) => (await db.select().from(t).where(and(eq(t.objectKey, objectKey), eq(t.status, 'accepted')))).sort(newestFirst)[0],
     countPending: async (languageCode) => {
       const rows = await db
         .select({ assetId: t.assetId, count: sql<number>`count(*)::int` })

@@ -38,6 +38,13 @@ Feature: Numbered recordings: every one that was served is kept (Git Issue #39, 
       | listed                   |
       | settled before a removal |
 
+  Scenario: A served recording that an accepted draft named keeps the draft's sender and note
+    Given the word "w1" serves the recording "old" that nothing recorded
+    And an accepted draft of "ai@example.org" with the note "second take" put that recording in place
+    Then the versions of "w1" should be:
+      | version | current | file | uploadedBy     | note        |
+      | 1       | true    | old  | ai@example.org | second take |
+
   Scenario Outline: A letter's recordings that nothing recorded are found from a snapshot of then, once the letter is <moment>
     Given the letter "g1" whose sounds "s1, s2, s3" serve the recordings "one, -, three" that nothing recorded
     And a snapshot of the letter "g1" was taken
