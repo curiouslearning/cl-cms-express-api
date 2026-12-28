@@ -4,7 +4,7 @@ import type { Env } from './env';
 /** The createApp options the server entry derives from the environment (everything except wiring). */
 export type ServerAppOptions = Pick<
   AppDeps,
-  'authProvider' | 'firebase' | 'testIdentity' | 'secureCookies' | 'cors' | 'trustProxy' | 'hsts' | 'rateLimits' | 'publicApiBase' | 'mcp' | 'libraryUpsert' | 'packLimits'
+  'authProvider' | 'firebase' | 'testIdentity' | 'secureCookies' | 'cors' | 'trustProxy' | 'hsts' | 'rateLimits' | 'publicApiBase' | 'mcp' | 'libraryUpsert' | 'packLimits' | 'reviewersEnabled'
 >;
 
 /** What `startCms` does before serving, from the environment. */
@@ -36,6 +36,7 @@ export function appOptionsFromEnv(env: Env): ServerAppOptions {
     rateLimits: { enabled: env.RATE_LIMIT_ENABLED, max: env.RATE_LIMIT_MAX, authMax: env.RATE_LIMIT_AUTH_MAX, oauthMax: env.RATE_LIMIT_OAUTH_MAX },
     publicApiBase: env.PUBLIC_API_BASE,
     mcp: { enabled: env.MCP_ENABLED, rateMax: env.MCP_RATE_MAX, writeRateMax: env.MCP_WRITE_RATE_MAX, maxResultBytes: env.MCP_MAX_RESULT_BYTES },
+    reviewersEnabled: env.REVIEWERS_ENABLED,
     libraryUpsert: { concurrency: env.MCP_UPSERT_CONCURRENCY },
     packLimits: { maxFiles: env.PACK_MAX_FILES, maxBytes: env.PACK_MAX_BYTES },
   };

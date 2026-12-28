@@ -6,12 +6,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
-import { MOCK_USER_HEADER, MOCK_USER_IDS, MOCK_USERS } from '@/features/users';
+import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { storedLanguageManifest } from './language-manifest';
 import { NOT_RECORDED_TOOLS, RECORDED_WHEN_STORED_TOOLS } from '@/features/audit-log';
 import { SAMPLE_UPLOADS, WRITE_SAMPLES } from './mcp-write-samples';
 import { eventually, testDatabase } from './database';
 import { as, createTestContext, featurePath, OWN_POOL_APPLICATION_NAME, type TestContext, type TestContextOptions } from './test-app';
+import { giveRole, removeUser } from './user-changes';
 import { randomUUID } from 'node:crypto';
 import type { ContentItemRecord } from '@/features/content-items';
 import { languageAppOverridesFixtures, pickLiveVersion } from '@/features/language-apps';
@@ -115,11 +116,11 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^the token's owner is demoted to "(admin|user|contributor)"$/, async (role: 'admin' | 'user' | 'contributor') => {
-    await ctx.repositories.users.update(ownerEmail, { role });
+    await giveRole(ctx.repositories.users, ownerEmail, role);
   });
 
   given(/^the token's owner is removed$/, async () => {
-    await ctx.repositories.users.deactivate(ownerEmail, { at: new Date(), by: MOCK_USER_IDS.admin });
+    await removeUser(ctx.repositories.users, ownerEmail);
   });
 
   given(/^a probe tool "(.*)" that requires "(read|upload|edit|admin)" and echoes its input$/, (name: string, requires: 'read' | 'upload' | 'edit' | 'admin') => {

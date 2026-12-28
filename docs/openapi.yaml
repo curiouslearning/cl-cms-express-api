@@ -14,6 +14,8 @@ info:
 
     **Roles** (`x-roles` on each operation): `admin` = everything; `user` = everything except user and token
     administration; `contributor` = uploads and slug reservation, read-only elsewhere. "editor" = admin or user.
+    `asset-reviewer` and `game-reviewer` (Git Issue #61) are outside reviewers: they may call only the operations whose
+    `x-roles` name them, every other signed-in operation answers them 403, and no bearer credential of theirs works.
 
     **Conventions.** Collections are bare JSON arrays. Fields that do not apply are `null` (never `""`); request
     bodies accept `""` or `null` for them. Creates answer 201 with `Location`, deletes 204 with no body, and
@@ -52,6 +54,8 @@ tags:
   - name: activity-library
   - name: home
     description: 'The Home page (issue #111): what needs attention, in one read.'
+  - name: review
+    description: "What an outside reviewer sees (Git Issue #61): the only signed-in operations open to the reviewer roles."
   - name: slugs
   - name: languages
   - name: game-manifests
@@ -325,6 +329,69 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/HomeSummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/review/languages:
+    get:
+      tags: [review]
+      operationId: listReviewLanguages
+      summary: 'Git Issue #61: the languages the signed-in reviewer covers'
+      description: Set by an admin on the allowlist (`reviewLanguages`); empty until then. Session only.
+      security: [{ cookieAuth: [] }]
+      x-roles: [asset-reviewer, game-reviewer]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ReviewLanguage' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/review/assets:
+    get:
+      tags: [review]
+      operationId: listReviewAssets
+      summary: "Git Issue #61: one type of a language's assets, to look at and listen to"
+      description: >-
+        Ordered by text. Never says which games use an asset, who edited it or that it has drafts. 403 for a language
+        the reviewer does not cover, whether or not the CMS has it. An item deleted while the page was read is left out.
+        Session only.
+      security: [{ cookieAuth: [] }]
+      x-roles: [asset-reviewer]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+        - { name: type, in: query, required: true, schema: { $ref: '#/components/schemas/ReviewAssetType' } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewAssetPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/review/games:
+    get:
+      tags: [review]
+      operationId: listReviewGames
+      summary: 'Git Issue #61: the published games of a language'
+      description: >-
+        The language's games in the live revision, with the title and pack versions that were published: an edit to the
+        manifest shows only after the next Publish, and a rollback shows the restored games. An empty list when nothing
+        is live for the language or it is no longer active. 403 for a language the reviewer does not cover, whether or not the CMS has it. Session only.
+      security: [{ cookieAuth: [] }]
+      x-roles: [game-reviewer]
+      parameters:
+        - $ref: '#/components/parameters/LanguageQuery'
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ReviewGame' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/activity-library:
     get:
       tags: [activity-library]
@@ -2609,7 +2676,9 @@ paths:
       description: >-
         Adds an email to the allowlist with a new id. The email of a removed user is added again on the same row: the
         answer carries their old id, with the role, note and auto-add manifest of this request (spec 037-user-ids).
-        409 when the email is already on the allowlist.
+        409 when the email is already on the allowlist, or when the caller was just demoted or removed as an admin. This is the one place an outside reviewer is let in (Git Issue
+        #61): nobody can sign in as `asset-reviewer` or `game-reviewer` until an admin adds them here. 400 for a
+        reviewer role while the server's `REVIEWERS_ENABLED` is off, which is the default.
       security:
         - cookieAuth: []
       x-roles: [admin]
@@ -2627,6 +2696,13 @@ paths:
                 autoAddManifest:
                   type: [string, 'null']
                   description: Manifest id. Omitted means the all-development manifest; `null` or `""` means none.
+                reviewLanguages:
+                  type: array
+                  maxItems: 200
+                  items: { type: string, maxLength: 64 }
+                  description: >-
+                    The languages a reviewer covers (Git Issue #61); omitted means none, so they see nothing yet. 400 for a staff
+                    role with any, or a language the CMS does not have.
       responses:
         '201':
           description: Added.
@@ -2664,7 +2740,11 @@ paths:
     patch:
       tags: [users]
       operationId: updateUser
-      summary: Change role, note or auto-add manifest (admins cannot demote themselves)
+      summary: Change role, note, auto-add manifest or review languages (admins cannot demote themselves)
+      description: >-
+        While the server's `REVIEWERS_ENABLED` is off (the default), 400 for a change to a reviewer role and for a
+        language the reviewer does not have yet; a reviewer can still be changed to staff, lose some or all of their
+        languages, or be removed (Git Issue #61).
       security:
         - cookieAuth: []
       x-roles: [admin]
@@ -2679,6 +2759,26 @@ paths:
                 role: { $ref: '#/components/schemas/Role' }
                 note: { type: [string, 'null'], maxLength: 500 }
                 autoAddManifest: { type: [string, 'null'], description: '`null` or `""` clears it.' }
+                reviewLanguages:
+                  type: array
+                  maxItems: 200
+                  items: { type: string, maxLength: 64 }
+                  description: >-
+                    The languages a reviewer covers (Git Issue #61); omitted keeps them, and a change to a staff role clears them. 400 for a staff
+                    role with any, or a language the CMS does not have.
+                expectedRole:
+                  allOf: [{ $ref: '#/components/schemas/Role' }]
+                  description: >-
+                    The user's role as the admin saw it (Git Issue #61). Not stored. 409, and nothing changed, when it is
+                    another now. Send it with a role change.
+                expectedReviewLanguages:
+                  type: array
+                  maxItems: 200
+                  items: { type: string, maxLength: 64 }
+                  description: >-
+                    The languages the admin saw the reviewer cover (Git Issue #61), in any order; `[]` for none. Not stored. 409,
+                    and nothing changed, when they are others now. Send it with `reviewLanguages`, so a language another admin
+                    just took away is not given back.
       responses:
         '200':
           description: The updated user.
@@ -2689,6 +2789,13 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: >-
+            Nothing was changed (Git Issue #61): the user's role is not `expectedRole` or was changed at the same moment,
+            their languages are not `expectedReviewLanguages`, or the caller was just demoted or removed as an admin. Read the users again and retry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     delete:
       tags: [users]
       operationId: deleteUser
@@ -2708,6 +2815,12 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: >-
+            Nothing was changed (Git Issue #61): the caller was just demoted or removed as an admin. Read the users again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   # ── Phonics (spec 009) ─────────────────────────────────────────────────────
   /api/phonemes:
@@ -7464,7 +7577,53 @@ components:
         engine: { type: string }
         packId: { type: string, description: 'The pack the file belongs to; for an icon, the language pack.' }
 
-    Role: { type: string, enum: [admin, user, contributor] }
+    Role: { type: string, enum: [admin, user, contributor, asset-reviewer, game-reviewer] }
+    ReviewLanguage:
+      type: object
+      required: [code, displayName]
+      properties:
+        code: { type: string }
+        displayName: { type: string }
+    ReviewAssetType: { type: string, enum: [grapheme, word, syllable, sentence] }
+    ReviewAsset:
+      type: object
+      required: [type, id, text, imageUrl, recordings]
+      properties:
+        type: { $ref: '#/components/schemas/ReviewAssetType' }
+        id: { type: string, format: uuid }
+        text: { type: string }
+        imageUrl: { type: [string, 'null'], description: "A letter's picture; null when it has none, and for other types." }
+        recordings:
+          type: array
+          description: 'One for a word, syllable or sentence (`label` null); one per sound for a letter.'
+          items:
+            type: object
+            required: [label, audioUrl]
+            properties:
+              label: { type: [string, 'null'] }
+              audioUrl: { type: [string, 'null'], description: Public address of the recording; null when there is none yet. }
+    ReviewAssetPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ReviewAsset' } }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer }
+        offset: { type: integer }
+    ReviewGame:
+      type: object
+      required: [appKey, title, packs]
+      properties:
+        appKey: { type: string }
+        title: { type: string }
+        packs:
+          type: array
+          items:
+            type: object
+            required: [kind, version]
+            properties:
+              kind: { type: string }
+              version: { type: integer }
     Channel: { type: string, enum: [development, production] }
     ContentKind: { type: string, enum: [engine, core, lang] }
     Orientation: { type: string, enum: [portrait, landscape, auto] }
@@ -7971,11 +8130,16 @@ components:
         role: { $ref: '#/components/schemas/Role' }
         permissions:
           type: object
-          required: [canUpload, canEdit, canManageUsers]
+          required: [canUpload, canEdit, canManageUsers, canAddReviewers]
           properties:
             canUpload: { type: boolean }
             canEdit: { type: boolean }
             canManageUsers: { type: boolean }
+            canAddReviewers:
+              type: boolean
+              description: >-
+                Whether the caller may give someone a reviewer role (Git Issue #61): an admin, where the server's
+                `REVIEWERS_ENABLED` is on (it is off by default).
     SignInRequest:
       description: 'Mock: exactly one of `email` or `role`. Firebase: exactly `idToken`.'
       oneOf:
@@ -8516,7 +8680,7 @@ components:
 
     User:
       type: object
-      required: [id, email, role, note, addedBy, autoAddManifest, createdAt, status, deactivatedAt]
+      required: [id, email, role, note, addedBy, autoAddManifest, reviewLanguages, createdAt, status, deactivatedAt]
       properties:
         id: { type: string, format: uuid, description: 'Stable id (spec 037-user-ids); a removed user who is added again keeps it.' }
         email: { type: string, format: email }
@@ -8524,6 +8688,10 @@ components:
         note: { type: [string, 'null'] }
         addedBy: { type: [string, 'null'], description: Email of the admin who added (or added again) this user. }
         autoAddManifest: { type: [string, 'null'], description: Manifest that receives this user's language uploads. }
+        reviewLanguages:
+          type: array
+          items: { type: string }
+          description: 'The codes of the languages a reviewer covers (Git Issue #61); empty for staff.'
         createdAt: { $ref: '#/components/schemas/DateTime' }
         status:
           type: string

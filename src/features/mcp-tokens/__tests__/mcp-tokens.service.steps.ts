@@ -1,5 +1,7 @@
 import { defineFeature, loadFeature } from 'jest-cucumber';
+import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
+import type { Role } from '@/shared/auth/auth';
 import type { McpTokensRepository } from '../mcp-tokens.repository';
 import { createMockMcpTokensRepository } from '../mcp-tokens.repository.mock';
 import { createMcpTokensService, hashToken } from '../mcp-tokens.service';
@@ -88,6 +90,18 @@ defineFeature(feature, (test) => {
     then(/^the token list of "(.*)" should show it ending at "(.*)"$/, async (email: string, at: string) => {
       const list = await createMcpTokensService({ repository }).list({ ...editor, email }, 'mine');
       expect(list.map((token) => token.expiresAt)).toEqual([at]);
+    });
+  });
+
+  test('A reviewer cannot create a token (Git Issue #61)', ({ when, then }) => {
+    let error: unknown;
+    when(/^a caller with the role "(.*)" creates an "(upload|edit)" token$/, async (role: string, permission: 'upload' | 'edit') => {
+      const service = createMcpTokensService({ repository });
+      error = await captureError(() => service.create({ id: 'c2000000-0000-4000-8000-000000000061', email: 'reviewer@example.org', role: role as Role, credential: 'session' }, { name: 'Laptop', permission }));
+    });
+    then('it should be refused and no token stored', async () => {
+      expectErrorNamed(error, 'ForbiddenError');
+      expect(await repository.findAll(undefined)).toEqual([]);
     });
   });
 });

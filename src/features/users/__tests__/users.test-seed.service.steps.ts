@@ -33,6 +33,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       note: null,
       addedBy: 'admin@curiouslearning.org',
       autoAddManifest: null,
+      reviewLanguages: null,
       createdAt: new Date('2026-10-01T00:00:00.000Z'),
       deactivatedAt: null,
       deactivatedBy: null,

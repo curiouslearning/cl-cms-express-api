@@ -47,3 +47,14 @@ Feature: Languages and the phonics rows and app contents that refer to them stay
     And deleting the language "haitian-creole" should report "true"
     And the language "haitian-creole" should have 0 app overrides
     And the language "en" should have 2 app overrides
+
+  Scenario: A reviewer is not given a language that no longer exists (Git Issue #61)
+    Given a removed reviewer
+    When the language "zu" is deleted
+    Then adding, changing and re-adding a reviewer of "en, zu" should each report "no-language"
+
+  Scenario: A language deleted while it is given to reviewers stays with none of them (Git Issue #61)
+    A later language with the same code would otherwise be theirs.
+    Given a removed reviewer
+    When the language "zu" is deleted while reviewers of it are added, changed and re-added, 20 times
+    Then no reviewer should be left with the deleted language

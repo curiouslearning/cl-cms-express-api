@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.50 (Git Issue #171) · **Last updated:** 2026-12-28
-**Trace targets:** PRD v0.34 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.54
+**Status:** v0.51 (Git Issue #61) · **Last updated:** 2026-12-28
+**Trace targets:** PRD v0.35 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.55
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -84,7 +84,7 @@ anything but its `index.ts`; `src/features/__tests__/architecture.feature` enfor
 Feature folders at `934e6fe`: `activity-library`, `apps`, `content-items`, `developer-spec`, `engines`, `health`,
 `language-apps`, `language-assets`, `languages`, `library`, `manifests`, `mcp`, `mcp-oauth`, `mcp-tokens`, `phonics`,
 `previews`, `publishing`, `requirements`, `revisions`, `session`, `users`, `v2-format`, `v2-publish`. Added since:
-`home` (Git Issue #111, section 38), `game-manifests` (Git Issue #121, section 39).
+`home` (Git Issue #111, section 38), `game-manifests` (Git Issue #121, section 39), `review` (Git Issue #61, section 41).
 
 ### 3.3 Composition root and ports
 
@@ -132,6 +132,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `TRUST_PROXY` | Express `trust proxy` hop count | `0` (the image sets `1`) |
 | `AUTH_PROVIDER` | `mock` or `firebase` | `mock` |
 | `ALLOW_MOCK_AUTH` | Required (`true`) to run `mock` auth with `NODE_ENV=production` | `false` |
+| `REVIEWERS_ENABLED` | Whether an admin may give anyone a reviewer role (Git Issue #61, sections 6.4 and 10.2) | `false` |
 | `CMS_DEPLOYMENT` | Deployment name, `^[a-z][a-z0-9-]{0,31}$`, never `none`, never trimmed. Marks the database; `test` adds the test admins | unset |
 | `LOG_LEVEL` | `debug`, `info`, `warn`, `error` or `silent` | `info` |
 | `RATE_LIMIT_ENABLED` | Per-IP limits on or off | `true` |
@@ -262,6 +263,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/content-items` | signed-in | `content-items` | |
 | `/api/activity-library` | signed-in | `activity-library` | |
 | `/api/home` | signed-in | `home` | Read only, every role (section 38) |
+| `/api/review` | session | `review` | Reviewers only, read only: the one mount with `reviewers: true` (section 41) |
 | `/api/manifests` | signed-in | `manifests` | Old model |
 | `/api/graphemes` | signed-in | `phonics` | |
 | `/api/phonemes` | signed-in | `phonics` | |
@@ -304,6 +306,10 @@ Issue #171).
 | `session` | `requireAuth` + `requireSession` | session cookie only | 401, or 403 `FORBIDDEN` "This action requires a signed-in session" for a bearer token |
 | `token` | `requireToken` | `Bearer crmcp_…` or an OAuth access token `Bearer crmcpat_…` | 401 with `WWW-Authenticate` (section 28) |
 
+- **Reviewers** (Git Issue #61): `guardsFor` adds `requireStaff()` right after `requireAuth` on every `signed-in` and
+  `session` mount that does not set `reviewers: true`, so a reviewer is answered 403 `FORBIDDEN` "Reviewers can only use
+  their review pages" before the body is read. A new mount is closed to them until someone opens it. An opened mount's
+  routes still name their roles with `requireRole`.
 - Strategies run in order: bearer, test header (only when the test harness enables it), session cookie. A present
   `Authorization` header decides alone: an invalid bearer makes the request anonymous even with a valid cookie.
 - Every request re-reads the allowlist (`UserDirectory` in `src/features/users/users.directory.ts`): the user must be
@@ -364,6 +370,23 @@ One path stays **open**, left for the removal of the old publishing flow (Git Is
 | `admin` | 2 | Everything |
 | `user` | 1 | Everything except user administration, admin-only game setup (schema apps, requirements writes) and other people's tokens |
 | `contributor` | 0 | Uploads with a token only (signed in to the CMS, refused since Git Issue #83), slug reservation, previews, reads |
+| `asset-reviewer`, `game-reviewer` | -1 | Outside reviewers (Git Issue #61): their reads under `/api/review` (section 41) and nothing else |
+
+`STAFF_ROLES` and `REVIEWER_ROLES` (`src/shared/auth/auth.ts`) make up `ROLES`. No token of a reviewer works: `principalOf`
+answers nobody for one (REST, MCP and the connector share it; a token from an earlier staff role is
+deleted when they become a reviewer, and before they are staff again, section 10.2; the connector grants of a deleted token are
+refused and expire), `POST /api/mcp-tokens` is closed to them, and MCP's `mayCall` refuses every tool to a
+reviewer owner as a second lock.
+
+**Where reviewers are let in.** One place: an admin adds the person with a reviewer role, `POST /api/users` or a role
+change with `PATCH` (section 10), and only where `REVIEWERS_ENABLED` is on. It is off by default, so on every environment
+nobody can be given a reviewer role until it is switched on there; no fixture, seed or start-up step adds one. Switching
+it off again gives nobody anything more, but keeps the reads of reviewers already stored: remove them to close it.
+
+Switch it on only when the product owner says so (after cutover, decided 28 Dec 2026) **and** the previous release
+already contains Git Issue #61. An image from before these roles treats a stored reviewer as an editor (a role it cannot
+rank counts as `user`): they could create an `edit` token and change content. A rollback starts that image before it
+rolls the schema back, so the down migration's guard does not protect (section 33).
 
 A bearer token acts as `lowerRole(owner's current role, cap)`, where an `edit` token is capped at `user` and an
 `upload` token at `contributor` (`TOKEN_ROLE` in `src/features/mcp-tokens/mcp-tokens.principal.ts`). An `upload` token
@@ -508,7 +531,7 @@ variable.
 
 | Table | Columns | Keys and meaning |
 |---|---|---|
-| `users` | `email`, `id` (default `gen_random_uuid()`), `role`, `note?`, `added_by?`, `auto_add_manifest?`, `created_at`, `deactivated_at?`, `deactivated_by?` (user id) | PK `email`; unique `id`. The allowlist. Removal sets `deactivated_*`; rows are never deleted by the API |
+| `users` | `email`, `id` (default `gen_random_uuid()`), `role`, `note?`, `added_by?`, `auto_add_manifest?`, `review_languages?` (json), `created_at`, `deactivated_at?`, `deactivated_by?` (user id) | PK `email`; unique `id`. The allowlist. Removal sets `deactivated_*`; rows are never deleted by the API. `review_languages` is a list of codes, possibly empty, for a reviewer and null for staff (Git Issue #61) |
 | `sessions` | `id` (32 random bytes, base64url), `email`, `created_at`, `name?`, `picture?`, `expires_at?` | Server-side sessions; `expires_at` null = `created_at` + 14 days (rows written before 0034) |
 | `mcp_tokens` | `id`, `owner_email`, `name`, `permission` (`upload`/`edit`), `token_hash` (SHA-256 hex), `last4`, `created_at`, `expires_at?`, `seq` | Unique index on `token_hash` (`mcp_tokens_token_hash_key`), index on `owner_email`. `expires_at` null = `created_at` + 90 days. The raw token is never stored |
 | `mcp_oauth_clients` | `id`, `client_name?`, `redirect_uris` (json), `created_at`, `first_granted_at?`, `seq` | Registered OAuth clients |
@@ -639,7 +662,8 @@ Folder `src/features/session`. Mounts `/api/me` and `/api/session` (public).
 
 - `Session` = `{ authenticated, provider, user | null, firebase? }`. `firebase` (the web config) is present only when
   the provider is `firebase`. `user` has `email`, `role`, `name`, `picture` (from the stored profile; null for bearer
-  and mock callers) and `permissions { canUpload: true, canEdit: role is editor, canManageUsers: role is admin }`.
+  and mock callers) and `permissions { canUpload: true, canEdit: role is editor, canManageUsers: role is admin,
+  canAddReviewers: role is admin and `REVIEWERS_ENABLED` is on }`.
   A bearer caller sees its capped role.
 - Mock body: exactly one of `{ email }` or `{ role }` (strict). By role, the alphabetically first active user with
   that role is used.
@@ -680,14 +704,14 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
 |---|---|---|---|
 | GET | `/?status=active\|deactivated\|all` | 200 `User[]` by email; `active` (the default) lists the allowlist, `deactivated` the removed users, `all` both | 400 `VALIDATION_ERROR` any other `status`; 401, 403 |
 | GET | `/:email` | 200 `User` | 404 unknown or deactivated |
-| POST | `/` | 201, `Location: /api/users/<encoded email>` | 400 `BAD_REQUEST` unknown manifest; 409 already allowlisted |
-| PATCH | `/:email` | 200 `User` | 400 `BAD_REQUEST` "You cannot change your own admin role"; 400 unknown manifest; 404 |
-| DELETE | `/:email` | 204 | 400 `BAD_REQUEST` "You cannot remove yourself from the allowlist"; 404 |
+| POST | `/` | 201, `Location: /api/users/<encoded email>` | 400 `BAD_REQUEST` unknown manifest, or review languages (10.2); 400 a reviewer role that is switched off (10.2); 409 already allowlisted, or the caller is no longer an admin (10.2) |
+| PATCH | `/:email` | 200 `User` | 400 `BAD_REQUEST` "You cannot change your own admin role"; 400 unknown manifest, or review languages (10.2); 400 a reviewer role that is switched off (10.2); 404; 409 the role is not `expectedRole` or was changed at the same moment, the languages are not `expectedReviewLanguages`, or the caller is no longer an admin (10.2) |
+| DELETE | `/:email` | 204 | 400 `BAD_REQUEST` "You cannot remove yourself from the allowlist"; 404; 409 the caller is no longer an admin (10.2) |
 
 ### 10.2 Rules
 
 - Email is trimmed, lowercased and validated; it is the primary key. `id` is a UUID kept for life (R-03).
-- `User` = `id`, `email`, `role`, `note`, `addedBy`, `autoAddManifest`, `createdAt`, `status` (`active` or
+- `User` = `id`, `email`, `role`, `note`, `addedBy`, `autoAddManifest`, `reviewLanguages`, `createdAt`, `status` (`active` or
   `deactivated`) and `deactivatedAt` (null while active). A deactivated user keeps the fields of their last entry. Only
   the list shows deactivated users (Git Issue #117); `GET`, `PATCH` and `DELETE /:email` answer 404 for them, and who
   removed them (`deactivatedBy`, a user id) is not answered. A client that sends no `status` gets the active users,
@@ -695,6 +719,30 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
 - Body fields: `role` (default `user`), `note` (max 500; `""` and `null` mean null), `autoAddManifest` (UUID, `""` or
   null; omitted on create means the `all-development` manifest id). `autoAddManifest` is an old-model field and must
   name an existing manifest.
+- `reviewLanguages` (Git Issue #61; at most 200 codes, repeats dropped): the languages a reviewer covers. Omitted on
+  create means none, omitted on change keeps them, and a change to a staff role clears them. 400 `BAD_REQUEST` for a
+  staff role with any ("Only a reviewer has review languages") or a language the CMS does not have. Answered `[]` for
+  staff.
+- While `REVIEWERS_ENABLED` is off (the default), 400 "Reviewer accounts are not switched on in this environment" for a
+  reviewer role (create, re-add, change) and for giving a stored reviewer a language they do not have yet. Taking some or
+  all of their languages, changing them to staff and removing them stay possible. An admin's `/api/me` says which it is (`canAddReviewers`, section 9.2).
+- A change of role or languages is written only while the role is still the one it was decided on
+  (`UsersRepository.update`'s `expected`), else 409 `CONFLICT`. Languages are kept only from reviewer to reviewer.
+  The PATCH also takes an optional `expectedRole`, the role the admin's page showed (never stored): 409 and nothing
+  changed when the user has another by now. `expectedReviewLanguages` does the same for the languages the page showed (as a
+  set, `[]` for none), so a list chosen on an old page does not give back a language another admin took away.
+- `deleteTokens(email)` deletes the user's MCP tokens when they become a reviewer (after the change; a failure is logged)
+  and when they stop being one (before it; a failure stops the change). Their connector grants are not deleted: each
+  names one of these tokens (`mcp_token_id`), so without it they are refused, and they expire and are purged (section 29).
+- Adding, changing and re-adding a user lock each review language (`lockLanguageForShare`, in code order) in the write's
+  transaction, first of all; a language that is gone answers 400 "Unknown
+  language", and nothing is written.
+- One lock orders every write that touches several users or decides on others (`lockAllowlist`, an advisory transaction
+  lock): add, change, remove, re-add, a language delete's `removeReviewLanguage` and a manifest delete's
+  `reassignAutoAddManifest`. The order everywhere is language rows by code, then this lock, then user rows, so these
+  writes run one after the other and never wait on each other (Git Issue #61). A new write of `users` takes it too.
+- Deleting a language takes its code out of every `review_languages`, in the delete's transaction
+  (`removeReviewLanguage`, `src/shared/data/repositories.ts`), so a new language with that code is nobody's.
 - `addedBy` is the acting admin's email; `createdAt` is now.
 - Remove = deactivate (`deactivatedAt`, `deactivatedBy` = the admin's id), then `onRemoved(email)` deletes all the
   user's MCP tokens and sessions. A cleanup failure, on remove or when a removed user is added back, is logged as a
@@ -702,15 +750,18 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
   and sessions stay refused, and a later re-add deletes them (Git Issue #71).
 - Re-adding a deactivated email reactivates the same row and id with a fresh entry (role, note, manifest, `addedBy`,
   `createdAt`). Old tokens and sessions stay refused because they predate the new entry.
-- Admins cannot demote or remove themselves. There is no other last-admin protection.
-- Ports: `repository`, `manifestExists(id)`, `defaultAutoAddManifest()`, `onRemoved(email)`,
-  `onCleanupFailed(email, error)`.
+- Admins cannot demote or remove themselves. Every write an admin makes (add, change, remove, re-add) reads
+  the active admins under the allowlist's lock and answers 409 `CONFLICT` when the caller is no longer one of them; a
+  change or a removal also when none would be left, so two admins who demote or remove each other at once leave one.
+- Ports: `repository`, `manifestExists(id)`, `languageExists(code)`, `defaultAutoAddManifest()`, `onRemoved(email)`,
+  `deleteTokens(email)`, `onCleanupFailed(email, error)`; the setting `reviewersEnabled`.
 - `UserDirectory` is the single allowlist view for every credential: `findAllowlisted` (active only),
   `listAllowlisted`, `usersById` (includes inactive users, flagged).
 
 ## 11. MCP tokens (R-04, R-05)
 
-Folder `src/features/mcp-tokens`. Mount `/api/mcp-tokens` (session); no `requireRole`.
+Folder `src/features/mcp-tokens`. Mount `/api/mcp-tokens` (session); no `requireRole`; closed to reviewers by the mount
+(section 6.3) and by the service ("Reviewers cannot create tokens").
 
 ### 11.1 Routes
 
@@ -2082,7 +2133,12 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44, R-50)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 44 migrations exist, `0000_engines` to
+  <change>`; never edited once applied; never `drizzle-kit push`). 45 migrations exist, `0000_engines` to
+  `0044_user-review-languages`. `npm test` refuses a journal out of order: a gap in `idx`, a number in the file name that is not the `idx`, a `when` not later than the one
+  before it, or a snapshot that does not follow it (`checkMigrations`). `0044_user-review-languages` (Git Issue #61:
+  the nullable column `users.review_languages`; its down is guarded by `-- guard: column users.review_languages`, so a
+  rollback needs `--allow-data-loss` while any reviewer is stored). An image from before it does not know the reviewer
+  roles: remove every reviewer before going back to one (`docs/migrations.md`).
   `0043_library-media-drafts` (Git Issue #83: the new table `library_media_drafts`; the asset tables are unchanged; its
   down is guarded by `-- guard: table library_media_drafts`, so a rollback is refused once any media draft was written,
   and with `--allow-data-loss` the drafts and their review history are lost, a pending draft's file staying behind
@@ -2753,6 +2809,34 @@ so a new route or tool is recorded without feature code.
   stored nothing (an update to the same values) is still an entry; a slow audit store delays every write's answer, by
   at most 7.2 s; a bulk write records only its path's ids, not each record it changed.
 
+## 41. Reviewer reads (R-59)
+
+Folder `src/features/review` (Git Issue #61, `specs/061-reviewer-roles`). Mount `/api/review` (session,
+`reviewers: true`). A read model: no table and no write route. Staff are refused; they have the full pages.
+
+| Method | Path | Role | Success | Errors |
+|---|---|---|---|---|
+| GET | `/languages` | both | 200 `[{ code, displayName }]`, the reviewer's languages | 401, 403 |
+| GET | `/assets?language=&type=&limit=&offset=` | `asset-reviewer` | 200 `{ items, total, limit, offset }` by text; `type` is `grapheme`, `word`, `syllable` or `sentence`; `limit` 1 to 200 (default 50) | 400, 401, 403 |
+| GET | `/games?language=` | `game-reviewer` | 200 `[{ appKey, title, packs: [{ kind, version }] }]`, the live revision's games, in list order | 400, 401, 403 |
+
+- A reviewer's languages are `users.review_languages`, read at every request. Any other language is 403 "You do not
+  review this language", whether or not the CMS has it.
+- An asset is `type`, `id`, `text`, `imageUrl` (letters) and `recordings` (`label`, `audioUrl`): one for a word, syllable
+  or sentence, one per sound for a letter. It is built from the public projections games get, so its addresses are the
+  public ones, and it never carries which games use the asset, staff emails or drafts. An item deleted between the list
+  and its projection is left out.
+- Games are read from what is live (product owner, 28 Dec 2026: published games only): the live revision's stored file
+  `static/v2/languages/<code>.json` (section 25), parsed with a Zod schema, never today's manifest. An edit to a
+  manifest shows after the next Publish, a manifest only in QA not at all, and a rollback shows the restored games. The
+  file names packs by id; `version` is looked up, and a game with a pack the CMS no longer has is left out whole. The list
+  is empty when nothing is live for the language or the language is no longer `active`. A stored file that cannot be read
+  is a 500, not an empty list.
+- Not built: phonemes and UI text, starting a game (creating a preview is a write, closed to reviewers; a preview's
+  address sent by a staff member needs no sign-in), review states (Git Issue #40), assignments and checklists (#62).
+- Ports (wired in `src/app.ts`): `languagesOf`, `languages`, `assetPage` (the library's list), `project`
+  (`referenceProjector`), `isActive`, `liveLanguageFile` (the revisions service, as Home reads it), `packVersion`.
+
 ## 37. Change log
 
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
@@ -2864,3 +2948,7 @@ so a new route or tool is recorded without feature code.
 - 2026-12-28 — George Dzavashvili — Git Issue #173: the introduction's requirement range reads R-01 to R-62.
 - 2026-12-28 — George Dzavashvili — Cleanup after the 23 Dec release (Git Issue #172): 39.6 and 40.2 record a bearer token refused on promote or move back (`tokenRefused` in the manifests service, called by the router before the session guard and not awaited); 8's row for `language_app_overrides` says what still uses the table, why it was not dropped, and the two releases that remove it, the first after a read-only check of the live database; 6.2 says the contract test also fails on a key that is not an OpenAPI or JSON Schema keyword (a description cut at an unquoted comma).
 - 2026-12-28 — George Dzavashvili — Audit log screen (Git Issue #171): 40.1 adds the `actor` and `recordType` filters, `recordType` on each entry and the table that works it out from the kind and operation (nothing stored, no migration), 40.2 points at the "Lines to alert on" of `docs/deploy.md`, and 6.2 says when the contract test finds a text cut short or a key without a value.
+- 2026-12-28 — George Dzavashvili — Reviewer roles (Git Issue #61, `specs/061-reviewer-roles`): sections 6.2 to 6.4 (mounts closed to reviewers by default, their roles, the one place they are let in), 8.2 and 10 (`review_languages`), 11 (no token), 33 (migration 0044 and the rollback rule), and new section 41 for `/api/review`.
+- 2026-12-28 — George Dzavashvili — Reviewer roles, after the reviews (Git Issue #61): `REVIEWERS_ENABLED` (sections 4, 6.4, 9.2, 10.2), the conditional role change, token and deleted-language clean-up (10.2), the migration order check (33) and published games only (41).
+- 2026-12-28 — George Dzavashvili — Reviewer roles, after the second security review (Git Issue #61): a game reviewer reads the live revision (41); review languages and the active admins are locked in a user write, `expectedRole`, and connector grants are refused rather than deleted (6.4, 10); a migration's number is its journal `idx` (33).
+- 2026-12-28 — George Dzavashvili — Reviewer roles, after the third review (Git Issue #61): section 10 gives the one lock of the allowlist and its order, says an add needs a caller who is still an admin, and adds `expectedReviewLanguages`.

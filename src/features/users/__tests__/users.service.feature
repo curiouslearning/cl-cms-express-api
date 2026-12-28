@@ -3,8 +3,8 @@ Feature: Users service
 
   Scenario: Adding a user records who added them and when
     Given the clock reads "2026-10-01T09:00:00.000Z"
-    When "admin@example.org" adds "new@example.org" as a "contributor"
-    Then the user should have been added by "admin@example.org" at "2026-10-01T09:00:00.000Z"
+    When "admin@curiouslearning.org" adds "new@example.org" as a "contributor"
+    Then the user should have been added by "admin@curiouslearning.org" at "2026-10-01T09:00:00.000Z"
 
   Scenario: A new user gets a new id (CLT-185)
     When "admin@curiouslearning.org" adds "new@example.org" as a "user"
@@ -92,3 +92,159 @@ Feature: Users service
     And "editor@curiouslearning.org" has been removed
     When the admin lists the users with the status "all"
     Then the list should be "admin@curiouslearning.org active, contributor@curiouslearning.org active, editor@curiouslearning.org deactivated at 2026-12-16T10:00:00.000Z"
+
+  Scenario: A reviewer covers the languages the admin gives, once each (Git Issue #61)
+    When the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr", "es", "FR"]
+    Then the review languages of "r@example.org" should be ["fr", "es"]
+    When the admin changes "r@example.org" to "game-reviewer"
+    Then the review languages of "r@example.org" should be ["fr", "es"]
+    When the admin changes "r@example.org" reviewing ["es"]
+    Then the review languages of "r@example.org" should be ["es"]
+
+  Scenario: A reviewer added without languages covers none (Git Issue #61)
+    When the admin adds "r@example.org" as a "game-reviewer" with no review languages
+    Then the review languages of "r@example.org" should be []
+
+  Scenario: Becoming staff clears the review languages (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    When the admin changes "r@example.org" to "user"
+    Then the review languages of "r@example.org" should be []
+
+  Scenario: A list left on a staff member gives them nothing when they become a reviewer (Git Issue #61)
+    Given the stored review languages of the staff member "editor@curiouslearning.org" are ["fr"]
+    When the admin changes "editor@curiouslearning.org" to "asset-reviewer"
+    Then the review languages of "editor@curiouslearning.org" should be []
+
+  Scenario: A change decided on a role that someone else has just changed is a conflict (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    And another admin makes "r@example.org" a "contributor" right after the next read
+    When the admin changes "r@example.org" reviewing ["fr", "es"]
+    Then it should fail as a conflict
+    And the review languages stored for "r@example.org" should be null
+
+  Scenario: A change made on a page that still showed another role is a conflict (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    When the admin, who saw "r@example.org" as a "contributor", changes them to "user"
+    Then it should fail with "The role of r@example.org was changed by someone else; reload and try again"
+    And the stored role of "r@example.org" should be "asset-reviewer"
+    When the admin, who saw "r@example.org" as an "asset-reviewer", changes them to "user"
+    Then the role of "r@example.org" should be "user"
+
+  Scenario: Languages chosen on a page that still showed others are a conflict (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    When the admin, who saw "r@example.org" reviewing ["fr", "es"], has them review ["fr", "es"]
+    Then it should fail with "The languages of r@example.org were changed by someone else; reload and try again"
+    And the review languages stored for "r@example.org" should be ["fr"]
+    When the admin, who saw "r@example.org" reviewing ["fr"], has them review ["fr", "es"]
+    Then the review languages of "r@example.org" should be ["fr", "es"]
+
+  Scenario: Languages taken away at the same moment are not given back (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr", "es"]
+    And another admin has "r@example.org" review ["fr"] right after the next read
+    When the admin, who saw "r@example.org" reviewing ["fr", "es"], has them review ["es", "fr"]
+    Then it should fail with "The languages of r@example.org were changed by someone else; reload and try again"
+    And the review languages stored for "r@example.org" should be ["fr"]
+
+  Scenario: A change of a user removed at the same moment is not found (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    And another admin removes "r@example.org" right after the next read
+    When the admin changes "r@example.org" reviewing ["es"]
+    Then it should fail as not found
+
+  Scenario: An admin who was just demoted changes nobody (Git Issue #61)
+    Given the admin adds "second@example.org" as an "admin" with no review languages
+    And the admin "second@example.org" takes the acting admin's role away right after the next read
+    When the admin changes "second@example.org" to "user"
+    Then it should fail as a conflict
+    And the stored role of "second@example.org" should be "admin"
+
+  Scenario: An admin who was just demoted removes nobody (Git Issue #61)
+    Given the admin adds "second@example.org" as an "admin" with no review languages
+    And the admin "second@example.org" takes the acting admin's role away right after the next read
+    When the admin removes "second@example.org"
+    Then it should fail as a conflict
+    And the allowlist should be "admin@curiouslearning.org, contributor@curiouslearning.org, editor@curiouslearning.org, second@example.org"
+
+  Scenario: An admin removed while their add is in flight adds nobody and brings nobody back (Git Issue #61)
+    Given "editor@curiouslearning.org" has been removed
+    And the admin adds "second@example.org" as an "admin" with no review languages
+    And "second@example.org" removes the acting admin right before the next add is stored
+    When the admin adds "new@example.org" as an "admin" with no review languages
+    Then it should fail with "The admins were changed by someone else at the same moment; reload and try again"
+    When the admin adds "editor@curiouslearning.org" as a "user" with no review languages
+    Then it should fail as a conflict
+    And the allowlist should be "contributor@curiouslearning.org, second@example.org"
+
+  Scenario: A token from before someone became a reviewer does not come back with them (Git Issue #61)
+    When the admin changes "editor@curiouslearning.org" to "asset-reviewer"
+    Then the tokens deleted should be those of "editor@curiouslearning.org", at the role "asset-reviewer"
+    When the admin changes "editor@curiouslearning.org" to "game-reviewer"
+    Then no more tokens should have been deleted
+    When the admin changes "editor@curiouslearning.org" to "user"
+    Then the tokens deleted should be those of "editor@curiouslearning.org", at the role "game-reviewer"
+    When the admin changes "editor@curiouslearning.org" to "contributor"
+    Then no more tokens should have been deleted
+
+  Scenario: A new reviewer whose tokens could not be deleted is still a reviewer, and is not staff again until they are (Git Issue #61)
+    Given the clean-up of tokens and sessions fails
+    When the admin changes "editor@curiouslearning.org" to "asset-reviewer"
+    Then the role of "editor@curiouslearning.org" should be "asset-reviewer"
+    And the clean-up failure for "editor@curiouslearning.org" should have been reported
+    When the admin changes "editor@curiouslearning.org" to "user"
+    Then it should fail with "the token store is down"
+    And the stored role of "editor@curiouslearning.org" should be "asset-reviewer"
+
+  Scenario Outline: Review languages are refused for staff, and for a language the CMS does not have (Git Issue #61)
+    When the admin adds "r@example.org" as a "<role>" reviewing <languages>
+    Then it should fail as a bad request mentioning "<reason>"
+
+    Examples:
+      | role           | languages     | reason                              |
+      | user           | ["fr"]        | Only a reviewer has review languages |
+      | asset-reviewer | ["fr", "xx"]  | Unknown language                    |
+
+  Scenario: A language deleted while it is being given to a reviewer is refused (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["es"]
+    And the language "fr" is deleted right after the service checks it
+    When the admin adds "new@example.org" as an "asset-reviewer" reviewing ["fr"]
+    Then it should fail as a bad request mentioning "Unknown language"
+    And the allowlist should be "admin@curiouslearning.org, contributor@curiouslearning.org, editor@curiouslearning.org, r@example.org"
+
+  Scenario: No reviewer role is given while reviewer accounts are switched off (Git Issue #61)
+    Given reviewer accounts are switched off
+    When the admin adds "r@example.org" as an "asset-reviewer" with no review languages
+    Then it should fail as a bad request mentioning "Reviewer accounts are not switched on in this environment"
+    When the admin changes "editor@curiouslearning.org" to "game-reviewer"
+    Then it should fail as a bad request mentioning "Reviewer accounts are not switched on in this environment"
+
+  Scenario: A removed reviewer is not added back while reviewer accounts are switched off (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    And "r@example.org" has been removed
+    And reviewer accounts are switched off
+    When the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    Then it should fail as a bad request mentioning "Reviewer accounts are not switched on in this environment"
+    When the admin adds "r@example.org" as a "contributor" with no review languages
+    Then the role of "r@example.org" should be "contributor"
+
+  Scenario: A stored reviewer gets nothing more while reviewer accounts are switched off, and can be taken out (Git Issue #61)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr", "es"]
+    And reviewer accounts are switched off
+    When the admin changes "r@example.org" reviewing ["es"]
+    Then the review languages of "r@example.org" should be ["es"]
+    When the admin changes "r@example.org" reviewing ["es", "fr"]
+    Then it should fail as a bad request mentioning "Reviewer accounts are not switched on in this environment"
+    When the admin changes "r@example.org" reviewing ["fr"]
+    Then it should fail as a bad request mentioning "Reviewer accounts are not switched on in this environment"
+    When the admin changes "r@example.org" to "game-reviewer"
+    Then it should fail as a bad request mentioning "Reviewer accounts are not switched on in this environment"
+    When the admin changes "r@example.org" reviewing []
+    Then the review languages of "r@example.org" should be []
+    When the admin changes "r@example.org" to "user"
+    Then the role of "r@example.org" should be "user"
+
+  Scenario: Staff are added and changed as before while reviewer accounts are switched off (Git Issue #61)
+    Given reviewer accounts are switched off
+    When the admin adds "s@example.org" as a "contributor" with no review languages
+    Then the role of "s@example.org" should be "contributor"
+    When the admin changes "s@example.org" to "user"
+    Then the role of "s@example.org" should be "user"

@@ -399,6 +399,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
+  // Git Issue #61: an outside reviewer, as `POST /api/users` stores one when no language was given.
+  and('a reviewer who covers no language is stored', async () => {
+    await db().execute(sql`insert into users (email, role, review_languages, created_at) values ('reviewer@example.org', 'asset-reviewer', '[]', now())`);
+  });
+
   // #121 T042: the manifests' one-time start-up step, recorded as done.
   and(/^the manifests' start-up step "(.*)" is recorded$/, async (name: string) => {
     await db().execute(sql`insert into game_manifest_steps (name, done_at) values (${name}, now())`);

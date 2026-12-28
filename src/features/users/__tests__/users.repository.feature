@@ -37,6 +37,57 @@ Feature: Users (allowlist) repository contract
     When two requests allowlist "race@example.org" at the same time
     Then exactly one insert should succeed
 
+  Scenario: A reviewer's languages are kept in order, an empty list stays a list, and staff have none (Git Issue #61)
+    Then the stored review languages of "editor@curiouslearning.org" should be null
+    When I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr", "es"]
+    Then the stored review languages of "editor@curiouslearning.org" should be ["fr", "es"]
+    When I change "editor@curiouslearning.org" to the role "game-reviewer" with the review languages []
+    Then the stored review languages of "editor@curiouslearning.org" should be []
+    When I change "editor@curiouslearning.org" to the role "user" with the review languages null
+    Then the stored review languages of "editor@curiouslearning.org" should be null
+
+  Scenario: A change decided on a role is refused once the role is another (Git Issue #61)
+    When I change the role of "editor@curiouslearning.org" to "asset-reviewer" expecting the role "contributor"
+    Then the update should return nothing
+    And looking up "editor@curiouslearning.org" should find the role "user"
+    When I update "editor@curiouslearning.org" with nothing expecting the role "contributor"
+    Then the update should return nothing
+    When I change the role of "editor@curiouslearning.org" to "asset-reviewer" expecting the role "user"
+    Then the update should return "editor@curiouslearning.org" with the role "asset-reviewer"
+
+  Scenario: Two changes decided on the same role: exactly one is written (Git Issue #61)
+    When two requests change "editor@curiouslearning.org" from "user" at the same time
+    Then exactly one change should succeed
+
+  Scenario: A change decided on a reviewer's languages is refused once they are others (Git Issue #61)
+    Given I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr", "es"]
+    When I give "editor@curiouslearning.org" the review languages ["fr", "es", "de"] expecting ["fr"]
+    Then the update should return nothing
+    When I give "editor@curiouslearning.org" the review languages ["fr", "es", "de"] expecting []
+    Then the update should return nothing
+    And the stored review languages of "editor@curiouslearning.org" should be ["fr", "es"]
+    When I give "editor@curiouslearning.org" the review languages ["de"] expecting ["es", "fr"]
+    Then the stored review languages of "editor@curiouslearning.org" should be ["de"]
+    When I give "contributor@curiouslearning.org" the review languages null expecting []
+    Then the update should return "contributor@curiouslearning.org" with the role "contributor"
+
+  Scenario: Two changes decided on the same languages: exactly one is written (Git Issue #61)
+    Given I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr", "es"]
+    When two requests change the review languages of "editor@curiouslearning.org" from ["fr", "es"] at the same time
+    Then exactly one change should succeed
+
+  Scenario: A deleted language is taken from every reviewer, and only it (Git Issue #61)
+    Given I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr", "es", "de"]
+    And I change "contributor@curiouslearning.org" to the role "game-reviewer" with the review languages ["es"]
+    When the language "es" is taken from every reviewer
+    Then the stored review languages of "editor@curiouslearning.org" should be ["fr", "de"]
+    And the stored review languages of "contributor@curiouslearning.org" should be []
+    And the stored review languages of "admin@curiouslearning.org" should be null
+
+  Scenario: What is stored does not follow the caller's own list (Git Issue #61)
+    When I change "editor@curiouslearning.org" to an asset reviewer of ["fr"] and then add "es" to my list
+    Then the stored review languages of "editor@curiouslearning.org" should be ["fr"]
+
   Scenario: Updating a user, whatever the case of the email
     When I change the role of "Editor@CuriousLearning.org" to "admin"
     Then the update should return "editor@curiouslearning.org" with the role "admin"
@@ -51,6 +102,11 @@ Feature: Users (allowlist) repository contract
     When I reassign the auto-add target "a0000000-0000-4000-8000-000000000001" to nothing
     Then "contributor@curiouslearning.org" should auto-add to nothing
     And "admin@curiouslearning.org" should auto-add to nothing
+
+  Scenario: A manifest going away and changes of its users at the same time all succeed (Git Issue #61)
+    Given 200 users and then an admin auto-add to "a0000000-0000-4000-8000-000000000004"
+    When that target is reassigned while users are changed, 20 times
+    Then every change should have succeeded and every user should have the last target
 
   Scenario: Users are found by id, in any state, by email; unknown ids are left out (CLT-185)
     When I deactivate "editor@curiouslearning.org" at "2026-12-02T10:00:00.000Z" by "b1000000-0000-4000-8000-000000000001"
@@ -102,3 +158,47 @@ Feature: Users (allowlist) repository contract
     Given "editor@curiouslearning.org" is deactivated
     When two requests reactivate "editor@curiouslearning.org" at the same time
     Then exactly one write should succeed
+
+  Scenario: The last active admin is neither demoted nor removed (Git Issue #61)
+    When "admin@curiouslearning.org" demotes "admin@curiouslearning.org"
+    Then it should be refused for the sake of the admins
+    When "admin@curiouslearning.org" removes "ADMIN@curiouslearning.org"
+    Then it should be refused for the sake of the admins
+    And looking up "admin@curiouslearning.org" should find the role "admin"
+    And no user should be deactivated
+
+  Scenario: Someone who is no longer an admin changes and removes nobody (Git Issue #61)
+    Given I allowlist "second@example.org" as "admin" at "2026-12-28T00:00:00.000Z"
+    When "admin@curiouslearning.org" demotes "second@example.org"
+    Then "second@example.org" should be written
+    When "second@example.org" demotes "contributor@curiouslearning.org"
+    Then it should be refused for the sake of the admins
+    When "second@example.org" removes "editor@curiouslearning.org"
+    Then it should be refused for the sake of the admins
+    And looking up "contributor@curiouslearning.org" should find the role "contributor"
+    And no user should be deactivated
+    When "admin@curiouslearning.org" removes "second@example.org"
+    Then "second@example.org" should be written
+
+  Scenario: Someone who is no longer an admin adds nobody and brings nobody back (Git Issue #61)
+    Given I allowlist "second@example.org" as "admin" at "2026-12-28T00:00:00.000Z"
+    And "editor@curiouslearning.org" is deactivated
+    When "second@example.org" adds "new@example.org"
+    Then "new@example.org" should be written
+    Given "second@example.org" is deactivated
+    When "second@example.org" adds "newer@example.org"
+    Then it should be refused for the sake of the admins
+    When "second@example.org" brings back "editor@curiouslearning.org"
+    Then it should be refused for the sake of the admins
+    And the allowlisted emails should be "admin@curiouslearning.org, contributor@curiouslearning.org, editor@curiouslearning.org, new@example.org, second@example.org"
+    When "admin@curiouslearning.org" brings back "editor@curiouslearning.org"
+    Then "editor@curiouslearning.org" should be written
+
+  Scenario Outline: Two admins who <change> each other at the same time leave one (Git Issue #61)
+    When two admins <change> each other at the same time, 20 times
+    Then one admin should be left every time
+
+    Examples:
+      | change |
+      | demote |
+      | remove |

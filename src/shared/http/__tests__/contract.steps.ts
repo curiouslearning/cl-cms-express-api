@@ -5,7 +5,7 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { isMap, isScalar, isSeq, parse, parseDocument } from 'yaml';
 import { featurePath } from '@test/support/test-app';
 import { buildCms, type Access } from '@/app';
-import { requireSession } from '@/shared/auth/auth';
+import { requireSession, ROLES, STAFF_ROLES } from '@/shared/auth/auth';
 import { createMockRepositories } from '@/shared/data/repositories';
 
 const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
@@ -43,8 +43,6 @@ const routesOf = (router: Router): { path: string; methods: string[] }[] => {
     return [{ path: routePath, methods: Object.keys(methods).filter((m) => m !== '_all') }];
   });
 };
-
-const ALL_ROLES = ['admin', 'contributor', 'user'];
 
 /** Roles a guard handler allows, as tagged by `requireRole`; undefined for any other handler. */
 const guardRoles = (handle: unknown): string[] | undefined => {
@@ -220,7 +218,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let source: string;
   /** `METHOD path` → access level of the mount that serves it. */
   let mounted: Map<string, Access>;
-  /** `METHOD path` → roles its guards allow (all roles for signed-in mounts without a guard, none for public). */
+  /**
+   * `METHOD path` → roles its guards allow: every role the mount lets in (staff, plus the reviewers where it is opened to
+   * them, Git Issue #61) when the route has no role guard of its own; none for public.
+   */
   let guarded: Map<string, string[]>;
 
   const documented = (): Map<string, Operation> => documentedIn(contract);
@@ -240,7 +241,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       for (const mount of mounts) {
         for (const [key, roles] of routeRolesOf(mount.router)) {
           const [method = '', routePath = ''] = key.split(' ');
-          const allowed = mount.access === 'public' ? [] : (roles ?? ALL_ROLES);
+          const letIn: readonly string[] = mount.reviewers === true ? ROLES : STAFF_ROLES;
+          const allowed = mount.access === 'public' ? [] : (intersect(roles, [...letIn]) ?? []);
           guarded.set(`${method} ${toContractPath(mount.path, routePath)}`, [...allowed].sort());
         }
         for (const [key, access] of routeAccessOf(mount.router, mount.access)) {

@@ -117,6 +117,11 @@ const envShape = z.object({
   /** Mock sign-in needs no proof of identity, so production must opt in explicitly. Ignored by `firebase`. */
   ALLOW_MOCK_AUTH: booleanFlag,
   /**
+   * Whether an admin may give anyone a reviewer role (Git Issue #61). Off by default: an image from before these roles
+   * treats a stored reviewer as an editor, so turn it on only once the previous release knows them too.
+   */
+  REVIEWERS_ENABLED: booleanFlag,
+  /**
    * Which deployment this is (`test`, `production`, …); empty means unset. A safe token (spec 016 T015:
    * `^[a-z][a-z0-9-]{0,31}$`, never `none`), since it marks the database and `db status` prints it. `test` adds the
    * test admins to the allowlist at start-up (MIGRATION.md M23).

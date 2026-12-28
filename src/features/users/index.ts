@@ -7,7 +7,7 @@ export { createUserDirectory, type UserDirectory } from './users.directory';
 export { MOCK_USER_IDS, MOCK_USERS } from './users.fixtures';
 export type { UserRecord, UsersRepository } from './users.repository';
 export { createMockUsersRepository } from './users.repository.mock';
-export { createPostgresUsersRepository, seedUsers } from './users.repository.postgres';
+export { createPostgresUsersRepository, removeReviewLanguage, seedUsers } from './users.repository.postgres';
 export { usersTable } from './users.schema';
 export { ensureTestAllowlist, TEST_ENVIRONMENT_ADMINS } from './users.test-seed';
 export type { User } from './users.types';

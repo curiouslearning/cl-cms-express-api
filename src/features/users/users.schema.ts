@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { index, json, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { Role } from '@/shared/auth/auth';
 import { instant } from '@/shared/db/columns';
 
@@ -22,6 +22,11 @@ export const usersTable = pgTable(
     addedBy: text('added_by'),
     /** A manifest id; kept consistent by the services, like the mock (no foreign key). */
     autoAddManifest: text('auto_add_manifest'),
+    /**
+     * The codes of the languages a reviewer covers (Git Issue #61): a list, possibly empty, for a reviewer; null for
+     * staff. So it is never null while a reviewer row exists, which is what the down migration's guard relies on.
+     */
+    reviewLanguages: json('review_languages').$type<string[]>(),
     /** When the current allowlist entry was added (re-adding a removed user sets it again). */
     createdAt: instant('created_at').notNull(),
     /** Null while the user is active (on the allowlist). */

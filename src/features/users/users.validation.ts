@@ -17,6 +17,12 @@ const optionalNote = z
   .nullable()
   .transform((value) => (value === '' ? null : value));
 
+/** Which languages a reviewer covers (Git Issue #61): codes, repeats dropped; whether they exist is the service's check. */
+const reviewLanguages = z
+  .array(z.string().trim().toLowerCase().min(1).max(64))
+  .max(200)
+  .transform((codes) => [...new Set(codes)]);
+
 const manifestRef = z.union([z.uuid(), z.literal('').transform(() => null), z.null()]);
 
 export const createUserSchema = z.object({
@@ -25,6 +31,7 @@ export const createUserSchema = z.object({
   note: optionalNote.default(null),
   /** Omitted = the all-development manifest; null or "" = none. */
   autoAddManifest: manifestRef.optional(),
+  reviewLanguages: reviewLanguages.optional(),
 });
 
 export const updateUserSchema = z
@@ -32,6 +39,11 @@ export const updateUserSchema = z
     role: z.enum(ROLES),
     note: optionalNote,
     autoAddManifest: manifestRef,
+    reviewLanguages,
+    /** The user's role as the admin saw it (Git Issue #61): the change is refused once it is another. */
+    expectedRole: z.enum(ROLES),
+    /** The review languages the admin saw (Git Issue #61): refused once they are others, in any order. */
+    expectedReviewLanguages: reviewLanguages,
   })
   .partial()
   .strict();

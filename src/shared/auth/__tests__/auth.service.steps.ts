@@ -1,4 +1,4 @@
-import express from 'express';
+import express, { type RequestHandler } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import request, { type Response } from 'supertest';
 import { featurePath } from '@test/support/test-app';
@@ -7,13 +7,20 @@ import {
   createAuthProvider,
   requireAuth,
   requireSession,
+  requireStaff,
   type AuthStrategy,
   type Credential,
   type CurrentUser,
   type Role,
 } from '../auth';
 
-const ROLE_WORDS: Record<string, Role> = { 'a user': 'user', 'an admin': 'admin', 'a contributor': 'contributor' };
+const ROLE_WORDS: Record<string, Role> = {
+  'a user': 'user',
+  'an admin': 'admin',
+  'a contributor': 'contributor',
+  'an asset reviewer': 'asset-reviewer',
+  'a game reviewer': 'game-reviewer',
+};
 const CREDENTIAL_WORDS: Record<string, Credential> = { 'a session': 'session', 'a bearer token': 'bearer' };
 
 const steps: StepDefinitions = ({ given, when, then }) => {
@@ -32,9 +39,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     return response;
   };
 
-  const call = async (sessionOnly: boolean): Promise<void> => {
+  const call = async (...then: RequestHandler[]): Promise<void> => {
     const app = express();
-    const guards = [requireAuth(createAuthProvider(strategies)), ...(sessionOnly ? [requireSession()] : [])];
+    const guards = [requireAuth(createAuthProvider(strategies)), ...then];
     app.get('/protected', ...guards, (_req, res) => {
       res.json({ ok: true });
     });
@@ -51,7 +58,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(
-    /^a strategy that recognises "(.*)" as (a user|an admin|a contributor) over (a session|a bearer token)$/,
+    /^a strategy that recognises "(.*)" as (a user|an admin|a contributor|an asset reviewer|a game reviewer) over (a session|a bearer token)$/,
     (email: string, roleWord: string, credentialWord: string) => {
       const role = ROLE_WORDS[roleWord];
       const credential = CREDENTIAL_WORDS[credentialWord];
@@ -65,11 +72,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when('a protected route is called', async () => {
-    await call(false);
+    await call();
   });
 
   when('a session-only route is called', async () => {
-    await call(true);
+    await call(requireSession());
+  });
+
+  when('a staff-only route is called', async () => {
+    await call(requireStaff());
   });
 
   then(/^the caller should be "(.*)" with role "(.*)" over a "(.*)"$/, (email: string, role: string, credential: string) => {
