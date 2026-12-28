@@ -37,6 +37,23 @@ Constitution, Principle V: removing happens "in a later release, once no running
 keep working on the new schema. A migration that drops the table in this release would break the live image during the
 deploy and after a rollback to it.
 
+### Removing the table later (after the review of 28 December)
+
+Without the rows, a language manifest made or rebuilt from the app list loses the language's old choices: its titles and
+order, and its on/off. A game that is `off` or `removed` in that language would come back switched on.
+
+**Release 1** stops reading, deleting and copying the rows. It goes ahead only when a read-only check of the live
+database shows that nothing needs them any more: no language is without a language manifest, and the start-up step
+`121-refresh-untouched-language-manifests` is recorded (until it is, the next start rebuilds the untouched manifests from
+the app list). In that release:
+
+- the table stays in `src/shared/db/schema.ts`, so that no migration drops it yet;
+- `language_app_overrides` moves from `MOVED_TABLES` to `LEFT_BEHIND`, with its reason
+  (`src/shared/db/copy/copy-plan.ts`);
+- `docs/content-copy.md` line 58, "Each language's app list", goes from the tables that move.
+
+**Release 2**, once release 1 is the live image, takes the table out of the schema and drops it, with a guarded down.
+
 ## Clarifications
 
 ### Session 2026-12-28 (clarify, answered by the agent from the issue, the code and the living documents)

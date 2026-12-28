@@ -38,3 +38,5 @@ workers); a documents-only commit runs lint, the `env-docs`, `developer-spec.ser
   and the router catches a rejection as Publish does. Scenario: a broken clock leaves a warning
   (`game-manifests.states.service.feature`).
 - [X] T008 (L6) `src/shared/auth/auth.ts`: the comment on the roles says what a contributor may do since Git Issue #83.
+- [X] T009 (L3) `spec.md` and DEVSPEC 8: what is lost without the rows, the read-only check of the live database that release
+  1 of the removal waits for, and what release 1 changes. DEVSPEC 6.2 and 39.6 follow T005 and T007.

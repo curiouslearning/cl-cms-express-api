@@ -288,8 +288,9 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/public/developer-spec` | public | `developer-spec` | Any origin, `Cache-Control: no-cache` |
 
 The contract test (`src/shared/http/__tests__/contract.feature`) fails when this table, each route's security and its
-`x-roles` differ from `docs/openapi.yaml`, and when the `Error` schema's code list and the codes the API sends differ
-(section 7.2).
+`x-roles` differ from `docs/openapi.yaml`, when the `Error` schema's code list and the codes the API sends differ
+(section 7.2), and when a key of the document is not an OpenAPI or JSON Schema keyword: in a one-line
+`{ description: One, two }` YAML ends the text at the comma and reads the rest as a key, so such a text is quoted.
 
 ### 6.3 Access levels and credentials
 
@@ -562,7 +563,7 @@ variable.
 |---|---|---|
 | `engine_requirement_versions` | `id`, `engine_slug`, `core_slug` default `''` (engine list), `revision`, `note`, `rules` (json), `source` (`admin`/`import`/`package`), `created_at`, `created_by` | Unique (`engine_slug`, `core_slug`, `revision`). Never updated |
 | `requirement_activations` | `id`, `engine_slug`, `core_slug`, `version_id`, `revision`, `previous_revision?`, `activated_at`, `activated_by`, `seq` | Insert-only; the latest row is the active version |
-| `language_app_overrides` | `lang_code`, `app_key`, `state` default `on` (check `on`/`off`/`removed`), `title?`, `sort_order?`, `updated_by?`, `updated_at` | PK (`lang_code`, `app_key`). Git Issue #124: no longer written by the Apps tab or the tools; used only by the start-up change-over (39.4), not by the list builder, though every read or check of a manifest loads the rows too (`manifestSlots` in `src/app.ts`); deleted with the language; moved by the content copy (section 33.1). Not dropped by Git Issue #172: the live image of 23 Dec 2026 (`a981911`) does all of this and would fail without the table. It goes in two releases: first one that stops reading, deleting and copying the rows, then, once that is the live image, the migration. Until the issue that drops the table the repository keeps `find`, `put`, `remove` and `putMany`, which nothing in `src/` calls any more (the tests use `put` to give the change-over its rows) |
+| `language_app_overrides` | `lang_code`, `app_key`, `state` default `on` (check `on`/`off`/`removed`), `title?`, `sort_order?`, `updated_by?`, `updated_at` | PK (`lang_code`, `app_key`). Git Issue #124: no longer written by the Apps tab or the tools; used only by the start-up change-over (39.4), not by the list builder, though every read or check of a manifest loads the rows too (`manifestSlots` in `src/app.ts`); deleted with the language; moved by the content copy (section 33.1). Not dropped by Git Issue #172: the live image of 23 Dec 2026 (`a981911`) does all of this and would fail without the table. It goes in two releases. The first stops reading, deleting and copying the rows; it needs a read-only check of the live database first (no language without a language manifest, and the step `121-refresh-untouched-language-manifests` recorded), because without the rows a manifest made or rebuilt from the app list loses the titles, order and on/off, and a `removed` game comes back switched on. In it the table stays in `src/shared/db/schema.ts` and moves from `MOVED_TABLES` to `LEFT_BEHIND`. The second, once the first is the live image, is the migration that drops it. Until the issue that drops the table the repository keeps `find`, `put`, `remove` and `putMany`, which nothing in `src/` calls any more (the tests use `put` to give the change-over its rows) |
 | `game_manifests` | `id`, `purpose` (check `language`/`study`/`pilot`/`other`), `lang_code`, `name`, `description` default `''`, `version` default 1, `state` (check `development`/`qa`/`production`, default `production`, Git Issue #122), `created_at`, `created_by`, `updated_at`, `updated_by`, `seq` | Partial unique index on `lang_code` where `purpose = 'language'` (one language manifest per language); index on `lang_code`. No foreign keys (Git Issue #121, section 39) |
 | `game_manifest_entries` | `manifest_id`, `app_key`, `engine_slug`, `book_slug` default `''`, `position`, `engine_item_id?`, `core_item_id?`, `lang_item_id`, `title?`, `enabled` default true, `updated_at`, `updated_by` | PK (`manifest_id`, `app_key`); indexes on the three item columns (which manifests pin a version) |
 | `game_manifest_steps` | `name`, `done_at` | PK `name`. One row per one-time start-up step of the manifests that is done (39.4) |
@@ -2620,8 +2621,9 @@ Git Issue #122, `specs/122-manifest-states`. `state` is `development`, `qa` or `
   revisions router does (section 40.2), so neither the read of the manifest nor the audit store holds the 403. It reads
   the manifest and tells `onStateChange` of a move with outcome `refused` and reason `TOKEN_NOT_ALLOWED` ("This action
   requires a signed-in session"), whatever the manifest's state, so the audit log gets a `promote` or `demote` entry. An
-  unknown manifest, or an id that is not a UUID, is not told; a manifest that cannot be read leaves the warning `a token
-  refused on a manifest could not be recorded`. It never throws.
+  unknown manifest, or an id that is not a UUID, is not told; a manifest that cannot be read, or any other failure to record,
+  leaves the warning `a token refused on a manifest could not be recorded`. It never throws, and the router ignores a
+  rejection all the same, as on Publish.
 
 ## 40. Audit log (R-54)
 
