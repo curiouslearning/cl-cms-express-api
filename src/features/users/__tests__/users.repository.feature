@@ -67,6 +67,10 @@ Feature: Users (allowlist) repository contract
     And the stored review languages of "contributor@curiouslearning.org" should be []
     And the stored review languages of "admin@curiouslearning.org" should be null
 
+  Scenario: What is stored does not follow the caller's own list (Git Issue #61)
+    When I change "editor@curiouslearning.org" to an asset reviewer of ["fr"] and then add "es" to my list
+    Then the stored review languages of "editor@curiouslearning.org" should be ["fr"]
+
   Scenario: Updating a user, whatever the case of the email
     When I change the role of "Editor@CuriousLearning.org" to "admin"
     Then the update should return "editor@curiouslearning.org" with the role "admin"

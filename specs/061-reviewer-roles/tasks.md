@@ -50,7 +50,7 @@ then implements. One commit per task, fast mode.
   `users.repository.feature`, `users.api.feature` (deleted and created again gives nobody access).
 - [X] T016 M3, S-L6 A game reviewer sees published games only. Scenarios: `review.service`, `review.api`.
 - [X] T017 M2 `docs/openapi.yaml`: `ReviewAsset.imageUrl`'s description is quoted.
-- [ ] T018 Low 7 The mock users repository keeps a copy of a patch. Scenario: `users.repository.feature`.
+- [X] T018 Low 7 The mock users repository keeps a copy of a patch. Scenario: `users.repository.feature`.
 - [ ] T019 Low 12 `reviewer-access.api.steps.ts` fails on a router it cannot list.
 - [ ] T020 M4, Low 10 PRD: R-59 and its traceability; `spec.md` status and the enumeration's task.
 - [ ] T021 DEVSPEC: the setting, the rules above, section 41.

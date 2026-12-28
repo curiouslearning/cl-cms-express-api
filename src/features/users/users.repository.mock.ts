@@ -25,7 +25,7 @@ export function createMockUsersRepository(seed: UserRecord[] = usersFixtures()):
     update: (email, patch, expectedRole) => {
       const row = rows.get(email.toLowerCase());
       if (!row || !isActive(row) || (expectedRole !== undefined && row.role !== expectedRole)) return Promise.resolve(undefined);
-      Object.assign(row, patch);
+      Object.assign(row, structuredClone(patch));
       return Promise.resolve(structuredClone(row));
     },
 

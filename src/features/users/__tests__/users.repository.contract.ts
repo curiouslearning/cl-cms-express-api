@@ -106,6 +106,12 @@ export const usersRepositoryContract =
       await repo.removeReviewLanguage(code);
     });
 
+    when(/^I change "(.*)" to an asset reviewer of (\[.*\]) and then add "(.*)" to my list$/, async (email: string, json: string, code: string) => {
+      const mine = JSON.parse(json) as string[];
+      await repo.update(email, { role: 'asset-reviewer', reviewLanguages: mine });
+      mine.push(code);
+    });
+
     then(/^the stored review languages of "(.*)" should be (\[.*\]|null)$/, async (email: string, json: string) => {
       expect((await repo.findByEmail(email))?.reviewLanguages).toEqual(JSON.parse(json));
     });
