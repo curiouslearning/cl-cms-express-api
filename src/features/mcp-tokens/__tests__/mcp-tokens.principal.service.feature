@@ -61,3 +61,15 @@ Feature: A bearer header resolves to a token principal
     When the clock reads "2026-04-01T00:00:00Z"
     And the principal is resolved from that token as a Bearer header
     Then there should be no principal
+
+  Scenario Outline: A reviewer's token resolves to nothing, wherever it is used (Git Issue #61)
+    Given "ed@example.org" owns an "<permission>" token
+    And "ed@example.org" now has the role "<role>"
+    When the principal is resolved from that token as a Bearer header
+    Then there should be no principal
+    And the connector verifier should refuse the raw token
+
+    Examples:
+      | permission | role           |
+      | edit       | asset-reviewer |
+      | upload     | game-reviewer  |

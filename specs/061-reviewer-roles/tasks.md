@@ -10,7 +10,7 @@ then implements. One commit per task, fast mode.
   permission; the contract's `Role` and the contract test's roles for an unguarded route. Scenarios:
   `auth.service.feature`, `session.service.feature`, and `reviewer-access.api.feature`, which calls every mounted
   operation as each reviewer role.
-- [ ] T002 [US1] A reviewer's token is refused everywhere and none can be created: `mcp-tokens.principal.ts`,
+- [X] T002 [US1] A reviewer's token is refused everywhere and none can be created: `mcp-tokens.principal.ts`,
   `mcp-tokens.service.ts`, `mayCall`. Scenarios: the principal and tokens service features, and every registered tool
   in `reviewer-access.api.feature`.
 

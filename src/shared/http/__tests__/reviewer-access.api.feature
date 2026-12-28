@@ -22,3 +22,12 @@ Feature: What the reviewer roles can reach (Git Issue #61)
       | POST /api/oauth/revoke     |
       | POST /api/oauth/token      |
       | POST /api/session          |
+
+  Scenario Outline: Every registered MCP tool is refused to a reviewer
+    Given a reviewer signed in with the role "<role>"
+    Then no MCP tool should be listed or run for them, whatever their token's permission
+
+    Examples:
+      | role           |
+      | asset-reviewer |
+      | game-reviewer  |
