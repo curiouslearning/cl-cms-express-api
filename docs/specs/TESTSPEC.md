@@ -680,7 +680,9 @@ the codes the API sends, both ways: every code sent is listed and every code lis
 of the revisions codes alone). The codes are read from every file under `src/` outside the `__tests__` folders (the
 first string an error's constructor or the error handler's `envelope` gets) and from the error handler's own codes;
 an outline checks that the search finds a code in any quotes, after a status number or variable, over several lines and
-in the handler's `envelope`, and finds nothing where no code is written.
+in the handler's `envelope`, and finds nothing where no code is written. Every key of the document must be an OpenAPI or
+JSON Schema keyword (Git Issue #172): a description cut at an unquoted comma leaves a stray key; an outline checks that
+the search finds one, and leaves quoted texts, our own names and example data alone.
 
 U+0000 (Git Issue #149): `nul.service.feature` proves the rule once, on the helper: it finds the character in strings
 and keys at any depth, names each place relative to the value (at most 20, in document order), lets other control

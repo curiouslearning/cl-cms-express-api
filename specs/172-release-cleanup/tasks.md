@@ -40,3 +40,4 @@ workers); a documents-only commit runs lint, the `env-docs`, `developer-spec.ser
 - [X] T008 (L6) `src/shared/auth/auth.ts`: the comment on the roles says what a contributor may do since Git Issue #83.
 - [X] T009 (L3) `spec.md` and DEVSPEC 8: what is lost without the rows, the read-only check of the live database that release
   1 of the removal waits for, and what release 1 changes. DEVSPEC 6.2 and 39.6 follow T005 and T007.
+- [X] T010 TESTSPEC 31 and the fragment: the scenarios of T005 and T007. The counts are the stamp's.
