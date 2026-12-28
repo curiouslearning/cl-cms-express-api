@@ -287,9 +287,9 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `library.adapters.service.feature` | 8 | test | R-10, R-38 |
 | `library.api.feature` | 2 | test, db | R-10, R-13 |
 | `library.audio.mcp.feature` | 13 (2 outlines) | test, db | R-11, R-38, R-58 (a token's recording is a draft until an editor accepts it; a served one is not removed, Git Issue #83) |
-| `library.audio-versions.api.feature` | 9 (3 outlines) | test, db | R-11, R-14, R-58, R-60 (each kind's recordings kept through a replace, a removal and a delete; a token's accepted recording in its owner's name; the note; the uploader for editors only; a snapshot's recordings; Git Issue #39) |
+| `library.audio-versions.api.feature` | 9 (3 outlines) | test, db | R-11, R-14, R-58, R-60 (each kind's recordings kept through a replace, a removal and a delete; a token's accepted recording in its owner's name; the note; the uploader for editors only; a snapshot's recordings; a UI text's note refused; Git Issue #39) |
 | `library.audio-versions.repository.feature` | 5 | test, db | R-60 (numbers per slot, two units at once, a unit that fails) |
-| `library.audio-versions.service.feature` | 11 (1 outline) | test | R-60 (upload, a served recording nothing recorded, a failed write, a deleted item, a file the previous image wrote over) |
+| `library.audio-versions.service.feature` | 11 (1 outline) | test | R-60 (upload, a served recording nothing recorded, with an accepted draft's sender where one names it, a refused write and one whose answer was lost, a deleted item, a file the previous image wrote over, a letter's order, the sounds a snapshot's letter had that were not kept) |
 | `library.detail.api.feature` | 5 | test, db | R-13 |
 | `library.image.mcp.feature` | 5 (2 outlines) | test, db | R-11, R-38, R-58 (a token's picture is a draft, Git Issue #83) |
 | `library.keys.service.feature` | 5 (2 outlines) | test | R-10 |
@@ -357,7 +357,11 @@ token's removal of a served file is 403. Letters and their sounds take the same 
 Audio versions (Git Issue #39): `library.audio-versions.service.feature` holds the rules on fakes,
 `library.audio-versions.repository.feature` the table's contract on the mock and on Postgres, and
 `library.audio-versions.api.feature` the wiring of each kind, the routes and the note. `library.repository.feature` shows
-that what a letter's audio fingerprint is made of is kept with it. The audio scenarios of `phonics.api`,
+that what a letter's audio fingerprint is made of is kept with it, and `library.snapshots.service.feature` that a
+snapshot first keeps it for the letters that have none. A language with recordings cannot be deleted: the rule is in
+`languages.service.feature`, the answer in `languages.api.feature`, and the table's part, with deletes and recordings
+racing, in `language-references.repository.feature` (sections 11 and 34). `phonics.seed-ftm.service.feature` expects each
+seeded recording in a file of its own. The audio scenarios of `phonics.api`,
 `library.syllables.audio.api` and `library.sentences.audio.api` that expected a replaced, removed or deleted recording to
 leave the store now expect it to stay.
 
@@ -806,7 +810,9 @@ and a load and a verify given the base in different spellings agree (`copy-verif
 `--api-base` refuses a user name, password, query or fragment, and its message never shows the password
 (`copy-commands`); the load refuses credentials in `--api-base` even with `PUBLIC_API_BASE` set, without showing
 them (`copy-load`, replacing the second review's scenario); `PUBLIC_API_BASE` refuses the same three kinds of value
-(three rows of an `env.service` outline). `copy-plan.service` fails when a
+(three rows of an `env.service` outline). The recordings of Git Issue #39: rows of a language that no longer exists are
+left behind and reported, and an earlier recording's missing file is a warning where a served one's is refused
+(`copy-export`, `copy-verify`). `copy-plan.service` fails when a
 schema table is neither moved nor left behind. `copy.db.feature` puts a row in every moved table
 (`__tests__/copy-db-rows.ts`, typed Drizzle inserts) and checks the Postgres port (exact round trip, counters,
 rollback, lock, one read snapshot, UTC reads) and the three commands end to end between two databases (with the
@@ -962,7 +968,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `audit-log.states.api` (promote and demote, #122; a bearer token refused on them, #172), `game-manifests.states.service` (§46: the refused token told, an unknown manifest not); `audit-log.changes.api` and `audit-log.coverage` (change entries, #118); `rollback.db` (0038, 0042) |
 | R-56 | §18 `apps.drafts.service` (the rules), `apps.drafts.api` (the routes, session only), `apps.repository` (the drafts table and proposed documents on the mock and on Postgres), `apps.write.mcp` (the tools' writes are drafts); `rollback.db` (0040) |
 | R-58 | §13 `library.media-drafts.service` (the rules), `library.media-drafts.repository` (the table on the mock and on Postgres), `library.media-drafts.api` (the routes, session only), `library.audio.mcp` and `library.image.mcp` (the tools' writes are drafts); `rollback.db` (0042) |
-| R-60 | §13 `library.audio-versions.service` (the rules), `library.audio-versions.repository` (the table on the mock and on Postgres), `library.audio-versions.api` (the routes, each kind, a snapshot's recordings), `library.repository` (what a letter's audio fingerprint is made of), `library.media-drafts.service` (an accepted recording is a version); `copy-plan.service` (both tables move); `rollback.db` (0044) |
+| R-60 | §13 `library.audio-versions.service` (the rules), `library.audio-versions.repository` (the table on the mock and on Postgres), `library.audio-versions.api` (the routes, each kind, a snapshot's recordings), `library.repository` (what a letter's audio fingerprint is made of), `library.media-drafts.service` (an accepted recording is a version); `copy-plan.service` (both tables move); `languages.service`, `languages.api` and `language-references.repository` (a language with recordings is not deleted); `copy-export` and `copy-verify` (rows of a deleted language, an earlier recording's missing file); `rollback.db` (0044) |
 | R-57 | §13 `library.match.service` (the match by library key), §18 `apps.language-version.service` (the rules), `apps.language-version.api` (the route), `apps.write.mcp` (the tool `app_contents_copy_to_language`) |
 | R-62 | Web only: the web repository's TESTSPEC §32 lists its specs; the public read it opens is R-25's |
 
