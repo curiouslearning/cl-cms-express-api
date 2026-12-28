@@ -212,14 +212,14 @@ Sections 7 to 38 list every feature file. Where a table gives a bare file name, 
 Firebase tokens use the test key and fake key server (`test/support/firebase-tokens.ts`); other scenarios sign in with
 the mock strategy (`x-mock-user`).
 
-## 8. Users and the allowlist (R-01, R-02, R-03, R-05) · 95 scenarios [auto]
+## 8. Users and the allowlist (R-01, R-02, R-03, R-05) · 103 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `users.api.feature` | 37 | test, db | R-02, R-03, R-05 |
+| `users.api.feature` | 38 | test, db | R-02, R-03, R-05 |
 | `users.directory.service.feature` | 2 | test | R-03 |
-| `users.repository.feature` | 22 (1 outline) | test, db | R-03 |
-| `users.service.feature` | 31 (1 outline) | test | R-03, R-42 |
+| `users.repository.feature` | 26 (1 outline) | test, db | R-03 |
+| `users.service.feature` | 34 (1 outline) | test | R-03, R-42 |
 | `users.test-seed.service.feature` | 3 | test | R-01 |
 
 Deactivation on removal, the stable id and re-adding the same email are in `users.api.feature`,
@@ -235,8 +235,10 @@ off); tokens gone on becoming a reviewer and on becoming staff again; a change d
 just changed (service, and the repository's conditional write on both data sources, with two at once); a deleted language
 taken from every reviewer, and one created again under its code giving nobody access; one deleted while it is given
 (section 33's `language-references`, both data sources, 20 races). Two admins who demote or remove each other at once leave
-one (repository, both data sources, 20 races each), the last admin stays, and someone no longer an admin changes nobody. A
-change sent with a role the user no longer has is a 409.
+one (repository, both data sources, 20 races each), the last admin stays, and someone no longer an admin changes, adds
+and brings back nobody (an admin removed while their add is in flight included). A change sent with a role or languages the
+user no longer has is a 409, also when the languages are taken away at the same moment. A manifest's users moved to
+another while some of them are changed (201 users, 20 times): every write succeeds, where Postgres refused one before.
 
 ## 9. MCP tokens (R-04, R-05) · 41 scenarios [auto]
 
