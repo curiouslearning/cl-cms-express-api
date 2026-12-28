@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.49 (Git Issue #172) · **Last updated:** 2026-12-28
-**Trace targets:** PRD v0.33 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.53
+**Status:** v0.50 (Git Issue #171) · **Last updated:** 2026-12-28
+**Trace targets:** PRD v0.34 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.54
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -292,7 +292,10 @@ checks it stays in step with `env.ts` and `.env.example`.
 The contract test (`src/shared/http/__tests__/contract.feature`) fails when this table, each route's security and its
 `x-roles` differ from `docs/openapi.yaml`, when the `Error` schema's code list and the codes the API sends differ
 (section 7.2), and when a key of the document is not an OpenAPI or JSON Schema keyword: in a one-line
-`{ description: One, two }` YAML ends the text at the comma and reads the rest as a key, so such a text is quoted.
+`{ description: One, two }` YAML ends the text at the comma and reads the rest as a key, so such a text is quoted. It
+fails too when a key outside example data has no value (what is left when the rest is itself a keyword), and when a
+description or summary is cut at an unquoted ` #`, which starts a comment, or leaves a bracket or backtick open (Git
+Issue #171).
 
 ### 6.3 Access levels and credentials
 
@@ -2686,13 +2689,34 @@ are append-only: no route and no repository method changes or deletes one.
 
 | Method | Path | Roles | Does |
 |---|---|---|---|
-| GET | `/?limit=1-200&offset=&kind=&from=&to=&record=` | admin | 200 `{ items: AuditEntry[], total, limit, offset }`, newest first (ties: the later-stored first); 400 bad query (unknown `kind`, a `from` or `to` that is not an ISO 8601 date-time with an offset or `Z`, `from` after `to`, a `record` that is empty or over 200 characters); 403 other roles, and a bearer token of any owner or scope ("This action requires a signed-in session") |
+| GET | `/?limit=1-200&offset=&kind=&from=&to=&record=&actor=&recordType=` | admin | 200 `{ items: AuditEntry[], total, limit, offset }`, newest first (ties: the later-stored first); 400 bad query (unknown `kind` or `recordType`, a `from` or `to` that is not an ISO 8601 date-time with an offset or `Z`, `from` after `to`, a `record` or `actor` that is empty or over 200 characters); 403 other roles, and a bearer token of any owner or scope ("This action requires a signed-in session") |
 
 `from` is inclusive, `to` exclusive; `record` keeps the entries whose `change.records` include it (Postgres:
-`records @> array[record]`, served by the GIN index `audit_entries_records`). `AuditEntry` is `{ id, kind, outcome,
-at, actor: { userId, email }, revision, rollbackOf, languages, manifests, reason, change }`; `change` is `{ via,
+`records @> array[record]`, served by the GIN index `audit_entries_records`); `actor` (Git Issue #171) keeps one
+person's entries, by user id, a token's among them; `recordType` (Git Issue #171) one kind of record's. `AuditEntry` is `{ id, kind, outcome,
+at, actor: { userId, email }, revision, rollbackOf, languages, manifests, reason, change, recordType }`; `change` is `{ via,
 operation, path, records, status, tokenId }` for `change` entries and null for the other kinds. No spec named who reads audit data, so it is admins only; the project owner decided on 2026-12-19 that it is read by a signed-in person only, so the mount is session-only and an admin's MCP token is refused like on the other session-only routes. No other
 method is routed (404). No MCP tool.
+
+**Kind of record** (Git Issue #171, `audit-log.record-types.ts`): `recordTypeOf` works an entry's `recordType` out from
+its kind and operation, so nothing is stored for it and entries from before are found too. `RECORD_TYPES` is the one
+table; Postgres applies the same rules in SQL (`split_part` for the mount, `starts_with` for the tool).
+
+| `recordType` | Kinds | REST mounts (`/api/…`) | MCP tools |
+|---|---|---|---|
+| `language` | | `languages` (with its apps) | `languages_*`, `language_apps_*` |
+| `library` | | `phonemes`, `graphemes`, `syllables`, `words`, `sentences`, `library`, `ui-texts` | `library_*` |
+| `app` | | `apps` (with schemas and documents) | `apps_*`, `app_contents_*` |
+| `engine` | | `engines`, `engine-slugs`, `core-slugs` | `engines_*`, `engine_slugs_*`, `core_slugs_*` |
+| `content-item` | | `content-items` | `content_items_*` |
+| `manifest` | `promote`, `demote` | `game-manifests`, `manifests` | |
+| `requirements` | | `requirements` | `requirements_*` |
+| `publish` | `publish`, `rollback` | `publishing` | |
+| `user` | | `users` | |
+| `token` | | `mcp-tokens` | |
+
+It is null when no row fits (a route or tool since removed). A new mount or tool prefix that records changes adds itself
+here: `audit-log.coverage.feature` fails until it does. Known limit: `actor` and `recordType` have no index of their own.
 
 ### 40.2 The `record` port
 
@@ -2710,7 +2734,8 @@ method is routed (404). No MCP tool.
   the tries and their waits (about 1.2 s of waiting at most, plus the store's own time). An entry can be lost: when the
   process dies between the revision being recorded and the entry being appended, nothing holds it but the revision
   row; and when all three tries fail, it exists only in the error log line `audit entry not recorded`. An alert on
-  that log line belongs to the infra repo and is not built here.
+  that log line belongs to the infra repo and is not built here; `docs/deploy.md` ("Lines to alert on", Git Issue #171)
+  says what to match.
 - A bearer token refused on publish, rollback, promote or move back is answered 403 without waiting for its entry: the
   router starts the record and does not await it (the recorder never throws), so a slow or hung audit store cannot
   hold the refusal.
@@ -2917,3 +2942,4 @@ Folder `src/features/review` (Git Issue #61, `specs/061-reviewer-roles`). Mount 
 - 2026-12-23 — George Dzavashvili — Tokens can't change app-facing content without a person, the rest of Git Issue #83 (`specs/161-tokens-and-publish-rest`): 6.3 makes accepting or discarding a library media draft, activating a schema version and the deprecated schema reload session-only; 6.3.1 lists every write a token can make with how it is closed (draft, refused or accepted by decision), with only the rebuild request path left open for Git Issue #45; 6.3.1, 6.4 and 16.1 refuse the upload to a contributor signed in to the CMS while tokens, an `upload` token whoever owns it included, keep uploading; 8.2 adds the `library_media_drafts` table; 13.2 and 14 add media drafts (a token's picture or recording is a pending draft a session editor accepts or discards, a token never removes a served file) with the file, accept and discard routes and `mediaDrafts` on the asset; 19 makes activation a person's act and refuses a token's first schema version; 28.5 has 69 tools without `apps_activate_schema_version`; 33 adds migration `0043_library-media-drafts` with its guarded down; 14 lets any signed-in caller read a pending media draft's file, accepting and discarding staying an editor's session; 14 has propose forget a draft whose asset was deleted meanwhile and remove the file of a draft it could not record, and notes the accept-against-upload race; 14 adds `pendingMediaDrafts` to every library list item and the `mediaDrafts` list filter, counted in one grouped read per list; at the merge of `develop` (#118), 14 says the audit entry of a media draft's accept or discard names the asset as well as the draft.
 - 2026-12-28 — George Dzavashvili — Git Issue #173: the introduction's requirement range reads R-01 to R-62.
 - 2026-12-28 — George Dzavashvili — Cleanup after the 23 Dec release (Git Issue #172): 39.6 and 40.2 record a bearer token refused on promote or move back (`tokenRefused` in the manifests service, called by the router before the session guard and not awaited); 8's row for `language_app_overrides` says what still uses the table, why it was not dropped, and the two releases that remove it, the first after a read-only check of the live database; 6.2 says the contract test also fails on a key that is not an OpenAPI or JSON Schema keyword (a description cut at an unquoted comma).
+- 2026-12-28 — George Dzavashvili — Audit log screen (Git Issue #171): 40.1 adds the `actor` and `recordType` filters, `recordType` on each entry and the table that works it out from the kind and operation (nothing stored, no migration), 40.2 points at the "Lines to alert on" of `docs/deploy.md`, and 6.2 says when the contract test finds a text cut short or a key without a value.

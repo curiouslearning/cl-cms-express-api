@@ -1,3 +1,5 @@
+import type { AuditRecordType } from './audit-log.record-types';
+
 /**
  * What an audit entry records (Git Issue #63): publish and rollback; promote and demote (#122); `change`, any other
  * write through REST or MCP (#118).
@@ -65,6 +67,8 @@ export interface AuditEntry {
   reason: AuditReason | null;
   /** `change` entries only (#118); null for the other kinds. */
   change: AuditChange | null;
+  /** The part of the CMS the entry is about (#171), worked out from its kind and operation; null when none fits. */
+  recordType: AuditRecordType | null;
 }
 
 /** One page of the audit log, newest first; `total` counts every entry the filter matches. */
