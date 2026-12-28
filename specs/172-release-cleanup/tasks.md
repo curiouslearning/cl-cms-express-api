@@ -22,7 +22,7 @@ workers); a documents-only commit runs lint, the `env-docs`, `developer-spec.ser
 
 - [X] T002 `docs/specs/TESTSPEC.md` sections 46 and 47 and R-54's coverage; fragment `172-testspec.md`. The counts are
   the stamp's. First, as `specs:check` accepts T001's new scenarios only with this fragment.
-- [ ] T003 `docs/specs/PRD.md` R-54 and R-55: these refusals are entries; fragment `172-prd.md`.
+- [X] T003 `docs/specs/PRD.md` R-54 and R-55: these refusals are entries; fragment `172-prd.md`.
 - [ ] T004 `docs/specs/DEVSPEC.md` 39.6 and 40.2, and why `language_app_overrides` stays (section 8's row); fragment
   `172-devspec.md`.
 
