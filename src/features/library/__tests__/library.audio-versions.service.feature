@@ -95,6 +95,15 @@ Feature: Numbered recordings: every one that was served is kept (Git Issue #39, 
     Then it should fail with "the connection was lost"
     And the store should hold 1 file
 
+  Scenario: A commit in doubt that did land leaves the version and its file
+    Given the connection is lost once the next write is committed
+    When "ed@example.org" uploads the recording "one" to the word "w1"
+    Then it should fail with "the connection was lost"
+    And the word "w1" should serve the recording "one"
+    And the versions of "w1" should be:
+      | version | current | file | uploadedBy     | note |
+      | 1       | true    | one  | ed@example.org |      |
+
   Scenario: A word deleted before the write lands is a 404, and no file is left behind
     Given the word "w1" is deleted
     When "ed@example.org" uploads the recording "one" to the word "w1"

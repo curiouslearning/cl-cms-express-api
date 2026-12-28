@@ -30,6 +30,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let draft: { createdBy: string; createdAt: Date; note: string } | undefined;
   let registryFails: boolean;
   let commitInDoubt: boolean;
+  let answerLost: boolean;
   let md5: boolean;
   let refused: unknown;
   let dir: string;
@@ -96,6 +97,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     draft = undefined;
     registryFails = false;
     commitInDoubt = false;
+    answerLost = false;
     const registry = {
       touch: (_unit: UnitHandle, touched: string) => (registryFails ? Promise.reject(new Error('the registry write failed')) : Promise.resolve(void touches.push(touched))),
       keepSoundAudio: (_unit: UnitHandle, set: { audioFingerprint: string; soundAudio: readonly SoundAudio[] }) => Promise.resolve(void kept.set(set.audioFingerprint, set.soundAudio)),
@@ -106,12 +108,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       objects,
       unitOfWork: {
         // In doubt: the work is done, the commit is not seen (undone here), and the caller gets the connection's error.
-        run: (work, options) =>
-          units.run(async (unit) => {
-            const result = await work(unit);
+        // `answerLost`: committed, and seen.
+        run: async (work, options) => {
+          const result = await units.run(async (unit) => {
+            const done = await work(unit);
             if (commitInDoubt) throw new Error('the connection was lost');
-            return result;
-          }, options),
+            return done;
+          }, options);
+          if (answerLost) {
+            answerLost = false;
+            throw new Error('the connection was lost');
+          }
+          return result;
+        },
       },
       registry,
       targets: { word: target, grapheme: letter, syllable: target, sentence: target },
@@ -175,6 +184,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const found: string[] = [];
     for (const version of answer.versions) found.push(`${version.soundId ?? '-'} ${await nameIn(version)}`);
     expect(found.join(', ')).toBe(expected);
+  });
+  given('the connection is lost once the next write is committed', () => {
+    answerLost = true;
   });
   given('the connection is lost while the next write is committed', () => {
     commitInDoubt = true;

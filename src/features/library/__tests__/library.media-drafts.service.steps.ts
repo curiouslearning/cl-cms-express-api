@@ -28,6 +28,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let registryFails: boolean;
   let insertFails: boolean;
   let commitInDoubt: boolean;
+  let answerLost: boolean;
   let deleteOnInsert: string | undefined;
   let draft: MediaDraft;
   let earlier: MediaDraft | undefined;
@@ -97,6 +98,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     registryFails = false;
     insertFails = false;
     commitInDoubt = false;
+    answerLost = false;
     deleteOnInsert = undefined;
     earlier = undefined;
     const unrelated = { servedKey: () => Promise.resolve(undefined), servedAudio: () => Promise.resolve([]), write: () => Promise.reject(new BatchError(0, 'not-found')) };
@@ -104,12 +106,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const units = createMockUnitOfWork();
     const unitOfWork: UnitOfWork = {
       // In doubt: the work is done, the commit is not seen (undone here), and the caller gets the connection's error.
-      run: (work, options) =>
-        units.run(async (unit) => {
-          const result = await work(unit);
+      // `answerLost`: committed, and seen.
+      run: async (work, options) => {
+        const result = await units.run(async (unit) => {
+          const done = await work(unit);
           if (commitInDoubt) throw new Error('the connection was lost');
-          return result;
-        }, options),
+          return done;
+        }, options);
+        if (answerLost) {
+          answerLost = false;
+          throw new Error('the connection was lost');
+        }
+        return result;
+      },
     };
     const shared = { objects, unitOfWork, registry, targets: { word: wordTarget, grapheme: unrelated, syllable: unrelated, sentence: unrelated } };
     service = createMediaDraftsService({ ...shared, repository, versions: createAudioVersionsService({ ...shared, repository: versions, findAsset: () => Promise.resolve(undefined), soundAudioOf: () => Promise.resolve(undefined), acceptedDraft: () => Promise.resolve(undefined) }) });
@@ -173,6 +182,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   given('the drafts table fails to write', () => {
     insertFails = true;
+  });
+  given('the connection is lost once the next draft is committed', () => {
+    answerLost = true;
   });
   given('the connection is lost while the next draft is committed', () => {
     commitInDoubt = true;

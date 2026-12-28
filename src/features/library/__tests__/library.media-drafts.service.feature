@@ -108,6 +108,13 @@ Feature: Media drafts: a token's picture or recording waits for a person (Git Is
     Then it should be refused as the connection was lost
     And 1 draft file should be stored
 
+  Scenario: A draft whose commit is in doubt and did land is pending, with its file (Git Issue #39)
+    Given the connection is lost once the next draft is committed
+    When "ai@example.org" proposes an "audio/mpeg" recording for the word "w1"
+    Then it should be refused as the connection was lost
+    And the word "w1" should have 1 pending draft
+    And 1 draft file should be stored
+
   Scenario: A draft written while a person deletes the asset is not left pending
     Given the word "w1" is deleted once its draft is checked
     When "ai@example.org" proposes an "audio/mpeg" recording for the word "w1"
