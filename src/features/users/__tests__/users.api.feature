@@ -366,6 +366,32 @@ Feature: Users API
     And I GET "/api/languages"
     Then the response status should be 401
 
+  Scenario: A language deleted and created again is not its old reviewers' (Git Issue #61)
+    Given I am signed in as an admin
+    When I POST "/api/languages" with:
+      """
+      { "code": "de", "displayName": "German" }
+      """
+    And I POST "/api/users" with:
+      """
+      { "email": "reviewer@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr", "de"] }
+      """
+    And I DELETE "/api/languages/de"
+    Then the response status should be 204
+    When I GET "/api/users/reviewer@example.org"
+    Then the response should match:
+      """
+      { "reviewLanguages": ["fr"] }
+      """
+    When I POST "/api/languages" with:
+      """
+      { "code": "de", "displayName": "German" }
+      """
+    Then the response status should be 201
+    Given I am signed in as the unlisted user "reviewer@example.org"
+    When I GET "/api/review/assets?language=de&type=word"
+    Then the response status should be 403
+
   Scenario: A server whose reviewer accounts are switched off lets no reviewer in, and says so to an admin (Git Issue #61)
     Given reviewer accounts are switched off
     And I am signed in as an admin

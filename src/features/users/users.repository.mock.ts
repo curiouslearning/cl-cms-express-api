@@ -43,6 +43,13 @@ export function createMockUsersRepository(seed: UserRecord[] = usersFixtures()):
       return Promise.resolve(structuredClone(row));
     },
 
+    removeReviewLanguage: (code) => {
+      for (const row of rows.values()) {
+        if (row.reviewLanguages) row.reviewLanguages = row.reviewLanguages.filter((language) => language !== code);
+      }
+      return Promise.resolve();
+    },
+
     reassignAutoAddManifest: (fromId, toId) => {
       for (const row of rows.values()) {
         if (row.autoAddManifest === fromId) row.autoAddManifest = toId;

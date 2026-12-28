@@ -97,7 +97,7 @@ import {
   createPostgresSessionsRepository,
   type SessionsRepository,
 } from '@/features/session';
-import { createMockUsersRepository, createPostgresUsersRepository, type UsersRepository } from '@/features/users';
+import { createMockUsersRepository, createPostgresUsersRepository, removeReviewLanguage, type UsersRepository } from '@/features/users';
 import {
   createMockRevisionsRepository,
   createPostgresRevisionsRepository,
@@ -180,6 +180,7 @@ export const createMockRepositories = (): Repositories => {
   const lockLanguage = createKeyedLock();
   const languageAppOverrides = createMockLanguageAppOverridesRepository();
   const gameManifests = createMockGameManifestsRepository();
+  const users = createMockUsersRepository();
   const languages = createMockLanguagesRepository(undefined, {
     // Phonics rows, app contents and the library's own rows refer to languages (specs 009, 010 and 019).
     countReferences: async (code) =>
@@ -187,11 +188,13 @@ export const createMockRepositories = (): Repositories => {
       (await registry.repository.uiTexts.count(code)) + (await registry.repository.snapshots.count(code)),
     // Once nothing refers to the language, its registry rows (all retired) go with it, so a later language of the same
     // code starts with free keys.
-    // ... and its app overrides (spec 029: no foreign key; they go with their language), and its manifests (#121).
+    // ... and its app overrides (spec 029: no foreign key; they go with their language), and its manifests (#121),
+    // and its place in reviewers' lists (Git Issue #61).
     deleteDependents: async (code) => {
       await registry.atomically((unit) => registry.writer.deleteByLanguage(unit, code));
       await languageAppOverrides.deleteByLanguage(code);
       await gameManifests.deleteByLanguage(code);
+      await users.removeReviewLanguage(code);
     },
     lockLanguage,
   });
@@ -224,7 +227,7 @@ export const createMockRepositories = (): Repositories => {
     pendingPackDeletions: createMockPendingPackDeletionsRepository(),
     schemaProposals: createMockSchemaProposalsRepository(),
     manifests: createMockManifestsRepository(),
-    users: createMockUsersRepository(),
+    users,
     mcpTokens: createMockMcpTokensRepository(),
     mcpOAuth: createMockMcpOAuthRepository(),
     publishing: createMockPublishingRepository(),
@@ -253,12 +256,13 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   languages: createPostgresLanguagesRepository(db, {
     countReferences: async (tx, code) =>
       (await countPhonicsRows(tx, code)) + (await countAppContentRows(tx, code)) + (await countLibraryRows(tx, code)),
-    // The library's registry rows, the language's app overrides (spec 029) and its manifests (#121), inside the
-    // delete's transaction.
+    // The library's registry rows, the language's app overrides (spec 029), its manifests (#121) and its place in
+    // reviewers' lists (Git Issue #61), inside the delete's transaction.
     deleteDependents: async (tx, code) => {
       await createPostgresRegistryWriter().deleteByLanguage(tx, code);
       await deleteLanguageAppOverrides(tx, code);
       await deleteGameManifestsOfLanguage(tx, code);
+      await removeReviewLanguage(tx, code);
     },
   }),
   // A version a manifest pins is never deleted: the pins are read inside the delete's transaction (#121 review).

@@ -59,6 +59,14 @@ Feature: Users (allowlist) repository contract
     When two requests change "editor@curiouslearning.org" from "user" at the same time
     Then exactly one change should succeed
 
+  Scenario: A deleted language is taken from every reviewer, and only it (Git Issue #61)
+    Given I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr", "es", "de"]
+    And I change "contributor@curiouslearning.org" to the role "game-reviewer" with the review languages ["es"]
+    When the language "es" is taken from every reviewer
+    Then the stored review languages of "editor@curiouslearning.org" should be ["fr", "de"]
+    And the stored review languages of "contributor@curiouslearning.org" should be []
+    And the stored review languages of "admin@curiouslearning.org" should be null
+
   Scenario: Updating a user, whatever the case of the email
     When I change the role of "Editor@CuriousLearning.org" to "admin"
     Then the update should return "editor@curiouslearning.org" with the role "admin"

@@ -102,6 +102,10 @@ export const usersRepositoryContract =
       result = await repo.update(email, { role: role as Role, reviewLanguages: JSON.parse(json) as string[] | null });
     });
 
+    when(/^the language "(.*)" is taken from every reviewer$/, async (code: string) => {
+      await repo.removeReviewLanguage(code);
+    });
+
     then(/^the stored review languages of "(.*)" should be (\[.*\]|null)$/, async (email: string, json: string) => {
       expect((await repo.findByEmail(email))?.reviewLanguages).toEqual(JSON.parse(json));
     });

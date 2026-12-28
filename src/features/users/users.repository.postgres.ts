@@ -1,9 +1,19 @@
-import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { Database } from '@/shared/db/client';
 import { insertMissing } from '@/shared/db/rows';
 import { usersFixtures } from './users.fixtures';
 import { byEmail, isActive, type UserRecord, type UsersRepository } from './users.repository';
 import { usersTable } from './users.schema';
+
+/** Takes a language from every reviewer inside the caller's transaction (the language delete's `deleteDependents`). */
+export async function removeReviewLanguage(tx: Pick<Database, 'update'>, code: string): Promise<void> {
+  const languages = usersTable.reviewLanguages;
+  // One statement, so a list changed at the same moment is read again under its row lock and keeps that change.
+  await tx
+    .update(usersTable)
+    .set({ reviewLanguages: sql`(select coalesce(json_agg(kept.code order by kept.n), '[]'::json) from json_array_elements_text(${languages}) with ordinality as kept(code, n) where kept.code <> ${code})` })
+    .where(sql`exists (select 1 from json_array_elements_text(${languages}) as covered(code) where covered.code = ${code})`);
+}
 
 /** Postgres implementation of UsersRepository; behaves like the mock (users.repository.feature). */
 export function createPostgresUsersRepository(db: Database): UsersRepository {
@@ -41,6 +51,8 @@ export function createPostgresUsersRepository(db: Database): UsersRepository {
           .where(and(eq(usersTable.email, email.toLowerCase()), isNotNull(usersTable.deactivatedAt)))
           .returning()
       )[0],
+
+    removeReviewLanguage: (code) => removeReviewLanguage(db, code),
 
     reassignAutoAddManifest: async (fromId, toId) => {
       await db.update(usersTable).set({ autoAddManifest: toId }).where(eq(usersTable.autoAddManifest, fromId));

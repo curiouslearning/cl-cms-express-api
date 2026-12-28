@@ -46,7 +46,7 @@ then implements. One commit per task, fast mode.
   `users.repository.feature`, `users.service.feature`.
 - [X] T014 S-L1 Staff made a reviewer lose their MCP tokens and connector grants; so does a reviewer made staff, before the
   change, in case the first clean-up failed. Scenarios: `users.service`, `users.api`.
-- [ ] T015 M1, S-L4 Deleting a language takes it from every reviewer, in the delete's transaction. Scenarios:
+- [X] T015 M1, S-L4 Deleting a language takes it from every reviewer, in the delete's transaction. Scenarios:
   `users.repository.feature`, `users.api.feature` (deleted and created again gives nobody access).
 - [ ] T016 M3, S-L6 A game reviewer sees published games only. Scenarios: `review.service`, `review.api`.
 - [ ] T017 M2 `docs/openapi.yaml`: `ReviewAsset.imageUrl`'s description is quoted.
