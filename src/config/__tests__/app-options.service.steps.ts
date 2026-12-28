@@ -67,6 +67,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(options.packLimits).toEqual({ maxFiles: Number(files), maxBytes: Number(bytes) });
   });
 
+  then(/^the app's reviewer accounts should be switched (on|off)$/, (state: string) => {
+    expect(options.reviewersEnabled).toBe(state === 'on');
+  });
+
   then('localhost origins should not be allowed', () => {
     expect(options.cors.allowLocalhost).toBe(false);
   });

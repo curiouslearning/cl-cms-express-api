@@ -30,6 +30,7 @@ import { eventually, hasTestDatabase, testDatabase } from './database';
 import { decodeEverything, encodedPath } from './encoding';
 import { storedLanguageManifest } from './language-manifest';
 import { createTestContext, featurePath, REVISIONS_TEST_NOW, roleFromPhrase, type TestContext, type TestObjectStore } from './test-app';
+import { giveRole, removeUser } from './user-changes';
 
 /** Language pack uploads need an icon (spec 029 T008). */
 const LANG_ICON = Buffer.from(solidPng('test'));
@@ -197,7 +198,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^"(.*)" is removed from the allowlist$/, async (email: string) => {
-    await ctx.repositories.users.deactivate(email, { at: new Date(), by: MOCK_USER_IDS.admin });
+    await removeUser(ctx.repositories.users, email);
   });
 
   then(/^the user id "(.*)" should stand for "(.*)", (active|removed)$/, async (id: string, email: string, state: string) => {
@@ -213,7 +214,41 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   given(/^"(.*)" now has the role "(.*)"$/, async (email: string, role: string) => {
     const known = ROLES.find((r) => r === role);
     if (!known) throw new Error(`Unknown role ${role}`);
-    await ctx.repositories.users.update(email, { role: known });
+    await giveRole(ctx.repositories.users, email, known);
+  });
+
+  /** REVIEWERS_ENABLED is off, as it is by default on a server (Git Issue #61). */
+  given('reviewer accounts are switched off', async () => {
+    ctx.dispose();
+    ctx = createTestContext({ reviewersEnabled: false });
+    await ctx.ready;
+  });
+
+  /** Through the API, leaving the scenario's own identity as it is (Git Issue #61). */
+  when(/^an admin changes the role of "(.*)" to "(.*)" and then to "(.*)"$/, async (email: string, first: string, second: string) => {
+    for (const role of [first, second]) {
+      const { status } = await request(ctx.app).patch(`/api/users/${email}`).set(MOCK_USER_HEADER, MOCK_USERS.admin).send({ role });
+      expect(status).toBe(200);
+    }
+  });
+
+  /** An outside reviewer on the allowlist (Git Issue #61); no fixture has one. */
+  given(/^a reviewer "(asset-reviewer|game-reviewer)" of "(.*)" is signed in$/, async (role: 'asset-reviewer' | 'game-reviewer', languages: string) => {
+    await ctx.ready;
+    const email = 'reviewer@example.org';
+    await ctx.repositories.users.insert({
+      id: 'c2000000-0000-4000-8000-000000000061',
+      email,
+      role,
+      note: null,
+      addedBy: null,
+      autoAddManifest: null,
+      reviewLanguages: languages.split(', '),
+      createdAt: new Date('2026-12-28T00:00:00.000Z'),
+      deactivatedAt: null,
+      deactivatedBy: null,
+    });
+    identity = email;
   });
 
   const useBearerToken = async (permission: string, owner: string, endedMinutesAgo?: string): Promise<void> => {

@@ -1,4 +1,4 @@
-import { lowerRole, type CurrentUser, type RequestHeaders, type Role } from '@/shared/auth/auth';
+import { isReviewer, lowerRole, type CurrentUser, type RequestHeaders, type Role } from '@/shared/auth/auth';
 import type { McpTokenRecord, McpTokensRepository } from './mcp-tokens.repository';
 import { hashToken, tokenEnd } from './mcp-tokens.service';
 import { MCP_TOKEN_PREFIX, type TokenPermission } from './mcp-tokens.types';
@@ -42,7 +42,8 @@ export interface TokenPrincipalDeps {
 export type TokenPrincipalOutcome = { kind: 'none' } | { kind: 'invalid' } | { kind: 'principal'; principal: TokenPrincipal };
 
 /**
- * A stored, unended token of a still-allowlisted owner, made since their current entry, as a principal; null otherwise.
+ * A stored, unended token of a still-allowlisted owner, made since their current entry, as a principal; null otherwise,
+ * and for a reviewer's token (Git Issue #61: one made while they were staff).
  * Every bearer path goes through here (REST strategy, MCP resolver, connector verifier), so an ended token fails all.
  */
 const principalOf = async (
@@ -54,6 +55,7 @@ const principalOf = async (
   const owner = token && (await findAllowlisted(token.ownerEmail));
   // A token older than its owner's current entry was made before a removal and does not come back with a re-add.
   if (!token || !owner || token.createdAt.getTime() < owner.createdAt.getTime()) return null;
+  if (isReviewer(owner.role)) return null;
   return {
     tokenId: token.id,
     permission: token.permission,

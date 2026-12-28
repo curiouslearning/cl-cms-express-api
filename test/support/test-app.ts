@@ -114,6 +114,8 @@ export interface TestContextOptions {
   seedTestAllowlist?: boolean;
   /** Routers mounted next to the real ones, e.g. a probe behind the `token` guard. */
   extraMounts?: Mount[];
+  /** REVIEWERS_ENABLED (default in tests: on, so the reviewer roles are covered; the server's default is off). */
+  reviewersEnabled?: boolean;
   /** MCP_ENABLED and the MCP limits (default: on, 120 and 30). */
   mcp?: McpConfig;
   /** Postgres only: the app's own pool of this size on the throwaway database (PG_POOL_MAX), instead of the shared test pool. */
@@ -150,6 +152,7 @@ export function createTestContext({
   upsert,
   packLimits,
   shutdownSignal,
+  reviewersEnabled = true,
 }: TestContextOptions = {}): TestContext {
   const firebaseKeys = createFakeKeyServer();
   const firebase =
@@ -198,6 +201,7 @@ export function createTestContext({
     schemaFetcher: schemas.fetcher,
     publicApiBase,
     trustProxy,
+    reviewersEnabled,
     ...(mcp ? { mcp } : {}),
     ...(upsert ? { libraryUpsert: upsert } : {}),
     ...(packLimits ? { packLimits } : {}),

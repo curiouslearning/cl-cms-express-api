@@ -3,6 +3,7 @@ import express, { type Express, type RequestHandler, type Router } from 'express
 import { activityLibraryModule } from '@/features/activity-library';
 import { auditLogModule, recordChanges, toolChangeRecorder, type AuditChangeRecorder } from '@/features/audit-log';
 import { homeModule } from '@/features/home';
+import { reviewModule } from '@/features/review';
 import {
   appsAdminTools,
   appsModule,
@@ -74,10 +75,10 @@ import {
   revisionsTools,
   type RevisionsServiceDeps,
 } from '@/features/revisions';
-import { createV2Validator } from '@/features/v2-format';
+import { createV2Validator, languagePath } from '@/features/v2-format';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
 import { createTestHeaderStrategy, createUserDirectory, ensureTestAllowlist, MOCK_USER_HEADER, usersModule } from '@/features/users';
-import { createAuthProvider, headersOf, requireAuth, requireSession, type AuthProvider, type AuthStrategy, type UsersById } from '@/shared/auth/auth';
+import { createAuthProvider, headersOf, requireAuth, requireSession, requireStaff, type AuthProvider, type AuthStrategy, type UsersById } from '@/shared/auth/auth';
 import type { AssetType } from '@/shared/data/asset-registry';
 import type { Repositories } from '@/shared/data/repositories';
 import { createNoopCdnPurger, type CdnPurger } from '@/shared/cdn/cdn-purger';
@@ -137,6 +138,8 @@ export interface AppDeps {
    * one waits for its turn (`waitMs`, default 15 s) before it is refused with CONFLICT (spec 021, research R19).
    */
   libraryUpsert?: { concurrency: number; waitMs?: number };
+  /** REVIEWERS_ENABLED (Git Issue #61): whether an admin may give anyone a reviewer role. Default: false. */
+  reviewersEnabled?: boolean;
   /** PACK_MAX_FILES / PACK_MAX_BYTES: the size and file-count limits of an uploaded pack (spec 028; default 2000, 300 MiB). */
   packLimits?: { maxFiles?: number; maxBytes?: number } | undefined;
   /**
@@ -227,6 +230,11 @@ export interface Mount {
   access: Access;
   router: Router;
   /**
+   * true: the reviewer roles may call it (Git Issue #61), as far as its routes' own role guards let them. Without it a
+   * `signed-in` or `session` mount refuses them, so a new mount is closed to reviewers until someone opens it.
+   */
+  reviewers?: boolean;
+  /**
    * Its own JSON body limit (e.g. `5mb`), instead of the global 100 kB. Such bodies are parsed after the access guard,
    * so only authenticated callers can send large ones.
    */
@@ -287,6 +295,7 @@ export type CmsDeps = Pick<
   | 'mcp'
   | 'libraryUpsert'
   | 'packLimits'
+  | 'reviewersEnabled'
   | 'shutdownSignal'
   | 'revisions'
 >;
@@ -334,6 +343,7 @@ const registryAsset = (row: LibraryAssetRecord | undefined): RegistryAsset | und
 export function buildCms({
   repositories: repos,
   authProvider,
+  reviewersEnabled = false,
   firebase,
   testIdentity,
   secureCookies = false,
@@ -358,6 +368,7 @@ export function buildCms({
     provider: authProvider,
     findAllowlisted,
     listAllowlisted: userDirectory.listAllowlisted,
+    reviewersEnabled,
     secureCookies,
     firebase,
   });
@@ -530,15 +541,20 @@ export function buildCms({
   mcp.register(appsAdminTools({ apps: apps.service, versions: apps.versions, maxDocumentBytes: APPS_DOCUMENT_MAX_BYTES }));
   const users = usersModule({
     repository: repos.users,
+    reviewersEnabled,
     manifestExists: manifests.exists,
+    languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     defaultAutoAddManifest: manifests.allDevelopmentId,
     // A removed user's tokens and sessions are deleted, so nothing from before a removal comes back on a re-add.
     onRemoved: async (email) => {
       await repos.mcpTokens.deleteByOwner(email);
       await session.deleteSessionsOf(email);
     },
+    deleteTokens: async (email) => {
+      await repos.mcpTokens.deleteByOwner(email);
+    },
     onCleanupFailed: (email, error) => {
-      logger.warn('a removed or re-added user\'s old tokens and sessions were not deleted (they are refused)', {
+      logger.warn('a removed or re-added user\'s, or a new reviewer\'s, old tokens and sessions were not deleted (they are refused)', {
         email,
         error: error instanceof Error ? error.message : String(error),
       });
@@ -829,6 +845,27 @@ export function buildCms({
         revisionFiles: async (number) => (await revisionsService.get(number, true)).files,
       }),
     },
+    // Git Issue #61 (F18): the one mount opened to the reviewer roles; session only, reads only.
+    {
+      path: '/api/review',
+      access: 'session',
+      reviewers: true,
+      router: reviewModule({
+        languagesOf: async (email) => (await findAllowlisted(email))?.reviewLanguages ?? [],
+        languages: async () => (await repos.languages.findAll()).map(({ code, displayName }) => ({ code, displayName })),
+        assetPage: ({ language, type, limit, offset }) => library.services.read.list({ language, type, limit, offset, sort: 'text' }),
+        project: referenceProjector(phonics.projectReferences, library.projectReferences),
+        isActive: async (code) => (await repos.languages.findByCode(code))?.status === 'active',
+        // The files the live revision wrote, as Home reads them: what the public address serves, not today's manifest.
+        liveLanguageFile: async (code) => {
+          const { live } = await revisionsService.status();
+          if (live === null) return undefined;
+          return (await revisionsService.get(live.number, true)).files.find(({ path }) => path === languagePath(code))?.json;
+        },
+        packVersion: revisionsServiceDeps.packVersion,
+        publicApiBase,
+      }),
+    },
     { path: '/api/manifests', access: 'signed-in', router: manifests.router },
     { path: '/api/graphemes', access: 'signed-in', router: phonics.graphemes },
     { path: '/api/phonemes', access: 'signed-in', router: phonics.phonemes },
@@ -936,7 +973,7 @@ const requireToken = (mcp: McpRegistry, publicApiBase: string | undefined, refus
 };
 
 const guardsFor = (
-  access: Access,
+  { access, reviewers = false }: { access: Access; reviewers: boolean | undefined },
   auth: AuthProvider,
   mcp: McpRegistry,
   publicApiBase: string | undefined,
@@ -947,7 +984,8 @@ const guardsFor = (
   if (access === 'token') return [requireToken(mcp, publicApiBase, refusals)];
   const signedIn = requireAuth(auth);
   // Spec 068: a change made with the session cookie must come from a trusted origin.
-  return access === 'session' ? [signedIn, trustedOrigin, requireSession()] : [signedIn, trustedOrigin];
+  const staffOnly = reviewers ? [] : [requireStaff()];
+  return [signedIn, ...staffOnly, trustedOrigin, ...(access === 'session' ? [requireSession()] : [])];
 };
 
 /**
@@ -1066,7 +1104,7 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
   });
   // Text input that holds U+0000 is refused after a mount's guards and body parser, before its router (Git Issue #149).
   const nulGuard = refuseNul();
-  for (const { path, access, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true, nulCheck = true } of mounts) {
+  for (const { path, access, reviewers, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true, nulCheck = true } of mounts) {
     if (!enabled) {
       app.use(path, (req, _res, next) => {
         next(new NotFoundError(`Route ${req.method} ${req.baseUrl}${req.path} not found`));
@@ -1077,7 +1115,7 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
     const textCheck = nulCheck ? [nulGuard] : [];
     // After the guards (it needs the caller), before the body: a change answered 2xx is recorded before its answer (#118).
     const changeLog = recordsChanges(access) ? [recordChanges({ changes: cms.changes, mountPath: path, userIdOf: cms.userIdOf })] : [];
-    app.use(path, ...guardsFor(access, auth, mcp, deps.publicApiBase, refusals, trustedOrigin), ...changeLog, ...beforeBody, ...bodyParser, ...textCheck, router);
+    app.use(path, ...guardsFor({ access, reviewers }, auth, mcp, deps.publicApiBase, refusals, trustedOrigin), ...changeLog, ...beforeBody, ...bodyParser, ...textCheck, router);
   }
 
   app.use(notFoundHandler);

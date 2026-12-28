@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { ADMIN_ROLES, hasRole, type CurrentUser } from '@/shared/auth/auth';
+import { ADMIN_ROLES, hasRole, isReviewer, type CurrentUser } from '@/shared/auth/auth';
 import { ForbiddenError, NotFoundError } from '@/shared/http/errors';
 import type { McpTokenRecord, McpTokensRepository } from './mcp-tokens.repository';
 import { MCP_TOKEN_PREFIX, TOKEN_LIFETIME_MS, type CreatedMcpToken, type McpToken } from './mcp-tokens.types';
@@ -47,6 +47,7 @@ export function createMcpTokensService({
     },
 
     create: async (user, input) => {
+      if (isReviewer(user.role)) throw new ForbiddenError('Reviewers cannot create tokens');
       if (input.permission === 'edit' && user.role === 'contributor') {
         throw new ForbiddenError('Contributors can only create "upload" tokens');
       }

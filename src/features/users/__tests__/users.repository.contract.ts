@@ -14,6 +14,7 @@ const user = (email: string, role: Role, createdAt: string, id: string = freshId
   note: null,
   addedBy: 'admin@curiouslearning.org',
   autoAddManifest: null,
+  reviewLanguages: null,
   createdAt: new Date(createdAt),
   deactivatedAt: null,
   deactivatedBy: null,
@@ -82,16 +83,53 @@ export const usersRepositoryContract =
       ]);
     });
 
-    then('exactly one insert should succeed', () => {
+    then(/^exactly one (?:insert|change) should succeed$/, () => {
       expect(outcomes.filter((outcome) => outcome !== undefined)).toHaveLength(1);
     });
 
-    when(/^I change the role of "(.*)" to "(.*)"$/, async (email: string, role: string) => {
-      result = await repo.update(email, { role: role as Role });
+    when(/^I change the role of "([^"]*)" to "([^"]*)"(?: expecting the role "([^"]*)")?$/, async (email: string, role: string, expected?: string) => {
+      result = await repo.update(email, { role: role as Role }, { role: expected as Role | undefined });
     });
 
-    when(/^I update "(.*)" with nothing$/, async (email: string) => {
-      result = await repo.update(email, {});
+    when(/^two requests change "(.*)" from "(.*)" at the same time$/, async (email: string, from: string) => {
+      outcomes = await Promise.all([
+        repo.update(email, { role: 'asset-reviewer', reviewLanguages: ['fr'] }, { role: from as Role }),
+        repo.update(email, { role: 'contributor', reviewLanguages: null }, { role: from as Role }),
+      ]);
+    });
+
+    when(/^I change "(.*)" to the role "(.*)" with the review languages (\[.*\]|null)$/, async (email: string, role: string, json: string) => {
+      result = await repo.update(email, { role: role as Role, reviewLanguages: JSON.parse(json) as string[] | null });
+    });
+
+    when(/^I give "(.*)" the review languages (\[.*\]|null) expecting (\[.*\])$/, async (email: string, json: string, expected: string) => {
+      result = await repo.update(email, { reviewLanguages: JSON.parse(json) as string[] | null }, { reviewLanguages: JSON.parse(expected) as string[] });
+    });
+
+    when(/^two requests change the review languages of "(.*)" from (\[.*\]) at the same time$/, async (email: string, json: string) => {
+      const reviewLanguages = JSON.parse(json) as string[];
+      outcomes = await Promise.all([
+        repo.update(email, { reviewLanguages: ['fr'] }, { reviewLanguages }),
+        repo.update(email, { reviewLanguages: ['fr', 'es', 'de'] }, { reviewLanguages }),
+      ]);
+    });
+
+    when(/^the language "(.*)" is taken from every reviewer$/, async (code: string) => {
+      await repo.removeReviewLanguage(code);
+    });
+
+    when(/^I change "(.*)" to an asset reviewer of (\[.*\]) and then add "(.*)" to my list$/, async (email: string, json: string, code: string) => {
+      const mine = JSON.parse(json) as string[];
+      await repo.update(email, { role: 'asset-reviewer', reviewLanguages: mine });
+      mine.push(code);
+    });
+
+    then(/^the stored review languages of "(.*)" should be (\[.*\]|null)$/, async (email: string, json: string) => {
+      expect((await repo.findByEmail(email))?.reviewLanguages).toEqual(JSON.parse(json));
+    });
+
+    when(/^I update "([^"]*)" with nothing(?: expecting the role "([^"]*)")?$/, async (email: string, expected?: string) => {
+      result = await repo.update(email, {}, { role: expected as Role | undefined });
     });
 
     then(/^the update should return "(.*)" with the role "(.*)"$/, async (email: string, role: string) => {
@@ -108,6 +146,7 @@ export const usersRepositoryContract =
       role,
       note: null,
       autoAddManifest: null,
+      reviewLanguages: null,
       addedBy,
       createdAt: new Date(at),
     });
@@ -176,6 +215,50 @@ export const usersRepositoryContract =
       ]);
     });
 
+    when(/^"([^"]*)" (demotes|removes|adds|brings back) "([^"]*)"$/, async (by: string, what: string, email: string) => {
+      const caller = (await repo.findByEmail(by))?.id ?? '';
+      result = await adminWrite(what, email, caller);
+    });
+
+    const adminWrite = (what: string, email: string, by: string): Promise<unknown> => {
+      const at = '2026-12-28T10:00:00.000Z';
+      if (what === 'demotes') return repo.update(email, { role: 'user' }, undefined, by);
+      if (what === 'removes') return repo.deactivate(email, { at: new Date(at), by });
+      if (what === 'adds') return repo.insert(user(email, 'user', at), by);
+      return repo.reactivate(email, entry('user', 'admin@curiouslearning.org', at), by);
+    };
+
+    then('it should be refused for the sake of the admins', () => {
+      expect(result).toBe('no-admin');
+    });
+
+    then(/^"(.*)" should be written$/, (email: string) => {
+      expect((result as UserRecord | undefined)?.email).toBe(email);
+    });
+
+    /** The active admins left after each round. */
+    let adminsLeft: number[] = [];
+
+    when(/^two admins (demote|remove) each other at the same time, (\d+) times$/, async (what: string, times: string) => {
+      adminsLeft = [];
+      for (let i = 0; i < Number(times); i += 1) {
+        const [a, b] = [user(`a${String(i)}@example.org`, 'admin', '2026-12-28T00:00:00.000Z'), user(`b${String(i)}@example.org`, 'admin', '2026-12-28T00:00:00.000Z')];
+        await repo.insert(a);
+        await repo.insert(b);
+        // Whoever was an admin before this round is staff now, so these two are the only ones.
+        for (const row of await repo.findAll()) {
+          if (row.role === 'admin' && row.deactivatedAt === null && row.id !== a.id && row.id !== b.id) await repo.update(row.email, { role: 'user' });
+        }
+        await Promise.all([adminWrite(`${what}s`, b.email, a.id), adminWrite(`${what}s`, a.email, b.id)]);
+        adminsLeft.push((await repo.findAll()).filter((row) => row.role === 'admin' && row.deactivatedAt === null).length);
+      }
+    });
+
+    then('one admin should be left every time', () => {
+      expect(adminsLeft.length).toBeGreaterThan(0);
+      expect(adminsLeft.filter((left) => left !== 1)).toEqual([]);
+    });
+
     then('exactly one write should succeed', () => {
       expect(outcomes.filter((outcome) => outcome !== undefined)).toHaveLength(1);
     });
@@ -186,6 +269,42 @@ export const usersRepositoryContract =
 
     when(/^I reassign the auto-add target "(.*)" to nothing$/, async (from: string) => {
       await repo.reassignAutoAddManifest(from, null);
+    });
+
+    /** The users whose auto-add target moves, in the order they were stored: an admin is last. */
+    let moving: string[] = [];
+    let target = '';
+    let failures: unknown[] = [];
+
+    given(/^(\d+) users and then an admin auto-add to "(.*)"$/, async (count: string, manifest: string) => {
+      target = manifest;
+      failures = [];
+      const rows = Array.from({ length: Number(count) }, (_, i) => user(`m${String(i)}@example.org`, 'user', '2026-12-28T00:00:00.000Z'));
+      rows.push(user('zz-admin@example.org', 'admin', '2026-12-28T00:00:00.000Z'));
+      for (const row of rows) await repo.insert({ ...row, autoAddManifest: manifest });
+      moving = rows.map((row) => row.email);
+    });
+
+    when(/^that target is reassigned while users are changed, (\d+) times$/, async (times: string) => {
+      for (let i = 0; i < Number(times); i += 1) {
+        const next = `d0000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+        const changed = moving.slice(i * 5, i * 5 + 5);
+        const writes = await Promise.allSettled([
+          repo.reassignAutoAddManifest(target, next),
+          ...changed.map(async (email) => {
+            expect(await repo.update(email, { note: next }, undefined, ADMIN_ID)).toMatchObject({ email, note: next });
+          }),
+        ]);
+        failures.push(...writes.flatMap((write) => (write.status === 'rejected' ? [write.reason as unknown] : [])));
+        target = next;
+      }
+    });
+
+    then('every change should have succeeded and every user should have the last target', async () => {
+      expect(failures).toEqual([]);
+      const rows = (await repo.findAll()).filter((row) => moving.includes(row.email));
+      expect(rows).toHaveLength(moving.length);
+      expect(rows.filter((row) => row.autoAddManifest !== target)).toEqual([]);
     });
 
     then(/^"(.*)" should auto-add to "(.*)"$/, async (email: string, target: string) => {

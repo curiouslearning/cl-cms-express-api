@@ -1,4 +1,4 @@
--- Down of 0044_audio-versions (Git Issue #39): the numbered recordings of the library assets, what each grapheme's audio
+-- Down of 0045_audio-versions (Git Issue #39): the numbered recordings of the library assets, what each grapheme's audio
 -- fingerprint was made of, and the note a sender wrote with a recording. The assets' own rows still say which file is
 -- served, so dropping these changes nothing that is served. The up makes version 1 of every recording it finds, so where
 -- any recording exists the rollback needs --allow-data-loss: who uploaded what and when, the notes and the numbers are

@@ -12,7 +12,7 @@ export interface SessionUser {
   name: string | null;
   picture: string | null;
   role: Role;
-  permissions: { canUpload: boolean; canEdit: boolean; canManageUsers: boolean };
+  permissions: { canUpload: boolean; canEdit: boolean; canManageUsers: boolean; /** Whether this caller may give someone a reviewer role (Git Issue #61). */ canAddReviewers: boolean };
 }
 
 /**

@@ -2,10 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import { parse } from 'yaml';
+import { isMap, isScalar, isSeq, parse, parseDocument } from 'yaml';
 import { featurePath } from '@test/support/test-app';
 import { buildCms, type Access } from '@/app';
-import { requireSession } from '@/shared/auth/auth';
+import { requireSession, ROLES, STAFF_ROLES } from '@/shared/auth/auth';
 import { createMockRepositories } from '@/shared/data/repositories';
 
 const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
@@ -43,8 +43,6 @@ const routesOf = (router: Router): { path: string; methods: string[] }[] => {
     return [{ path: routePath, methods: Object.keys(methods).filter((m) => m !== '_all') }];
   });
 };
-
-const ALL_ROLES = ['admin', 'contributor', 'user'];
 
 /** Roles a guard handler allows, as tagged by `requireRole`; undefined for any other handler. */
 const guardRoles = (handle: unknown): string[] | undefined => {
@@ -148,7 +146,10 @@ const securityMismatches = (doc: Contract, mounted: Map<string, Access>): string
   return mismatches;
 };
 
-/** The OpenAPI and JSON Schema keywords the contract uses. A new one is added here when the contract starts to use it. */
+/**
+ * The OpenAPI and JSON Schema keywords the contract uses. A new one is added here when the contract starts to use it, and
+ * to `NAME_MAPS` too when its value maps names of our own.
+ */
 const KEYWORDS = new Set(
   `openapi info version title servers url paths components securitySchemes schemas security scheme
   get put post patch delete tags operationId summary description deprecated x-roles parameters requestBody responses
@@ -162,8 +163,9 @@ const NAME_MAPS = new Set(['paths', 'securitySchemes', 'schemas', 'parameters', 
 const DATA = new Set(['example', 'examples', 'default', 'const', 'enum']);
 
 /**
- * The keys that are not keywords, by their path. In `{ description: One, two }` the comma ends the text, and YAML reads
- * `two` as a key of its own: the description is cut and a stray key is left.
+ * The keys that are not keywords, or have no value, by their path. In `{ description: One, two }` the comma ends the text, and YAML reads
+ * `two` as a key of its own: the description is cut and a stray key is left. When that key is itself a keyword, or sits
+ * among names of our own, its missing value gives it away.
  */
 const unknownKeys = (value: unknown, at: string[] = [], named = false): string[] => {
   if (Array.isArray(value)) {
@@ -173,23 +175,60 @@ const unknownKeys = (value: unknown, at: string[] = [], named = false): string[]
   if (!isRecord(value)) return [];
   return Object.entries(value).flatMap(([key, child]) => {
     const here = [...at, key];
-    if (named) return unknownKeys(child, here);
-    if (!KEYWORDS.has(key)) return [here.join(' > ')];
-    return DATA.has(key) ? [] : unknownKeys(child, here, NAME_MAPS.has(key));
+    if (!named && DATA.has(key)) return [];
+    if (child === null || (!named && !KEYWORDS.has(key))) return [here.join(' > ')];
+    return unknownKeys(child, here, !named && NAME_MAPS.has(key));
+  });
+};
+
+const CLOSES: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
+
+/** Whether every bracket closes in order and the backticks come in pairs. */
+const isBalanced = (text: string): boolean => {
+  const open: string[] = [];
+  for (const char of text) {
+    if (Object.values(CLOSES).includes(char)) open.push(char);
+    else if (char in CLOSES && open.pop() !== CLOSES[char]) return false;
+  }
+  return open.length === 0 && text.split('`').length % 2 === 1;
+};
+
+/**
+ * The descriptions and summaries that are cut short, by their path. In an unquoted `One (#63)` YAML reads ` #` as the
+ * start of a comment, so the text ends there; a bracket or a backtick left open is what other cuts leave behind.
+ */
+const cutTexts = (node: unknown, at: string[] = [], named = false): string[] => {
+  if (isSeq(node)) return node.items.flatMap((item, index) => cutTexts(item, [...at, String(index)]));
+  if (!isMap(node)) return [];
+  return node.items.flatMap(({ key: name, value }) => {
+    const key = String(name);
+    const here = [...at, key];
+    if (!named && DATA.has(key)) return [];
+    if (!named && (key === 'description' || key === 'summary') && isScalar(value)) {
+      const commented = value.type === 'PLAIN' && value.comment != null;
+      return commented || !isBalanced(String(value.value)) ? [here.join(' > ')] : [];
+    }
+    return cutTexts(value, here, !named && NAME_MAPS.has(key));
   });
 };
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let contract: Contract;
+  /** The document as written, before YAML drops its comments. */
+  let source: string;
   /** `METHOD path` → access level of the mount that serves it. */
   let mounted: Map<string, Access>;
-  /** `METHOD path` → roles its guards allow (all roles for signed-in mounts without a guard, none for public). */
+  /**
+   * `METHOD path` → roles its guards allow: every role the mount lets in (staff, plus the reviewers where it is opened to
+   * them, Git Issue #61) when the route has no role guard of its own; none for public.
+   */
   let guarded: Map<string, string[]>;
 
   const documented = (): Map<string, Operation> => documentedIn(contract);
 
   given(/^the contract in "(.*)"$/, (file: string) => {
-    const parsed: unknown = parse(readFileSync(path.resolve(__dirname, '../../../..', file), 'utf8'));
+    source = readFileSync(path.resolve(__dirname, '../../../..', file), 'utf8');
+    const parsed: unknown = parse(source);
     if (!isRecord(parsed) || !isRecord(parsed['paths'])) throw new Error(`${file} has no paths`);
     contract = parsed as unknown as Contract;
   });
@@ -202,7 +241,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       for (const mount of mounts) {
         for (const [key, roles] of routeRolesOf(mount.router)) {
           const [method = '', routePath = ''] = key.split(' ');
-          const allowed = mount.access === 'public' ? [] : (roles ?? ALL_ROLES);
+          const letIn: readonly string[] = mount.reviewers === true ? ROLES : STAFF_ROLES;
+          const allowed = mount.access === 'public' ? [] : (intersect(roles, [...letIn]) ?? []);
           guarded.set(`${method} ${toContractPath(mount.path, routePath)}`, [...allowed].sort());
         }
         for (const [key, access] of routeAccessOf(mount.router, mount.access)) {
@@ -385,6 +425,21 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the unknown keys should be "(.*)"$/, (keys: string) => {
     expect(unknown).toEqual(keys === '' ? [] : [keys]);
+  });
+
+  then('no description or summary of the contract should be cut short', () => {
+    expect(cutTexts(parseDocument(source).contents)).toEqual([]);
+  });
+
+  let cut: string[] = [];
+
+  // Gherkin turns `\n` in a table cell into a line break, which ends a YAML comment.
+  when(/^the texts of the contract ([\s\S]*) are checked$/, (yaml: string) => {
+    cut = cutTexts(parseDocument(yaml).contents);
+  });
+
+  then(/^the texts cut short should be "(.*)"$/, (keys: string) => {
+    expect(cut).toEqual(keys === '' ? [] : [keys]);
   });
 
   then('every operation should declare its roles', () => {

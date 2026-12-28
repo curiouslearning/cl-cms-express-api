@@ -22,3 +22,12 @@ Feature: MCP tokens service
     When "editor@example.org" creates an "edit" token named "Laptop"
     Then the returned token should be created at "2026-12-11T09:00:00.000Z" and end at "2027-03-11T09:00:00.000Z"
     And the stored token should end at "2027-03-11T09:00:00.000Z"
+
+  Scenario Outline: A reviewer cannot create a token (Git Issue #61)
+    When a caller with the role "<role>" creates an "upload" token
+    Then it should be refused and no token stored
+
+    Examples:
+      | role           |
+      | asset-reviewer |
+      | game-reviewer  |

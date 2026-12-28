@@ -110,6 +110,24 @@ not only during requests; not worth it for test traffic.
 That leaves about 9 for the other apps on the instance. Raise `PG_POOL_MAX` only together with the instance tier
 or after checking `SELECT count(*) FROM pg_stat_activity` under load.
 
+## Lines to alert on
+
+The API logs JSON lines to stdout (`{ time, level, msg, … }`), read with the container's logs.
+
+| Line | Means | What it holds |
+|---|---|---|
+| `level` is `error` and `msg` is `audit entry not recorded` | an action's entry (a change, Publish, rollback, promote or move back) could not be confirmed as stored in three tries. Look for its `id` in the log first: a try may have been stored without its answer arriving. When it is not there, the log has a gap and this line is the entry's only copy. The line does not say how the action ended (`outcome` does): failed and refused actions have entries too | `entry`: the whole entry (its `id`, who, when, what, `outcome`, which records); `err`: why the last try failed |
+
+One line per such entry, never repeated, and the message is fixed (`NOT_RECORDED_MESSAGE`), so an alert can match it
+exactly, for example in the test VM's logs:
+
+```sh
+docker logs --since 24h <api container> 2>&1 | grep '"level":"error","msg":"audit entry not recorded"'
+```
+
+Several at once mean the database is refusing writes. The alert itself is set up in cl-cms-infra-tofu; none exists yet
+(Git Issue #171).
+
 ## Checking changes locally
 
 ```bash

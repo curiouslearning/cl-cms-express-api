@@ -1,5 +1,5 @@
 {
-  "id": "b26751c0-d13e-45b6-aed9-ff331d28ca1a",
+  "id": "8b8dee17-e478-4ed2-be6f-deb025079245",
   "prevId": "7679a548-4ce5-4fcf-b13b-544a1492fddd",
   "version": "7",
   "dialect": "postgresql",
@@ -2300,179 +2300,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.library_audio_versions": {
-      "name": "library_audio_versions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "asset_id": {
-          "name": "asset_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "asset_type": {
-          "name": "asset_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sound_id": {
-          "name": "sound_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "slot": {
-          "name": "slot",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "language_code": {
-          "name": "language_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "object_key": {
-          "name": "object_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "content_type": {
-          "name": "content_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fingerprint": {
-          "name": "fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "bytes": {
-          "name": "bytes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "uploaded_at": {
-          "name": "uploaded_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "uploaded_by": {
-          "name": "uploaded_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "library_audio_versions_asset_idx": {
-          "name": "library_audio_versions_asset_idx",
-          "columns": [
-            {
-              "expression": "asset_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "library_audio_versions_slot_version_unique": {
-          "name": "library_audio_versions_slot_version_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "slot",
-            "version"
-          ]
-        },
-        "library_audio_versions_slot_fingerprint_unique": {
-          "name": "library_audio_versions_slot_fingerprint_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "slot",
-            "fingerprint"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.library_grapheme_audio": {
-      "name": "library_grapheme_audio",
-      "schema": "",
-      "columns": {
-        "fingerprint": {
-          "name": "fingerprint",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "grapheme_id": {
-          "name": "grapheme_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "language_code": {
-          "name": "language_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sounds": {
-          "name": "sounds",
-          "type": "json",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.library_media_drafts": {
       "name": "library_media_drafts",
       "schema": "",
@@ -2570,12 +2397,6 @@
         "reviewed_at": {
           "name": "reviewed_at",
           "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -4229,6 +4050,12 @@
         "auto_add_manifest": {
           "name": "auto_add_manifest",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "review_languages": {
+          "name": "review_languages",
+          "type": "json",
           "primaryKey": false,
           "notNull": false
         },

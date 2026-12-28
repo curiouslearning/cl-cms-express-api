@@ -22,6 +22,18 @@ Feature: Environment configuration
     When the configuration is loaded
     Then the allowed CORS origins should be "https://cms.example.org,https://admin.example.org"
 
+  Scenario Outline: A value of REVIEWERS_ENABLED other than true, false, 1 or 0 stops the start-up (Git Issue #61)
+    Given the environment variable "REVIEWERS_ENABLED" is exactly "<value>"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "REVIEWERS_ENABLED"
+
+    Examples:
+      | value       |
+      |             |
+      | TRUE        |
+      | yes         |
+      | {space}true |
+
   Scenario: Mock auth is refused in production
     Given the environment variable "NODE_ENV" is set to "production"
     When the configuration is loaded
