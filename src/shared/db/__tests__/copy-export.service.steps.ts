@@ -7,7 +7,7 @@ import { MOVED_TABLES, createLanguageResolver } from '../copy/copy-plan';
 import { exportContent, formatExportReport, type ExportReport } from '../copy/export';
 import { createMemoryCopyTables, type Row } from '../copy/tables';
 import { exitCodeOf } from '../exit-codes';
-import { SOURCE_API_BASE, allKeys, audioVersion, emptyEnvironment, sourceEnvironment, sourceRows, temporaryFolder, type Environment } from './copy-fixtures';
+import { SOURCE_API_BASE, allKeys, audioVersion, emptyEnvironment, sourceEnvironment, sourceRows, temporaryFolder, withEarlierRecording, type Environment } from './copy-fixtures';
 
 const list = (text: string): string[] => text.split(',').map((item) => item.trim()).filter((item) => item !== '');
 
@@ -53,6 +53,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         library_grapheme_audio: [{ fingerprint: 'f', grapheme_id: 'g-zz', language_code: 'zz', sounds: [] }],
       }),
     };
+  });
+
+  given(/^the source keeps an earlier recording of "w-fr" whose file "words\/w-fr\/audio\/earlier.mp3" is gone$/, () => {
+    source = { ...source, tables: createMemoryCopyTables(withEarlierRecording(sourceRows())) };
   });
 
   given('an empty source environment', () => {

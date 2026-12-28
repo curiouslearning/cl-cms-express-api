@@ -17,7 +17,8 @@ export interface MovedTable {
   files: readonly string[];
   /**
    * Set on records of what was served (Git Issue #39): a row whose language is no longer in `languages` stays behind and
-   * is reported, as nothing on the target could lead to it.
+   * is reported, as nothing on the target could lead to it, and a file only such rows point to may be gone (the image
+   * before versions wrote over or removed it): a warning, not a refusal.
    */
   history?: true;
 }
@@ -61,6 +62,9 @@ export const MOVED_TABLES: readonly MovedTable[] = [
   { name: 'game_manifests', language: { column: 'lang_code' }, files: [] },
   { name: 'game_manifest_entries', language: { parent: 'game_manifests', via: 'manifest_id' }, files: [] },
 ];
+
+/** Whether a missing file of this table is a warning only: no asset serves it now. */
+export const isHistory = (table: string): boolean => MOVED_TABLES.find((moved) => moved.name === table)?.history === true;
 
 /** Every table the copy leaves behind, with the reason (Git Issue #84 "Does not move"). */
 export const LEFT_BEHIND: Readonly<Record<string, string>> = {

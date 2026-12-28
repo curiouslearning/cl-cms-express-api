@@ -92,6 +92,21 @@ Feature: Export an environment's content into a bundle (spec 084 Story 1, Git Is
     And the manifest should list the missing uploads file "words/w-fr/audio.mp3" of table "words"
     And the bundle should pass its checks
 
+  Scenario: A missing file of an earlier recording is a warning; of the one the word serves, a refusal (Git Issue #39)
+    Given the source keeps an earlier recording of "w-fr" whose file "words/w-fr/audio/earlier.mp3" is gone
+    When I export the source
+    Then the export should succeed
+    And the manifest should list the missing uploads file "words/w-fr/audio/earlier.mp3" of table "library_audio_versions"
+    And the export report should say "warning: earlier recording missing: uploads words/w-fr/audio/earlier.mp3"
+    And the export report should end with ", 1 earlier recording(s) missing, 0 missing, 1 typed link warning(s)"
+
+  Scenario: A missing file that a word serves is refused under the word's table, though a version names it too (Git Issue #39)
+    Given the source keeps an earlier recording of "w-fr" whose file "words/w-fr/audio/earlier.mp3" is gone
+    And the source uploads store has lost "words/w-fr/audio.mp3"
+    When I export the source
+    Then the export should fail with exit code 1 naming "missing: uploads words/w-fr/audio.mp3 (words)"
+    And the output folder should hold no manifest
+
   Scenario: An output folder that is not empty is refused
     Given the output folder already holds a file
     When I export the source

@@ -3,7 +3,7 @@ import type { ObjectStore } from '@/shared/storage/object-store';
 import { DB_EXIT, DbCommandError } from '../exit-codes';
 import { BUNDLE_VERSION, writeBundleFile, writeManifest, writeTableFile, type BundleManifest, type MissingFile, type StoreName } from './bundle';
 import { resolvedUrls, typedLinksUnderBase, urlsOutsideBase } from './api-base';
-import { MOVED_TABLES, createLanguageResolver, iconKey, packPrefix } from './copy-plan';
+import { MOVED_TABLES, createLanguageResolver, iconKey, isHistory, packPrefix } from './copy-plan';
 import { storeLines, type Stores } from './stores';
 import type { CopyTables, Row, SnapshotSql } from './tables';
 
@@ -50,6 +50,7 @@ export interface ExportReport {
   typedLinks: string[];
   tables: { name: string; rows: number }[];
   files: Record<StoreName, { count: number; bytes: number }>;
+  /** Files rows point to that the stores do not have; those of `isHistory` tables are warnings. */
   missing: MissingFile[];
   excludedLanguages: string[];
   /** Records of what was served whose language no longer exists, left behind (Git Issue #39). */
@@ -165,7 +166,8 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
     manifestTables.push({ name: table.name, ...(await writeTableFile(outDir, table.name, kept)) });
     for (const row of kept) {
       const found = await fileRefsOf(table.name, row, table.files, content);
-      for (const ref of found.refs) refs.set(`${ref.store}\0${ref.key}`, ref);
+      // The first table that names a key keeps it: a served recording is its asset's, not only a version's.
+      for (const ref of found.refs) if (!refs.has(`${ref.store}\0${ref.key}`)) refs.set(`${ref.store}\0${ref.key}`, ref);
       missing.push(...found.missing);
     }
   }
@@ -183,11 +185,12 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
     files.push({ store: ref.store, key: ref.key, bytes: written.bytes, contentType: object.contentType, sha256: written.sha256 });
   }
 
-  if (missing.length > 0 && !allowMissing) {
+  const served = missing.filter((ref) => !isHistory(ref.table));
+  if (served.length > 0 && !allowMissing) {
     throw new DbCommandError(
-      `${String(missing.length)} file(s) that moved rows point to are not in the stores; no manifest was written (give --allow-missing to list them in the bundle instead)`,
+      `${String(served.length)} file(s) that moved rows point to are not in the stores; no manifest was written (give --allow-missing to list them in the bundle instead)`,
       DB_EXIT.failed,
-      missing.map((ref) => `missing: ${ref.store} ${ref.key} (${ref.table})`).join('\n'),
+      served.map((ref) => `missing: ${ref.store} ${ref.key} (${ref.table})`).join('\n'),
     );
   }
 
@@ -223,6 +226,8 @@ export async function exportContent(options: ExportOptions): Promise<ExportRepor
 /** The export's report lines (stdout). */
 export function formatExportReport(report: ExportReport): string {
   const rows = report.tables.reduce((sum, table) => sum + table.rows, 0);
+  const earlier = report.missing.filter((file) => isHistory(file.table));
+  const missing = report.missing.filter((file) => !isHistory(file.table));
   return [
     `bundle: ${report.outDir}`,
     ...storeLines(report.stores),
@@ -231,8 +236,9 @@ export function formatExportReport(report: ExportReport): string {
     ...report.tables.map((table) => `table ${table.name}: ${String(table.rows)} row(s)`),
     ...report.skipped.map(({ table, language, rows }) => `skipped: ${table}: ${String(rows)} row(s) of the language ${language}, which no longer exists`),
     `files: uploads ${String(report.files.uploads.count)} (${String(report.files.uploads.bytes)} bytes), content ${String(report.files.content.count)} (${String(report.files.content.bytes)} bytes)`,
-    ...report.missing.map((file) => `missing: ${file.store} ${file.key} (${file.table})`),
+    ...missing.map((file) => `missing: ${file.store} ${file.key} (${file.table})`),
+    ...earlier.map((file) => `warning: earlier recording missing: ${file.store} ${file.key}`),
     ...report.typedLinks.map((link) => `warning: typed link under the source's API base, copied unchanged: ${link}`),
-    `export: ${String(rows)} row(s) in ${String(report.tables.length)} tables, ${String(report.files.uploads.count + report.files.content.count)} file(s), ${String(report.missing.length)} missing, ${String(report.typedLinks.length)} typed link warning(s)`,
+    `export: ${String(rows)} row(s) in ${String(report.tables.length)} tables, ${String(report.files.uploads.count + report.files.content.count)} file(s), ${String(earlier.length)} earlier recording(s) missing, ${String(missing.length)} missing, ${String(report.typedLinks.length)} typed link warning(s)`,
   ].join('\n');
 }

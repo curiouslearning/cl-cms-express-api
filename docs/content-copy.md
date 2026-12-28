@@ -84,7 +84,7 @@ A folder:
 - `bundle.json`: format `cl-cms-content-bundle` version 2 (a version 1 bundle from an older image is refused: export
   again), when and from which deployment and schema head it was exported, the excluded languages, each table's row
   count, SHA-256 and row digest (each row's JSON with its keys sorted, the rows sorted, SHA-256 of them), each file's
-  store, key, size, content type and SHA-256, and the files the export could not find (only with `--allow-missing`). Written last: a folder without
+  store, key, size, content type and SHA-256, and the files the export could not find (served ones only with `--allow-missing`). Written last: a folder without
   it is an export that did not finish.
 - `tables/<table>.json`: the table's rows as a JSON array.
 - `files/uploads/<key>` and `files/content/<key>`: the media files under their store keys.
@@ -134,7 +134,7 @@ its base byte for byte (the export checks it).
 starts with it, for example a link to a test page) are copied unchanged: the copy cannot tell whether the editor
 meant the source. The export lists each one as a warning line,
 `warning: typed link under the source's API base, copied unchanged: <version> <path>: <url>`, counts them on its
-last line (`..., <n> missing, <n> typed link warning(s)`), and still exits 0.
+last line (`..., <n> earlier recording(s) missing, <n> missing, <n> typed link warning(s)`), and still exits 0.
 
 What the scan covers: the string value of every key ending in `Url`, at any depth, in the `data` of every gameplay
 document version the bundle keeps (excluded languages left out). A value is under the base when, compared as URLs,
@@ -159,7 +159,9 @@ transaction (one snapshot, timestamps in UTC), then the files. Refuses, in this 
 empty (2), a schema that is not at this image's head (6 or 7, read inside the snapshot), and an excluded code that is
 not a language (2). A file that a moved row points to but the store does not have stops the
 export (1) and lists it, unless `--allow-missing`; then the bundle lists it and the verify report shows it. An item
-whose row says its pack is extracted but whose `manifest.json` is gone counts as missing. Typed links under the
+whose row says its pack is extracted but whose `manifest.json` is gone counts as missing. A recording an item served before (`library_audio_versions`, #39) and
+serves no longer is different: the image before versions removed or wrote over replaced files, so its missing file is a
+`warning: earlier recording missing: <store> <key>` line, listed in the bundle, and the export goes on. Typed links under the
 source's API base are listed as `warning:` lines before the last line (see "The API base in gameplay documents");
 they do not change the exit code.
 
@@ -216,7 +218,8 @@ afterwards (the runbook, "What steps 5b and 6 change"). Prints, one line each:
   (`(none)` for engines, apps and other rows of no language);
 - `file <store> <key>: missing|differs` for each bundle file the target does not have with the same bytes, then
   `files: <n> ok, <n> missing, <n> differ`;
-- `missing in the bundle: <store> <key> (<table>)` for each file the export could not find;
+- `missing in the bundle: <store> <key> (<table>)` for each file the export could not find; an earlier recording's
+  is `warning: earlier recording missing in the bundle: <store> <key>` and is no difference;
 - the summary `verify: ok` or `verify: <n> difference(s)`.
 
 It exits 0 only when there is no difference. Save the output (`> verify.txt`) with the cutover record.
