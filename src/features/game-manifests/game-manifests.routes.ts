@@ -29,14 +29,15 @@ export function createGameManifestsRouter(service: GameManifestsService): Router
   // #122: moving a manifest on is a person's act (#83): bearer tokens get 403 here, before the role check.
   const sessionOnly = requireSession();
   // #172: a bearer token that is about to be refused leaves one audit entry, as on Publish (revisions.routes.ts); the
-  // session guard answers without waiting for it (`tokenRefused` never throws).
+  // session guard answers without waiting for it.
   const logTokenRefusal =
     (action: 'promote' | 'move-back'): RequestHandler =>
     (req, _res, next) => {
       const user = currentUser(req);
       const target = gameManifestParamsSchema.safeParse(req.params);
       if (user.credential !== 'session' && target.success) {
-        void service.tokenRefused(action, target.data.id, { userId: user.id, email: user.email });
+        // It never throws; the catch keeps a rejection (a logger that throws) from ever becoming an unhandled one.
+        void service.tokenRefused(action, target.data.id, { userId: user.id, email: user.email }).catch(() => undefined);
       }
       next();
     };

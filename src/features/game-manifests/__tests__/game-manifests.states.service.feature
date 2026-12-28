@@ -128,6 +128,12 @@ Feature: Manifest states: promote, move back (#122)
     Then the state changes should be ""
     And a warning "a token refused on a manifest could not be recorded" should have been logged
 
+  Scenario: A refused token's entry that cannot be made for any other cause leaves a warning too, and never throws (#172)
+    Given the clock breaks
+    When a token of "admin@curiouslearning.org" is refused to promote "m-1"
+    Then the state changes should be ""
+    And a warning "a token refused on a manifest could not be recorded" should have been logged
+
   Scenario Outline: A manifest in QA cannot be changed: move it back first (Story 3)
     Given the manifest "m-1" is in "qa"
     When "editor@curiouslearning.org" tries to <change> "m-1"

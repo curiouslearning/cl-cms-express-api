@@ -730,8 +730,8 @@ export function createGameManifestsService({
     },
 
     tokenRefused: async (action, id, actor) => {
-      const at = now();
       try {
+        const at = now();
         const manifest = await repository.findById(id);
         if (manifest === undefined) return;
         await told({

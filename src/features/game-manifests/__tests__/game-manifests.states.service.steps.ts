@@ -17,6 +17,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let packs: ContentItemRecord[];
   let checks: Map<string, GameManifestCheck['status']>;
   let checkBroken: boolean;
+  let clockBroken: boolean;
   let qaCalls: string[];
   let qaWriteFails: boolean;
   let qaBreaks: string | undefined;
@@ -61,7 +62,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         changes.push(change);
       },
       logger: { warn: (message) => warnings.push(message) },
-      now: () => NOW,
+      now: () => {
+        if (clockBroken) throw new Error('clock broken');
+        return NOW;
+      },
     });
   };
 
@@ -90,6 +94,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     repository = createMockGameManifestsRepository({ manifests: [], entries: [] });
     checks = new Map();
     checkBroken = false;
+    clockBroken = false;
     qaCalls = [];
     qaWriteFails = false;
     qaBreaks = undefined;
@@ -159,6 +164,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   );
 
   when(/^"(.*)" moves "(.*)" back$/, (by: string, id: string) => attempt(() => service.demote(id, undefined, person(by))));
+
+  given('the clock breaks', () => {
+    clockBroken = true;
+  });
 
   given('the manifests cannot be read', () => {
     repository.findById = () => Promise.reject(new Error('database unreachable'));

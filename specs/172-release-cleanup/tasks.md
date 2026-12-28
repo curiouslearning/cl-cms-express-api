@@ -34,3 +34,6 @@ workers); a documents-only commit runs lint, the `env-docs`, `developer-spec.ser
   and read the rest as a key. `contract.feature` fails on a key that is not an OpenAPI or JSON Schema keyword.
 - [X] T006 (L4) `docs/openapi.yaml`, `AuditEntry.reason`: it is there for a refused entry too, and says which code a refused
   token leaves.
+- [X] T007 (L2) Fix T001: `tokenRefused` reads the clock inside its `try`, so it leaves a warning instead of rejecting,
+  and the router catches a rejection as Publish does. Scenario: a broken clock leaves a warning
+  (`game-manifests.states.service.feature`).
