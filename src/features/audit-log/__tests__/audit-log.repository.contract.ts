@@ -42,6 +42,11 @@ export const auditLogRepositoryContract =
       await repo.append(row);
     });
 
+    // Git Issue #171: an entry of another person than the default editor.
+    when(/^the person "(.*)" adds the entry "(.*)": a "(.*)" that "(.*)" at "(.*)"$/, async (actorUserId: string, id: string, kind: string, outcome: string, at: string) => {
+      await repo.append({ ...entry(id, kind as AuditKind, outcome as AuditOutcome, at), actorUserId });
+    });
+
     when(/^the change "(.*)" is appended: "(.*)" via "(.*)" touching "(.*)" at "(.*)"$/, async (id: string, operation: string, via: string, records: string, at: string) => {
       const rest = via !== 'mcp';
       const row: AuditEntryRecord = {
@@ -85,6 +90,14 @@ export const auditLogRepositoryContract =
 
     then(/^the page for the record "(.*)" should be "(.*)" of (\d+)$/, (record: string, expected: string, total: string) =>
       page(expected, total, { record, limit: 50, offset: 0 }),
+    );
+
+    then(/^the page for the person "(.*)" should be "(.*)" of (\d+)$/, (actor: string, expected: string, total: string) =>
+      page(expected, total, { actor, limit: 50, offset: 0 }),
+    );
+
+    and(/^the "(.*)" page for the person "(.*)" should be "(.*)" of (\d+)$/, (kind: string, actor: string, expected: string, total: string) =>
+      page(expected, total, { kind: kind as AuditKind, actor, limit: 50, offset: 0 }),
     );
 
     and(/^the entry "(.*)" should read back whole$/, async (id: string) => {

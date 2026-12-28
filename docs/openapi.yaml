@@ -1913,6 +1913,11 @@ paths:
             #118: a record's id; the entries whose `change.records` include it (a record's history). Ids are untyped: a
             language code or slug also finds the changes under it.
           schema: { type: string, minLength: 1, maxLength: 200 }
+        - name: actor
+          in: query
+          description: >-
+            #171: a person's user id (`User.id`); the entries of what they did, signed in or through a token of theirs.
+          schema: { type: string, minLength: 1, maxLength: 200 }
       responses:
         '200':
           description: The page; `total` counts every entry the filter matches.

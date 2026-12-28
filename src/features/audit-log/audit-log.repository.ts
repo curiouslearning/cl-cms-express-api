@@ -5,14 +5,15 @@ import type { AuditKind } from './audit-log.types';
 export type AuditEntryRecord = Omit<typeof auditEntriesTable.$inferSelect, 'seq'>;
 
 /**
- * Which entries a read wants: one kind, `from` (inclusive) to `to` (exclusive), and one record (#118: entries whose
- * `records` include it); each optional.
+ * Which entries a read wants: one kind, `from` (inclusive) to `to` (exclusive), one record (#118: entries whose
+ * `records` include it) and one person (#171: their user id); each optional.
  */
 export interface AuditEntryFilter {
   kind?: AuditKind | undefined;
   from?: Date | undefined;
   to?: Date | undefined;
   record?: string | undefined;
+  actor?: string | undefined;
 }
 
 /** One page of entries, newest first, and how many entries match the filter. */
@@ -30,8 +31,9 @@ export interface AuditLogRepository {
 }
 
 /** True when the entry matches the filter (the mock's filter; the Postgres query says the same). */
-export const matches = (entry: AuditEntryRecord, { kind, from, to, record }: AuditEntryFilter): boolean =>
+export const matches = (entry: AuditEntryRecord, { kind, from, to, record, actor }: AuditEntryFilter): boolean =>
   (kind === undefined || entry.kind === kind) &&
   (from === undefined || entry.at >= from) &&
   (to === undefined || entry.at < to) &&
-  (record === undefined || entry.records.includes(record));
+  (record === undefined || entry.records.includes(record)) &&
+  (actor === undefined || entry.actorUserId === actor);

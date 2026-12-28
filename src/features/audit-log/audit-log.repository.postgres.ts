@@ -24,13 +24,14 @@ const columns = {
   tokenId: entries.tokenId,
 };
 
-const where = ({ kind, from, to, record }: AuditEntryFilter): SQL | undefined =>
+const where = ({ kind, from, to, record, actor }: AuditEntryFilter): SQL | undefined =>
   and(
     kind === undefined ? undefined : eq(entries.kind, kind),
     from === undefined ? undefined : gte(entries.at, from),
     to === undefined ? undefined : lt(entries.at, to),
     // `records @> array[record]`, which the GIN index serves.
     record === undefined ? undefined : arrayContains(entries.records, [record]),
+    actor === undefined ? undefined : eq(entries.actorUserId, actor),
   );
 
 /** Postgres implementation of AuditLogRepository; behaves like the mock. */

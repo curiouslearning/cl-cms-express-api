@@ -1,5 +1,5 @@
 Feature: Reading the audit log through the API (Git Issue #63)
-  Signed-in admins (a session; a bearer token is refused) read the audit log a page at a time, newest first, narrowed by kind, time and record (#118). Nothing edits or deletes an
+  Signed-in admins (a session; a bearer token is refused) read the audit log a page at a time, newest first, narrowed by kind, time, record (#118) and person (#171). Nothing edits or deletes an
   entry: the log has no write route.
 
   Background:
@@ -55,6 +55,7 @@ Feature: Reading the audit log through the API (Git Issue #63)
       | limit too large    | limit=201                                             |
       | empty record       | record=                                               |
       | negative offset    | offset=-1                                             |
+      | empty actor        | actor=                                                |
 
   Scenario: Narrowed to one record: the entries whose records include it, change entries with what they changed (#118)
     Given the audit log holds:
@@ -68,6 +69,14 @@ Feature: Reading the audit log through the API (Git Issue #63)
     And the response field "items.0.change" should equal { "via": "session", "operation": "PATCH /api/words/{id}", "path": "/api/words/w1", "records": ["w1"], "status": 200, "tokenId": null }
     When I GET "/api/audit-log?kind=change"
     Then the response field "items" should be a list whose "id" values are "c2, c1"
+
+  Scenario: Narrowed to one person by their user id (#171)
+    Given I am signed in as an admin
+    When I GET "/api/audit-log?actor=b1000000-0000-4000-8000-000000000002&kind=publish"
+    Then the response field "items" should be a list whose "id" values are "e2, e1"
+    When I GET "/api/audit-log?actor=nobody"
+    Then the response status should be 200
+    And the response field "total" should equal 0
 
   Scenario: A write on a path mounted three times is one entry (review of #118: /api/languages)
     Given the language app overrides of the mock data are stored

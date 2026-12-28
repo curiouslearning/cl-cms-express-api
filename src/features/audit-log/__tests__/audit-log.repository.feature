@@ -46,3 +46,11 @@ Feature: The audit log repository contract (Git Issue #63, change entries #118)
     Then the page for the record "w1" should be "c2, c1" of 2
     And the page for the record "w2" should be "c3, c2" of 2
     And the page for the record "w" should be "" of 0
+
+  Scenario: A filter by person finds that person's entries, whatever their kind, and combines with the others (#171)
+    When the entry "e1" is appended: a "publish" that "succeeded" at "2026-12-19T10:00:00.000Z"
+    And the person "u-2" adds the entry "e2": a "publish" that "succeeded" at "2026-12-19T11:00:00.000Z"
+    And the person "u-2" adds the entry "e3": a "rollback" that "failed" at "2026-12-19T12:00:00.000Z"
+    Then the page for the person "u-2" should be "e3, e2" of 2
+    And the "publish" page for the person "u-2" should be "e2" of 1
+    And the page for the person "u-3" should be "" of 0
