@@ -182,6 +182,15 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
     }));
   };
 
+  /** Whether a version or a served row holds this file; when that cannot be read, it may. */
+  const pointedAt = async (assetType: string, assetId: string, key: string): Promise<boolean> => {
+    try {
+      return (await repository.listFor(assetId)).some((row) => row.objectKey === key) || (await servedBy(assetType, assetId)).some((audio) => audio.key === key);
+    } catch {
+      return true;
+    }
+  };
+
   return {
     adopt,
     record,
@@ -201,9 +210,11 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
           await record(unit, slot, stored, { uploadedBy: by.email, uploadedAt: at, note });
         });
       } catch (error: unknown) {
-        // Best effort: nothing points to it.
-        await Promise.allSettled([objects.delete(key)]);
-        throw error instanceof BatchError ? new NotFoundError(`The ${slot.soundId === null ? slot.assetType : 'sound'} of this recording no longer exists`) : error;
+        // A refused unit wrote nothing. Any other error may come after the commit (the connection dropped): the file stays
+        // while something points to it. Best effort: a file left behind is never served.
+        const refused = error instanceof BatchError;
+        if (refused || !(await pointedAt(slot.assetType, slot.assetId, key))) await Promise.allSettled([objects.delete(key)]);
+        throw refused ? new NotFoundError(`The ${slot.soundId === null ? slot.assetType : 'sound'} of this recording no longer exists`) : error;
       }
     },
 

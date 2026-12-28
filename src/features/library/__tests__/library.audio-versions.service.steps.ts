@@ -26,6 +26,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let snapshot: string | null;
   let touches: string[];
   let registryFails: boolean;
+  let answerLost: boolean;
+  let loseNextAnswer: boolean;
+  let readsFail: boolean;
   let refused: unknown;
   let dir: string;
   let n = 0;
@@ -81,14 +84,29 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     kept = new Map();
     touches = [];
     registryFails = false;
+    answerLost = false;
+    loseNextAnswer = false;
+    readsFail = false;
     const registry = {
       touch: (_unit: UnitHandle, touched: string) => (registryFails ? Promise.reject(new Error('the registry write failed')) : Promise.resolve(void touches.push(touched))),
       keepSoundAudio: (_unit: UnitHandle, set: { audioFingerprint: string; soundAudio: readonly SoundAudio[] }) => Promise.resolve(void kept.set(set.audioFingerprint, set.soundAudio)),
     } as unknown as AssetRegistryWriter<UnitHandle>;
+    const repository = createMockAudioVersionsRepository();
+    const units = createMockUnitOfWork();
     service = createAudioVersionsService({
-      repository: createMockAudioVersionsRepository(),
+      repository: { ...repository, listFor: (asset) => (readsFail && answerLost ? Promise.reject(new Error('no connection')) : repository.listFor(asset)) },
       objects,
-      unitOfWork: createMockUnitOfWork(),
+      unitOfWork: {
+        run: async (work, options) => {
+          const result = await units.run(work, options);
+          if (loseNextAnswer) {
+            loseNextAnswer = false;
+            answerLost = true;
+            throw new Error('the connection was lost');
+          }
+          return result;
+        },
+      },
       registry,
       targets: { word: target, grapheme: letter, syllable: target, sentence: target },
       findAsset: (asset) => Promise.resolve(asset === id ? { assetType: 'word' } : asset === 'g1' ? { assetType: 'grapheme' } : undefined),
@@ -128,6 +146,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const found: string[] = [];
     for (const version of versions) found.push(`${version.soundId ?? '-'} ${await nameIn(version)}`);
     expect(found.join(', ')).toBe(expected);
+  });
+  given(/^the database commits the next write but the answer is lost(, and reads fail after that)?$/, (reads: string | undefined) => {
+    loseNextAnswer = true;
+    readsFail = reads !== undefined;
   });
   given('the registry fails to write', () => {
     registryFails = true;

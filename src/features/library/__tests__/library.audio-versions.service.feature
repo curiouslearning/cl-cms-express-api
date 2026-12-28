@@ -67,6 +67,18 @@ Feature: Numbered recordings: every one that was served is kept (Git Issue #39, 
       | 1       | true    | one  | ed@example.org |      |
     And the store should hold 1 file
 
+  Scenario Outline: A write that was committed though its answer was lost keeps the file it points to<case>
+    Given the database commits the next write but the answer is lost<reads>
+    When "ed@example.org" uploads the recording "one" to the word "w1"
+    Then it should fail with "the connection was lost"
+    And the word "w1" should serve the recording "one"
+    And the store should hold 1 file
+
+    Examples:
+      | case                               | reads                       |
+      |                                    |                             |
+      | , also when that cannot be checked | , and reads fail after that |
+
   Scenario: A word deleted before the write lands is a 404, and no file is left behind
     Given the word "w1" is deleted
     When "ed@example.org" uploads the recording "one" to the word "w1"
