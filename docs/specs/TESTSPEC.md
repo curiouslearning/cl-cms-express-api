@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.55 (Git Issue #61) · **Last updated:** 2026-12-28
-**Trace targets:** PRD v0.35 · DEVSPEC v0.51 · UISPEC v0.1
+**Status:** v0.56 (Git Issue #39) · **Last updated:** 2026-12-29
+**Trace targets:** PRD v0.36 · DEVSPEC v0.52 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 312 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3622, of which 500 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 342 `*.steps.ts`: 295 run in `npm test`, 166 run in `npm run test:db` (some run in both) |
+| Feature files | 315 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3677, of which 506 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 346 `*.steps.ts`: 298 run in `npm test`, 168 run in `npm run test:db` (some run in both) |
 | MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -264,7 +264,7 @@ creation), `content-items.delete.api.feature` (version delete), `content-items.c
 removal) and `mcp-tokens.api.feature` (tokens and users). Each of the four writes made session-only by Git Issue #83
 has an edit-token and an upload-token refusal that changes nothing, and a session that still succeeds.
 
-## 11. Languages (R-06, R-07, R-08, R-09) · 116 scenarios [auto]
+## 11. Languages (R-06, R-07, R-08, R-09) · 118 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -292,7 +292,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `phonics.template.service.feature` | 3 | test | R-08 |
 | `phonics.usages.api.feature` | 7 | test, db | R-12, R-24 |
 
-## 13. Language library (R-10 to R-15, R-47 to R-49, R-57, R-58) · 411 scenarios [auto]
+## 13. Language library (R-10 to R-15, R-47 to R-49, R-57, R-58) · 453 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -741,7 +741,7 @@ the 415 is wired once in `phonics.api.feature` and once in `library.image.mcp.fe
 `env-docs.feature` is a guard: every variable the server reads must be in `.env.example` and annotated, nothing
 active there may be unread, and the documented local setup must use containers on local-only ports.
 
-## 33. Shared data layer (R-09, R-12 to R-15, R-28, R-30, R-44) · 42 scenarios in `src/shared/data/__tests__/` [auto]
+## 33. Shared data layer (R-09, R-12 to R-15, R-28, R-30, R-44) · 46 scenarios in `src/shared/data/__tests__/` [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -755,7 +755,7 @@ active there may be unread, and the documented local setup must use containers o
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 312 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 319 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -1640,3 +1640,4 @@ left out; a stored file that cannot be read is an error), and the wiring over th
 - 2026-12-28 — George Dzavashvili — Reviewer roles, after the reviews (Git Issue #61): sections 7 to 10, 32, 34 and 48 count and describe the scenarios for the setting, the conditional role change, token and deleted-language clean-up, the migration order, published games only and routers that cannot be listed.
 - 2026-12-28 — George Dzavashvili — Reviewer roles, after the second security review (Git Issue #61): sections 8, 32, 33, 34 and 48 count and describe the scenarios for the live revision's games, languages and admins locked in a user write, `expectedRole`, the setting's refused values and a migration's number.
 - 2026-12-28 — George Dzavashvili — Reviewer roles, after the third review (Git Issue #61): section 8 counts and describes the scenarios for the allowlist's one lock, an add by someone no longer an admin, and `expectedReviewLanguages`.
+- 2026-12-29 — George Dzavashvili — Audio as a managed asset (Git Issue #39, `specs/162-audio-managed-asset`): section 13 adds `library.audio-versions.api.feature`, `library.audio-versions.repository.feature` and `library.audio-versions.service.feature` with a paragraph on what each proves, and its audio suites and `phonics.api.feature` (section 12) expect a replaced, removed or deleted recording to stay in the store; section 34's `rollback.db.feature` proves the backfill and the guarded down of `0045_audio-versions`, and `copy-plan.service.feature` the two moved tables, `copy-export.service.feature` and `copy-verify.service.feature` the rows of a deleted language and an earlier recording's missing file; section 11's languages features and `language-references.repository.feature` refuse to delete a language with recordings; section 39 adds R-60; the audio version and media draft suites cover a commit in doubt and whose bytes a shared file holds, `language-references.repository.feature` a real upload racing with the delete of its language, and the counts of the suites this branch changed are taken again.
