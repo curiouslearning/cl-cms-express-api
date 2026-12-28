@@ -51,3 +51,4 @@ implements. One commit per task (constitution VIII), fast mode.
 - [X] T025 PRD: R-60 says recordings are never deleted and that a language with recordings cannot be deleted.
 - [X] T026 TESTSPEC: the review's scenarios and counts.
 - [X] T027 `spec.md`: the review's rules (FR-007, FR-011, a UI text's note, the owner's decision).
+- [X] T028 The seeder's Postgres scenario expects the new file key of T020 (found by the full `test:db`).

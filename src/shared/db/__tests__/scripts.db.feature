@@ -82,7 +82,7 @@ Feature: Database scripts (npm run db:migrate, db:seed, db:reset, db:status, db:
     And the table "graphemes" should hold 27 rows
     And the table "words" should hold 2 rows
     And the table "word_segments" should hold 6 rows
-    And the object store directory should hold the word file "words/{cat}/audio.mp3"
+    And the object store directory should hold one recording in "words/{cat}/audio"
     And I remember the contents of the database and of the object store directory
     When I run "seed:ftm" with the FTM fixture folder and that object store directory
     Then the report should mention "created 0 graphemes, 0 phonemes, 0 sounds; attached 0 sound audio files"
