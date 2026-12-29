@@ -57,7 +57,7 @@ None: no dependency, no schema change.
 ## Phase 7: The second review's findings (2026-12-30)
 
 - [X] T023 6: only a blocking `audioRequired` check makes an item needed; one that only warns does not.
-- [ ] T024 The full gates again; the entry in `41-testspec-42.md`.
+- [X] T024 The full gates again; the entry in `41-testspec-42.md`.
 
 ## Dependencies and strategy
 
