@@ -60,6 +60,17 @@ export const reviewsContract =
       for (let i = 0; i < Number(count); i += 1) await Promise.all([repo.add(entry(`a${String(i)}`, state)), repo.add(entry(`a${String(i)}`, other), states(unless))]);
     });
 
+    when(/^a recording of each of the (\d+) assets is set to "([^"]*)" while it is set to "([^"]*)" unless it is "([^"]*)"$/, async (count: string, state: string, other: string, unless: string) => {
+      for (let i = 0; i < Number(count); i += 1) {
+        const recording = { audioVersionId: `v${String(i)}` };
+        await Promise.all([repo.add(entry(`a${String(i)}`, state, recording)), repo.add(entry(`a${String(i)}`, other, recording), states(unless))]);
+      }
+    });
+    then(/^the current state of each recording should be "([^"]*)"$/, async (state: string) => {
+      const current = await Promise.all(Array.from({ length: 20 }, (_, i) => repo.currentOf(`a${String(i)}`)));
+      expect(current.flat().filter((review) => review.audioVersionId !== null).map((review) => review.state)).toEqual(Array.from({ length: 20 }, () => state));
+    });
+
     then(/^the entries of "([^"]*)" should be "([^"]*)"$/, async (asset: string, expected: string) => {
       const rows = (await repo.listFor(asset, ALL)).items;
       expect(named(rows)).toBe(expected);

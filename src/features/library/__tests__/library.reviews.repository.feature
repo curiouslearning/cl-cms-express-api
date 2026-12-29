@@ -66,3 +66,5 @@ Feature: Review repository (Git Issue #40)
   Scenario: An entry that may not replace a state never lands above it, written at the same time, 20 times
     When 20 assets are set to "nativeReviewed" while each is set to "aiChecked" unless it is "nativeReviewed"
     Then the current state of each should be "nativeReviewed"
+    When a recording of each of the 20 assets is set to "nativeReviewed" while it is set to "aiChecked" unless it is "nativeReviewed"
+    Then the current state of each recording should be "nativeReviewed"

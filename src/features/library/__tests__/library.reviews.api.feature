@@ -312,3 +312,35 @@ Feature: Review states of assets and recordings through the API (Git Issue #40, 
     Then the response status should be 201
     And the response field "via" should equal "bearer"
     And the response field "createdBy" should equal "editor@curiouslearning.org"
+
+  Scenario: A token does not set AI checked over a person's Native reviewed
+    Given I POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with:
+      """
+      { "state": "nativeReviewed" }
+      """
+    And I am not signed in
+    And I use a bearer "edit" token owned by "editor@curiouslearning.org"
+    When I POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with:
+      """
+      { "state": "aiChecked" }
+      """
+    Then the response status should be 403
+    When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews"
+    Then the response field "total" should equal 1
+
+  Scenario: The history of a deleted asset can still be read, and an id the library never had is not found
+    Given I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "ab", "segments": [] }
+      """
+    And I remember the response field "id" as "word"
+    And I POST "/api/library/assets/{{word}}/reviews" with:
+      """
+      { "state": "aiChecked" }
+      """
+    And I DELETE "/api/words/{{word}}"
+    When I GET "/api/library/assets/{{word}}/reviews"
+    Then the response status should be 200
+    And the response field "items.0.state" should equal "aiChecked"
+    When I GET "/api/library/assets/10000000-0000-4000-8000-0000000000ff/reviews"
+    Then the response status should be 404

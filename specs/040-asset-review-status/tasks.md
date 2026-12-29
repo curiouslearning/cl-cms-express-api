@@ -63,7 +63,7 @@ its recording, read back.
 - [X] T017 [US1] The history is paged, on REST and MCP
 - [X] T018 [US4] What the tools answer for a deleted asset is documented
 - [X] T019 [US3] `review=changed` lists what changed since its review
-- [ ] T020 The missing scenarios: a token over Native reviewed on REST and MCP, 20 races on a recording, the history of a
+- [X] T020 The missing scenarios: a token over Native reviewed on REST and MCP, 20 races on a recording, the history of a
   deleted asset
 - [ ] T021 `docs/migrations.md`: reviews left without a recording or an asset after a rollback
 - [ ] T022 `spec.md`: the exception that lets two folders use 040

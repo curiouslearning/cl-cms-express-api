@@ -52,6 +52,10 @@ Feature: The review tools (Git Issue #40, R-61)
     And the result "reviews.0.createdBy" is a null
     When I call the tool "library_add_review" with {"key":"en.grapheme.a","comment":"hello"}
     Then the result is an error "FORBIDDEN"
+    Given an "edit" token owned by an "admin"
+    When I call the tool "library_add_review" with {"key":"en.grapheme.a","state":"aiChecked"}
+    Then the result is an error "FORBIDDEN"
+    And the error message should include "A person set "nativeReviewed", and a token cannot replace it"
 
   @tool:library_list_reviews @tool:library_add_review
   Scenario: A check of content that changed since it was read is a CONFLICT, and says to read it again
