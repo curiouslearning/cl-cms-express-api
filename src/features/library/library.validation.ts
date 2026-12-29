@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { ASSET_TYPES } from '@/shared/data/asset-registry';
+import { audioNote } from '@/shared/http/media-types';
+import { REVIEW_STATES } from './library.schema';
 
 /** Ids are UUIDs; a malformed one is a 400, never a lookup. */
 export const idParamsSchema = z.object({ id: z.uuid() });
@@ -9,6 +11,18 @@ export const draftParamsSchema = z.object({ draftId: z.uuid() });
 export const snapshotItemParamsSchema = z.object({ id: z.string(), assetId: z.uuid() });
 /** An audio version id (Git Issue #39). */
 export const versionParamsSchema = z.object({ versionId: z.uuid() });
+
+/** A review's comment (Git Issue #40): the same text as a recording's note. */
+export const reviewComment = audioNote;
+/** The marker a client read with the content it reviews; opaque, so only its size is checked. */
+export const contentMarker = z.string().min(1).max(200);
+export const reviewSchema = z.object({ state: z.enum(REVIEW_STATES).optional(), comment: reviewComment.nullable().optional(), contentMarker: contentMarker.optional() }).strict();
+
+/** A page of the review history: `limit` 1-200 (default 50), `offset` >= 0. */
+export const reviewPageSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
 
 const language = z.string().trim().min(1, 'Language is required').max(64);
 
@@ -23,6 +37,8 @@ export const listQuerySchema = z.object({
   audio: z.enum(['missing', 'linked']).optional(),
   /** `pending`: items with a picture or recording waiting for review; `none`: items without (Git Issue #83). */
   mediaDrafts: z.enum(['pending', 'none']).optional(),
+  /** The asset's own review state, or `changed`: its content changed since its review (Git Issue #40); never a UI text's, which has none. */
+  review: z.enum([...REVIEW_STATES, 'changed']).optional(),
   /** `any`, `none` or an app id (an id that is not an app is a 400, checked by the service). */
   usedBy: z.union([z.enum(['any', 'none']), z.uuid()]).optional(),
   sort: z.enum(['text', 'updatedAt']).default('text'),

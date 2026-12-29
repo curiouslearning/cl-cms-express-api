@@ -19,6 +19,7 @@ const MPEG = Buffer.concat([Buffer.from([0x49, 0x44, 0x33, 0x04, 0, 0, 0, 0, 0, 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]), Buffer.alloc(52, 7)]).toString('base64');
 
 export const WRITE_SAMPLES: readonly WriteSample[] = [
+  { tool: 'library_add_review', input: { key: 'en.grapheme.a', state: 'aiChecked' } },
   { tool: 'library_create_asset', input: { type: 'syllable', language: 'en', text: 'ba' }, remember: { name: 'syllable', field: 'id' } },
   { tool: 'library_update_asset', input: { id: '$syllable', text: 'bo' } },
   { tool: 'library_add_grapheme_sound', input: { key: 'en.grapheme.a', phoneme: 'b' }, remember: { name: 'sound', field: 'id' } },

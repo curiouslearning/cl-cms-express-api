@@ -50,7 +50,7 @@ in one of its two lists.
 | Moves | Tables |
 |---|---|
 | Languages | `languages` |
-| Language library | `graphemes`, `phonemes`, `grapheme_sounds`, `words`, `word_segments`, `syllables`, `sentences`, `ui_texts`, `library_assets`, `library_snapshots`, `library_snapshot_items`, `library_audio_versions`, `library_grapheme_audio` (every recording that was served, #39, so a moved snapshot still leads to its recordings) |
+| Language library | `graphemes`, `phonemes`, `grapheme_sounds`, `words`, `word_segments`, `syllables`, `sentences`, `ui_texts`, `library_assets`, `library_snapshots`, `library_snapshot_items`, `library_audio_versions`, `library_grapheme_audio` (every recording that was served, #39, so a moved snapshot still leads to its recordings), `library_reviews` (their review history, #40) |
 | Engines and books | `engine_slugs`, `core_slugs`, `engines`, `cores` |
 | Requirement lists | `engine_requirement_versions`, `requirement_activations` (no language: they belong to engines and books; the copied order keeps each engine's and book's active version) |
 | Game files | `content_items`, `content_item_versions` |

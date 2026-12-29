@@ -8,6 +8,7 @@ import { libraryModule, type LibraryModule } from '../index';
 import { createMockRegistry } from '../library.registry';
 import { createMockAudioVersionsRepository } from '../library.audio-versions.repository.mock';
 import { createMockMediaDraftsRepository } from '../library.media-drafts.repository.mock';
+import { createMockReviewsRepository } from '../library.reviews.repository.mock';
 
 const noTarget = { servedKey: () => Promise.resolve(undefined), servedAudio: () => Promise.resolve([]), write: () => Promise.reject(new Error('no asset')) };
 const createPhonicsDraftTargets = () => ({ grapheme: noTarget, word: noTarget });
@@ -30,6 +31,7 @@ const steps: StepDefinitions = ({ when, then }) => {
       listLanguages: () => Promise.resolve([]),
       mediaDrafts: createMockMediaDraftsRepository(),
       audioVersions: createMockAudioVersionsRepository(),
+      reviews: createMockReviewsRepository(),
       draftTargets: createPhonicsDraftTargets(),
     });
   });
