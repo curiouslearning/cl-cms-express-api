@@ -1,3 +1,3 @@
-- George Dzavashvili — The recording worklist (Git Issue #41, `specs/173-recording-worklist`): new section 49 (its service, API and MCP scenarios), one scenario each in `library.service` (§13) and `language-assets.service` (§20), R-63 in section 39, and 70 MCP tools.
+- George Dzavashvili — The recording worklist (Git Issue #41, `specs/173-recording-worklist`): new section 49 (its service, API and MCP scenarios), one scenario each in `library.service` (§13) and `language-assets.service` (§20), R-63 in section 39, and 72 MCP tools.
 - George Dzavashvili — The recording worklist's full gates (Git Issue #41): new entry in section 42.
 - George Dzavashvili — The recording worklist after the review (Git Issue #41): section 49's checks cover rules already met, texts too long, waiting recordings, the paging and the refused parameters.

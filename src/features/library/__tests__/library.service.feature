@@ -55,6 +55,23 @@ Feature: Library read service (spec 019)
     And its list of "word" assets with limit 2 and offset 1 should equal the plain list
     And every source should have been listed exactly once by the opened library, and its lists should have read nothing more
 
+  Scenario: What the checks and Publish read never asks for the reviews (Git Issue #40)
+    When I read the "word" items for a check
+    And I open the "en" library
+    Then its list of "word" assets should equal the plain list without the reviews
+    And the reviews should have been read once, by the plain list
+
+  Scenario: An asset's detail reads the reviews of that asset, not of its language (Git Issue #40)
+    When I read the detail of "w1"
+    Then the reviews read should be those of "w1" only
+
+  Scenario: An asset deleted while its marker is read has none; one the sources lost fails loudly (Git Issue #40)
+    Given "w1" is deleted while the sources are asked for it
+    Then "w1" should have no content marker
+    Given the sources do not have "w2"
+    When I try to read the content marker of "w2"
+    Then the read should fail mentioning "has a live registry row but no asset"
+
   Scenario: A language opened once answers its sizes and word segments too (CLT-130)
     When I open the "en" library
     Then its sizes should cover "en.word.apple, en.word.apple-2, en.word.banana, en.sentence.i-eat"

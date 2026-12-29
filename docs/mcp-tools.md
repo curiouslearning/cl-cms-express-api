@@ -217,9 +217,9 @@ the read tool `developer_spec_get` (below); MCP resources are not built yet (a r
 
 ## Tools
 
-There are 70 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
-31 of them (29 `read`, 2 `upload`); an `edit` token of a user adds the 29 `edit` tools (60); an admin's `edit` token
-adds the 10 `admin` tools (all 70). How a game reaches learners since #121: an upload stores a version; a language's
+There are 72 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
+32 of them (30 `read`, 2 `upload`); an `edit` token of a user adds the 30 `edit` tools (62); an admin's `edit` token
+adds the 10 `admin` tools (all 72). How a game reaches learners since #121: an upload stores a version; a language's
 **language manifest** pins one version of each part of each of its games; the next Publish, which a person starts in
 the CMS, ships what the language manifests pin. So an upload ships only once a pin moves to it (see "Manifests").
 
@@ -250,10 +250,10 @@ audio (never a UI text: its recording is optional), and
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ language, type, q?, tag?, audio? (missing|linked), mediaDrafts? (pending|none), usedBy? (any|none|<app id>),
-sort? (text|updatedAt), limit? (1-200, default 50), offset? }`. Returns `{ items, total, limit, offset }` as
+Input `{ language, type, q?, tag?, audio? (missing|linked), mediaDrafts? (pending|none),
+review? (notReviewed|aiChecked|nativeReviewed|problemFound|changed: its content changed since its review), usedBy? (any|none|<app id>), sort? (text|updatedAt), limit? (1-200, default 50), offset? }`. Returns `{ items, total, limit, offset }` as
 `GET /api/library/assets`; `audioUrl` is absolute, and each item's `pendingMediaDrafts` counts the pictures and
-recordings waiting for a person's review (Git Issue #83). A `limit` over 200 is `VALIDATION`.
+recordings waiting for a person's review (Git Issue #83) and `review` is its review state (Git Issue #40). A `limit` over 200 is `VALIDATION`.
 
 ### `library_get_asset`
 
@@ -304,6 +304,22 @@ on REST) and `null` for an `upload` token or an `edit` token owned by a contribu
 
 Input `{ id }` or `{ latest: true, language }` (exactly one way). One snapshot with its items, by type then key. Neither
 or both ways is `VALIDATION`; no such snapshot is `NOT_FOUND`. `createdBy` as in `library_list_snapshots`.
+
+### `library_list_reviews`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ id | key, limit? (1-200, default 50), offset? }`. Returns `{ id, review, contentMarker, recordings, reviews, total, limit, offset }` (Git Issue #40): the asset's own state
+`{ state, reviewedAt, changedSince }` (null for a ui_text, which has its own approval), each recording version with its
+state (`{ id, soundId, version, current, note, review }`), and a page of the history of both, newest first
+(`GET /api/library/assets/:id/reviews`). `changedSince` is true when the text, gloss, picture, sounds, segments or derived
+pronunciation changed after the state was set, of the asset or of the recording; tags, notes and recordings do not count. `contentMarker` is opaque and names the content as it is now. A marker
+vouches only for content read with it or after it: send `library_add_review` the one of the `library_get_asset` answer you
+checked, or this one when you read it before the content. States: `notReviewed`, `aiChecked`, `nativeReviewed`, `problemFound`.
+`createdBy` is null unless the token's level is `edit` and its owner an editor. The states are information only: no app is
+served anything else because of them. A deleted asset is `NOT_FOUND`, as in `library_get_asset`; its history is kept, and
+the REST route answers it by id.
 
 ### Library: writes
 
@@ -432,6 +448,21 @@ is unchanged and `mediaDrafts` lists it until a person accepts it. Nothing is st
 
 Input `{ id }` or `{ key }` of a grapheme. Nothing happens when there is no image; returns `{ removed: true }`. An image
 the apps are served is removed only by a person signed in to the CMS: the tool is `FORBIDDEN` then (Git Issue #83).
+
+### `library_add_review`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ id | key | audioVersionId, state?, comment? (at most 500 characters), contentMarker? }`, with a state, a comment or both. Adds an
+entry to the review history of an asset, or of one recording version (`audioVersionId`, from `library_list_reviews`), in
+the token owner's name (Git Issue #40). A token sets `aiChecked` only, and never over a person's `nativeReviewed` or
+`problemFound`: both are `FORBIDDEN`. A problem goes in a comment; a person decides. `contentMarker`
+is the one of the `library_get_asset` answer that was checked (the one of `library_list_reviews` only when read before the
+content), for a recording too: when the content
+changed since, nothing is stored and the answer is `CONFLICT`. A ui_text, or neither a state nor a
+comment, is `VALIDATION`; a deleted asset or an unknown recording is `NOT_FOUND`. Same as
+`POST /api/library/assets/:id/reviews` and `POST /api/library/audio-versions/:versionId/reviews`.
 
 ### `library_upsert_assets`
 
@@ -1135,8 +1166,8 @@ Input `{ language?, maxItems? }` (a language code, trimmed and lower-cased; `max
 - `live`: the live revision, that is the last successful Publish or rollback (`number`, `startedAt`, `finishedAt`,
   `publishedBy`, `rollbackOf`, `summary`, `warnings`), or null before the first Publish. A later failed attempt may have
   left newer language files in the bucket (they are written before the index), so a fresh install can see newer
-  content than `live` says. `running`: a Publish or rollback running now (`number`, `startedAt`, `releasesAt`,
-  `startedBy`), or null.
+  content than `live` says; a person can then roll back to the live revision in the CMS to put its files back (#182).
+  `running`: a Publish or rollback running now (`number`, `startedAt`, `releasesAt`, `startedBy`), or null.
 - `languages`: each language of the live revision's files (`live: { revision, appIds }`: every Publish rewrites every
   published language's file, so each live language is live at the live revision) and each language the next Publish
   would add (`live: null`), by code, with `pendingChange` (`added`, `dropped`, `changed`; null when nothing would

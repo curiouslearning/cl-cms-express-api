@@ -471,6 +471,7 @@ export function buildCms({
     listLanguages: async () => (await repos.languages.findAll()).map(({ code, displayName, status }) => ({ code, displayName, status })),
     mediaDrafts: repos.mediaDrafts,
     audioVersions: repos.audioVersions,
+    reviews: repos.reviews,
     draftTargets: phonics.draftTargets,
   });
   mcp.register(
@@ -623,7 +624,7 @@ export function buildCms({
 
   // POC (CLT-129): game asset requirements, checked against the language library.
   const requirements = requirementsModule({
-    library: { list: (query) => library.services.read.list(query) },
+    library: { list: (query) => library.services.read.items(query) },
     // How many segments (FTM's stones) each word has, from phonics' own view of the library.
     wordSegments: async (code) =>
       new Map(
@@ -862,7 +863,7 @@ export function buildCms({
       router: reviewModule({
         languagesOf: async (email) => (await findAllowlisted(email))?.reviewLanguages ?? [],
         languages: async () => (await repos.languages.findAll()).map(({ code, displayName }) => ({ code, displayName })),
-        assetPage: ({ language, type, limit, offset }) => library.services.read.list({ language, type, limit, offset, sort: 'text' }),
+        assetPage: ({ language, type, limit, offset }) => library.services.read.items({ language, type, limit, offset, sort: 'text' }),
         project: referenceProjector(phonics.projectReferences, library.projectReferences),
         isActive: async (code) => (await repos.languages.findByCode(code))?.status === 'active',
         // The files the live revision wrote, as Home reads them: what the public address serves, not today's manifest.

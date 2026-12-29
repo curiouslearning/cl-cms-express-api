@@ -222,6 +222,43 @@ export const libraryAudioVersionsTable = pgTable(
   ],
 );
 
+/** The four review states of an asset or a recording (Git Issue #40, R-61); `notReviewed` until one is set. */
+export const REVIEW_STATES = ['notReviewed', 'aiChecked', 'nativeReviewed', 'problemFound'] as const;
+export type ReviewState = (typeof REVIEW_STATES)[number];
+
+/** How an entry was written: by a signed-in person, or with a bearer token. */
+export type ReviewCredential = 'session' | 'bearer';
+
+/**
+ * One entry in the review history of an asset, or of one of its recording versions (Git Issue #40): a state, a comment, or
+ * both. Rows are only added, and go with their language. The state is the newest entry that has one; with none it is Not
+ * reviewed. Nothing that is served or published reads this table.
+ */
+export const libraryReviewsTable = pgTable(
+  'library_reviews',
+  {
+    id: text('id').primaryKey(),
+    /** The library asset's id (graphemes.id, phonemes.id, words.id, syllables.id, sentences.id). */
+    assetId: text('asset_id').notNull(),
+    languageCode: text('language_code').notNull(),
+    /** The recording version the entry is about (library_audio_versions.id); null for the asset itself. */
+    audioVersionId: text('audio_version_id'),
+    /** Null for a comment that changes no state. */
+    state: text('state').$type<ReviewState>(),
+    comment: text('comment'),
+    /** The marker of the asset's content at the time (`contentMarkerOf`, not the registry's fingerprint), to tell whether it changed since; a recording's entry has its asset's. */
+    contentFingerprint: text('content_fingerprint'),
+    /** session: a signed-in person. bearer: a token (MCP or REST). */
+    via: text('via').$type<ReviewCredential>().notNull(),
+    createdAt: instant('created_at').notNull(),
+    /** Email; a token's owner. */
+    createdBy: text('created_by').notNull(),
+    /** Insertion order: the newest is the highest. */
+    seq: integer('seq').generatedAlwaysAsIdentity().notNull(),
+  },
+  (table) => [index('library_reviews_asset_idx').on(table.assetId, table.seq), index('library_reviews_language_idx').on(table.languageCode)],
+);
+
 /**
  * What a grapheme's audio fingerprint was made of (Git Issue #39): the recording of each of its sounds. A snapshot keeps
  * only the fingerprint, a hash that cannot be read back; this leads from it to the versions.

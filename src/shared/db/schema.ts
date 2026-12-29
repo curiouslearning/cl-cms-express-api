@@ -17,6 +17,7 @@ export {
   libraryAudioVersionsTable,
   libraryGraphemeAudioTable,
   libraryMediaDraftsTable,
+  libraryReviewsTable,
   librarySnapshotItemsTable,
   librarySnapshotsTable,
   sentencesTable,
