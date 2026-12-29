@@ -244,7 +244,8 @@ A change of access for the audit log (Git Issue #178): the repository contract s
 row it stored, and that of two changes at once one replaces what the other wrote (mock and Postgres); the service shows
 which adds and changes gave or took access, from what to what (an add, more languages, another reviewer role, back to
 staff), that a note, the same role and the languages in another order did not, that a person added back had none before,
-and that "before" is what the change replaced, not what was read earlier. The way into the log is in section 47.
+that a removal took away what the person had when it was stored, and that "before" is what the change replaced, not what
+was read earlier. The way into the log is in section 47.
 
 ## 9. MCP tokens (R-04, R-05) · 41 scenarios [auto]
 
@@ -1484,10 +1485,11 @@ it. `audit-log.coverage` fails when a recorded write or write tool has no kind o
 belongs to two, whichever is listed first. The error line of a lost entry keeps its scenarios (`audit-log.service`,
 `audit-log.publish.api`): `docs/deploy.md` now points operators at it.
 
-A change of access (Git Issue #178, `specs/178-audit-user-changes`): the repository contract reads both sides back, with
-and without a "before" (mock and Postgres); the service lists it and puts it in the error line of a lost entry; over HTTP
-a reviewer added, made staff, given another note and removed leave four entries, the first two with the access they had
-and have, the others with none, and no note or email of theirs in the log. `audit-log.coverage` also fails when a kind of
+A change of access (Git Issue #178, `specs/178-audit-user-changes`): the repository contract reads both sides back, also
+without a "before" and without an "after" (mock and Postgres); the service lists it and puts it in the error line of a lost entry; over HTTP
+a reviewer added, made staff, given another note and removed leave four entries, all but the note's with the access they
+had and have (none before the add, none after the removal), and no note or email of theirs in the log; a change to a
+person whose row cannot be read again still names them. `audit-log.coverage` also fails when a kind of
 entry belongs to two kinds of record.
 
 ## 48. Reviewer reads (R-59) · 16 scenarios [auto]

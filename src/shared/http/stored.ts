@@ -17,10 +17,13 @@ export interface UserAccess {
   reviewLanguages: string[];
 }
 
-/** A change of a person's role or review languages, from the stored rows; `before` is null when they had no access. */
+/**
+ * A change of a person's role or review languages, from the stored rows; `before` is null when they had no access,
+ * `after` when they were removed.
+ */
 export interface AccessChange {
   before: UserAccess | null;
-  after: UserAccess;
+  after: UserAccess | null;
 }
 
 export const markNothingStored = (res: Response): void => {

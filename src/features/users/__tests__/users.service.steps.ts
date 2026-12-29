@@ -130,7 +130,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     });
   });
 
-  then(/^the access should have changed from (null|\{.*\}) to (\{.*\})$/, (before: string, after: string) => {
+  then(/^the access should have changed from (null|\{.*\}) to (null|\{.*\})$/, (before: string, after: string) => {
     expect(error).toBeUndefined();
     expect(access).toEqual({ before: JSON.parse(before) as unknown, after: JSON.parse(after) as unknown });
   });
@@ -238,7 +238,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   when(/^the admin removes "(.*)"$/, async (email: string) => {
-    error = await captureError(() => service.remove(email, ADMIN));
+    error = await captureError(async () => {
+      ({ access } = await service.remove(email, ADMIN));
+    });
   });
 
   when(/^the admin reads "(.*)"$/, async (email: string) => {

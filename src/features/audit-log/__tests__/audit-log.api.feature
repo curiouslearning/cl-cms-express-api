@@ -126,7 +126,7 @@ Feature: Reading the audit log through the API (Git Issue #63)
     Then the response status should be 204
     When I GET "/api/audit-log?recordType=user"
     Then the response field "total" should equal 4
-    And the response field "items.0.change.access" should equal null
+    And the response field "items.0.change.access" should equal { "before": { "role": "user", "reviewLanguages": [] }, "after": null }
     And the response field "items.1.change.access" should equal null
     And the response field "items.2.change.access" should equal { "before": { "role": "asset-reviewer", "reviewLanguages": ["fr"] }, "after": { "role": "user", "reviewLanguages": [] } }
     And the response field "items.2.actor.email" should equal "admin@curiouslearning.org"

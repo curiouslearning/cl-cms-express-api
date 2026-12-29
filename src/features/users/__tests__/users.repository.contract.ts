@@ -182,6 +182,10 @@ export const usersRepositoryContract =
       expect((result as UserRecord).deactivatedAt?.toISOString()).toBe(at);
     });
 
+    then(/^the deactivation should return the role "(.*)" and the review languages (\[.*\])$/, (role: string, json: string) => {
+      expect(result).toMatchObject({ role, reviewLanguages: JSON.parse(json) as unknown });
+    });
+
     then('the deactivation should return nothing', () => {
       expect(result).toBeUndefined();
     });

@@ -127,6 +127,11 @@ Feature: Users (allowlist) repository contract
     When I look up no ids
     Then the users found should be ""
 
+  Scenario: A deactivation answers the access the person had (review of #178)
+    Given I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr"]
+    When I deactivate "editor@curiouslearning.org" at "2026-12-02T10:00:00.000Z" by "b1000000-0000-4000-8000-000000000001"
+    Then the deactivation should return the role "asset-reviewer" and the review languages ["fr"]
+
   Scenario: Deactivating a user keeps the row and its id, and records when and by whom (CLT-185)
     When I deactivate "EDITOR@curiouslearning.org" at "2026-12-02T10:00:00.000Z" by "b1000000-0000-4000-8000-000000000001"
     Then the deactivation should return "editor@curiouslearning.org" deactivated at "2026-12-02T10:00:00.000Z" by "b1000000-0000-4000-8000-000000000001"

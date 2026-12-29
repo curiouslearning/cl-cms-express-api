@@ -42,7 +42,7 @@ them back; read the log.
 
 - [X] T010 L1: the entry's record is the id of the row the write changed (`users.service.ts`, `users.routes.ts`,
   `audit-log.changes.ts`), so the second lookup by email (`Cms.userIdOf`) goes. Scenario: `audit-log.api.feature`.
-- [ ] T011 M1: a removal holds the access it took away, `after` null (`stored.ts`, `users.service.ts`, `users.routes.ts`,
+- [X] T011 M1: a removal holds the access it took away, `after` null (`stored.ts`, `users.service.ts`, `users.routes.ts`,
   `docs/openapi.yaml`, PRD R-54, DEVSPEC 40.3, `spec.md`). Scenarios: the users service and repository contract, the
   audit log's repository contract and API.
 - [ ] T012 M2: a language's delete names the reviewers it took the language from in its entry's records, through REST and

@@ -41,8 +41,10 @@ Feature: The audit log repository contract (Git Issue #63, change entries #118)
   Scenario: A change of a person's access reads back with the role and languages before and after (#178)
     When the change "c1" is appended with the access { "before": null, "after": { "role": "asset-reviewer", "reviewLanguages": ["fr"] } }
     And the change "c2" is appended with the access { "before": { "role": "asset-reviewer", "reviewLanguages": ["fr"] }, "after": { "role": "user", "reviewLanguages": [] } }
+    And the change "c3" is appended with the access { "before": { "role": "game-reviewer", "reviewLanguages": ["es"] }, "after": null }
     Then the entry "c1" should read back whole
     And the entry "c2" should read back whole
+    And the entry "c3" should read back whole
 
   Scenario: A filter by record finds the entries whose records include it (#118)
     When the change "c1" is appended: "PATCH /api/words/{id}" via "session" touching "w1" at "2026-12-19T10:00:00.000Z"

@@ -50,6 +50,8 @@ The same admin sees which role and languages a person was given when they were a
 1. **Given** a new email, **When** an admin adds it as a reviewer of French, **Then** the entry holds the role and French
    as what they have after, and nothing before.
 2. **Given** a removed user, **When** an admin adds them back, **Then** the entry holds nothing before: they had no access.
+3. **Given** a reviewer of French, **When** an admin removes them, **Then** the entry holds the role and French as what
+   they had, and nothing after.
 
 ### Edge Cases
 
@@ -66,7 +68,7 @@ The same admin sees which role and languages a person was given when they were a
 - **FR-001**: The entry of a write that changes a user's role or review languages MUST hold both the role and the review
   languages, before and after.
 - **FR-002**: The entry of adding a user, or adding back a removed one, MUST hold the role and languages given, and
-  nothing before.
+  nothing before; the entry of removing a user MUST hold what they had, and nothing after.
 - **FR-003**: The values MUST come from what was stored just before and after that write, never from the request.
 - **FR-004**: An entry of a write that changed neither MUST say so (no access change), as MUST every entry that is not
   about a user's access. The order of the languages is not a change.
@@ -79,7 +81,7 @@ The same admin sees which role and languages a person was given when they were a
 ### Key Entities
 
 - **Access change**: on an audit entry; the role and review languages before (nothing for a person who had no access) and
-  after.
+  after (nothing for a person removed).
 
 ## Success Criteria *(mandatory)*
 
@@ -96,8 +98,9 @@ The same admin sees which role and languages a person was given when they were a
   "that an outside reviewer was given a language", which mostly happens when the reviewer is added.
 - Q: What was "before" for a removed person who is added back? → A: nothing. A removed person has no access; their stored
   old role gave them none.
-- Q: Does a removal hold the access taken away? → A: no. The issue asks for changes of role and languages; the removal's
-  operation says all access ended, and the earlier entries say what it was.
+- Q: Does a removal hold the access taken away? → A: yes, with nothing after (changed at the review of the branch). The
+  first answer was no, because "the earlier entries say what it was"; that is false for everyone who was a user before
+  this change, whose access no entry holds.
 - Q: Does a refused change leave an entry? → A: no. Refusals are recorded where the action is Publish, rollback, promote
   or move back; a change is recorded only when it was stored (R-54, #118). This issue does not ask to change that.
 - Q: What does an entry hold when a write changes the note but not the access? → A: no access change, so that an admin
@@ -116,5 +119,4 @@ The same admin sees which role and languages a person was given when they were a
 
 ## Assumptions
 
-- Removing a user keeps its entry as it is: the operation itself says the access ended.
 - The audit log screen showing the change is the web repository's part.

@@ -7330,7 +7330,7 @@ components:
         status: { type: [integer, 'null'], description: The HTTP status (REST); null for MCP. }
         tokenId: { type: [string, 'null'], description: 'The id of the token that made it (a bearer change on REST, or MCP; never its value); null for a session.' }
         access:
-          description: '#178: the role and review languages a person had and has, when the change altered either; null otherwise, and for entries from before #178.'
+          description: '#178: the role and review languages a person had and has, when the change altered either, gave them access or removed them; null otherwise, and for entries from before #178.'
           oneOf:
             - $ref: '#/components/schemas/AccessChange'
             - type: 'null'
@@ -7344,7 +7344,11 @@ components:
           oneOf:
             - $ref: '#/components/schemas/UserAccess'
             - type: 'null'
-        after: { $ref: '#/components/schemas/UserAccess' }
+        after:
+          description: Null when they were removed.
+          oneOf:
+            - $ref: '#/components/schemas/UserAccess'
+            - type: 'null'
     UserAccess:
       type: object
       required: [role, reviewLanguages]

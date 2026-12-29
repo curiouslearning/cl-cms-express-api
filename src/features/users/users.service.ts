@@ -26,8 +26,8 @@ export interface UsersService {
   get: (email: string) => Promise<User>;
   create: (input: CreateUserInput, by: Actor) => Promise<SavedUser>;
   update: (email: string, input: UpdateUserInput, by: Actor) => Promise<SavedUser>;
-  /** The id of the user removed. */
-  remove: (email: string, by: Actor) => Promise<Pick<User, 'id'>>;
+  /** The id of the user removed, and the access it took away. */
+  remove: (email: string, by: Actor) => Promise<{ id: string; access: AccessChange }>;
 }
 
 export interface UsersServiceDeps {
@@ -252,7 +252,7 @@ export function createUsersService({
       if (!removed) throw new NotFoundError(`User ${email} not found`);
       // Only tidying, as on a re-add: a 500 here would hide that the user is removed, and turn the retry into a 404.
       await tidy(email);
-      return { id: removed.id };
+      return { id: removed.id, access: { before: accessOf(removed), after: null } };
     },
   };
 }

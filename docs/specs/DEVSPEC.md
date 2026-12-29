@@ -2858,9 +2858,9 @@ so a new route or tool is recorded without feature code.
   (`addStoredRecords`; users keep their id, spec 037), never another person's email.
 - **Access** (Git Issue #178): `access` is `{ before, after }`, each `{ role, reviewLanguages }`, when the change gave or
   took a role or review languages, else null (another write, a user's note or auto-add target, the same values, the
-  languages in another order, a removal, and entries from before). `before` is null for a person added or added back: they
-  had no access. The users service builds it from the stored rows (`UsersRepository.update` answers the row it replaced,
-  read under the write's own lock, and the row it stored), never from the request, without the note or email; the route
+  languages in another order, and entries from before). `before` is null for a person added or added back: they had no
+  access. `after` is null for a person removed. The users service builds it from the stored rows (`UsersRepository.update`
+  answers the row it replaced, read under the write's own lock, and the row it stored; `deactivate` the row it closed), never from the request, without the note or email; the route
   hands it over with `markAccessChange(res, change)` (`src/shared/http/stored.ts`) and `recordChanges` puts it on the
   entry. It is not in `records`, which `?record=` searches. A refused change of a user is no entry, like any other
   refused change.

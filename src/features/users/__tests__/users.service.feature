@@ -276,3 +276,16 @@ Feature: Users service
     And another admin has "r@example.org" review ["es"] right after the next read
     When the admin changes "r@example.org" reviewing ["fr", "es"]
     Then the access should have changed from { "role": "asset-reviewer", "reviewLanguages": ["es"] } to { "role": "asset-reviewer", "reviewLanguages": ["fr", "es"] }
+
+  Scenario: A removal takes away the access the person had (review of #178)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    When the admin removes "r@example.org"
+    Then the access should have changed from { "role": "asset-reviewer", "reviewLanguages": ["fr"] } to null
+    When the admin removes "editor@curiouslearning.org"
+    Then the access should have changed from { "role": "user", "reviewLanguages": [] } to null
+
+  Scenario: What a removal takes away is what the person had when it was stored (review of #178)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    And another admin has "r@example.org" review ["es"] right after the next read
+    When the admin removes "r@example.org"
+    Then the access should have changed from { "role": "asset-reviewer", "reviewLanguages": ["es"] } to null

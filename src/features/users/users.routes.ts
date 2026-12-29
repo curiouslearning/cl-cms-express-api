@@ -36,8 +36,9 @@ export function createUsersRouter(service: UsersService): Router {
 
   router.delete('/:email', async (req, res) => {
     const { email } = userEmailParamsSchema.parse(req.params);
-    const { id } = await service.remove(email, currentUser(req));
+    const { id, access } = await service.remove(email, currentUser(req));
     addStoredRecords(res, [id]);
+    markAccessChange(res, access);
     res.status(204).end();
   });
 
