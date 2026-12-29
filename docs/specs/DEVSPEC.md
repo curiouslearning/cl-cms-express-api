@@ -1853,6 +1853,8 @@ problems }`.
   that attempt may have left other files live (Git Issue #182; decided by george, 29 Dec 2026). An attempt that wrote
   nothing allows it too. While the later attempt is `running` the lock still answers 409 `PUBLISH_RUNNING`; past the
   10-minute limit the rollback takes over from it (25.2 step 1).
+- A rollback writes the target's files and removes none. A language file only the failed attempt wrote stays in the
+  bucket; the restored index does not list it.
 - The stored set must be exactly one `index.json` plus `static/v2/languages/<code>.json` files whose `langCode`
   matches the path. Files are restamped (`revision` = new number; `publishedAt` on the index = start time),
   re-validated, existence-checked and written like a publish (language files, then index). The new row has

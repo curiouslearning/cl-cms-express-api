@@ -584,6 +584,22 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     And the bucket file "static/v2/languages/es.json" should be revision 1's stored file with revision 3
     And the bucket file "static/v2/index.json" should be revision 1's stored file with revision 3
 
+  Scenario: A language only the failed publish wrote stays in the bucket, unlisted, after the rollback (Git Issue #182)
+    Given no revision exists
+    And revision 1 published the languages "en"
+    And the CMS has the languages:
+      | code | status | apps |
+      | en   | active | ftm  |
+      | es   | active | ftm  |
+    And the content bucket fails its 3rd write
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 503 "PUBLISH_WRITE_FAILED"
+    And the bucket file "static/v2/languages/es.json" should have revision 2
+    When "editor@curiouslearning.org" rolls back to revision 1 again, the database working again
+    Then the rollback should answer revision 3, a rollback of 1, without warnings
+    And the bucket file "static/v2/languages/es.json" should have revision 2
+    And the bucket file "static/v2/index.json" should be revision 1's stored file with revision 3
+
   Scenario: A rollback to the live revision takes over from an attempt past the 10-minute limit (Git Issue #182)
     Given no revision exists
     And revision 1 published the languages "es"

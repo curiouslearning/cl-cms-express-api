@@ -597,7 +597,8 @@ back to revision 1 again records revision 4; the publish scenario asserts "Publi
 
 A rollback to the live revision (Git Issue #182): `revisions.service.feature` accepts it after a publish that was not
 recorded, a rollback that was not recorded and a publish that stopped part-way (each time the live revision's stored
-files are back under the new number), after an attempt past the 10-minute limit and after one that wrote nothing; it
+files are back under the new number), after an attempt past the 10-minute limit and after one that wrote nothing; a
+language file only the failed publish wrote stays in the bucket and the restored index does not list it; it
 refuses it as `ROLLBACK_TARGET_LIVE` with nothing attempted after it and as `PUBLISH_RUNNING` while an attempt runs.
 `revisions.rollback.api.feature` accepts it over HTTP, on the mocks and on Postgres, after a publish that stopped
 part-way, and keeps the scenario of the refused live target.
