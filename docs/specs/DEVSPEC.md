@@ -2931,7 +2931,8 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
   rule already met needs no more recordings, whatever items still fail it (its status is `warnings`). An item that
   also fails that rule's `maxTextLength` as `blocking` is left out, as no recording can make it pass; one that also fails
   `maxStones` is kept, as splitting the word can still fix it. A phoneme has no recording of its
-  own, so a game that fails one needs the letters whose unrecorded sounds use it.
+  own, so a game that fails one needs the letters whose unrecorded sounds use it. Letters that share
+  such a sound all count in `toRecord`, though one recording settles the phoneme: an upper bound there too.
 - **Order**: items some game needs, then the others; in each, letters, syllables, words, sentences; then text (the shared
   collation), then id. `counts` and `games` describe the whole worklist; `total` counts the items that match the filter.
   `neededBy=any` keeps what some game needs, an `appId` what that game needs; an `appId` that is not one of `games` is

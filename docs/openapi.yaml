@@ -8083,7 +8083,12 @@ components:
           description: >-
             How many more items its rules ask for that pass their checks, recorded ones included; 0 when every rule is
             met. An upper bound when rules overlap.
-        toRecord: { type: integer, minimum: 0, description: How many items of the whole worklist this game needs recorded. }
+        toRecord:
+          type: integer
+          minimum: 0
+          description: >-
+            How many items of the whole worklist this game needs recorded. An upper bound when letters share an
+            unrecorded sound: each counts, though one recording can be enough for a rule about phonemes.
         notInLibrary:
           type: integer
           minimum: 0

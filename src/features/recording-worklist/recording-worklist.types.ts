@@ -7,7 +7,7 @@ import type { AssetToRecord, RecordedType } from '@/features/library';
 export interface WorklistGame extends Pick<AppAssetCheck, 'appId' | 'title' | 'status' | 'message'> {
   /** How many more items its rules ask for that pass their checks, recorded ones included; 0 when every rule is met. An upper bound when rules overlap. */
   short: number;
-  /** How many items of the whole worklist this game needs recorded. */
+  /** How many items of the whole worklist this game needs recorded. An upper bound: letters that share an unrecorded sound all count, and one recording can settle a phoneme for all of them. */
   toRecord: number;
   /** How many items its rules ask for beyond those in the library that match them (type and filter), summed over the rules: an upper bound, as one new item can count for several rules. */
   notInLibrary: number;
