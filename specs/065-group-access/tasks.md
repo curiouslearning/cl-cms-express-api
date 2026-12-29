@@ -85,6 +85,9 @@ Nothing to set up: no new dependency, setting or tool.
 - [X] T014 DEVSPEC 40.3 lists the writes that may store nothing without the DELETE, which always changes something, and section 42
   says that `expectedVersion` is checked before the group's status.
 
+- [X] T015 The scenario "the next Publish writes the same files" (SC-003) compares the stored files' contents, with the pilot
+  manifest in QA and listed by a group.
+
 ## Dependencies
 
 T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 to T012. Story 2 and story 3 each need only story 1.

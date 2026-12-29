@@ -184,20 +184,33 @@ Feature: Groups through HTTP (Git Issue #65)
     And the response field "version" should equal 3
 
   Scenario: Groups change nothing that is published: no change to publish, and the next Publish writes the same files (SC-003)
-    Given the language "es" can be published with the app "ftm"
-    And I POST "/api/game-manifests/{{pilot}}/entries" with:
+    Given the language "en" can be published with the app "crwp:the-cat"
+    And I POST "/api/game-manifests" with:
       """
-      { "appKey": "ftm" }
+      { "purpose": "pilot", "langCode": "en", "name": "English pilot" }
+      """
+    And I remember the response field "id" as "english"
+    And I POST "/api/game-manifests/{{english}}/entries" with:
+      """
+      { "appKey": "crwp:the-cat" }
       """
     And the response status should be 201
     And I POST "/api/revisions"
     And the response status should be 201
-    When I send PUT "/api/groups/{{group}}/manifests/{{pilot}}" with the body {}
+    And I remember the published files
+    When I send PUT "/api/groups/{{group}}/manifests/{{english}}" with the body {}
     Then the response status should be 200
+    When I POST "/api/game-manifests/{{english}}/promotion" with:
+      """
+      {}
+      """
+    Then the response status should be 200
+    And the response field "state" should equal "qa"
     When I GET "/api/revisions/preview"
     Then the response status should be 200
     And the response field "changes" should equal []
     When I POST "/api/revisions"
     Then the response status should be 201
     When I GET "/api/revisions/2"
-    Then the response field "files" should be a list whose "path" values are "static/v2/languages/es.json, static/v2/index.json"
+    Then the response field "files" should be a list whose "path" values are "static/v2/languages/en.json, static/v2/index.json"
+    And the published files should be the remembered ones, apart from the revision and the time
