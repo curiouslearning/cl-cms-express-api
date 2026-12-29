@@ -2924,7 +2924,8 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
   that cannot be published yet is the one still waiting. Each is checked against its requirements (section 22's
   `checkMany`, on the library already opened). `short` sums, over its rules, how many more items must pass (an upper
   bound when rules overlap; 0 when every rule is met). `toRecord` counts the listed items the game needs; `notInLibrary` sums,
-  over its rules, how many more items a rule asks for than match it (an upper bound when rules overlap). A check that
+  over its rules, how many items a rule asks for beyond the library items that match its type and filter: an upper bound,
+  as one new item can count for several rules. A check that
   cannot run is `check-failed` with its `message`, and the rest is answered.
 - **`neededBy`** of an item: the games with a rule that is short (`short > 0`) and names it as failing `audioRequired`. A
   rule already met needs no more recordings, whatever items still fail it (its status is `warnings`). An item that

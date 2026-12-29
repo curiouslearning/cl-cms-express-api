@@ -29,7 +29,7 @@ export const recordingWorklistOutput = z.object({
         message: z.string().nullable().describe('Why the check could not run; null otherwise.'),
         short: z.number().describe('How many more items its rules ask for that pass their checks (recorded, and right in every other way); 0 when every rule is met. An upper bound when rules overlap.'),
         toRecord: z.number().describe('Items of the whole worklist this game needs recorded.'),
-        notInLibrary: z.number().describe('How many more items its rules ask for than the library has; they are not listed (requirements_list_missing names the rules).'),
+        notInLibrary: z.number().describe('How many items its rules ask for beyond the library items that match them (type and filter), summed over the rules. An upper bound: one new item can count for several rules. They are not listed (requirements_list_missing names the rules).'),
       }),
     )
     .describe('The games switched on in the language.'),

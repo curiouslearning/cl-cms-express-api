@@ -8087,7 +8087,9 @@ components:
         notInLibrary:
           type: integer
           minimum: 0
-          description: How many more items its rules ask for than the library has (an upper bound when rules overlap). They are not listed.
+          description: >-
+            How many items its rules ask for beyond the library items that match them (type and filter), summed over the
+            rules. An upper bound: one new item can count for several rules. They are not listed.
     WorklistItem:
       type: object
       description: '#41: a library item that is not fully recorded.'

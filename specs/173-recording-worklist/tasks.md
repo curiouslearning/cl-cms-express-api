@@ -45,7 +45,7 @@ None: no dependency, no schema change.
 - [X] T012 M2: an item that a recording alone cannot make pass (its text is too long) is not needed; `maxStones` still is.
 - [X] T013 M3: only recordings waiting for review count, per sound for a letter: `pendingDraft` for `pendingMediaDrafts`.
 - [X] T014 M4: an opened library filters and sorts each list once, not once a page.
-- [ ] T015 L1: `notInLibrary` described as what it is, an upper bound.
+- [X] T015 L1: `notInLibrary` described as what it is, an upper bound.
 - [ ] T016 L2: `toRecord` described as an upper bound when letters share a sound.
 - [ ] T017 L3: the contract and the tool say to read again from offset 0 after an upload.
 - [ ] T018 L4: DEVSPEC 14.2 lists what an opened library answers.

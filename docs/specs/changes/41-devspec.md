@@ -3,3 +3,4 @@
 - George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42, an item whose text is too long for a rule is not needed by it, one that is not split right into stones still is.
 - George Dzavashvili — The recording worklist after the review (Git Issue #41): sections 14.2 and 42, `pendingDraft` says whether a recording waits for review, per sound for a letter; pictures no longer count.
 - George Dzavashvili — The recording worklist after the review (Git Issue #41): section 14.2, an opened library works each list out once for all its pages, so a check of many games does not sort the library again for each page.
+- George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42 says what `notInLibrary` counts and that it is an upper bound.

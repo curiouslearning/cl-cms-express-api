@@ -9,7 +9,7 @@ export interface WorklistGame extends Pick<AppAssetCheck, 'appId' | 'title' | 's
   short: number;
   /** How many items of the whole worklist this game needs recorded. */
   toRecord: number;
-  /** How many more items its rules ask for than the library has; an upper bound when rules overlap. */
+  /** How many items its rules ask for beyond those in the library that match them (type and filter), summed over the rules: an upper bound, as one new item can count for several rules. */
   notInLibrary: number;
 }
 
