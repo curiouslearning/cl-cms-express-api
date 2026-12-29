@@ -52,8 +52,8 @@ export const RECORDED_WHEN_STORED_TOOLS: Readonly<Record<string, string>> = {
 };
 
 /**
- * Operations whose ids are people's emails (Git Issue #118 review): their entries keep the person's user id as the
- * record and the path as the contract writes it (`/api/users/{email}`), never another person's email.
+ * Operations whose ids are people's emails (Git Issue #118 review): their entries keep the person's user id, which
+ * the handler gives (`addStoredRecords`), as the record and the path as the contract writes it (`/api/users/{email}`), never another person's email.
  */
 export const BY_EMAIL: ReadonlySet<string> = new Set(['POST /api/users', 'PATCH /api/users/{email}', 'DELETE /api/users/{email}']);
 

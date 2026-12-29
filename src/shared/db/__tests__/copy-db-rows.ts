@@ -317,6 +317,11 @@ export async function insertEveryMovedTable(db: Database): Promise<void> {
     })),
   );
   await db.insert(schema.libraryGraphemeAudioTable).values({ fingerprint: 'fp-g1', graphemeId: 'g1', languageCode: 'fr', sounds: [{ soundId: 's1', fingerprint: 'fp-s1' }] });
+  // Git Issue #40: the word's review, then its recording's.
+  await db.insert(schema.libraryReviewsTable).values([
+    { id: 'rv-1', assetId: 'w1', languageCode: 'fr', state: 'problemFound' as const, comment: 'mal orthographié', contentFingerprint: 'fp-w1', via: 'session' as const, createdAt: at, createdBy: by },
+    { id: 'rv-2', assetId: 'w1', languageCode: 'fr', audioVersionId: 'av-2', state: 'aiChecked' as const, via: 'bearer' as const, createdAt: later, createdBy: by },
+  ]);
 }
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);

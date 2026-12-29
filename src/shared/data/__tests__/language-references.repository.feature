@@ -52,6 +52,12 @@ Feature: Languages and the phonics rows and app contents that refer to them stay
     When the language "st" is deleted
     Then keeping a recording in "st" should be refused as "no-language"
 
+  Scenario: Deleting a language deletes the reviews of its deleted assets, and none is added once it is gone (Git Issue #40)
+    When an asset of "zu" is reviewed and deleted
+    Then deleting the language "zu" should report "true"
+    And the reviews should be gone
+    And reviewing an asset of "zu" should report "no-language"
+
   Scenario: A language kept for its recordings stays with its reviewers (Git Issues #39 and #61)
     Given a reviewer of "zu, en"
     When a recording is kept in "zu"
@@ -77,6 +83,12 @@ Feature: Languages and the phonics rows and app contents that refer to them stay
     Given a removed reviewer
     When the language "zu" is deleted
     Then adding, changing and re-adding a reviewer of "en, zu" should each report "no-language"
+
+  Scenario: Deleting a language answers whom it was taken from (review of #178)
+    Given a reviewer of "zu, en"
+    When the language "zu" is deleted
+    Then it should have been taken from the reviewer
+    And the reviewer should cover "en"
 
   Scenario: A language deleted while it is given to reviewers stays with none of them (Git Issue #61)
     A later language with the same code would otherwise be theirs.

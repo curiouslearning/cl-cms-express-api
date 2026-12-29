@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ASSET_TYPES } from '@/shared/data/asset-registry';
+import { REVIEW_STATES } from '../library.schema';
 import { listQuerySchema } from '../library.validation';
 
 const language = z.string().trim().min(1, 'Language is required').max(64).describe('Language code, for example "sw". Case-sensitive: use the code exactly as languages_list gives it.');
@@ -40,7 +41,7 @@ export const withAssetRef = <S extends z.ZodRawShape>(shape: S) =>
 
 export const assetRefSchema = withAssetRef({});
 
-const page = {
+export const page = {
   limit: z.number().int().min(1).max(200).default(50).describe('Page size, 1 to 200 (default 50).'),
   offset: z.number().int().min(0).default(0).describe('Items to skip (default 0).'),
 };
@@ -75,6 +76,13 @@ export const summaryOutputSchema = z.object({
   latestSnapshotId: z.string().nullable(),
 });
 
+/** The review state of an asset or a recording (Git Issue #40; REST `CurrentReview`). */
+export const currentReviewSchema = z.object({
+  state: z.enum(REVIEW_STATES),
+  reviewedAt: z.string().nullable(),
+  changedSince: z.boolean().describe("Whether the asset's text, gloss, picture, sounds, segments or pronunciation changed after the state was set (not its tags, notes or recordings)."),
+});
+
 export const assetSummarySchema = z.object({
   id: z.string(),
   key: z.string(),
@@ -90,6 +98,7 @@ export const assetSummarySchema = z.object({
   soundsTotal: z.number().nullable(),
   usedByApps: z.array(z.object({ appId: z.string(), appName: z.string() })),
   pendingMediaDrafts: z.number().describe('How many pictures or recordings a token sent wait for a person to accept or discard them.'),
+  review: currentReviewSchema.nullable().describe('The review state; null for a ui_text, which has its own approval.'),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -143,6 +152,7 @@ export const mediaDraftSchema = z.object({
 });
 
 export const assetDetailSchema = assetSummarySchema.extend({
+  contentMarker: z.string().nullable().describe('Opaque: names the content in this answer. Send it with library_add_review when you review what you read here; null for a ui_text.'),
   detail: detailPartSchema,
   usedBy: z.array(usedByAppSchema),
   mediaDrafts: z.array(mediaDraftSchema).describe('Pictures and recordings a token wrote, waiting for a person signed in to the CMS to accept or discard them (newest first). Apps are not served them.'),

@@ -1,5 +1,5 @@
 {
-  "id": "3b188875-f5ee-4dc7-90c9-9c79d243d9af",
+  "id": "ff72ce0c-f236-4c93-bfc7-b0edd8f7bda0",
   "prevId": "a5beef5d-6a31-444c-8d5c-5c0d5b588d0c",
   "version": "7",
   "dialect": "postgresql",
@@ -1000,6 +1000,12 @@
         "token_id": {
           "name": "token_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "access": {
+          "name": "access",
+          "type": "json",
           "primaryKey": false,
           "notNull": false
         },
@@ -2049,168 +2055,6 @@
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.group_manifests": {
-      "name": "group_manifests",
-      "schema": "",
-      "columns": {
-        "group_id": {
-          "name": "group_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "lang_code": {
-          "name": "lang_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "manifest_id": {
-          "name": "manifest_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "given_at": {
-          "name": "given_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "given_by": {
-          "name": "given_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "group_manifests_manifest": {
-          "name": "group_manifests_manifest",
-          "columns": [
-            {
-              "expression": "manifest_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "group_manifests_group_id_lang_code_pk": {
-          "name": "group_manifests_group_id_lang_code_pk",
-          "columns": [
-            "group_id",
-            "lang_code"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.groups": {
-      "name": "groups",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "description": {
-          "name": "description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'open'"
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "bigserial",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "groups_code_unique": {
-          "name": "groups_code_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "code"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "groups_status_check": {
-          "name": "groups_status_check",
-          "value": "\"groups\".\"status\" in ('open', 'closed')"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.language_app_overrides": {

@@ -324,8 +324,8 @@ for everybody also sends what is ready for groups, and the other way round (as d
 - Q: Which ids does this take now that `develop` moved? → A: Requirement **R-64** and web screen **S41**.
 - Q: Which number has the migration? → A: `0048` was set aside for it, with 0046 and 0047 for other open branches. The
   repository's own check (`checkMigrations`, `npm test`) refuses a number that is not the migration's place in the
-  journal, so on this branch, where 0045 is the last, it is `0046_groups`. "Merging the migration" says how it is made
-  again at the merge.
+  journal, so on this branch it was `0046_groups` until #178 and #40 were merged in; it is `0048_groups` since the merge
+  of 30 December, made again by the steps under "Merging the migration", with the same SQL.
 - Q: Do outside reviewers (R-59, new since this spec) read groups? → A: No. They see S39 and nothing else.
 - Q: A change that changes nothing, such as giving a manifest the group already has? → A: 200 at the same version, and no
   audit entry (FR-009).
@@ -402,7 +402,8 @@ add to it.
 
 ## Merging the migration
 
-Other open branches also add a migration, so whichever merges later makes its own again. On this branch:
+Done on 30 December 2026: the migration is `0048_groups`. Other open branches also add a migration, so whichever merges
+later makes its own again. The steps:
 
 1. Delete `drizzle/0046_groups.sql` and `drizzle/meta/0046_snapshot.json`; keep a copy of `drizzle/down/0046_groups.sql`.
 2. Merge `develop`, keeping `develop`'s side of `drizzle/meta/_journal.json` and its snapshots whole.
@@ -412,7 +413,7 @@ Other open branches also add a migration, so whichever merges later makes its ow
    `rollback.db.feature`, `docs/migrations.md` and DEVSPEC 33.
 5. `npm test -- src/shared/db`, then `npm run test:db` (up, down, up).
 
-No database outside a test run has `0046_groups`, so nothing applied is edited.
+No database outside a test run had `0046_groups`, so nothing applied is edited.
 
 ## Out of scope
 

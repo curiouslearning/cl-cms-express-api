@@ -40,6 +40,8 @@ export const MOVED_TABLES: readonly MovedTable[] = [
   // so a moved snapshot still leads to the recordings it pointed at.
   { name: 'library_audio_versions', language: { column: 'language_code' }, files: ['object_key'], history: true },
   { name: 'library_grapheme_audio', language: { column: 'language_code' }, files: [], history: true },
+  // Git Issue #40: who reviewed what; the assets and versions the rows name move with their ids.
+  { name: 'library_reviews', language: { column: 'language_code' }, files: [], history: true },
   { name: 'engine_slugs', language: null, files: [] },
   { name: 'core_slugs', language: null, files: [] },
   { name: 'engines', language: null, files: [] },

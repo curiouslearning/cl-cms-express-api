@@ -16,7 +16,7 @@ Nothing to set up: no new dependency, setting or tool.
 
 - [X] T001 The tables `groups` and `group_manifests` (`src/features/groups/groups.schema.ts`, columns and checks as in
   data-model.md: code `^[a-z0-9]+(-[a-z0-9]+)*$`, 3 to 32, unique; status `open` or `closed`; one manifest per language
-  by the primary key), migration `drizzle/0046_groups.sql` with its guarded `drizzle/down/0046_groups.sql`, the
+  by the primary key), migration `drizzle/0048_groups.sql` with its guarded `drizzle/down/0048_groups.sql`, the
   repository interface, mock and Postgres (`groups.repository*.ts`) with one contract
   (`src/features/groups/__tests__/groups.repository.feature`), registered in `src/shared/data/repositories.ts` and
   `src/shared/db/schema.ts`; both tables in the content copy's plan (`src/shared/db/copy/copy-plan.ts`, FR-012), with
@@ -97,6 +97,9 @@ Nothing to set up: no new dependency, setting or tool.
 
 - [X] T018 `spec.md`, slice 2: a listing left behind by the release before this one (its manifest deleted) is left out and
   logged by the Publish (FR-020).
+
+- [X] T019 Merge `develop` (#178, #40, #182) and make the migration again as `0048_groups` with its down; the counts in the
+  TESTSPEC (33, 34, 46) and the DEVSPEC (68 error codes, 49 migrations, 34 moved tables) counted again.
 
 ## Dependencies
 

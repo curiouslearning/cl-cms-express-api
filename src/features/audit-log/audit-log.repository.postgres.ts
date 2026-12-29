@@ -23,6 +23,7 @@ const columns = {
   status: entries.status,
   records: entries.records,
   tokenId: entries.tokenId,
+  access: entries.access,
 };
 
 /** `recordTypeOf` in SQL (#171): the entry's kind, the mount in a REST operation, or the start of an MCP tool's name. */

@@ -1,6 +1,6 @@
 # Data model: Group access and targeting (slice 1)
 
-One generated expand-only migration (`0046_groups` on this branch; see the spec, "Merging the migration") adds two
+One generated expand-only migration (`0048_groups`; see the spec, "Merging the migration") adds two
 tables, with its down guarded for both. No foreign keys, as elsewhere.
 
 ## `groups`

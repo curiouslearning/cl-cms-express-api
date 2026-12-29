@@ -13,7 +13,8 @@ export interface LanguagesService {
   changeStatus: (code: string, status: LanguageStatus) => Promise<Language>;
   /** Copies the template language's words and sentences into a language that is in setup; idempotent. */
   seedFromTemplate: (code: string) => Promise<SeedFromTemplateResult>;
-  remove: (code: string) => Promise<void>;
+  /** The user ids of the reviewers the language was taken from. */
+  remove: (code: string) => Promise<string[]>;
 }
 
 /** What a seeding run created. */
@@ -215,6 +216,7 @@ export function createLanguagesService({
       }
       if (!deleted) throw new NotFoundError(`Language "${code}" not found`);
       await onChange('language deleted');
+      return deleted.reviewerIds;
     },
   };
 }
