@@ -2936,7 +2936,8 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
 - **Order**: items some game needs, then the others; in each, letters, syllables, words, sentences; then text (the shared
   collation), then id. `counts` and `games` describe the whole worklist; `total` counts the items that match the filter.
   `neededBy=any` keeps what some game needs, an `appId` what that game needs; an `appId` that is not one of `games` is
-  400 on `neededBy`.
+  400 on `neededBy`. A page is of the list as it is at that read: a client that uploads reads again from offset 0, or it
+  skips the items that moved up.
 - **Upload**: through the item's own audio route (`PUT /api/words/:id/audio`, `/api/syllables/:id/audio`,
   `/api/sentences/:id/audio`, `/api/graphemes/:id/sounds/:soundId/audio`, with a `note`), under those routes' rules. A
   person's upload takes the item off the list at the next read; a token's is a draft (R-58), so its item stays, with

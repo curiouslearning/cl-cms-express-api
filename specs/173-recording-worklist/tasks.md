@@ -47,7 +47,7 @@ None: no dependency, no schema change.
 - [X] T014 M4: an opened library filters and sorts each list once, not once a page.
 - [X] T015 L1: `notInLibrary` described as what it is, an upper bound.
 - [X] T016 L2: `toRecord` described as an upper bound when letters share a sound.
-- [ ] T017 L3: the contract and the tool say to read again from offset 0 after an upload.
+- [X] T017 L3: the contract and the tool say to read again from offset 0 after an upload.
 - [ ] T018 L4: DEVSPEC 14.2 lists what an opened library answers.
 - [ ] T019 L5: the MCP tool takes a language code in any case, as REST does.
 - [ ] T020 L6: the MCP tool's page is at most 100 items.

@@ -5,3 +5,4 @@
 - George Dzavashvili — The recording worklist after the review (Git Issue #41): section 14.2, an opened library works each list out once for all its pages, so a check of many games does not sort the library again for each page.
 - George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42 says what `notInLibrary` counts and that it is an upper bound.
 - George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42 says `toRecord` is an upper bound when letters share a sound.
+- George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42 says to read again from offset 0 after an upload.

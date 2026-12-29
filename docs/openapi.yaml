@@ -790,6 +790,8 @@ paths:
         game needs come first, then letters, syllables, words and sentences, each by text. Upload a recording with the
         item's own audio route (a word's, a syllable's, a sentence's, or a letter's sound's); the item then leaves the
         list. A bearer token's upload is a draft, so its item stays, with `pendingDraft`, until a person accepts it.
+        The list is worked out
+        at each read: after an upload read it again from `offset` 0, as the next page would skip the items that moved up.
         Phonemes (recorded as their letters' sounds) and UI text (its recording is optional) are never listed. An
         unknown language is 404.
       x-roles: [admin, user, contributor]
