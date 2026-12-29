@@ -1,0 +1,48 @@
+Feature: The review tools (Git Issue #40, R-61)
+  An AI client reads the review states and history of an asset and its recordings, sets AI checked and comments. The rules
+  are in `library.reviews.service.feature`. Seed: grapheme "a" 10000000-…01 with sound 30000000-…01.
+
+  @tool:library_list_reviews @tool:library_add_review
+  Scenario: A token sets AI checked with a comment on an asset and on a recording, and reads both back
+    Given an admin uploads an MPEG audio file to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    And an "edit" token owned by a "user"
+    When I call the tool "library_add_review" with {"key":"en.grapheme.a","state":"aiChecked","comment":" clear "}
+    Then the result is not an error
+    And the result "state" equals "aiChecked"
+    And the result "comment" equals "clear"
+    And the result "via" equals "bearer"
+    When I call the tool "library_list_reviews" with {"key":"en.grapheme.a"}
+    Then the result "review.state" equals "aiChecked"
+    And the result "review.changedSince" equals false
+    And the result "recordings" has 1 item
+    And the result "recordings.0.review.state" equals "notReviewed"
+    And the result "reviews.0.createdBy" is a string
+    And I remember the result field "recordings.0.id" as "version"
+    When I call the tool "library_add_review" with {"audioVersionId":"{{version}}","state":"aiChecked"}
+    Then the result "audioVersionId" equals "{{version}}"
+    When I call the tool "library_list_reviews" with {"id":"10000000-0000-4000-8000-000000000001"}
+    Then the result "recordings.0.review.state" equals "aiChecked"
+    And the result "reviews" has 2 items
+
+  @tool:library_add_review
+  Scenario: Native reviewed is refused with what a token may do; an unclear target is VALIDATION
+    Given an "edit" token owned by an "admin"
+    When I call the tool "library_add_review" with {"key":"en.grapheme.a","state":"nativeReviewed"}
+    Then the result is an error "FORBIDDEN"
+    And the error message should include "a person signed in to the CMS sets it"
+    When I call the tool "library_add_review" with {"state":"aiChecked"}
+    Then the result is an error "VALIDATION"
+    When I call the tool "library_add_review" with {"key":"en.grapheme.a","audioVersionId":"10000000-0000-4000-8000-0000000000ff","state":"aiChecked"}
+    Then the result is an error "VALIDATION"
+    When I call the tool "library_add_review" with {"key":"en.grapheme.a"}
+    Then the result is an error "VALIDATION"
+
+  @tool:library_list_reviews
+  Scenario: An upload token reads reviews without their authors and adds none
+    Given an admin sends POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with {"state":"nativeReviewed"}
+    And an "upload" token owned by an "admin"
+    When I call the tool "library_list_reviews" with {"key":"en.grapheme.a"}
+    Then the result "review.state" equals "nativeReviewed"
+    And the result "reviews.0.createdBy" is a null
+    When I call the tool "library_add_review" with {"key":"en.grapheme.a","comment":"hello"}
+    Then the result is an error "FORBIDDEN"

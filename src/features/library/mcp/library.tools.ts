@@ -18,6 +18,7 @@ import { uiTextAdapter } from './asset-types/ui-text';
 import { wordAdapter } from './asset-types/word';
 import { createLibraryReferenceResolver } from './library.references';
 import { mediaTools } from './library.media-tools';
+import { reviewTools } from './library.review-tools';
 import { soundTools } from './library.sound-tools';
 import { snapshotTools } from './library.snapshot-tools';
 import { upsertTools } from './library.upsert-tools';
@@ -127,6 +128,7 @@ export function libraryTools(deps: LibraryToolDeps): ToolModule {
         },
       }),
       ...snapshotTools(deps),
+      ...reviewTools(deps),
       ...soundTools(deps, resolver),
       ...writeTools(deps, adapters),
       ...mediaTools(deps, adapters),

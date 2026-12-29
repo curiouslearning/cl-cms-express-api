@@ -39,7 +39,7 @@ its recording, read back.
 
 **Goal**: an MCP client reads reviews, sets AI checked and comments. **Independent test**: every state with an `edit` token.
 
-- [ ] T006 [US4] `library_list_reviews` and `library_add_review` (`mcp/library.review-tools.ts`), `docs/mcp-tools.md`
+- [X] T006 [US4] `library_list_reviews` and `library_add_review` (`mcp/library.review-tools.ts`), `docs/mcp-tools.md`
   (`__tests__/library.reviews.mcp.feature`)
 
 ## Phase 5: Living documents (body and fragment in `docs/specs/changes/`)

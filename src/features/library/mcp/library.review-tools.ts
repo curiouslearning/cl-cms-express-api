@@ -1,0 +1,91 @@
+import { z } from 'zod';
+import { defineTool, mayCall, withNextStep, type RegisteredTool } from '@/features/mcp';
+import { ForbiddenError } from '@/shared/http/errors';
+import { REVIEW_STATES } from '../library.reviews.repository';
+import { reviewComment } from '../library.validation';
+import { assetRefSchema, assetReviewStateSchema, currentReviewSchema, exactlyOne, refShape } from './library.tool-schemas';
+import { resolveAssetId, type LibraryToolDeps } from './library.tool-support';
+
+const state = z.enum(REVIEW_STATES);
+
+/** One entry of the history (REST `AssetReview`). */
+const reviewSchema = z.object({
+  id: z.string(),
+  assetId: z.string(),
+  audioVersionId: z.string().nullable().describe('The recording the entry is about; null for the asset itself.'),
+  state: state.nullable().describe('Null for a comment that changed no state.'),
+  comment: z.string().nullable(),
+  via: z.enum(['session', 'bearer']).describe('session: a person signed in to the CMS. bearer: a token.'),
+  createdAt: z.string(),
+  createdBy: z.string().nullable(),
+});
+
+const listReviewsOutputSchema = z.object({
+  id: z.string(),
+  review: assetReviewStateSchema.nullable().describe("The asset's own state; null for a ui_text, which has its own approval."),
+  recordings: z.array(
+    z.object({ id: z.string(), soundId: z.string().nullable(), version: z.number(), current: z.boolean(), note: z.string().nullable(), review: currentReviewSchema }),
+  ),
+  reviews: z.array(reviewSchema),
+});
+
+const addReviewInputSchema = z
+  .object({
+    ...refShape,
+    audioVersionId: z.uuid().optional().describe('A recording version (an id under "recordings" of library_list_reviews), to review that recording. Give it instead of id or key.'),
+    state: state.optional().describe('A token may set "aiChecked" only; a person sets the others.'),
+    comment: reviewComment.optional().describe('What the check found, at most 500 characters. May be sent without a state.'),
+  })
+  .strict()
+  .refine((value) => (value.audioVersionId === undefined ? exactlyOne(value) : value.id === undefined && value.key === undefined), {
+    message: 'Give exactly one of "id", "key" or "audioVersionId"',
+  });
+
+/** The review tools (Git Issue #40): the states and history of an asset and its recordings, and what a token may add. */
+export function reviewTools(deps: LibraryToolDeps): RegisteredTool[] {
+  const { read, reviews, audioVersions } = deps.library;
+  return [
+    defineTool({
+      name: 'library_list_reviews',
+      title: 'Review state and history of an asset',
+      description:
+        'The review state of an asset (notReviewed, aiChecked, nativeReviewed or problemFound) and of each of its recording versions, and the history of states and comments of both, newest first. changedSince: true means the asset\'s content changed after its state was set. Information only: it does not change what apps are served. createdBy is shown only to an edit token whose owner has an editor role. Find assets by state with library_list_assets (review).',
+      inputSchema: assetRefSchema,
+      outputSchema: listReviewsOutputSchema,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      requires: 'read',
+      handler: async (ctx, input) => {
+        const id = await resolveAssetId(deps, input);
+        const { review } = await read.detail(id);
+        const recordings = await audioVersions.list(id, false);
+        return {
+          id,
+          review,
+          recordings: recordings.map(({ id: versionId, soundId, version, current, note, review: own }) => ({ id: versionId, soundId, version, current, note, review: own })),
+          reviews: await reviews.list(id, mayCall(ctx, 'edit')),
+        };
+      },
+    }),
+    defineTool({
+      name: 'library_add_review',
+      title: 'Record an AI check or a comment',
+      description:
+        'Adds an entry to the review history of an asset (id or key) or of one recording version (audioVersionId): the state "aiChecked", a comment, or both. It never sets "nativeReviewed", "problemFound" or "notReviewed", and never replaces a "nativeReviewed" or "problemFound" a person set: those are FORBIDDEN. When you find a problem, say it in a comment; a person decides. Not for a ui_text.',
+      inputSchema: addReviewInputSchema,
+      outputSchema: reviewSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      requires: 'edit',
+      handler: async (ctx, input) => {
+        const target = input.audioVersionId === undefined ? { assetId: await resolveAssetId(deps, input) } : { audioVersionId: input.audioVersionId };
+        try {
+          const review = await reviews.add(target, { state: input.state, comment: input.comment }, ctx.user);
+          ctx.touched([review.assetId, ...(review.audioVersionId === null ? [] : [review.audioVersionId])]);
+          return review;
+        } catch (error: unknown) {
+          // No other token can: the reason already says what this one may do.
+          throw error instanceof ForbiddenError ? withNextStep(error, null) : error;
+        }
+      },
+    }),
+  ];
+}
