@@ -2647,7 +2647,7 @@ session-only is an open question for the product owner (review of pull request #
 | 409 | `MANIFEST_CHANGED` | `expectedVersion` is not the current version (`details.version`) |
 | 409 | `LANGUAGE_RETIRED` | Creating a manifest for a retired language |
 | 409 | `LANGUAGE_MANIFEST` | Deleting a language manifest |
-| 409 | `MANIFEST_IN_GROUPS` | Deleting a manifest a group lists, open or closed (`details.groups [{ id, code, name }]`, section 42) |
+| 409 | `MANIFEST_IN_GROUPS` | Deleting a manifest a group lists, open or closed (`details.groups [{ id, code, name }]`, section 42). The message says what to do: take it away there first; if a group is closed, reopen it, take the manifest away and close it again |
 | 409 | `ENTRY_EXISTS` | Adding a game the manifest lists |
 | 409 | `MANIFEST_FULL` | Adding a 501st game |
 | 422 | `LANGUAGE_PURPOSE` | Creating a manifest with the purpose `language` |

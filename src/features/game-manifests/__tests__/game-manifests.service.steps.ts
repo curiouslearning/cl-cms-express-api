@@ -201,6 +201,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(raised).toMatchObject({ status: 409, code: 'MANIFEST_IN_GROUPS' });
     expect((raised as AppError).details).toEqual({ groups: list(codes).map((code) => ({ id: `id-${code}`, code, name: `Group ${code}` })) });
     for (const code of list(codes)) expect((raised as AppError).message).toContain(`"${code}"`);
+    // What the editor does next, a closed group included (george's decision of 30 Dec 2026).
+    expect((raised as AppError).message).toContain('Take it away there first; if a group is closed, reopen it, take the manifest away and close it again');
   });
 
   when(/^"(.*)" is deleted(?: based on version (\d+))?$/, async (id: string, version: string | undefined) => {

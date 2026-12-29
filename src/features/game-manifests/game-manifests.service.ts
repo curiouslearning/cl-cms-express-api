@@ -794,7 +794,7 @@ export function createGameManifestsService({
           const codes = groups.map(({ code }) => `"${code}"`).join(', ');
           throw new CodedConflictError(
             'MANIFEST_IN_GROUPS',
-            `The manifest is given to ${groups.length === 1 ? 'the group' : 'the groups'} ${codes}. Take it away there first; a closed group must be reopened for that`,
+            `The manifest is given to ${groups.length === 1 ? 'the group' : 'the groups'} ${codes}. Take it away there first; if a group is closed, reopen it, take the manifest away and close it again`,
             { groups },
           );
         }

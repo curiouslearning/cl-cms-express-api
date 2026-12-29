@@ -311,6 +311,11 @@ for everybody also sends what is ready for groups, and the other way round (as d
   that groups do not reach phones yet.
 - Slice 2 (published files, and the lock on a study's manifest that S5's answer adds) is not built.
 
+### Session 2026-12-30 (a person's decision: george)
+
+- Q: Does a closed group keep blocking the delete of a manifest it lists? → A (**george, 30 Dec 2026**): Yes, confirmed;
+  the code stays as it is. The refusal says what to do: reopen the group, take the manifest away and close it again.
+
 ### Session 2026-12-29 (the agent's answers, from the documents as they are now)
 
 - Q: Which ids does this take now that `develop` moved? → A: Requirement **R-64** and web screen **S41**.

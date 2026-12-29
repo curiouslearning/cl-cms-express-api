@@ -1166,7 +1166,7 @@ paths:
       description: >-
         A language manifest cannot be deleted (409 `LANGUAGE_MANIFEST`); a stale `expectedVersion` is 409
         `MANIFEST_CHANGED`. A manifest a group lists, open or closed, is 409 `MANIFEST_IN_GROUPS` (#65): take it away from
-        the groups first, reopening a closed one for that.
+        the groups first. A closed group keeps the manifest too: reopen it, take the manifest away and close it again.
       x-roles: [admin, user]
       parameters:
         - { name: expectedVersion, in: query, required: false, schema: { type: integer, minimum: 1 } }
