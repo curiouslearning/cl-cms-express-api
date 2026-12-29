@@ -13,7 +13,10 @@ export interface CurrentReview {
 
 /** An asset's own state. */
 export interface AssetReviewState extends CurrentReview {
-  /** Whether the asset's content changed after a review found something about it; its state stays until someone sets another. */
+  /**
+   * Whether what a learner sees or hears described changed after a review found something about it (`contentMarkerOf`: not
+   * tags, notes or recordings); its state stays until someone sets another.
+   */
   changedSince: boolean;
 }
 
@@ -45,6 +48,8 @@ export interface ReviewsServiceDeps {
   repository: ReviewsRepository;
   /** The registry's row of an asset, a deleted one's too. */
   findAsset: (id: string) => Promise<LibraryAssetRecord | undefined>;
+  /** The marker of an asset's content now (`contentMarkerOf`). */
+  contentMarker: (assetId: string) => Promise<string>;
   findAudioVersion: (id: string) => Promise<Pick<AudioVersionRecord, 'id' | 'assetId'> | undefined>;
   now?: () => Date;
   generateId?: () => string;
@@ -79,13 +84,13 @@ const view = (row: ReviewRecord, showAuthor: boolean): AssetReview => ({
   createdBy: showAuthor ? row.createdBy : null,
 });
 
-/** An asset's own state from the entry that set it, against its content now. */
-export const assetReviewState = (review: ReviewRecord & { state: ReviewState } | undefined, contentFingerprint: string): AssetReviewState =>
+/** An asset's own state from the entry that set it, against its content now (asked for only when the entry can be outdated). */
+export const assetReviewState = (review: ReviewRecord & { state: ReviewState } | undefined, contentMarker: () => string): AssetReviewState =>
   review
-    ? { state: review.state, reviewedAt: review.createdAt.toISOString(), changedSince: review.state !== 'notReviewed' && review.contentFingerprint !== contentFingerprint }
+    ? { state: review.state, reviewedAt: review.createdAt.toISOString(), changedSince: review.state !== 'notReviewed' && review.contentFingerprint !== contentMarker() }
     : { ...NOT_REVIEWED, changedSince: false };
 
-export function createReviewsService({ repository, findAsset, findAudioVersion, now = () => new Date(), generateId = randomUUID }: ReviewsServiceDeps): ReviewsService {
+export function createReviewsService({ repository, findAsset, contentMarker, findAudioVersion, now = () => new Date(), generateId = randomUUID }: ReviewsServiceDeps): ReviewsService {
   return {
     add: async (target, { state, comment = null }, by) => {
       if (state === undefined && comment === null) throw new ValidationError('Set a state, write a comment, or both', [{ path: ['state'], message: 'A state or a comment is required' }]);
@@ -110,7 +115,7 @@ export function createReviewsService({ repository, findAsset, findAudioVersion, 
           audioVersionId: version?.id ?? null,
           state: state ?? null,
           comment,
-          contentFingerprint: version ? null : asset.contentFingerprint,
+          contentFingerprint: version ? null : await contentMarker(assetId),
           via: byToken ? 'bearer' : 'session',
           createdAt: now(),
           createdBy: by.email,

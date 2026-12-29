@@ -21,6 +21,8 @@ export interface LibrarySourceAsset {
   tags: string[];
   /** Word: its segments' phoneme IPA (label when none) joined by single spaces; phoneme: its IPA; null otherwise. */
   pronunciation: string | null;
+  /** Graphemes only: a value that changes with the picture's file; null when there is none. */
+  picture?: string | null;
   audioState: 'linked' | 'missing';
   audioUrl: string | null;
   /** Graphemes only. */
@@ -118,6 +120,8 @@ export function phonicsLibrarySource(repository: PhonicsRepository): PhonicsLibr
           gloss: null,
           tags: [],
           pronunciation: null,
+          // The key stands in for a picture stored before fingerprints existed: a replacement has one.
+          picture: grapheme.imageKey === null ? null : (grapheme.imageFingerprint ?? grapheme.imageKey),
           audioState: own.length > 0 && withAudio === own.length ? 'linked' : 'missing',
           audioUrl: null,
           soundsWithAudio: withAudio,

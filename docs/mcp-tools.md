@@ -313,7 +313,8 @@ or both ways is `VALIDATION`; no such snapshot is `NOT_FOUND`. `createdBy` as in
 Input `{ id }` or `{ key }`. Returns `{ id, review, recordings, reviews }` (Git Issue #40): the asset's own state
 `{ state, reviewedAt, changedSince }` (null for a ui_text, which has its own approval), each recording version with its
 state (`{ id, soundId, version, current, note, review }`), and the history of both, newest first
-(`GET /api/library/assets/:id/reviews`). States: `notReviewed`, `aiChecked`, `nativeReviewed`, `problemFound`.
+(`GET /api/library/assets/:id/reviews`). `changedSince` is true when the text, gloss, picture, sounds, segments or derived
+pronunciation changed after the state was set; tags, notes and recordings do not count. States: `notReviewed`, `aiChecked`, `nativeReviewed`, `problemFound`.
 `createdBy` is null unless the token's level is `edit` and its owner an editor. The states are information only: no app is
 served anything else because of them.
 

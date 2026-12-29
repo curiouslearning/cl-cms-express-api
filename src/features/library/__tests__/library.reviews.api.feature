@@ -74,13 +74,98 @@ Feature: Review states of assets and recordings through the API (Git Issue #40, 
     Then the response field "total" should equal 0
     When I GET "/api/library/assets?language=en&type=grapheme&review=approved"
     Then the response status should be 400
-    When I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000001" with:
+
+  Scenario: A letter and a word have changed since their review when what a learner sees or hears described did
+    Given I POST "/api/words" with:
       """
-      { "notes": "changed" }
+      { "languageCode": "en", "text": "ab", "segments": ["30000000-0000-4000-8000-000000000001", "30000000-0000-4000-8000-000000000002"] }
       """
-    And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001"
+    And I remember the response field "id" as "word"
+    And I POST "/api/library/assets/{{word}}/reviews" with:
+      """
+      { "state": "nativeReviewed" }
+      """
+    And I POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with:
+      """
+      { "state": "nativeReviewed" }
+      """
+    # Tags, internal notes and recordings do not count.
+    When I PATCH "/api/words/{{word}}" with:
+      """
+      { "tags": ["short"] }
+      """
+    And I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000001" with:
+      """
+      { "notes": "for staff" }
+      """
+    And I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    And I PUT a "audio/mpeg" file of 2000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    And I PUT a "audio/mpeg" file of 1000 bytes to "/api/words/{{word}}/audio"
+    And I GET "/api/library/assets/{{word}}"
+    Then the response field "tags" should equal ["short"]
+    And the response field "review.changedSince" should equal false
+    When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001"
+    Then the response field "detail.notes" should equal "for staff"
+    And the response field "review.changedSince" should equal false
+    # The pronunciation is derived from the phonemes: an IPA edit marks the words and letters that show it, and no others.
+    When I POST "/api/library/assets/10000000-0000-4000-8000-000000000003/reviews" with:
+      """
+      { "state": "nativeReviewed" }
+      """
+    And I PATCH "/api/phonemes/20000000-0000-4000-8000-000000000001" with:
+      """
+      { "ipa": "æ" }
+      """
+    And I GET "/api/library/assets/{{word}}"
     Then the response field "review.state" should equal "nativeReviewed"
     And the response field "review.changedSince" should equal true
+    When I GET "/api/library/assets?language=en&type=grapheme&review=nativeReviewed"
+    Then the response field "items.0.text" should equal "a"
+    And the response field "items.0.review.changedSince" should equal true
+    And the response field "items.1.text" should equal "c"
+    And the response field "items.1.review.changedSince" should equal false
+
+  Scenario: A sound pointed at another phoneme marks its letter and the words that use it
+    Given I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "a", "segments": ["30000000-0000-4000-8000-000000000001"] }
+      """
+    And I remember the response field "id" as "word"
+    And I POST "/api/library/assets/{{word}}/reviews" with:
+      """
+      { "state": "aiChecked" }
+      """
+    And I POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with:
+      """
+      { "state": "aiChecked" }
+      """
+    When I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001" with:
+      """
+      { "phonemeId": "20000000-0000-4000-8000-000000000002" }
+      """
+    Then the response status should be 200
+    When I GET "/api/library/assets/{{word}}"
+    Then the response field "review.changedSince" should equal true
+    When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001"
+    Then the response field "review.changedSince" should equal true
+
+  Scenario: A replaced picture marks its letter, and a new review clears the mark
+    Given I PUT a "image/png" file of 300 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    And I POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with:
+      """
+      { "state": "nativeReviewed" }
+      """
+    And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001"
+    Then the response field "review.changedSince" should equal false
+    When I PUT a "image/png" file of 400 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
+    And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001"
+    Then the response field "review.changedSince" should equal true
+    When I POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with:
+      """
+      { "state": "nativeReviewed" }
+      """
+    And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001"
+    Then the response field "review.changedSince" should equal false
 
   Scenario: A UI text has no review state, and a state lists none
     When I POST "/api/ui-texts" with:

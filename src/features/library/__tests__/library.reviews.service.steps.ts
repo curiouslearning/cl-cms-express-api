@@ -37,6 +37,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     service = createReviewsService({
       repository,
       findAsset: (id) => Promise.resolve(assets.get(id)),
+      contentMarker: (id) => Promise.resolve(assets.get(id)?.contentFingerprint ?? ''),
       findAudioVersion: (id) => Promise.resolve([first, second].includes(id) ? { id, assetId: word } : undefined),
       now: () => NOW,
     });
@@ -62,7 +63,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the state of "([^"]*)" should be "([^"]*)", (never set|set now|changed since)$/, async (id: string, state: string, when_: string) => {
     const current = await repository.currentByLanguage('en');
-    expect(assetReviewState(current.get(id), assets.get(id)?.contentFingerprint ?? '')).toEqual({
+    expect(assetReviewState(current.get(id), () => assets.get(id)?.contentFingerprint ?? '')).toEqual({
       state,
       reviewedAt: when_ === 'never set' ? null : NOW.toISOString(),
       changedSince: when_ === 'changed since',

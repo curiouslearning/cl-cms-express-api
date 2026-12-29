@@ -80,7 +80,7 @@ export const summaryOutputSchema = z.object({
 export const currentReviewSchema = z.object({ state: z.enum(REVIEW_STATES), reviewedAt: z.string().nullable() });
 /** An asset's own (REST `AssetReviewState`). */
 export const assetReviewStateSchema = currentReviewSchema.extend({
-  changedSince: z.boolean().describe("Whether the asset's content changed after the state was set."),
+  changedSince: z.boolean().describe("Whether the asset's text, gloss, picture, sounds, segments or pronunciation changed after the state was set (not its tags, notes or recordings)."),
 });
 
 export const assetSummarySchema = z.object({

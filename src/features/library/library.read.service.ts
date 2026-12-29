@@ -4,6 +4,7 @@ import type { FileBytes } from '@/shared/data/file-bytes';
 import { compareText } from '@/shared/data/collation';
 import type { LibraryAssetRecord, LibraryRepository } from './library.repository';
 import type { StateReview } from './library.reviews.repository';
+import { contentMarkerOf } from './library.reviews.marker';
 import { assetReviewState } from './library.reviews.service';
 import type { AssetSource, SourceItem, SourceTarget } from './library.source';
 import type { LibraryAssetDetail, LibraryAssetSummary, LibraryCounts, LibraryPage, LibrarySummary, PendingMediaDraft, UsedByApp } from './library.types';
@@ -50,6 +51,8 @@ export interface LibraryReadService {
   list: (query: ListQuery) => Promise<LibraryPage>;
   /** Usages of a live asset (404 otherwise), exactly as the asset's own route lists them. */
   usages: (id: string) => Promise<UsageLike[]>;
+  /** The marker of a live asset's content now, for its reviews (404 for an unknown or retired id; Git Issue #40). */
+  contentMarker: (id: string) => Promise<string>;
   /** One live asset with its type-specific part (404 for an unknown or retired id). */
   detail: (id: string) => Promise<LibraryAssetDetail>;
   /**
@@ -164,7 +167,8 @@ export function createLibraryReadService({ registry, sources, references, latest
       }),
     );
 
-  const summaryOf = ({ asset }: SourceItem, rows: Map<string, LibraryAssetRecord>, usedByApps: { appId: string; appName: string }[], pendingMediaDrafts: number, review: StateReview | undefined): LibraryAssetSummary => {
+  const summaryOf = (item: SourceItem, rows: Map<string, LibraryAssetRecord>, usedByApps: { appId: string; appName: string }[], pendingMediaDrafts: number, review: StateReview | undefined): LibraryAssetSummary => {
+    const { asset } = item;
     const row = rows.get(asset.id);
     // An asset without a registry row is a defect (written outside the transactional path): fail loudly, never hide it.
     if (!row) throw new Error(`Library asset ${asset.id} (${asset.type}) has no live registry row; reset and re-seed the database`);
@@ -183,7 +187,7 @@ export function createLibraryReadService({ registry, sources, references, latest
       soundsTotal: asset.soundsTotal,
       usedByApps,
       pendingMediaDrafts,
-      review: asset.type === 'ui_text' ? null : assetReviewState(review, row.contentFingerprint),
+      review: asset.type === 'ui_text' ? null : assetReviewState(review, () => contentMarkerOf(item)),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
@@ -271,6 +275,8 @@ export function createLibraryReadService({ registry, sources, references, latest
         mediaDrafts,
       };
     },
+
+    contentMarker: async (id) => contentMarkerOf((await liveItem(id)).item),
 
     usages: async (id) => references.usages((await liveItem(id)).item.asset.targets),
   };

@@ -203,6 +203,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
   const reviews = createReviewsService({
     repository: reviewsRepository,
     findAsset: (id) => deps.repository.findAsset(id),
+    contentMarker: (id) => read.contentMarker(id),
     findAudioVersion: (id) => audioVersionsRepository.find(id),
     ...(deps.now ? { now: deps.now } : {}),
   });

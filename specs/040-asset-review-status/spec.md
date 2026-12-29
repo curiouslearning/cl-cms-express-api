@@ -30,6 +30,11 @@ approval), R-54 (audit log).
 - **D6**: Asset requirements do not ask for a minimum state, and what Publish ships does not change. The review state is
   information only.
 - **D7**: The library list gets a filter by review state.
+- **D8** (29 December 2026, during the review of the branch): "Changed since its review" is content only: what a learner sees
+  or hears described. The text, the gloss, pictures, a letter's sounds, a word's segments and the derived pronunciation
+  count, so a phoneme's IPA edit, or a letter's sound pointed at another phoneme, marks the words and letters that show it.
+  Tags and internal notes do not count, nor do recordings, which have states of their own. The reviews have a content marker
+  of their own for this; the registry's fingerprint, which snapshots and the content copy use, stays as it is.
 
 ## Clarifications
 
@@ -125,7 +130,7 @@ what is wrong. Everyone on staff sees the state, and the history keeps every ear
 
 ### Edge Cases
 
-- The asset's text, picture, sounds or other content changes after its review: the state stays as it was set, and is marked
+- The asset's content (D8) changes after its review: the state stays as it was set, and is marked
   as "changed since the review", so nobody reads an old review as one of the new content. A recording's file never changes.
 - Two people set a state at the same time: both are in the history; the later one is the state. A token's AI checked that
   races with a person's Native reviewed never ends above it.

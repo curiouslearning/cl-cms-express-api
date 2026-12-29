@@ -48,6 +48,28 @@ its recording, read back.
 - [X] T008 `docs/specs/PRD.md`: R-61 and its traceability row, R-13 and R-60's mention of #40; fragment `40-prd.md`
 - [X] T009 `docs/specs/TESTSPEC.md`: the new feature files' rows; fragment `40-testspec.md`
 
+## Phase 6: Review of the branch (each its own scenario first)
+
+- [X] T010 [US1] A content marker of the reviews' own, for "changed since its review" (george, 29 December 2026: "content
+  only", D8): text, gloss, picture, a letter's sounds, a word's segments and the derived pronunciation; tags and notes do
+  not count (`library.reviews.marker.ts`)
+- [ ] T011 [US1] The marker on the asset detail, each recording version and `library_list_reviews`; accepted by both POST
+  routes and `library_add_review`; 409 `REVIEW_CONTENT_CHANGED` when the content is another one
+- [ ] T012 [US3] Requirement checks and Publish's asset set read no reviews (`open()` of `library.read.service.ts`)
+- [ ] T013 [US3] The detail and the recordings read the current states of one asset, not a language's or a whole history
+- [ ] T014 [US3] The states of a language are read with the columns a list needs
+- [ ] T015 [US1] A deleted asset is refused inside the write's transaction
+- [ ] T016 [US1] An entry's time is taken inside the write's lock, so times follow the order
+- [ ] T017 [US1] The history is paged, on REST and MCP
+- [ ] T018 [US4] What the tools answer for a deleted asset is documented
+- [ ] T019 [US3] `review=changed` lists what changed since its review
+- [ ] T020 The missing scenarios: a token over Native reviewed on REST and MCP, 20 races on a recording, the history of a
+  deleted asset
+- [ ] T021 `docs/migrations.md`: reviews left without a recording or an asset after a rollback
+- [ ] T022 `spec.md`: the exception that lets two folders use 040
+- [ ] T023 TESTSPEC counts and the fragments
+
 ## Dependencies
 
-T001 → T002 → T003 → T004 → T005 → T006 → T007 to T009. MVP: T001 to T003.
+T001 → T002 → T003 → T004 → T005 → T006 → T007 to T009. MVP: T001 to T003. T011 needs T010; the web part needs
+T011 and T017.

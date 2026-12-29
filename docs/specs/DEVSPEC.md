@@ -584,7 +584,7 @@ variable.
 | `library_media_drafts` | `id`, `asset_id`, `asset_type`, `field` (`image`/`audio`), `sound_id?`, `slot`, `language_code`, `object_key`, `content_type`, `fingerprint`, `bytes`, `status` (`pending`/`superseded`/`discarded`/`accepted`), `created_at`, `created_by`, `reviewed_by?`, `reviewed_at?`, `note?` (0045), `seq` | Media drafts (0043, Git Issue #83): unique partial index `library_media_drafts_one_pending`, one `pending` per `slot`; only `status` and the review change. The previous image does not know the table |
 | `library_audio_versions` | `id`, `asset_id`, `asset_type`, `sound_id?`, `slot` (`<asset>:audio` or `<asset>:audio:<sound>`), `language_code`, `version`, `object_key`, `content_type`, `fingerprint`, `bytes?`, `note?`, `uploaded_at?`, `uploaded_by?`, `created_at` | Every recording that was served (0045, Git Issue #39): unique (`slot`, `version`) and (`slot`, `fingerprint`), index (`asset_id`). Rows are only added. The asset's own `audio_*` columns say which file is served |
 | `library_grapheme_audio` | `fingerprint` (a letter's `library_assets.audio_fingerprint`), `grapheme_id`, `language_code`, `sounds` (json, `[{ soundId, fingerprint }]`) | PK `fingerprint`: what a letter's audio fingerprint, a hash, was made of (0045, Git Issue #39), so a snapshot's leads to the recordings. Written with the registry row; rows are only added |
-| `library_reviews` | `id`, `asset_id`, `language_code`, `audio_version_id?` (null: the asset itself), `state?` (`notReviewed`/`aiChecked`/`nativeReviewed`/`problemFound`; null: a comment only), `comment?`, `content_fingerprint?` (the asset's when it was reviewed; null for a recording), `via` (`session`/`bearer`), `created_at`, `created_by`, `seq` | The review history of assets and recordings (0046, Git Issue #40): rows are only added, and the newest with a state is the current one; indexes on `asset_id` and `language_code`. The previous image does not know the table |
+| `library_reviews` | `id`, `asset_id`, `language_code`, `audio_version_id?` (null: the asset itself), `state?` (`notReviewed`/`aiChecked`/`nativeReviewed`/`problemFound`; null: a comment only), `comment?`, `content_fingerprint?` (the marker of the asset's content when it was reviewed, section 14.2, not the registry's fingerprint; null for a recording), `via` (`session`/`bearer`), `created_at`, `created_by`, `seq` | The review history of assets and recordings (0046, Git Issue #40): rows are only added, and the newest with a state is the current one; indexes on `asset_id` and `language_code`. The previous image does not know the table |
 | `app_content_references` | `content_version_id`, `content_id`, `schema_id`, `path`, `ref_type`, `target_id`, `fingerprint` | PK (`content_version_id`, `path`); index (`ref_type`, `target_id`) answers "where is this asset used" |
 
 **Requirements and app lists**
@@ -1106,7 +1106,11 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
     `nativeReviewed` or `problemFound`, is a 403. That check and the insert run under an advisory lock per asset or recording,
     so a person's state set at the same moment is never replaced.
   - An asset's state stays when its content changes; `changedSince` is then true: the entry's `content_fingerprint` is not
-    the registry row's. The asset's fingerprint does not cover its recordings, which have states of their own.
+    the asset's marker now (`library.reviews.marker.ts`). The marker covers what a learner sees or hears described: the
+    text, the gloss, a letter's picture and sounds, a word's segments (each sound and its letter's text) and the
+    pronunciation derived from the phonemes, so a phoneme's IPA edit marks the letters and words that show it. Tags, notes
+    and recordings are not in it. It is not the registry's `content_fingerprint` (section 14.1), which snapshots and the
+    content copy use and which has the tags and notes but not the pronunciation.
   - The list items and the detail carry the asset's own state as `review: { state, reviewedAt, changedSince }`, read once per
     list, and `review` filters on it; an audio version carries `review: { state, reviewedAt }`. A UI text has its own
     approval (14.3): its `review` is null, setting one is a 400, and a list of UI text filtered by a state is empty.

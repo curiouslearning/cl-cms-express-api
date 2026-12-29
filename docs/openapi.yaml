@@ -7162,7 +7162,7 @@ components:
       properties:
         state: { $ref: '#/components/schemas/ReviewState' }
         reviewedAt: { type: [string, 'null'], format: date-time, description: Null when none was ever set. }
-        changedSince: { type: boolean, description: 'Whether the asset''s content changed after its state was set (its recordings have their own states); the state stays until someone sets another.' }
+        changedSince: { type: boolean, description: 'Whether what a learner sees or hears described changed after the state was set: the text, gloss, picture, a letter''s sounds, a word''s segments, or the pronunciation derived from the phonemes. Tags, internal notes and recordings (which have their own states) do not count. The state stays until someone sets another.' }
     ReviewInput:
       type: object
       additionalProperties: false
