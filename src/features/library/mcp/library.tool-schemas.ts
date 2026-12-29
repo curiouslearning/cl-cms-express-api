@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ASSET_TYPES } from '@/shared/data/asset-registry';
+import { REVIEW_STATES } from '../library.schema';
 import { listQuerySchema } from '../library.validation';
 
 const language = z.string().trim().min(1, 'Language is required').max(64).describe('Language code, for example "sw". Case-sensitive: use the code exactly as languages_list gives it.');
@@ -75,6 +76,13 @@ export const summaryOutputSchema = z.object({
   latestSnapshotId: z.string().nullable(),
 });
 
+/** A recording's review state (Git Issue #40; REST `CurrentReview`). */
+export const currentReviewSchema = z.object({ state: z.enum(REVIEW_STATES), reviewedAt: z.string().nullable() });
+/** An asset's own (REST `AssetReviewState`). */
+export const assetReviewStateSchema = currentReviewSchema.extend({
+  changedSince: z.boolean().describe("Whether the asset's content changed after the state was set."),
+});
+
 export const assetSummarySchema = z.object({
   id: z.string(),
   key: z.string(),
@@ -90,6 +98,7 @@ export const assetSummarySchema = z.object({
   soundsTotal: z.number().nullable(),
   usedByApps: z.array(z.object({ appId: z.string(), appName: z.string() })),
   pendingMediaDrafts: z.number().describe('How many pictures or recordings a token sent wait for a person to accept or discard them.'),
+  review: assetReviewStateSchema.nullable().describe('The review state; null for a ui_text, which has its own approval.'),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

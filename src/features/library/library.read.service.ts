@@ -3,6 +3,8 @@ import { ASSET_TYPES, type AssetType } from '@/shared/data/asset-registry';
 import type { FileBytes } from '@/shared/data/file-bytes';
 import { compareText } from '@/shared/data/collation';
 import type { LibraryAssetRecord, LibraryRepository } from './library.repository';
+import type { StateReview } from './library.reviews.repository';
+import { assetReviewState } from './library.reviews.service';
 import type { AssetSource, SourceItem, SourceTarget } from './library.source';
 import type { LibraryAssetDetail, LibraryAssetSummary, LibraryCounts, LibraryPage, LibrarySummary, PendingMediaDraft, UsedByApp } from './library.types';
 import type { ListQuery } from './library.validation';
@@ -39,6 +41,8 @@ export interface LibraryReadDeps {
   pendingMediaDrafts?: (assetIds: readonly string[]) => Promise<PendingMediaDraft[]>;
   /** How many pending media drafts each asset of a language has, in one read (Git Issue #83); none without it. */
   pendingMediaDraftCounts?: (languageCode: string) => Promise<Map<string, number>>;
+  /** The entry that set each asset's review state in a language, by asset id, in one read (Git Issue #40); none without it. */
+  currentReviews?: (languageCode: string) => Promise<Map<string, StateReview>>;
 }
 
 export interface LibraryReadService {
@@ -102,7 +106,7 @@ function groupUsages(usages: readonly UsageLike[]): UsedByApp[] {
     }));
 }
 
-export function createLibraryReadService({ registry, sources, references, latestSnapshotId = () => Promise.resolve(null), pendingMediaDrafts = () => Promise.resolve([]), pendingMediaDraftCounts = () => Promise.resolve(new Map<string, number>()) }: LibraryReadDeps): LibraryReadService {
+export function createLibraryReadService({ registry, sources, references, latestSnapshotId = () => Promise.resolve(null), pendingMediaDrafts = () => Promise.resolve([]), pendingMediaDraftCounts = () => Promise.resolve(new Map<string, number>()), currentReviews = () => Promise.resolve(new Map<string, StateReview>()) }: LibraryReadDeps): LibraryReadService {
   /** Every asset of one type, as the sources report it, in no particular order. */
   const itemsOf = async (languageCode: string, type: AssetType): Promise<SourceItem[]> => {
     const lists = await Promise.all(sources.filter((source) => source.types.includes(type)).map((source) => source.list(languageCode)));
@@ -140,6 +144,8 @@ export function createLibraryReadService({ registry, sources, references, latest
     items: SourceItem[];
     /** Pending media drafts by asset id (absent: none). */
     drafts: Map<string, number>;
+    /** The entry that set each asset's review state (absent: not reviewed). */
+    reviews: Map<string, StateReview>;
   }
 
   /** A "used by" that names an app which doesn't exist is a 400, before anything is read. */
@@ -158,7 +164,7 @@ export function createLibraryReadService({ registry, sources, references, latest
       }),
     );
 
-  const summaryOf = ({ asset }: SourceItem, rows: Map<string, LibraryAssetRecord>, usedByApps: { appId: string; appName: string }[], pendingMediaDrafts: number): LibraryAssetSummary => {
+  const summaryOf = ({ asset }: SourceItem, rows: Map<string, LibraryAssetRecord>, usedByApps: { appId: string; appName: string }[], pendingMediaDrafts: number, review: StateReview | undefined): LibraryAssetSummary => {
     const row = rows.get(asset.id);
     // An asset without a registry row is a defect (written outside the transactional path): fail loudly, never hide it.
     if (!row) throw new Error(`Library asset ${asset.id} (${asset.type}) has no live registry row; reset and re-seed the database`);
@@ -177,21 +183,23 @@ export function createLibraryReadService({ registry, sources, references, latest
       soundsTotal: asset.soundsTotal,
       usedByApps,
       pendingMediaDrafts,
+      review: asset.type === 'ui_text' ? null : assetReviewState(review, row.contentFingerprint),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
   };
 
   /** One page of a list, filtered, sorted and paged in memory from what was read (no reads of its own). */
-  const listFrom = ({ rows, index, items, drafts }: Loaded, { type, q, tag, audio, mediaDrafts, usedBy, sort, limit, offset }: ListQuery): LibraryPage => {
+  const listFrom = ({ rows, index, items, drafts, reviews }: Loaded, { type, q, tag, audio, mediaDrafts, review, usedBy, sort, limit, offset }: ListQuery): LibraryPage => {
     const needle = q?.normalize('NFC').toLowerCase();
     const matches = items
       .filter(({ asset }) => asset.type === type)
       .filter(({ asset }) => needle === undefined || needle === '' || asset.text.normalize('NFC').toLowerCase().includes(needle))
       .filter(({ asset }) => type !== 'word' || tag === undefined || tag === '' || asset.tags.some((t) => t.normalize('NFC') === tag))
       .filter(({ asset }) => audio === undefined || asset.audioState === audio)
-      .map((item) => summaryOf(item, rows, appsUsing(index, item.asset.targets), drafts.get(item.asset.id) ?? 0))
+      .map((item) => summaryOf(item, rows, appsUsing(index, item.asset.targets), drafts.get(item.asset.id) ?? 0, reviews.get(item.asset.id)))
       .filter((summary) => mediaDrafts === undefined || (mediaDrafts === 'pending') === summary.pendingMediaDrafts > 0)
+      .filter((summary) => review === undefined || summary.review?.state === review)
       .filter((summary) => usedBy === undefined || (usedBy === 'any' ? summary.usedByApps.length > 0 : usedBy === 'none' ? summary.usedByApps.length === 0 : summary.usedByApps.some((app) => app.appId === usedBy)))
       .sort(sort === 'updatedAt' ? byUpdated : byText);
     return { items: matches.slice(offset, offset + limit), total: matches.length, limit, offset };
@@ -229,19 +237,20 @@ export function createLibraryReadService({ registry, sources, references, latest
       const rows = await liveRows(query.language);
       const index = await appIndex();
       const drafts = await pendingMediaDraftCounts(query.language);
-      return listFrom({ rows, index, drafts, items: await itemsOf(query.language, query.type) }, query);
+      const reviews = await currentReviews(query.language);
+      return listFrom({ rows, index, drafts, reviews, items: await itemsOf(query.language, query.type) }, query);
     },
 
     open: async (languageCode) => {
       const rows = await liveRows(languageCode);
       const index = await appIndex();
       const items = (await Promise.all(sources.map((source) => source.list(languageCode)))).flat();
-      const loaded: Loaded = { rows, index, items, drafts: await pendingMediaDraftCounts(languageCode) };
+      const loaded: Loaded = { rows, index, items, drafts: await pendingMediaDraftCounts(languageCode), reviews: await currentReviews(languageCode) };
       return {
         list: async (query) => {
           await checkUsedBy(query.usedBy);
           if (query.language !== languageCode) {
-            return listFrom({ rows: await liveRows(query.language), index, drafts: await pendingMediaDraftCounts(query.language), items: await itemsOf(query.language, query.type) }, query);
+            return listFrom({ rows: await liveRows(query.language), index, drafts: await pendingMediaDraftCounts(query.language), reviews: await currentReviews(query.language), items: await itemsOf(query.language, query.type) }, query);
           }
           return listFrom(loaded, query);
         },
@@ -256,7 +265,7 @@ export function createLibraryReadService({ registry, sources, references, latest
       const usages = await references.usages(item.asset.targets);
       const mediaDrafts = await pendingMediaDrafts([id]);
       return {
-        ...summaryOf(item, new Map([[id, row]]), appsUsing(await appIndex(), item.asset.targets), mediaDrafts.length),
+        ...summaryOf(item, new Map([[id, row]]), appsUsing(await appIndex(), item.asset.targets), mediaDrafts.length, (await currentReviews(row.languageCode)).get(id)),
         detail: item.detail,
         usedBy: groupUsages(usages),
         mediaDrafts,

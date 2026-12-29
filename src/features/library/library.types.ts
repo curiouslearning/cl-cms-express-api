@@ -1,5 +1,6 @@
 // Public API types of the language library (specs/019-language-library/contracts/language-library-contract.md).
 import type { AssetType } from '@/shared/data/asset-registry';
+import type { AssetReviewState } from './library.reviews.service';
 
 export interface LibraryAssetSummary {
   /** The registry id = the asset's own id. */
@@ -18,6 +19,8 @@ export interface LibraryAssetSummary {
   usedByApps: { appId: string; appName: string }[];
   /** How many pictures or recordings a token sent wait for a person's review (Git Issue #83). */
   pendingMediaDrafts: number;
+  /** The asset's own review state (Git Issue #40); null for a UI text, which has its own approval. */
+  review: AssetReviewState | null;
   createdAt: string;
   updatedAt: string;
 }

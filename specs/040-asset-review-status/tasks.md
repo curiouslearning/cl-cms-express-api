@@ -31,7 +31,7 @@ its recording, read back.
 
 **Goal**: the list and the detail carry the state; the list filters by it. **Independent test**: list words by each state.
 
-- [ ] T005 [US3] `review` on list items and the detail, with `changedSince`, and the `review` filter
+- [X] T005 [US3] `review` on list items and the detail, with `changedSince`, and the `review` filter
   (`library.read.service.ts`, `library.types.ts`, `library.validation.ts`, `mcp/library.tool-schemas.ts`,
   `docs/openapi.yaml`)
 

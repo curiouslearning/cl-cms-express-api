@@ -3138,6 +3138,10 @@ paths:
           in: query
           description: '#83: `pending` lists the items with a picture or recording a token sent that waits for review; `none` the others.'
           schema: { type: string, enum: [pending, none] }
+        - name: review
+          in: query
+          description: "#40: the asset's own review state. A UI text has none, so any value lists no UI text."
+          schema: { $ref: '#/components/schemas/ReviewState' }
         - name: usedBy
           in: query
           description: '`any` (used by some app), `none`, or an app id. An id that is not an existing app is `400 VALIDATION_ERROR` on `usedBy`.'
@@ -6973,7 +6977,7 @@ components:
       enum: [grapheme, phoneme, syllable, word, sentence, ui_text]
     LibraryAssetSummary:
       type: object
-      required: [id, key, type, languageCode, text, gloss, pronunciation, tags, audioState, audioUrl, soundsWithAudio, soundsTotal, usedByApps, pendingMediaDrafts, createdAt, updatedAt]
+      required: [id, key, type, languageCode, text, gloss, pronunciation, tags, audioState, audioUrl, soundsWithAudio, soundsTotal, usedByApps, pendingMediaDrafts, review, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid, description: 'The registry id, which is the asset''s own id.' }
         key: { type: string, description: 'Stable identifier such as `sw.word.kitabu`; never changes when the text is edited.' }
@@ -7003,6 +7007,11 @@ components:
           type: integer
           minimum: 0
           description: '#83: how many pictures or recordings a token sent wait for a person to accept or discard them (a letter counts its sounds'' recordings).'
+        review:
+          oneOf:
+            - $ref: '#/components/schemas/AssetReviewState'
+            - { type: 'null' }
+          description: "#40: the asset's own review state; null for a UI text, which has its own approval."
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time, description: 'Changes with text, gloss, tags, segments, sounds or audio.' }
     LibrarySoundView:
@@ -7146,6 +7155,14 @@ components:
       properties:
         state: { $ref: '#/components/schemas/ReviewState' }
         reviewedAt: { type: [string, 'null'], format: date-time, description: Null when none was ever set. }
+    AssetReviewState:
+      type: object
+      description: "#40: an asset's own review state."
+      required: [state, reviewedAt, changedSince]
+      properties:
+        state: { $ref: '#/components/schemas/ReviewState' }
+        reviewedAt: { type: [string, 'null'], format: date-time, description: Null when none was ever set. }
+        changedSince: { type: boolean, description: 'Whether the asset''s content changed after its state was set (its recordings have their own states); the state stays until someone sets another.' }
     ReviewInput:
       type: object
       additionalProperties: false

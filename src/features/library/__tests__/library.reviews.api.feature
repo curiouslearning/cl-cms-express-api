@@ -57,6 +57,41 @@ Feature: Review states of assets and recordings through the API (Git Issue #40, 
     And the response field "1.review.state" should equal "nativeReviewed"
     And the response field "1.review.reviewedAt" should equal "{{when}}"
 
+  Scenario: The list and the detail carry the state, and the list filters by it, with the other filters
+    When I POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with:
+      """
+      { "state": "nativeReviewed" }
+      """
+    And I remember the response field "createdAt" as "when"
+    And I GET "/api/library/assets?language=en&type=grapheme&review=nativeReviewed"
+    Then the response field "total" should equal 1
+    And the response field "items.0.id" should equal "10000000-0000-4000-8000-000000000001"
+    And the response field "items.0.review" should equal { "state": "nativeReviewed", "reviewedAt": "{{when}}", "changedSince": false }
+    When I GET "/api/library/assets?language=en&type=grapheme&review=notReviewed"
+    Then the response field "total" should equal 25
+    And the response field "items.0.review" should equal { "state": "notReviewed", "reviewedAt": null, "changedSince": false }
+    When I GET "/api/library/assets?language=en&type=grapheme&review=notReviewed&q=a"
+    Then the response field "total" should equal 0
+    When I GET "/api/library/assets?language=en&type=grapheme&review=approved"
+    Then the response status should be 400
+    When I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000001" with:
+      """
+      { "notes": "changed" }
+      """
+    And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001"
+    Then the response field "review.state" should equal "nativeReviewed"
+    And the response field "review.changedSince" should equal true
+
+  Scenario: A UI text has no review state, and a state lists none
+    When I POST "/api/ui-texts" with:
+      """
+      { "languageCode": "en", "uiKey": "common.ok", "text": "OK" }
+      """
+    And I GET "/api/library/assets?language=en&type=ui_text"
+    Then the response field "items.0.review" should equal null
+    When I GET "/api/library/assets?language=en&type=ui_text&review=notReviewed"
+    Then the response field "total" should equal 0
+
   Scenario Outline: A body or an id that does not fit is refused
     When I POST "<url>" with:
       """
