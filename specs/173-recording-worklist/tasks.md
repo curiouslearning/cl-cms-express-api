@@ -58,7 +58,8 @@ None: no dependency, no schema change.
 
 - [X] T023 6: only a blocking `audioRequired` check makes an item needed; one that only warns does not.
 - [X] T024 The full gates again; the entry in `41-testspec-42.md`.
+- [X] T025 `develop` with #178, #40 and #182 merged in: the full gates again; the entry in `41-testspec-42.md`.
 
 ## Dependencies and strategy
 
-T001 → T002 → T003 → T004 → T005 to T007 → T009 → T010 → T008 → T011 to T024. No two tasks run in parallel. T001 to T003 alone are a releasable slice.
+T001 → T002 → T003 → T004 → T005 to T007 → T009 → T010 → T008 → T011 to T025. No two tasks run in parallel. T001 to T003 alone are a releasable slice.
