@@ -22,9 +22,13 @@ export interface RecordingWorklistService {
   get: (languageCode: string, query: WorklistQuery) => Promise<RecordingWorklist>;
 }
 
-/** A recording can make the item pass, unless its text is too long too: that takes another text, not a recording. */
+/**
+ * A recording can make the item pass: the missing one blocks it (a rule that only warns passes the item without), and its
+ * text is not too long too, which takes another text.
+ */
 const recordingHelps = ({ failed }: AppAssetCheck['rules'][number]['failing'][number]): boolean =>
-  failed.some(({ type }) => type === 'audioRequired') && !failed.some(({ type, severity }) => type === 'maxTextLength' && severity === 'blocking');
+  failed.some(({ type, severity }) => type === 'audioRequired' && severity === 'blocking') &&
+  !failed.some(({ type, severity }) => type === 'maxTextLength' && severity === 'blocking');
 
 /**
  * The keys of the items a game needs recorded: those that fail a rule it is short of for their recording. A rule already

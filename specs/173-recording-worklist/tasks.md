@@ -54,6 +54,11 @@ None: no dependency, no schema change.
 - [X] T021 L8: the scenarios the review missed.
 - [X] T022 The full gates again; the entry in `41-testspec-42.md`.
 
+## Phase 7: The second review's findings (2026-12-30)
+
+- [X] T023 6: only a blocking `audioRequired` check makes an item needed; one that only warns does not.
+- [ ] T024 The full gates again; the entry in `41-testspec-42.md`.
+
 ## Dependencies and strategy
 
-T001 → T002 → T003 → T004 → T005 to T007 → T009 → T010 → T008 → T011 to T022. No two tasks run in parallel. T001 to T003 alone are a releasable slice.
+T001 → T002 → T003 → T004 → T005 to T007 → T009 → T010 → T008 → T011 to T024. No two tasks run in parallel. T001 to T003 alone are a releasable slice.

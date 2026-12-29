@@ -8,3 +8,4 @@
 - George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42 says to read again from offset 0 after an upload.
 - George Dzavashvili — The recording worklist after the review (Git Issue #41): section 14.2 names what an opened library answers (`list`, `files`, `wordSegments`, `toRecord`).
 - George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42, the MCP tool's page is at most 100 items.
+- George Dzavashvili — The recording worklist after the second review (Git Issue #41): section 42, only a blocking `audioRequired` check makes an item needed.

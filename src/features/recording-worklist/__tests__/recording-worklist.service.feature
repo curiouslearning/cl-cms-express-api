@@ -87,6 +87,12 @@ Feature: The recording worklist of a language (Git Issue #41, F5)
     When the worklist is read
     Then the item "w1" should be needed by "ftm::en"
 
+  Scenario: A recording that a rule only warns about is not needed, as the item passes without it
+    Given "w1" has no recording, which "ftm" only warns about
+    When the worklist is read
+    Then the item "w1" should be needed by ""
+    And the items should be "g2, g1, y1, w1, w2, s1"
+
   Scenario: The games are those switched on, publishable or not, with what each still needs
     Given "ftm" needs the recordings of "w2, s1"
     And "ftm" asks for 10 words and the library has 3

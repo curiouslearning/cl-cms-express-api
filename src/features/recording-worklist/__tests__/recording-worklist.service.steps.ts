@@ -114,6 +114,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const both = [...failing(keyOf(id), 'audioRequired').failed, ...failed.map((failure) => ({ ...failure, severity: other === 'a little too long' ? ('warning' as const) : failure.severity }))];
     addRule(app, { short: 1, failing: [{ key, text, failed: both }] });
   });
+  given(/^"([^"]*)" has no recording, which "([^"]*)" only warns about$/, (id: string, app: string) => {
+    const { key, text, failed } = failing(keyOf(id), 'audioRequired');
+    addRule(app, { short: 1, failing: [{ key, text, failed: failed.map((failure) => ({ ...failure, severity: 'warning' })) }] });
+  });
   given(/^"([^"]*)" asks for (\d+) words and the library has (\d+)$/, (app: string, needed: string, matching: string) => {
     addRule(app, { needed: Number(needed), matching: Number(matching), short: Number(needed) });
   });

@@ -8138,7 +8138,8 @@ components:
           type: array
           description: >-
             The games with a requirement rule that is short of items and fails this one for its recording; for a letter,
-            also for a phoneme its unrecorded sounds use. A rule that is already met needs no more recordings.
+            also for a phoneme its unrecorded sounds use. A rule that is already met needs no more recordings, and one that
+            only warns about a missing recording needs none.
             An item whose text is also too long for the rule is left out, as a recording cannot make it pass; a word
             not split into stones, or into too many, is kept, as that can still be fixed.
           items:

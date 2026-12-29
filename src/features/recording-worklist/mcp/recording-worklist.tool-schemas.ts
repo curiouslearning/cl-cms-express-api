@@ -42,7 +42,7 @@ export const recordingWorklistOutput = z.object({
       text: z.string().describe(TYPED_TEXT),
       gloss: z.string().nullable().describe(TYPED_TEXT),
       pronunciation: z.string().nullable(),
-      neededBy: z.array(z.object({ appId: z.string(), title: z.string().describe(TYPED_TEXT) })).describe('The games that need this item recorded: a rule of theirs is short of items and fails this one for its recording. A rule already met needs none, nor does an item whose text is too long for the rule.'),
+      neededBy: z.array(z.object({ appId: z.string(), title: z.string().describe(TYPED_TEXT) })).describe('The games that need this item recorded: a rule of theirs is short of items and fails this one for its recording. A rule already met, or one that only warns about a missing recording, needs none, nor does an item whose text is too long for the rule.'),
       pendingDraft: z
         .boolean()
         .nullable()
