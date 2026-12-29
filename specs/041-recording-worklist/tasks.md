@@ -32,7 +32,7 @@ None: no dependency, no schema change.
 ## Phase 5: Living documents (fragments in `docs/specs/changes/`)
 
 - [X] T005 DEVSPEC: sections 6.2, 14.2, 22, 28.5, 35, new section 42; fragment `41-devspec.md`.
-- [ ] T006 PRD: new R-63 and its traceability row, section 5's tool count; fragment `41-prd.md`.
+- [X] T006 PRD: new R-63 and its traceability row, section 5's tool count; fragment `41-prd.md`.
 - [ ] T007 TESTSPEC: the new feature files' rows; fragment `41-testspec.md`.
 - [ ] T008 TESTSPEC section 42: the branch's full gates; fragment `41-testspec-42.md`.
 

@@ -1,0 +1,1 @@
+- George Dzavashvili — The recording worklist (Git Issue #41, roadmap F5, `specs/041-recording-worklist`): new R-63 (what a language still needs recorded, for which games, with upload onto the item; placeholders and recording in the browser are the second slice) with its traceability row; section 5 counts 70 MCP tools.
