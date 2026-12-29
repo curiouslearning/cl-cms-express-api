@@ -854,7 +854,7 @@ export function buildCms({
       router: reviewModule({
         languagesOf: async (email) => (await findAllowlisted(email))?.reviewLanguages ?? [],
         languages: async () => (await repos.languages.findAll()).map(({ code, displayName }) => ({ code, displayName })),
-        assetPage: ({ language, type, limit, offset }) => library.services.read.list({ language, type, limit, offset, sort: 'text' }),
+        assetPage: ({ language, type, limit, offset }) => library.services.read.items({ language, type, limit, offset, sort: 'text' }),
         project: referenceProjector(phonics.projectReferences, library.projectReferences),
         isActive: async (code) => (await repos.languages.findByCode(code))?.status === 'active',
         // The files the live revision wrote, as Home reads them: what the public address serves, not today's manifest.

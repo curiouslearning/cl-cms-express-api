@@ -77,7 +77,7 @@ its recording, read back.
 - [X] T027 [US1] One letter, phoneme or word is read without its whole language, so a marker is cheap
 - [X] T028 [US1] An asset deleted while its marker is read answers 404, not 500
 - [X] T029 [US4] The tools say where the marker to send comes from
-- [ ] T030 The review page's lists read no review states (`src/app.ts`)
+- [X] T030 The review page's lists read no review states (`src/app.ts`)
 - [ ] T031 DEVSPEC 14.2: a phoneme's label edit marks the phoneme only while it has an IPA
 - [ ] T032 TESTSPEC counts and the fragments
 - [ ] T033 The full gates, in the TESTSPEC fragment
