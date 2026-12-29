@@ -69,7 +69,7 @@ Feature: The review tools (Git Issue #40, R-61)
     When I call the tool "library_add_review" with {"key":"en.grapheme.a","state":"aiChecked","contentMarker":"{{read}}"}
     Then the result is an error "CONFLICT"
     And the error message should include "changed since it was read"
-    And the error message should include "library_list_reviews"
+    And the error message should include "Call library_get_asset again"
 
   @tool:library_list_reviews
   Scenario: The history of a deleted asset is not read through MCP
@@ -79,3 +79,11 @@ Feature: The review tools (Git Issue #40, R-61)
     And an "edit" token owned by a "user"
     When I call the tool "library_list_reviews" with {"id":"{{word}}"}
     Then the result is an error "NOT_FOUND"
+
+  @tool:library_list_reviews @tool:library_add_review
+  Scenario: The tools say which marker vouches for the content an agent checked
+    Given an "edit" token owned by a "user"
+    When I list the tools
+    Then the listed tool "library_add_review" description should include "the contentMarker of the library_get_asset answer you checked"
+    And the listed tool "library_add_review" input field "contentMarker" should be described with "of the library_get_asset answer you checked"
+    And the listed tool "library_list_reviews" output field "contentMarker" should be described with "only when you read the content after it"

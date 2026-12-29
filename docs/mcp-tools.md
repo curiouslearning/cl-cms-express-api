@@ -314,8 +314,9 @@ Input `{ id | key, limit? (1-200, default 50), offset? }`. Returns `{ id, review
 `{ state, reviewedAt, changedSince }` (null for a ui_text, which has its own approval), each recording version with its
 state (`{ id, soundId, version, current, note, review }`), and a page of the history of both, newest first
 (`GET /api/library/assets/:id/reviews`). `changedSince` is true when the text, gloss, picture, sounds, segments or derived
-pronunciation changed after the state was set, of the asset or of the recording; tags, notes and recordings do not count. `contentMarker` is opaque and names the content as it is now: send it with
-`library_add_review`. States: `notReviewed`, `aiChecked`, `nativeReviewed`, `problemFound`.
+pronunciation changed after the state was set, of the asset or of the recording; tags, notes and recordings do not count. `contentMarker` is opaque and names the content as it is now. A marker
+vouches only for content read with it or after it: send `library_add_review` the one of the `library_get_asset` answer you
+checked, or this one when you read it before the content. States: `notReviewed`, `aiChecked`, `nativeReviewed`, `problemFound`.
 `createdBy` is null unless the token's level is `edit` and its owner an editor. The states are information only: no app is
 served anything else because of them. A deleted asset is `NOT_FOUND`, as in `library_get_asset`; its history is kept, and
 the REST route answers it by id.
@@ -457,7 +458,8 @@ Input `{ id | key | audioVersionId, state?, comment? (at most 500 characters), c
 entry to the review history of an asset, or of one recording version (`audioVersionId`, from `library_list_reviews`), in
 the token owner's name (Git Issue #40). A token sets `aiChecked` only, and never over a person's `nativeReviewed` or
 `problemFound`: both are `FORBIDDEN`. A problem goes in a comment; a person decides. `contentMarker`
-is the one read with the content (`library_list_reviews` or `library_get_asset`), for a recording too: when the content
+is the one of the `library_get_asset` answer that was checked (the one of `library_list_reviews` only when read before the
+content), for a recording too: when the content
 changed since, nothing is stored and the answer is `CONFLICT`. A ui_text, or neither a state nor a
 comment, is `VALIDATION`; a deleted asset or an unknown recording is `NOT_FOUND`. Same as
 `POST /api/library/assets/:id/reviews` and `POST /api/library/audio-versions/:versionId/reviews`.
