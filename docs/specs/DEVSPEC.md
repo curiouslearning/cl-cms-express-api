@@ -1000,7 +1000,7 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   kind.
 - `services.read.open(language)` reads a language's library once and answers from memory: `match` and `referenced` for
   the requirement checks, and `toRecord()` (Git Issue #41), the letters, syllables, words and sentences missing audio,
-  each with its pending media drafts and, for a letter, its unrecorded sounds. A UI text (its recording is optional) and
+  each with whether a recording waits for review and, for a letter, its unrecorded sounds. A UI text (its recording is optional) and
   a phoneme (recorded as its letters' sounds) are left out.
 - Reads list only live registry rows. An asset without a registry row (or the reverse) is a server error (500).
 - **Snapshots**: one transaction with a per-language advisory lock. The digest covers the live rows' ids and
@@ -2937,7 +2937,8 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
 - **Upload**: through the item's own audio route (`PUT /api/words/:id/audio`, `/api/syllables/:id/audio`,
   `/api/sentences/:id/audio`, `/api/graphemes/:id/sounds/:soundId/audio`, with a `note`), under those routes' rules. A
   person's upload takes the item off the list at the next read; a token's is a draft (R-58), so its item stays, with
-  `pendingMediaDrafts`, until a person accepts it.
+  `pendingDraft`, until a person accepts it. Only a waiting recording counts, not a picture: `pendingDraft` is on the item,
+  or, for a letter (where the item's is null), on each unrecorded sound.
 - **MCP**: `recording_worklist_get` (read) answers what the route answers.
 - Ports (wired in `src/app.ts`): `languageExists`, `apps.build`, `library.open`, `checkMany`.
 

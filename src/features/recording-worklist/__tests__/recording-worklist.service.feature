@@ -4,13 +4,13 @@ Feature: The recording worklist of a language (Git Issue #41, F5)
 
   Background:
     Given the items to record of English:
-      | id | type     | text  | sounds      | drafts |
-      | w2 | word     | pear  |             | 0      |
-      | w1 | word     | Apple |             | 1      |
-      | s1 | sentence | I eat |             | 0      |
-      | y1 | syllable | ka    |             | 0      |
-      | g1 | grapheme | b     | so1:b       | 0      |
-      | g2 | grapheme | a     | so2:a so3:e | 0      |
+      | id | type     | text  | sounds            | draft |
+      | w2 | word     | pear  |                   |       |
+      | w1 | word     | Apple |                   | yes   |
+      | s1 | sentence | I eat |                   |       |
+      | y1 | syllable | ka    |                   |       |
+      | g1 | grapheme | b     | so1:b             |       |
+      | g2 | grapheme | a     | so2:a so3:e:draft |       |
     And the games of English:
       | app      | state   | visible |
       | ftm      | on      | yes     |
@@ -21,8 +21,9 @@ Feature: The recording worklist of a language (Git Issue #41, F5)
   Scenario: Letters, syllables, words, sentences, each by text; a letter names its unrecorded sounds
     When the worklist is read
     Then the items should be "g2, g1, y1, w1, w2, s1"
-    And the item "g2" should have the sounds "so2 a, so3 e"
-    And the item "w1" should have no sounds and 1 draft waiting
+    And the item "g2" should have the sounds "so2 a, so3 e (draft waiting)"
+    And the item "w1" should have no sounds and a recording waiting for review
+    And the item "w2" should have no sounds and no recording waiting for review
 
   Scenario: The items a game needs come first and say which games need them
     Given "ftm" needs the recordings of "w2, s1"

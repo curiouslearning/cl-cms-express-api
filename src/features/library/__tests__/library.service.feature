@@ -69,10 +69,16 @@ Feature: Library read service (spec 019)
     And the letter "g2" with the sounds:
       | id  | phoneme | audio |
       | so3 | ph1     | yes   |
+    And these media drafts wait for review:
+      | asset | field | sound |
+      | w2    | image |       |
+      | w3    | audio |       |
+      | g1    | image |       |
+      | g1    | audio | so2   |
     When I open the "en" library
-    Then its items to record should be:
-      | item                | sounds                 |
-      | w2 en.word.apple-2  |                        |
-      | w3 en.word.banana   |                        |
-      | s1 en.sentence.i-eat |                       |
-      | g1 en.grapheme.g1   | so2 en.phoneme.ei /ei/ |
+    Then its items to record, with the recordings waiting for review, should be:
+      | item                 | draft | sounds                         |
+      | w2 en.word.apple-2   | no    |                                |
+      | w3 en.word.banana    | yes   |                                |
+      | s1 en.sentence.i-eat | no    |                                |
+      | g1 en.grapheme.g1    |       | so2 en.phoneme.ei /ei/ waiting |

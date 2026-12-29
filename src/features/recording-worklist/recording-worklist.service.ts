@@ -62,12 +62,11 @@ export function createRecordingWorklistService<L extends Pick<OpenedLibrary, 'to
       const opened = await library.open(languageCode);
       const checks = (await checkMany(games, languageCode, opened)).map((check) => ({ check, keys: unrecordedKeys(check) }));
 
-      const all = opened
-        .toRecord()
+      const all = (await opened.toRecord())
         .map((item): WorklistItem => ({
           ...item,
           neededBy: checks.filter(({ keys }) => isNamedBy(item, keys)).map(({ check: { appId, title } }) => ({ appId, title })),
-          sounds: item.sounds?.map(({ id, phoneme }) => ({ id, phoneme })) ?? null,
+          sounds: item.sounds?.map(({ id, phoneme, pendingDraft }) => ({ id, phoneme, pendingDraft })) ?? null,
         }))
         .sort(byNeed);
       const isNeededBy = (item: WorklistItem, appId: string): boolean => item.neededBy.some((game) => game.appId === appId);

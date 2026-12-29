@@ -40,7 +40,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     apps: { build: (langCode) => Promise.resolve<LanguageAppList>({ langCode, apps, visibleCount: 0 }) },
     library: {
       open: () => {
-        const library = { toRecord: () => toRecord };
+        const library = { toRecord: () => Promise.resolve(toRecord) };
         opened.push(library);
         return Promise.resolve(library);
       },
@@ -76,12 +76,12 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       text: row['text'] ?? '',
       gloss: null,
       pronunciation: null,
-      pendingMediaDrafts: Number(row['drafts']),
+      pendingDraft: row['type'] === 'grapheme' ? null : row['draft'] === 'yes',
       sounds:
         row['type'] === 'grapheme'
           ? (row['sounds'] ?? '').split(' ').map((sound) => {
-              const [id = '', phoneme = ''] = sound.split(':');
-              return { id, phoneme: { id: phoneme, label: phoneme, ipa: null }, phonemeKey: keyOf(phoneme) };
+              const [id = '', phoneme = '', draft] = sound.split(':');
+              return { id, phoneme: { id: phoneme, label: phoneme, ipa: null }, phonemeKey: keyOf(phoneme), pendingDraft: draft === 'draft' };
             })
           : null,
     }));
@@ -130,10 +130,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(worklist.items.map((item) => item.id)).toEqual(listOf(ids));
   });
   then(/^the item "([^"]*)" should have the sounds "([^"]*)"$/, (id: string, sounds: string) => {
-    expect(itemOf(id)?.sounds?.map((sound) => `${sound.id} ${sound.phoneme.label}`)).toEqual(listOf(sounds));
+    expect(itemOf(id)?.sounds?.map((sound) => `${sound.id} ${sound.phoneme.label}${sound.pendingDraft ? ' (draft waiting)' : ''}`)).toEqual(listOf(sounds));
   });
-  then(/^the item "([^"]*)" should have no sounds and (\d+) drafts? waiting$/, (id: string, drafts: string) => {
-    expect(itemOf(id)).toMatchObject({ sounds: null, pendingMediaDrafts: Number(drafts) });
+  then(/^the item "([^"]*)" should have no sounds and (a|no) recording waiting for review$/, (id: string, waiting: string) => {
+    expect(itemOf(id)).toMatchObject({ sounds: null, pendingDraft: waiting === 'a' });
   });
   then(/^the item "([^"]*)" should be needed by "([^"]*)"$/, (id: string, appIds: string) => {
     expect(itemOf(id)?.neededBy).toEqual(listOf(appIds).map((appId) => ({ appId, title: `Title of ${appId.split('::')[0] ?? ''}` })));

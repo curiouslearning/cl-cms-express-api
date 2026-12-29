@@ -4,7 +4,7 @@ import { captureError } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import { createMockRegistry } from '../library.registry';
 import { createLibraryReadService, type LibraryReadService } from '../library.read.service';
-import type { LibraryPage } from '../library.types';
+import type { LibraryPage, PendingMediaDraft } from '../library.types';
 import type { AssetSource, SourceItem } from '../library.source';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
@@ -21,6 +21,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let registry: ReturnType<typeof createMockRegistry>;
   const idOf = new Map<string, string>();
   let items: SourceItem[] = [];
+  let mediaDrafts: PendingMediaDraft[] = [];
 
   const list = async (type: string, extra: Partial<Parameters<LibraryReadService['list']>[0]> = {}): Promise<LibraryPage> =>
     service.list({ language: 'en', type: type as AssetType, sort: 'text', limit: 50, offset: 0, ...extra });
@@ -28,6 +29,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^a library with these registered assets in "(.*)":$/, async (language: string, rows: Record<string, string>[]) => {
     registry = createMockRegistry();
     items = [];
+    mediaDrafts = [];
     const unit = { undo: [] };
     for (const row of rows) {
       const type = row['type'] as AssetType;
@@ -82,6 +84,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         },
         appExists: () => Promise.resolve(true),
       },
+      pendingMediaDrafts: (ids) => Promise.resolve(mediaDrafts.filter((draft) => ids.includes(draft.assetId))),
+      pendingMediaDraftCounts: () => Promise.resolve(new Map(mediaDrafts.map(({ assetId }) => [assetId, mediaDrafts.filter((draft) => draft.assetId === assetId).length]))),
     });
   });
 
@@ -112,10 +116,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     }));
     await add('grapheme', letter, letter, { type: 'grapheme', notes: '', hasImage: false, sounds }, sounds.every((sound) => sound.hasAudio));
   });
-  then('its items to record should be:', (rows: Record<string, string>[]) => {
-    const found = opened.toRecord().map(({ id, key, sounds }) => ({
+  given('these media drafts wait for review:', (rows: Record<string, string>[]) => {
+    mediaDrafts = rows.map((row) => ({ assetId: row['asset'] ?? '', field: row['field'], soundId: row['sound'] === '' ? null : row['sound'] }) as PendingMediaDraft);
+  });
+  then('its items to record, with the recordings waiting for review, should be:', async (rows: Record<string, string>[]) => {
+    const found = (await opened.toRecord()).map(({ id, key, pendingDraft, sounds }) => ({
       item: `${id} ${key}`,
-      sounds: (sounds ?? []).map((sound) => `${sound.id} ${String(sound.phonemeKey)} ${sound.phoneme.label}`).join(', '),
+      draft: pendingDraft === null ? '' : pendingDraft ? 'yes' : 'no',
+      sounds: (sounds ?? []).map((sound) => `${sound.id} ${String(sound.phonemeKey)} ${sound.phoneme.label}${sound.pendingDraft ? ' waiting' : ''}`).join(', '),
     }));
     expect(found).toEqual(rows);
   });

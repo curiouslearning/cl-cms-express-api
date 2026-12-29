@@ -789,7 +789,7 @@ paths:
         of their requirement check is short of items and fails this one for its recording), and a letter names its unrecorded sounds. The items a
         game needs come first, then letters, syllables, words and sentences, each by text. Upload a recording with the
         item's own audio route (a word's, a syllable's, a sentence's, or a letter's sound's); the item then leaves the
-        list. A bearer token's upload is a draft, so its item stays, with `pendingMediaDrafts`, until a person accepts it.
+        list. A bearer token's upload is a draft, so its item stays, with `pendingDraft`, until a person accepts it.
         Phonemes (recorded as their letters' sounds) and UI text (its recording is optional) are never listed. An
         unknown language is 404.
       x-roles: [admin, user, contributor]
@@ -8091,7 +8091,7 @@ components:
     WorklistItem:
       type: object
       description: '#41: a library item that is not fully recorded.'
-      required: [id, key, type, text, gloss, pronunciation, neededBy, pendingMediaDrafts, sounds]
+      required: [id, key, type, text, gloss, pronunciation, neededBy, pendingDraft, sounds]
       properties:
         id: { type: string, format: uuid }
         key: { type: string, description: 'The library key, `<language>.<type>.<slug>`.' }
@@ -8112,18 +8112,18 @@ components:
             properties:
               appId: { type: string }
               title: { type: string }
-        pendingMediaDrafts:
-          type: integer
-          minimum: 0
-          description: How many pictures or recordings a token sent for it wait for a person's review.
+        pendingDraft:
+          type: [boolean, 'null']
+          description: Whether a recording a token sent for it waits for a person's review (a picture does not count); null for a letter, whose sounds each say so.
         sounds:
           type: [array, 'null']
           description: A letter's unrecorded sounds, each one recording to upload (empty for a letter with no sound yet); null for every other type.
           items:
             type: object
-            required: [id, phoneme]
+            required: [id, phoneme, pendingDraft]
             properties:
               id: { type: string, format: uuid }
+              pendingDraft: { type: boolean, description: Whether a recording a token sent for this sound waits for a person's review. }
               phoneme:
                 type: object
                 required: [id, label, ipa]

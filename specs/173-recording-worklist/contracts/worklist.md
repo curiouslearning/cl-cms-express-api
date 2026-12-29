@@ -20,8 +20,8 @@
     {
       "id": "…", "key": "en.grapheme.a", "type": "grapheme", "text": "a", "gloss": null, "pronunciation": null,
       "neededBy": [{ "appId": "ftm::en", "title": "Feed The Monster" }],
-      "pendingMediaDrafts": 0,
-      "sounds": [{ "id": "…", "phoneme": { "id": "…", "label": "a", "ipa": "æ" } }] // a letter's unrecorded sounds; null for the other types
+      "pendingDraft": null, // a recording waits for review; null for a letter: its sounds say so
+      "sounds": [{ "id": "…", "phoneme": { "id": "…", "label": "a", "ipa": "æ" }, "pendingDraft": false }] // a letter's unrecorded sounds; null for the other types
     }
   ],
   "total": 29, "limit": 50, "offset": 0

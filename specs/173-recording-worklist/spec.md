@@ -53,7 +53,7 @@ only, and names the exact sounds of a letter that are not recorded.
 4. **Given** a requirement for recorded sounds (phonemes), **When** the worklist is read, **Then** the letters whose
    unrecorded sounds use a named phoneme say that game needs them.
 5. **Given** an unrecorded item with a recording waiting for a person's review, **When** the worklist is read, **Then**
-   the item is still listed and says how many drafts wait.
+   the item is still listed and says that one waits (a letter: for which sound).
 6. **Given** a long list, **When** it is narrowed by type or to what a game needs, or read a page at a time, **Then** the
    total and the page follow the filter, and the counts per type stay those of the whole list.
 7. **Given** an unknown language, a signed-out caller or a reviewer, **When** the worklist is read, **Then** it is
@@ -73,7 +73,7 @@ An editor uploads a file for an item of the list; the item gets the recording an
 
 1. **Given** a listed word, **When** an editor signed in uploads its recording, **Then** the word is no longer listed
    and its recording is version 1 (R-60).
-2. **Given** a listed word, **When** a token uploads its recording, **Then** the word stays listed with one draft
+2. **Given** a listed word, **When** a token uploads its recording, **Then** the word stays listed with its draft
    waiting (R-58).
 
 ---
@@ -128,8 +128,8 @@ An AI client asks what still needs a recording in a language and gets what the C
 
 - **FR-001**: Staff MUST be able to read, per language, every live letter, syllable, word and sentence of its library that
   is not fully recorded (the library's own "missing audio" state), and no other item.
-- **FR-002**: Each item MUST carry its id, key, type, text, gloss, pronunciation, the games that need it recorded, and how
-  many media drafts wait for review; a letter MUST also name each of its unrecorded sounds.
+- **FR-002**: Each item MUST carry its id, key, type, text, gloss, pronunciation, the games that need it recorded, and
+  whether a recording waits for review (for a letter per sound; a picture does not count, M3); a letter MUST also name each of its unrecorded sounds.
 - **FR-003**: A game needs an item recorded when the requirement check of a game switched on in the language names it as
   failing its recording rule and that rule is short of items (the review's M1: a rule already met needs no more
   recordings); a failing phoneme counts for the letters whose unrecorded sounds use it.

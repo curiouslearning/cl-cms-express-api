@@ -18,8 +18,8 @@ Feature: GET /api/languages/{code}/worklist (Git Issue #41, F5)
         "counts": { "grapheme": 26 },
         "items": [{
           "id": "10000000-0000-4000-8000-000000000001", "key": "en.grapheme.a", "type": "grapheme", "text": "a",
-          "neededBy": [{ "appId": "ftm::en" }], "pendingMediaDrafts": 0,
-          "sounds": [{ "id": "30000000-0000-4000-8000-000000000001" }]
+          "neededBy": [{ "appId": "ftm::en" }], "pendingDraft": null,
+          "sounds": [{ "id": "30000000-0000-4000-8000-000000000001", "pendingDraft": false }]
         }],
         "total": 26, "limit": 1, "offset": 0
       }
@@ -37,7 +37,7 @@ Feature: GET /api/languages/{code}/worklist (Git Issue #41, F5)
     When I GET "/api/languages/en/worklist?type=grapheme&limit=1"
     Then the response field "counts.grapheme" should equal 25
     And the response field "items.0.key" should equal "en.grapheme.b"
-    And the response field "items.0.pendingMediaDrafts" should equal 1
+    And the response field "items.0.sounds.0.pendingDraft" should equal true
 
   Scenario: An unknown language is not found
     Given I am signed in as a contributor
