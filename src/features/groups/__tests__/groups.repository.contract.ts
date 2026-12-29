@@ -43,7 +43,7 @@ export const groupsRepositoryContract =
     let inserted: StoredGroup | 'code-taken' | undefined;
     let written: StoredGroup | undefined;
     let failure: unknown;
-    let gone: number | undefined;
+    let left: string[] | undefined;
 
     givenStep('a groups repository holding:', async (table: Record<string, string>[]) => {
       repo = await factory(
@@ -141,11 +141,11 @@ export const groupsRepositoryContract =
     });
 
     when(/^I take the language "(.*)" out of every group$/, async (langCode: string) => {
-      gone = await repo.deleteByLanguage(langCode);
+      left = await repo.deleteByLanguage(langCode);
     });
 
-    then(/^(\d+) rows should have gone$/, (count: string) => {
-      expect(gone).toBe(Number(count));
+    then(/^the groups that listed it should be "(.*)"$/, (groupIds: string) => {
+      expect(left).toEqual(list(groupIds));
     });
 
     when(/^I change the group "(.*)" I read$/, async (id: string) => {

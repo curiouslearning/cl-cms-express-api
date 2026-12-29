@@ -760,7 +760,8 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
 - Deleting a language takes its code out of every `review_languages`, in the delete's transaction
   (`removeReviewLanguage`, `src/shared/data/repositories.ts`), so a new language with that code is nobody's. It answers
   the ids of the active users it took the language from; `deleteByCode` passes them on (`reviewerIds`) and the route and
-  `languages_delete` put them in the delete's audit entry (section 40.3, Git Issue #178).
+  `languages_delete` put them in the delete's audit entry (section 40.3, Git Issue #178). The groups that listed a
+  manifest of the language (`groupIds`, section 42) go the same way (Git Issue #65).
 - `addedBy` is the acting admin's email; `createdAt` is now.
 - Remove = deactivate (`deactivatedAt`, `deactivatedBy` = the admin's id), then `onRemoved(email)` deletes all the
   user's MCP tokens and sessions. A cleanup failure, on remove or when a removed user is added back, is logged as a
@@ -3019,7 +3020,8 @@ published reads groups**: a Publish writes the same files with groups as without
 - Repository: `GroupsRepository` (`findAll`, `findById`, `insert`, `write`, `deleteByLanguage`), a mock and Postgres. On
   Postgres `write` locks the group's row, and then the manifest it newly lists; one already gone is 404 and nothing is
   stored. Deleting a language takes its rows out of every group in the delete's transaction (section 12.2), which raises
-  no group's version.
+  no group's version. The delete's audit
+  entry names those groups in its `records`, so a group's history explains a manifest that is gone.
 - No MCP tool and no fixtures. The content copy moves both tables (section 33.1).
 
 | Status | Code | When |

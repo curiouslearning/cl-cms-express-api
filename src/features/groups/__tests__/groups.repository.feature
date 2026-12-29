@@ -62,7 +62,7 @@ Feature: Groups repository (Git Issue #65)
 
   Scenario: A deleted language leaves every group, and no group's version changes
     When I take the language "sw" out of every group
-    Then 3 rows should have gone
+    Then the groups that listed it should be "g-1, g-2, g-4"
     And the group "g-1" should have the code "zebra", the version 1 and the manifests "ha: m-2"
     And the group "g-2" should have the code "old-study", the version 1 and the manifests ""
 

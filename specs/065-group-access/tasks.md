@@ -101,6 +101,10 @@ Nothing to set up: no new dependency, setting or tool.
 - [X] T019 Merge `develop` (#178, #40, #182) and make the migration again as `0048_groups` with its down; the counts in the
   TESTSPEC (33, 34, 46) and the DEVSPEC (68 error codes, 49 migrations, 34 moved tables) counted again.
 
+- [X] T020 A language's delete names the groups that lose its manifests in its audit entry's `records`, so a group's history
+  explains a manifest that is gone. No group's version changes. PRD R-54, DEVSPEC 12.2 and 42, `docs/openapi.yaml`. Scenarios:
+  `language-references.repository.feature`, `groups.repository.feature`, `groups.audit.api.feature`.
+
 ## Dependencies
 
 T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 to T012. Story 2 and story 3 each need only story 1.

@@ -28,9 +28,10 @@ export async function groupsListingIn(tx: DbTx, manifestId: string): Promise<Man
     .map(({ id, code, name }) => ({ id, code, name }));
 }
 
-/** Takes a language's manifests out of every group inside the caller's transaction (the language's delete). */
-export async function deleteGroupManifestsOfLanguage(tx: Pick<Database, 'delete'>, langCode: string): Promise<number> {
-  return (await tx.delete(groupManifestsTable).where(eq(groupManifestsTable.langCode, langCode)).returning({ groupId: groupManifestsTable.groupId })).length;
+/** Takes a language's manifests out of every group inside the caller's transaction (the language's delete); the ids of the groups that listed it, sorted. */
+export async function deleteGroupManifestsOfLanguage(tx: Pick<Database, 'delete'>, langCode: string): Promise<string[]> {
+  const gone = await tx.delete(groupManifestsTable).where(eq(groupManifestsTable.langCode, langCode)).returning({ groupId: groupManifestsTable.groupId });
+  return gone.map(({ groupId }) => groupId).sort();
 }
 
 export interface PostgresGroupsOptions {

@@ -769,7 +769,7 @@ the 415 is wired once in `phonics.api.feature` and once in `library.image.mcp.fe
 `env-docs.feature` is a guard: every variable the server reads must be in `.env.example` and annotated, nothing
 active there may be unread, and the documented local setup must use containers on local-only ports.
 
-## 33. Shared data layer (R-09, R-12 to R-15, R-28, R-30, R-44) · 49 scenarios in `src/shared/data/__tests__/` [auto]
+## 33. Shared data layer (R-09, R-12 to R-15, R-28, R-30, R-44) · 50 scenarios in `src/shared/data/__tests__/` [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -778,7 +778,7 @@ active there may be unread, and the documented local setup must use containers o
 | `file-bytes.service.feature` | 1 (1 outline) | test | R-28 |
 | `fingerprint.service.feature` | 8 | test | R-14 |
 | `language-delete-dependents.db.feature` | 1 | db | R-09, R-30 |
-| `language-references.repository.feature` | 16 | test, db | R-09, R-59, R-61 (a deleted language takes its reviews) |
+| `language-references.repository.feature` | 17 | test, db | R-09, R-59, R-61 (a deleted language takes its reviews) |
 | `reference-guard.repository.feature` | 5 (3 outlines) | test, db | R-12 (words, graphemes and sounds; syllables and sentences since the review of pull request #134: refused when referenced, a save after the delete refused, the delete-save race, 13 tests per data source) |
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 4 (1 outline) | test | R-44, R-52, R-64 |
@@ -1534,7 +1534,7 @@ the games of the live revision only (an edit since the Publish is not seen, nor 
 restored titles; nothing live, or a language retired since, is an empty list; a game with a part that no longer exists is
 left out; a stored file that cannot be read is an error), and the wiring over the seeded library and games.
 
-## 49. Groups (R-64) · 45 scenarios [auto]
+## 49. Groups (R-64) · 46 scenarios [auto]
 
 Git Issue #65, `specs/065-group-access`, slice 1.
 
@@ -1543,7 +1543,7 @@ Git Issue #65, `specs/065-group-access`, slice 1.
 | `src/features/groups/__tests__/groups.repository.feature` | 10 | test, db | R-64 |
 | `src/features/groups/__tests__/groups.service.feature` | 17 (2 outlines) | test | R-64 |
 | `src/features/groups/__tests__/groups.api.feature` | 11 (3 outlines) | test, db | R-02, R-05, R-32, R-52, R-64 |
-| `src/features/groups/__tests__/groups.audit.api.feature` | 3 | test, db | R-54, R-64 |
+| `src/features/groups/__tests__/groups.audit.api.feature` | 4 | test, db | R-54, R-64 |
 | `src/features/groups/__tests__/groups.manifest-lock.db.feature` | 4 | db | R-52, R-64 |
 
 Checks: the repository contract on the mock and on Postgres (list order, a code used once, open or closed, one manifest

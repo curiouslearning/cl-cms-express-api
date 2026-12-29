@@ -80,6 +80,6 @@ export function createMockGroupsRepository(
         });
       }),
 
-    deleteByLanguage: (langCode) => Promise.resolve([...rows.values()].filter((row) => row.manifests.delete(langCode)).length),
+    deleteByLanguage: (langCode) => Promise.resolve([...rows.values()].filter((row) => row.manifests.delete(langCode)).map(({ group }) => group.id).sort()),
   };
 }
