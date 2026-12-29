@@ -7,7 +7,7 @@ the migration also runs its Postgres suites. Nothing here is `[P]`: the tasks to
 
 ## Phase 1: Foundation (blocks every story)
 
-- [ ] T001 `library_reviews` (`src/features/library/library.schema.ts`), migration `drizzle/0046_asset-reviews.sql` with its
+- [X] T001 `library_reviews` (`src/features/library/library.schema.ts`), migration `drizzle/0046_asset-reviews.sql` with its
   guarded down and `docs/migrations.md` row; `library.reviews.repository.ts` with its mock and Postgres implementations
   under one contract (`__tests__/library.reviews.repository.feature`); registered in `src/shared/data/repositories.ts`,
   deleted with its language, moved by the content copy (`src/shared/db/copy/copy-plan.ts`, `docs/content-copy.md`); the

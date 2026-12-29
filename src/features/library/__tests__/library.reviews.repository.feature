@@ -1,0 +1,36 @@
+Feature: Review repository (Git Issue #40)
+  Every review of an asset or of one of its recording versions is an entry; entries are only added. The state of each is
+  the newest entry that set one. Mock and Postgres implementations both pass these scenarios.
+
+  Background:
+    Given an empty review repository
+
+  Scenario: An asset's entries and its recordings' are listed newest first, as they were stored
+    When "w1" is set to "aiChecked"
+    And the recording "v1" of "w1" is set to "problemFound"
+    And "w1" is only commented on
+    And "w2" is set to "nativeReviewed"
+    Then the entries of "w1" should be "comment, v1 problemFound, aiChecked"
+    And the entries of "w3" should be ""
+    And the first entry of "w2" should be found as it was stored
+
+  Scenario: The current states of a language are each asset's own newest one; comments and recordings change none
+    When "w1" is set to "aiChecked"
+    And "w1" is set to "nativeReviewed"
+    And "w1" is only commented on
+    And the recording "v1" of "w1" is set to "problemFound"
+    And the recording "v2" of "w2" is set to "aiChecked"
+    And "w3" is only commented on
+    And "f1" of "fr" is set to "aiChecked"
+    Then the current states of "en" should be "w1 nativeReviewed"
+    And the current states of "fr" should be "f1 aiChecked"
+
+  Scenario: An entry is refused over a state it may not replace, of its own target only
+    Given "w1" is set to "nativeReviewed"
+    Then setting "w1" to "aiChecked" unless it is "nativeReviewed, problemFound" should report "refused nativeReviewed"
+    And setting the recording "v1" of "w1" to "aiChecked" unless it is "nativeReviewed, problemFound" should report "added"
+    And the entries of "w1" should be "v1 aiChecked, nativeReviewed"
+
+  Scenario: An entry that may not replace a state never lands above it, written at the same time, 20 times
+    When 20 assets are set to "nativeReviewed" while each is set to "aiChecked" unless it is "nativeReviewed"
+    Then the current state of each should be "nativeReviewed"

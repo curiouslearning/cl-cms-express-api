@@ -1,0 +1,74 @@
+import type { StepDefinitions } from 'jest-cucumber';
+import type { NewReview, ReviewsRepository, ReviewState } from '../library.reviews.repository';
+
+const AT = new Date('2026-12-29T09:00:00.000Z');
+
+/** The contract every review repository must pass (library.reviews.repository.feature). */
+export const reviewsContract =
+  (factory: () => Promise<ReviewsRepository>): StepDefinitions =>
+  ({ given, when, then }) => {
+    let repo: ReviewsRepository;
+    let n = 0;
+
+    const entry = (assetId: string, state: string | null, more: Partial<NewReview> = {}): NewReview => ({
+      id: `r-${String(++n)}`,
+      assetId,
+      languageCode: 'en',
+      audioVersionId: null,
+      state: state as ReviewState | null,
+      comment: `comment ${String(n)}`,
+      contentFingerprint: `fp-${assetId}`,
+      via: 'session',
+      createdAt: AT,
+      createdBy: 'ed@example.org',
+      ...more,
+    });
+    const states = (list: string): ReviewState[] => list.split(', ') as ReviewState[];
+    const report = (result: Awaited<ReturnType<ReviewsRepository['add']>>): string => (result.outcome === 'refused' ? `refused ${result.state}` : result.outcome);
+
+    given('an empty review repository', async () => {
+      repo = await factory();
+      n = 0;
+    });
+
+    when(/^"([^"]*)" is set to "([^"]*)"$/, async (asset: string, state: string) => {
+      await repo.add(entry(asset, state));
+    });
+    when(/^"([^"]*)" of "([^"]*)" is set to "([^"]*)"$/, async (asset: string, languageCode: string, state: string) => {
+      await repo.add(entry(asset, state, { languageCode }));
+    });
+    when(/^the recording "([^"]*)" of "([^"]*)" is set to "([^"]*)"$/, async (audioVersionId: string, asset: string, state: string) => {
+      await repo.add(entry(asset, state, { audioVersionId }));
+    });
+    when(/^"([^"]*)" is only commented on$/, async (asset: string) => {
+      await repo.add(entry(asset, null));
+    });
+    when(/^(\d+) assets are set to "([^"]*)" while each is set to "([^"]*)" unless it is "([^"]*)"$/, async (count: string, state: string, other: string, unless: string) => {
+      for (let i = 0; i < Number(count); i += 1) await Promise.all([repo.add(entry(`a${String(i)}`, state)), repo.add(entry(`a${String(i)}`, other), states(unless))]);
+    });
+
+    then(/^the entries of "([^"]*)" should be "([^"]*)"$/, async (asset: string, expected: string) => {
+      const rows = await repo.listFor(asset);
+      expect(rows.map((row) => [row.audioVersionId, row.state ?? 'comment'].filter(Boolean).join(' ')).join(', ')).toBe(expected);
+    });
+    then(/^the first entry of "([^"]*)" should be found as it was stored$/, async (asset: string) => {
+      const [row] = await repo.listFor(asset);
+      n = 3;
+      expect(row).toEqual({ ...entry(asset, 'nativeReviewed'), seq: expect.any(Number) as number });
+    });
+    then(/^the current states of "([^"]*)" should be "([^"]*)"$/, async (languageCode: string, expected: string) => {
+      const current = await repo.currentByLanguage(languageCode);
+      expect([...current].map(([asset, review]) => `${asset} ${review.state}`).join(', ')).toBe(expected);
+    });
+    then(/^setting "([^"]*)" to "([^"]*)" unless it is "([^"]*)" should report "([^"]*)"$/, async (asset: string, state: string, unless: string, expected: string) => {
+      expect(report(await repo.add(entry(asset, state), states(unless)))).toBe(expected);
+    });
+    then(/^setting the recording "([^"]*)" of "([^"]*)" to "([^"]*)" unless it is "([^"]*)" should report "([^"]*)"$/, async (audioVersionId: string, asset: string, state: string, unless: string, expected: string) => {
+      expect(report(await repo.add(entry(asset, state, { audioVersionId }), states(unless)))).toBe(expected);
+    });
+    then(/^the current state of each should be "([^"]*)"$/, async (state: string) => {
+      const current = [...(await repo.currentByLanguage('en')).values()];
+      expect(current).toHaveLength(20);
+      expect(new Set(current.map((review) => review.state))).toEqual(new Set([state]));
+    });
+  };

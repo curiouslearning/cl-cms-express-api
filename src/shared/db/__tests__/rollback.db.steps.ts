@@ -400,6 +400,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
+  // Git Issue #40: a review (the down of 0046 guards its table).
+  and(/^a review of the grapheme "(.*)" is stored$/, async (graphemeId: string) => {
+    await db().execute(
+      sql`insert into library_reviews (id, asset_id, language_code, state, via, created_at, created_by)
+          values (gen_random_uuid()::text, ${graphemeId}, 'en', 'aiChecked', 'bearer', now(), 'ai@curiouslearning.org')`,
+    );
+  });
+
   // Git Issue #39: a grapheme's sound and a syllable whose recordings have no fingerprint, a sentence's with one, and a
   // word's that came from an accepted draft. The registry holds the grapheme's fingerprint as the code derives it.
   const LEGACY_AT = '2026-03-04T05:06:07.089Z';

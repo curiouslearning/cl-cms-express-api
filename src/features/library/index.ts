@@ -28,7 +28,7 @@ import { libraryOwnSources } from './library.sources';
 import type { AssetSource } from './library.source';
 import { DEFAULT_MEDIA_LIMIT, type MediaLimits } from '@/shared/http/media-types';
 import type { ObjectStore } from '@/shared/storage/object-store';
-export { libraryAssetsTable, libraryAudioVersionsTable, libraryGraphemeAudioTable, libraryMediaDraftsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
+export { libraryAssetsTable, libraryAudioVersionsTable, libraryGraphemeAudioTable, libraryMediaDraftsTable, libraryReviewsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
 export {
   createMockRegistry,
   createPostgresLibraryRepository,
@@ -57,6 +57,9 @@ export { lockLibraryReferenceTargets } from './library.textassets.postgres';
 export { createMockAudioVersionsRepository } from './library.audio-versions.repository.mock';
 export { createPostgresAudioVersionsRepository } from './library.audio-versions.repository.postgres';
 export type { AudioVersionsRepository } from './library.audio-versions.repository';
+export { createMockReviewsRepository } from './library.reviews.repository.mock';
+export { createPostgresReviewsRepository, deleteReviewsOfLanguage } from './library.reviews.repository.postgres';
+export type { ReviewsRepository } from './library.reviews.repository';
 export { createMockMediaDraftsRepository } from './library.media-drafts.repository.mock';
 export { createPostgresMediaDraftsRepository } from './library.media-drafts.repository.postgres';
 export type { MediaDraftsRepository } from './library.media-drafts.repository';

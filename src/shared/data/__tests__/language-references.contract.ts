@@ -93,6 +93,19 @@ export const languageReferencesContract =
       expect(await repos.languages.deleteByCode(code)).toBe(true);
     });
 
+    // Git Issue #40: a review outlives its asset, not its language.
+    const review = (languageCode: string) =>
+      repos.reviews.add({ id: randomUUID(), assetId: `gone-${languageCode}`, languageCode, audioVersionId: null, state: 'aiChecked', comment: null, contentFingerprint: null, via: 'session', createdAt: at, createdBy: 'editor@curiouslearning.org' });
+    when(/^an asset of "(.*)" is reviewed$/, async (code: string) => {
+      expect((await review(code)).outcome).toBe('added');
+    });
+    then(/^reviewing an asset of "(.*)" should report "(.*)"$/, async (code: string, outcome: string) => {
+      expect((await review(code)).outcome).toBe(outcome);
+    });
+    then(/^"(.*)" should have no reviews$/, async (code: string) => {
+      expect(await repos.reviews.listFor(`gone-${code}`)).toEqual([]);
+    });
+
     when(/^a phoneme is created in "(.*)"$/, async (code: string) => {
       expect(typeof (await repos.phonics.insertPhoneme(phoneme(code, 'ng')))).toBe('object');
     });
