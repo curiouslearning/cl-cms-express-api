@@ -30,7 +30,7 @@ them back; read the log.
   (`[from, to)`), for what they are. Scenarios: `contract.feature`.
 - [X] T005 L6: the keyword check of the same file reports `example`, `examples`, `default`, `const` or `enum` without a
   value. Scenarios: `contract.feature`.
-- [ ] T006 L7: `audit-log.coverage.feature` fails when a kind of entry belongs to two kinds of record.
+- [X] T006 L7: `audit-log.coverage.feature` fails when a kind of entry belongs to two kinds of record.
 
 ## Phase 4: Living documents (fragments in `docs/specs/changes/`)
 
