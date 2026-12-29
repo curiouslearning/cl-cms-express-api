@@ -97,9 +97,9 @@ export const wordAdapter = ({ phonics, upsert: batch }: Pick<LibraryToolDeps, 'p
       registryFacts: (unit, ids) => batch.phonics.registryFacts(unit, ids),
     },
     audio: {
-      set: async (ctx, { id }, soundId, file) => {
+      set: async (ctx, { id }, soundId, file, note) => {
         if (soundId !== undefined) throw invalidField('soundId', 'A word has one audio file: do not give "soundId"');
-        await phonics.setWordAudio(id, file, ctx.publicBase, ctx.user);
+        await phonics.setWordAudio(id, file, ctx.publicBase, ctx.user, note);
       },
       remove: async (ctx, { id }, soundId) => {
         if (soundId !== undefined) throw invalidField('soundId', 'A word has one audio file: do not give "soundId"');

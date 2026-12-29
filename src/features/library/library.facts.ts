@@ -11,7 +11,7 @@ export interface RegistryFacts {
 }
 
 /** A stored file's fingerprint, or the legacy form for a file stored before fingerprints existed. */
-const fileFingerprintOf = (row: { audioKey: string | null; audioType: string | null; audioFingerprint: string | null; updatedAt: Date }): string | null =>
+export const fileFingerprintOf = (row: { audioKey: string | null; audioType: string | null; audioFingerprint: string | null; updatedAt: Date }): string | null =>
   row.audioKey === null ? null : (row.audioFingerprint ?? legacyFileFingerprint(row.audioKey, row.audioType, row.updatedAt));
 
 export const syllableFacts = (row: SyllableRecord): RegistryFacts => ({

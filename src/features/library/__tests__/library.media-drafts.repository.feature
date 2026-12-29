@@ -35,6 +35,11 @@ Feature: Media draft repository (Git Issue #83)
     When "ed@example.org" marks the draft "d1" "discarded" in a unit that then fails
     Then the draft "d1" should be "pending", created by "ai@example.org", not reviewed
 
+  Scenario: A unit that fails after the insert undoes it, and the draft it superseded is pending again (Git Issue #39)
+    Given a token's "audio" draft "d1" of the word "w1" is stored by "ai@example.org"
+    When a token's "audio" draft "d2" of the word "w1" is stored by "ai@example.org" in a unit that then fails
+    Then the pending drafts of "w1" should be "d1"
+
   Scenario: Deleting an asset's drafts, or only one sound's
     Given a token's "audio" draft "d1" of the sound "s1" of the grapheme "g1" is stored by "ai@example.org"
     And a token's "audio" draft "d2" of the sound "s2" of the grapheme "g1" is stored by "ai@example.org"
@@ -56,3 +61,11 @@ Feature: Media draft repository (Git Issue #83)
     Then the pending draft counts of "en" should be "g1: 2"
     And the pending draft counts of "fr" should be "w9: 1"
     And the pending draft counts of "de" should be ""
+
+  Scenario: An accepted draft is found by its file; a pending or a discarded one is not (Git Issue #39)
+    Given a token's "audio" draft "d1" of the word "w1" is stored by "ai@example.org"
+    And a token's "audio" draft "d2" of the word "w2" is stored by "ai@example.org"
+    And a token's "audio" draft "d3" of the word "w3" is stored by "ai@example.org"
+    When "ed@example.org" marks the draft "d1" "accepted" at "2026-12-22T10:00:00.000Z" in a unit
+    And "ed@example.org" marks the draft "d2" "discarded" at "2026-12-22T10:00:00.000Z" in a unit
+    Then the accepted draft of the files "words/w1/drafts/d1.bin, words/w2/drafts/d2.bin, words/w3/drafts/d3.bin, none.bin" should be "d1, -, -, -"

@@ -83,6 +83,46 @@ Feature: Users API
       { "role": "user", "autoAddManifest": "a0000000-0000-4000-8000-000000000002", "status": "active", "deactivatedAt": null }
       """
 
+  Scenario: A role change says which role the admin saw, and is refused once it is another (Git Issue #61)
+    Given I am signed in as an admin
+    When I PATCH "/api/users/contributor@curiouslearning.org" with:
+      """
+      { "role": "admin", "expectedRole": "user" }
+      """
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
+    When I PATCH "/api/users/contributor@curiouslearning.org" with:
+      """
+      { "role": "user", "expectedRole": "contributor" }
+      """
+    Then the response status should be 200
+    And the response field "role" should equal "user"
+    When I PATCH "/api/users/contributor@curiouslearning.org" with:
+      """
+      { "note": "x", "expectedRole": "owner" }
+      """
+    Then the response status should be 400
+
+  Scenario: A change of languages says which ones the admin saw, and is refused once they are others (Git Issue #61)
+    Given I am signed in as an admin
+    When I PATCH "/api/users/contributor@curiouslearning.org" with:
+      """
+      { "note": "x", "expectedReviewLanguages": ["fr"] }
+      """
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
+    When I PATCH "/api/users/contributor@curiouslearning.org" with:
+      """
+      { "note": "x", "expectedReviewLanguages": [] }
+      """
+    Then the response status should be 200
+    And the response field "note" should equal "x"
+    When I PATCH "/api/users/contributor@curiouslearning.org" with:
+      """
+      { "note": "x", "expectedReviewLanguages": "fr" }
+      """
+    Then the response status should be 400
+
   Scenario: Admins cannot demote themselves
     Given I am signed in as an admin
     When I PATCH "/api/users/admin@curiouslearning.org" with:
@@ -327,3 +367,95 @@ Feature: Users API
     When I GET "/api/users?status=all"
     Then the response status should be 403
     And the error code should be "FORBIDDEN"
+
+  Scenario: An admin lets a reviewer in, and takes them out again (Git Issue #61)
+    Given I am not signed in
+    When I POST "/api/session" with:
+      """
+      { "role": "asset-reviewer" }
+      """
+    Then the response status should be 403
+    Given I am signed in as an admin
+    When I POST "/api/users" with:
+      """
+      { "email": "reviewer@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr"] }
+      """
+    Then the response status should be 201
+    And the response should match:
+      """
+      { "email": "reviewer@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr"], "status": "active" }
+      """
+    Given I am signed in as the unlisted user "reviewer@example.org"
+    When I GET "/api/me"
+    Then the response should match:
+      """
+      { "authenticated": true, "user": { "role": "asset-reviewer", "permissions": { "canUpload": false, "canEdit": false, "canManageUsers": false } } }
+      """
+    Given I am signed in as an admin
+    When I DELETE "/api/users/reviewer@example.org"
+    Then the response status should be 204
+    Given I am signed in as the unlisted user "reviewer@example.org"
+    When I GET "/api/me"
+    Then the response field "authenticated" should equal false
+
+  Scenario: A token from before someone was a reviewer does not work after it either (Git Issue #61)
+    Given I use a bearer "edit" token owned by "contributor@curiouslearning.org"
+    When I GET "/api/languages"
+    Then the response status should be 200
+    When an admin changes the role of "contributor@curiouslearning.org" to "game-reviewer" and then to "contributor"
+    And I GET "/api/languages"
+    Then the response status should be 401
+
+  Scenario: A language deleted and created again is not its old reviewers' (Git Issue #61)
+    Given I am signed in as an admin
+    When I POST "/api/languages" with:
+      """
+      { "code": "de", "displayName": "German" }
+      """
+    And I POST "/api/users" with:
+      """
+      { "email": "reviewer@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr", "de"] }
+      """
+    And I DELETE "/api/languages/de"
+    Then the response status should be 204
+    When I GET "/api/users/reviewer@example.org"
+    Then the response should match:
+      """
+      { "reviewLanguages": ["fr"] }
+      """
+    When I POST "/api/languages" with:
+      """
+      { "code": "de", "displayName": "German" }
+      """
+    Then the response status should be 201
+    Given I am signed in as the unlisted user "reviewer@example.org"
+    When I GET "/api/review/assets?language=de&type=word"
+    Then the response status should be 403
+
+  Scenario: A server whose reviewer accounts are switched off lets no reviewer in, and says so to an admin (Git Issue #61)
+    Given reviewer accounts are switched off
+    And I am signed in as an admin
+    When I GET "/api/me"
+    Then the response field "user.permissions.canAddReviewers" should equal false
+    When I POST "/api/users" with:
+      """
+      { "email": "reviewer@example.org", "role": "asset-reviewer" }
+      """
+    Then the response status should be 400
+    And the error code should be "BAD_REQUEST"
+    When I PATCH "/api/users/editor@curiouslearning.org" with:
+      """
+      { "role": "game-reviewer" }
+      """
+    Then the response status should be 400
+    When I GET "/api/users/editor@curiouslearning.org"
+    Then the response field "role" should equal "user"
+
+  Scenario: Review languages for a staff member are a bad request (Git Issue #61)
+    Given I am signed in as an admin
+    When I PATCH "/api/users/editor@curiouslearning.org" with:
+      """
+      { "reviewLanguages": ["fr"] }
+      """
+    Then the response status should be 400
+    And the error code should be "BAD_REQUEST"

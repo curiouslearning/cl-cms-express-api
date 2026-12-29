@@ -1,3 +1,4 @@
+import type { SoundAudio } from '@/shared/data/asset-registry';
 import type { z } from 'zod';
 import type { UnitHandle } from '@/shared/data/unit-of-work';
 
@@ -31,6 +32,8 @@ export interface UpsertRegistryFacts {
   keyText?: string | undefined;
   contentFingerprint: string;
   audioFingerprint: string | null;
+  /** A grapheme's: the recording of each sound that has one (Git Issue #39). */
+  soundAudio?: readonly SoundAudio[] | undefined;
 }
 
 /**

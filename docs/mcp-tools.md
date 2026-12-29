@@ -346,8 +346,8 @@ updated asset with its `key`.
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=true, idempotent=false
 
-Input `{ id }` or `{ key }`. Returns `{ deleted: true, id, key }`. The asset's files go with it and its key stays
-reserved. An asset that app contents use is `REFERENCED`, with `details.contentCount` and `details.usages`; one that
+Input `{ id }` or `{ key }`. Returns `{ deleted: true, id, key }`. A grapheme's image goes with it, recordings
+are kept (Git Issue #39) and its key stays reserved. An asset that app contents use is `REFERENCED`, with `details.contentCount` and `details.usages`; one that
 another asset still uses (a phoneme under a sound, a grapheme whose sound a word uses) is `CONFLICT`, as on REST. An
 asset holding a file the apps are served (a grapheme's image or a sound's recording, a word's, syllable's or sentence's
 recording) is `FORBIDDEN` (Git Issue #83): a person signed in to the CMS deletes it. Its pending media drafts go with it.
@@ -374,8 +374,8 @@ sound. A phoneme the grapheme already has is `CONFLICT`; a sound of another grap
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=true, idempotent=false
 
-Input `{ id }` or `{ key }` (a grapheme) and `soundId`. Returns `{ removed: true }` and removes the sound's audio file
-too. Refused with `REFERENCED` (count and `usages`) while an app content uses the sound, and with `CONFLICT` while a
+Input `{ id }` or `{ key }` (a grapheme) and `soundId`. Returns `{ removed: true }`; its recordings are kept
+(Git Issue #39). Refused with `REFERENCED` (count and `usages`) while an app content uses the sound, and with `CONFLICT` while a
 word segment uses it (change the word first), as on REST. A sound with a recording the apps are served is `FORBIDDEN`
 (Git Issue #83).
 
@@ -394,12 +394,14 @@ Input `{ language }`. Freezes the language's library as an immutable snapshot an
 - **Annotations**: readOnly=false, destructive=false, idempotent=true
 
 Input `{ id }` or `{ key }`, optional `soundId`, `mimeType` (`audio/mpeg`, `audio/wav`, `audio/ogg`, `audio/webm`) and
-`dataBase64` (at most 5 MB decoded; the size is checked before decoding). Sets or replaces the audio of a word, syllable,
+`dataBase64` (at most 5 MB decoded; the size is checked before decoding), optional `note` (what to say about the
+recording, at most 500 characters; its reviewer sees it). Sets or replaces the audio of a word, syllable,
 sentence or grapheme sound. A grapheme needs `soundId` (audio belongs to a sound); other types refuse it; a phoneme has no
 audio. The same checks as the REST upload apply: accepted type, not empty, bytes that match the type (a WAV file labelled
 MPEG is refused). The file is a **media draft** (Git Issue #83): the apps are not served it until a person signed in to
 the CMS accepts it (`POST /api/library/media-drafts/{draftId}/accept`, session only) or discards it; a newer draft of
-the same audio replaces it. No tool accepts or discards a draft. Returns the asset as `library_get_asset` does: its
+the same audio replaces it. An accepted recording is the next numbered version, in the name of the token's owner, and
+the one served before is kept (Git Issue #39). No tool accepts or discards a draft. Returns the asset as `library_get_asset` does: its
 `mediaDrafts` lists the pending draft, while `audioState` and `audioUrl` still show what the apps are served. Nothing is
 stored when a check fails. Example: `{ "key": "sw.word.kitabu", "mimeType": "audio/mpeg", "dataBase64": "SUQz..." }`.
 

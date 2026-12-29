@@ -1,6 +1,6 @@
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { checkBundle, readTableRows, sha256Hex, type StoreName } from './bundle';
-import { MOVED_TABLES, createLanguageResolver } from './copy-plan';
+import { MOVED_TABLES, createLanguageResolver, isHistory } from './copy-plan';
 import { apiBaseLine } from './api-base';
 import { tableDigest } from './digest';
 import { rebasedDocuments, targetApiBase } from './load';
@@ -109,8 +109,15 @@ export async function verifyContent({ bundleDir, target }: { bundleDir: string; 
   differences += tally.missing + tally.differ;
   lines.push(`files: ${String(tally.ok)} ok, ${String(tally.missing)} missing, ${String(tally.differ)} differ`);
 
-  for (const file of manifest.missing) lines.push(`missing in the bundle: ${file.store} ${file.key} (${file.table})`);
-  differences += manifest.missing.length;
+  // A recording served before, whose file was gone on the source (Git Issue #39), is a warning: nothing serves it.
+  for (const file of manifest.missing) {
+    if (isHistory(file.table)) {
+      lines.push(`warning: earlier recording missing in the bundle: ${file.store} ${file.key}`);
+      continue;
+    }
+    lines.push(`missing in the bundle: ${file.store} ${file.key} (${file.table})`);
+    differences += 1;
+  }
 
   lines.push(differences === 0 ? 'verify: ok' : `verify: ${String(differences)} difference(s)`);
   return { ok: differences === 0, differences, lines };

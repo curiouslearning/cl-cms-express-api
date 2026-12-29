@@ -370,6 +370,18 @@ defineFeature(feature, (test) => {
     });
   });
 
+  test('A value of REVIEWERS_ENABLED other than true, false, 1 or 0 stops the start-up (Git Issue #61)', ({ given, when, then }) => {
+    // Its own expression: a leading space is part of the value.
+    given(/^the environment variable "(.*?)" is exactly "([\s\S]*)"$/, (key: string, value: string) => {
+      source = { [key]: value.replace('{space}', ' ') };
+    });
+    when('the configuration is loaded', whenLoaded);
+    then(/^loading should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(env).toBeUndefined();
+      expect(failure?.message).toContain(text);
+    });
+  });
+
   test('CMS_DEPLOYMENT with surrounding whitespace stops start-up (QA 012)', ({ given, when, then }) => {
     given(/^the environment variable "(.*)" is set to "(.*)"$/, (key: string, value: string) => {
       // Gherkin trims table cells, so the padding is added here: the value is " test ".

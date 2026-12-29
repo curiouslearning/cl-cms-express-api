@@ -7,7 +7,7 @@ import type { UsersRepository } from '../users.repository';
 import { createMockUsersRepository } from '../users.repository.mock';
 import { createUsersService, type UsersService } from '../users.service';
 import type { User } from '../users.types';
-import { listUsersQuerySchema } from '../users.validation';
+import { createUserSchema, listUsersQuerySchema, updateUserSchema } from '../users.validation';
 
 const asRole = (value: string): Role => {
   const role = ROLES.find((r) => r === value);
@@ -29,6 +29,12 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   /** For each email, whether it was active at each onRemoved call. */
   let removals: Map<string, boolean[]>;
   let listed: User[] = [];
+  /** The email and stored role of each deleteTokens call. */
+  let tokensDeleted: string[];
+  /** The languages of the CMS. */
+  let languages: Set<string>;
+  /** A language deleted right after the service looked whether it exists. */
+  let deletedAfterCheck: string | undefined;
 
   beforeEach(() => {
     clock = new Date();
@@ -37,14 +43,31 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     removals = new Map();
     cleanupFails = false;
     reported = [];
-    repository = createMockUsersRepository();
-    service = createUsersService({
+    tokensDeleted = [];
+    languages = new Set(['fr', 'es']);
+    deletedAfterCheck = undefined;
+    repository = createMockUsersRepository(undefined, { languageExists: (code) => Promise.resolve(languages.has(code)) });
+    service = build(true);
+  });
+
+  const build = (reviewersEnabled: boolean): UsersService =>
+    createUsersService({
       repository,
+      reviewersEnabled,
       manifestExists: () => Promise.resolve(true),
+      languageExists: (code) => {
+        const exists = languages.has(code);
+        if (code === deletedAfterCheck) languages.delete(code);
+        return Promise.resolve(exists);
+      },
       onRemoved: async (email) => {
         const active = (await repository.findByEmail(email))?.deactivatedAt === null;
         removals.set(email, [...(removals.get(email) ?? []), active]);
         if (cleanupFails) throw new Error('the token store is down');
+      },
+      deleteTokens: async (email) => {
+        if (cleanupFails) throw new Error('the token store is down');
+        tokensDeleted.push(`${email} ${(await repository.findByEmail(email))?.role ?? 'unknown'}`);
       },
       onCleanupFailed: (email) => {
         reported.push(email);
@@ -52,6 +75,13 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       now: () => clock,
       generateId: () => 'c3000000-0000-4000-8000-000000000001',
     });
+
+  given('reviewer accounts are switched off', () => {
+    service = build(false);
+  });
+
+  given(/^the language "(.*)" is deleted right after the service checks it$/, (code: string) => {
+    deletedAfterCheck = code;
   });
 
   given('the clean-up of tokens and sessions fails', () => {
@@ -71,10 +101,116 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   when(/^"(.*)" adds "(.*)" as a "(.*)"$/, async (by: string, email: string, role: string) => {
-    const caller = by === ADMIN.email ? ADMIN : { id: 'c3000000-0000-4000-8000-0000000000ff', email: by };
     error = await captureError(async () => {
-      created = await service.create({ email, role: asRole(role), note: null, autoAddManifest: null }, caller);
+      created = await service.create({ email, role: asRole(role), note: null, autoAddManifest: null }, { ...ADMIN, email: by });
     });
+  });
+
+  const parsedLanguages = (json: string | undefined) => (json === undefined ? {} : { reviewLanguages: JSON.parse(json) as string[] });
+
+  when(/^the admin adds "(.*)" as an? "(.*)" (?:reviewing (\[.*\])|with no review languages)$/, async (email: string, role: string, json?: string) => {
+    error = await captureError(() => service.create(createUserSchema.parse({ email, role, ...parsedLanguages(json) }), ADMIN));
+  });
+
+  when(/^the admin changes "([^"]*)"(?: to "([^"]*)")?(?: reviewing (\[.*\]))?$/, async (email: string, role?: string, json?: string) => {
+    error = await captureError(() => service.update(email, updateUserSchema.parse({ ...(role === undefined ? {} : { role }), ...parsedLanguages(json) }), ADMIN));
+  });
+
+  when(/^the admin, who saw "([^"]*)" as an? "([^"]*)", changes them to "([^"]*)"$/, async (email: string, expectedRole: string, role: string) => {
+    error = await captureError(() => service.update(email, updateUserSchema.parse({ role, expectedRole }), ADMIN));
+  });
+
+  when(/^the admin, who saw "([^"]*)" reviewing (\[.*\]), has them review (\[.*\])$/, async (email: string, seen: string, json: string) => {
+    const input = updateUserSchema.parse({ reviewLanguages: JSON.parse(json) as string[], expectedReviewLanguages: JSON.parse(seen) as string[] });
+    error = await captureError(() => service.update(email, input, ADMIN));
+  });
+
+  given(/^the stored review languages of the staff member "(.*)" are (\[.*\])$/, async (email: string, json: string) => {
+    await repository.update(email, { reviewLanguages: JSON.parse(json) as string[] });
+  });
+
+  /** Runs `change` between the service's next read of a user and its write. */
+  const afterNextRead = (change: (real: UsersRepository) => Promise<unknown>): void => {
+    const real = repository;
+    let changed = false;
+    repository = {
+      ...real,
+      findByEmail: async (email) => {
+        const row = await real.findByEmail(email);
+        if (!changed) {
+          changed = true;
+          await change(real);
+        }
+        return row;
+      },
+    };
+    service = build(true);
+  };
+
+  and(/^another admin makes "(.*)" a "(.*)" right after the next read$/, (email: string, role: string) => {
+    afterNextRead((real) => real.update(email, { role: asRole(role), reviewLanguages: null }));
+  });
+
+  and(/^another admin has "(.*)" review (\[.*\]) right after the next read$/, (email: string, json: string) => {
+    afterNextRead((real) => real.update(email, { reviewLanguages: JSON.parse(json) as string[] }));
+  });
+
+  and(/^another admin removes "(.*)" right after the next read$/, (email: string) => {
+    afterNextRead((real) => real.deactivate(email, { at: clock, by: ADMIN.id }));
+  });
+
+  and(/^the admin "(.*)" takes the acting admin's role away right after the next read$/, (email: string) => {
+    afterNextRead(async (real) => real.update(ADMIN.email, { role: 'user' }, { role: 'admin' }, (await real.findByEmail(email))?.id));
+  });
+
+  and(/^"(.*)" removes the acting admin right before the next add is stored$/, (email: string) => {
+    const real = repository;
+    repository = {
+      ...real,
+      insert: async (row, by) => {
+        await real.deactivate(ADMIN.email, { at: clock, by: (await real.findByEmail(email))?.id ?? '' });
+        return real.insert(row, by);
+      },
+    };
+    service = build(true);
+  });
+
+  and(/^the review languages stored for "(.*)" should be (null|\[.*\])$/, async (email: string, json: string) => {
+    expect((await repository.findByEmail(email))?.reviewLanguages).toEqual(JSON.parse(json));
+  });
+
+  then(/^the tokens deleted should be those of "(.*)", at the role "(.*)"$/, (email: string, role: string) => {
+    expect(error).toBeUndefined();
+    expect(tokensDeleted).toEqual([`${email} ${role}`]);
+    tokensDeleted = [];
+  });
+
+  then('no more tokens should have been deleted', () => {
+    expect(error).toBeUndefined();
+    expect(tokensDeleted).toEqual([]);
+  });
+
+  then(/^it should fail with "(.*)"$/, (message: string) => {
+    expect((error as Error).message).toBe(message);
+  });
+
+  and(/^the stored role of "(.*)" should be "(.*)"$/, async (email: string, role: string) => {
+    expect((await repository.findByEmail(email))?.role).toBe(role);
+  });
+
+  then(/^the role of "(.*)" should be "(.*)"$/, async (email: string, role: string) => {
+    expect(error).toBeUndefined();
+    expect((await service.get(email)).role).toBe(role);
+  });
+
+  then(/^the review languages of "(.*)" should be (\[.*\])$/, async (email: string, json: string) => {
+    expect(error).toBeUndefined();
+    expect((await service.get(email)).reviewLanguages).toEqual(JSON.parse(json));
+  });
+
+  then(/^it should fail as a bad request mentioning "(.*)"$/, (text: string) => {
+    expectErrorNamed(error, 'BadRequestError');
+    expect((error as Error).message).toContain(text);
   });
 
   when(/^the admin removes "(.*)"$/, async (email: string) => {

@@ -9,7 +9,7 @@ import { loadContent } from '../copy/load';
 import { createMemoryCopyTables, type Row } from '../copy/tables';
 import { verifyContent, type VerifyReport } from '../copy/verify';
 import { exitCodeOf } from '../exit-codes';
-import { SOURCE_API_BASE, TARGET_API_BASE, emptyEnvironment, sourceEnvironment, TARGET_BUCKETS, temporaryFolder, type Environment } from './copy-fixtures';
+import { SOURCE_API_BASE, TARGET_API_BASE, emptyEnvironment, sourceEnvironment, sourceRows, TARGET_BUCKETS, temporaryFolder, withEarlierRecording, type Environment } from './copy-fixtures';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let folder: { dir: string; remove: () => void } | undefined;
@@ -18,11 +18,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let report: VerifyReport | undefined;
   let error: unknown;
 
-  const prepare = async (missingKey?: string, olderVersionBase?: string): Promise<void> => {
+  const prepare = async (missingKey?: string, olderVersionBase?: string, tables?: Environment['tables']): Promise<void> => {
     folder?.remove();
     folder = temporaryFolder();
     bundle = path.join(folder.dir, 'bundle');
-    const source = sourceEnvironment(olderVersionBase === undefined ? {} : { olderVersionBase });
+    const source = { ...sourceEnvironment(olderVersionBase === undefined ? {} : { olderVersionBase }), ...(tables ? { tables } : {}) };
     if (missingKey !== undefined) await source.uploads.delete(missingKey);
     await exportContent({
       ...source,
@@ -52,6 +52,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given('a target loaded from a bundle of a source that also holds an older version of "ac-fr"', () => prepare(undefined, SOURCE_API_BASE));
+
+  given('a target loaded from a bundle of a source that keeps an earlier recording without its file', () =>
+    prepare(undefined, undefined, createMemoryCopyTables(withEarlierRecording(sourceRows()))),
+  );
 
   given(/^a target loaded from a bundle exported while "(.*)" was missing$/, (key: string) => prepare(key));
 

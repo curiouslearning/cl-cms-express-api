@@ -167,4 +167,17 @@ defineFeature(feature, (test) => {
     resolvesFromBearer(steps);
     noPrincipal(steps);
   });
+
+  test("A reviewer's token resolves to nothing, wherever it is used (Git Issue #61)", (steps) => {
+    background(steps);
+    owns(steps);
+    steps.and(/^"(.*)" now has the role "(.*)"$/, (email: string, role: string) => {
+      allowlist.set(email, role as Role);
+    });
+    steps.when(/^the principal is resolved from that token as a Bearer header$/, () => resolve(`Bearer ${raw}`));
+    noPrincipal(steps);
+    steps.and('the connector verifier should refuse the raw token', async () => {
+      expect(await createTokenVerifier(deps()).verifyRaw(raw)).toBeNull();
+    });
+  });
 });

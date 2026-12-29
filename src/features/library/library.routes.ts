@@ -2,13 +2,14 @@ import { Router } from 'express';
 import { currentUser, EDITOR_ROLES, hasRole, requireRole, requireSession } from '@/shared/auth/auth';
 import { sendFile } from '@/shared/http/media-types';
 import { addStoredRecords } from '@/shared/http/stored';
+import type { AudioVersionsService } from './library.audio-versions.service';
 import type { MediaDraftsService } from './library.media-drafts.service';
 import type { LibraryReadService } from './library.read.service';
 import type { SnapshotsService } from './library.snapshots.service';
-import { createSnapshotSchema, draftParamsSchema, idParamsSchema, listQuerySchema, snapshotListQuerySchema, summaryQuerySchema } from './library.validation';
+import { createSnapshotSchema, draftParamsSchema, idParamsSchema, listQuerySchema, snapshotItemParamsSchema, snapshotListQuerySchema, summaryQuerySchema, versionParamsSchema } from './library.validation';
 
 /** Mounted at /api/library: the unified read API (spec 019). Reads need a signed-in user, nothing more. */
-export function createLibraryRouter(read: LibraryReadService, snapshots: SnapshotsService, mediaDrafts: MediaDraftsService): Router {
+export function createLibraryRouter(read: LibraryReadService, snapshots: SnapshotsService, mediaDrafts: MediaDraftsService, audioVersions: AudioVersionsService): Router {
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
   // Git Issue #83: accepting or discarding a token's picture or recording is a person's act (as #120's drafts), so a
@@ -45,6 +46,15 @@ export function createLibraryRouter(read: LibraryReadService, snapshots: Snapsho
     res.json(await read.usages(idParamsSchema.parse(req.params).id));
   });
 
+  // Git Issue #39: every recording the asset ever served; who uploaded each is for editors, as a snapshot's author is.
+  router.get('/assets/:id/audio-versions', async (req, res) => {
+    res.json(await audioVersions.list(idParamsSchema.parse(req.params).id, hasRole(currentUser(req), EDITOR_ROLES)));
+  });
+
+  router.get('/audio-versions/:versionId/file', async (req, res) => {
+    sendFile(res, await audioVersions.file(versionParamsSchema.parse(req.params).versionId));
+  });
+
   router.get('/assets/:id', async (req, res) => {
     res.json(await read.detail(idParamsSchema.parse(req.params).id));
   });
@@ -60,6 +70,12 @@ export function createLibraryRouter(read: LibraryReadService, snapshots: Snapsho
 
   router.get('/snapshots/latest', async (req, res) => {
     res.json(await snapshots.latest(summaryQuerySchema.parse(req.query).language, hasRole(currentUser(req), EDITOR_ROLES)));
+  });
+
+  // Git Issue #39: the recordings a snapshot pointed at, whatever happened to the asset since.
+  router.get('/snapshots/:id/assets/:assetId/audio-versions', async (req, res) => {
+    const { id, assetId } = snapshotItemParamsSchema.parse(req.params);
+    res.json(await audioVersions.ofSnapshotItem(await snapshots.item(id, assetId), hasRole(currentUser(req), EDITOR_ROLES)));
   });
 
   router.get('/snapshots/:id', async (req, res) => {

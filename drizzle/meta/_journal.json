@@ -309,6 +309,20 @@
       "when": 1797970000000,
       "tag": "0043_library-media-drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798468038530,
+      "tag": "0044_user-review-languages",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798483913573,
+      "tag": "0045_audio-versions",
+      "breakpoints": true
     }
   ]
 }

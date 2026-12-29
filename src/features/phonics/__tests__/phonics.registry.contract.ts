@@ -16,6 +16,7 @@ export function failingRegistry<Tx>(inner: AssetRegistryWriter<Tx>, failAfter: {
   return {
     register: (tx, entry) => after('register', inner.register(tx, entry)),
     touch: (tx, id, change) => after('touch', inner.touch(tx, id, change)),
+    keepSoundAudio: (tx, grapheme) => inner.keepSoundAudio(tx, grapheme),
     retire: (tx, id, at) => after('retire', inner.retire(tx, id, at)),
     deleteByLanguage: (tx, code) => inner.deleteByLanguage(tx, code),
   };

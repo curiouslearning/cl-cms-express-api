@@ -62,6 +62,13 @@ Feature: Verify a target against the bundle it was loaded from (spec 084 Story 3
     Then the verify should find differences
     And the report should say "missing in the bundle: uploads words/w-fr/audio.mp3 (words)"
 
+  Scenario: An earlier recording whose file the source had lost is a warning, not a difference (Git Issue #39)
+    Given a target loaded from a bundle of a source that keeps an earlier recording without its file
+    When I verify the target
+    Then the verify should find no difference
+    And the report should say "warning: earlier recording missing in the bundle: uploads words/w-fr/audio/earlier.mp3"
+    And the report should say "verify: ok"
+
   Scenario: A bundle that does not match its checksums is refused before comparing
     Given the bundle's "languages" table file is changed
     When I verify the target

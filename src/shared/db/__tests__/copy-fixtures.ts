@@ -72,6 +72,18 @@ export const sourceRows = (): Record<string, Row[]> => ({
   revisions: [{ number: 1, state: 'published' }],
 });
 
+/** Version 1 of a word's recording (Git Issue #39). */
+export const audioVersion = (wordId: string, languageCode: string, key: string): Row => ({ id: `v-${wordId}`, asset_id: wordId, asset_type: 'word', language_code: languageCode, version: 1, object_key: key });
+
+/** The word "w-fr" with the recording it serves and one it served before, as versions (Git Issue #39). */
+export const withEarlierRecording = (rows: Record<string, Row[]>): Record<string, Row[]> => ({
+  ...rows,
+  library_audio_versions: [
+    { ...audioVersion('w-fr', 'fr', 'words/w-fr/audio.mp3'), id: 'v-now', version: 2 },
+    { ...audioVersion('w-fr', 'fr', 'words/w-fr/audio/earlier.mp3'), id: 'v-earlier' },
+  ],
+});
+
 export const sourceUploads = (): ObjectStore =>
   createMemoryObjectStore({
     'graphemes/g-fr/image.png': { bytes: bytes('png-fr'), contentType: 'image/png' },

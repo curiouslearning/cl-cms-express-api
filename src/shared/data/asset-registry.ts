@@ -19,6 +19,12 @@ export const isGameAssetType = (type: string): type is GameAssetType => (GAME_AS
 export const ASSET_TYPES = [...GAME_ASSET_TYPES, 'ui_text'] as const;
 export type AssetType = (typeof ASSET_TYPES)[number];
 
+/** One sound of a grapheme and its recording's fingerprint: what a grapheme's audio fingerprint is made of (Git Issue #39). */
+export interface SoundAudio {
+  soundId: string;
+  fingerprint: string;
+}
+
 export interface RegistryEntry {
   /** The asset's own id. */
   id: string;
@@ -29,6 +35,8 @@ export interface RegistryEntry {
   keyText?: string | undefined;
   contentFingerprint: string;
   audioFingerprint: string | null;
+  /** A grapheme with audio: which recording each of its sounds has, kept under `audioFingerprint` (Git Issue #39). */
+  soundAudio?: readonly SoundAudio[] | undefined;
   at: Date;
 }
 
@@ -36,6 +44,8 @@ export interface RegistryChange {
   text?: string;
   contentFingerprint: string;
   audioFingerprint: string | null;
+  /** A grapheme with audio: which recording each of its sounds has, kept under `audioFingerprint` (Git Issue #39). */
+  soundAudio?: readonly SoundAudio[] | undefined;
   at: Date;
 }
 
@@ -45,6 +55,8 @@ export interface AssetRegistryWriter<Tx> {
   register: (tx: Tx, entry: RegistryEntry) => Promise<void>;
   /** Updates text and fingerprints and bumps `updatedAt`. Fails when the row is missing or retired (a defect). */
   touch: (tx: Tx, id: string, change: RegistryChange) => Promise<void>;
+  /** Keeps what a grapheme's audio fingerprint is made of when its own write did not (Git Issue #39); a kept one stays. */
+  keepSoundAudio: (tx: Tx, grapheme: { id: string; languageCode: string; audioFingerprint: string; soundAudio: readonly SoundAudio[] }) => Promise<void>;
   /** Marks the row retired (the key stays reserved). Fails when there is no row. */
   retire: (tx: Tx, id: string, at: Date) => Promise<void>;
   /** Removes every row of a language (the language delete). */
@@ -74,6 +86,7 @@ export async function atomic<T>(run: (unit: MockUnit) => Promise<T>): Promise<T>
 export const noRegistry = <Tx>(): AssetRegistryWriter<Tx> => ({
   register: () => Promise.resolve(),
   touch: () => Promise.resolve(),
+  keepSoundAudio: () => Promise.resolve(),
   retire: () => Promise.resolve(),
   deleteByLanguage: () => Promise.resolve(),
 });

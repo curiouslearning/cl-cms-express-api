@@ -73,6 +73,31 @@ export const registryContract =
       racing = [];
     });
 
+    // Git Issue #39: each recording is of a sound named after it.
+    when(/^I touch "([^"]*)" with the audio fingerprint "([^"]*)" made of the recordings "([^"]*)"( in a unit that then fails)?$/, async (name: string, audioFingerprint: string, recordings: string, fails: string | undefined) => {
+      await attempt(() =>
+        harness.run(async (registry) => {
+          await registry.touch(idOf(name), { contentFingerprint: 'c1', audioFingerprint, soundAudio: recordings.split(', ').map((fingerprint) => ({ soundId: `s-${fingerprint}`, fingerprint })), at: nextTime() });
+          if (fails !== undefined) throw new Error('a later step failed');
+        }),
+      );
+      expect(failed).toBe(fails !== undefined);
+    });
+    when(/^I touch "([^"]*)" with the audio fingerprint "([^"]*)" made of unknown recordings$/, async (name: string, audioFingerprint: string) => {
+      await harness.run((registry) => registry.touch(idOf(name), { contentFingerprint: 'c1', audioFingerprint, at: nextTime() }));
+    });
+    when(/^I keep that the audio fingerprint "([^"]*)" of "([^"]*)" in "([^"]*)" is made of the recordings "([^"]*)"$/, async (audioFingerprint: string, name: string, languageCode: string, recordings: string) => {
+      await harness.run((registry) =>
+        registry.keepSoundAudio({ id: idOf(name), languageCode, audioFingerprint, soundAudio: recordings.split(', ').map((fingerprint) => ({ soundId: `s-${fingerprint}`, fingerprint })) }),
+      );
+    });
+    then(/^(?:no grapheme|only "([^"]*)") of "([^"]*)" should lack what its audio is made of$/, async (name: string | undefined, languageCode: string) => {
+      expect(await harness.repository.graphemesWithoutSoundAudio(languageCode)).toEqual(name === undefined ? [] : [idOf(name)]);
+    });
+    then(/^the audio fingerprint "([^"]*)" should lead to (?:nothing|the recordings "([^"]*)")$/, async (audioFingerprint: string, recordings: string | undefined) => {
+      expect(await harness.repository.soundAudioOf(audioFingerprint)).toEqual(recordings?.split(', ').map((fingerprint) => ({ soundId: `s-${fingerprint}`, fingerprint })));
+    });
+
     when(/^I register the word "([^"]*)" in "([^"]*)" as "([^"]*)"$/, register);
     when(/^I register the word "([^"]*)" in "([^"]*)" as "([^"]*)" again$/, register);
     when(

@@ -45,9 +45,9 @@ export const syllableAdapter = ({ library, upsert: batch }: Pick<LibraryToolDeps
       registryFacts: async (unit, ids) => (await batch.syllables.findMany(ids, unit)).map((row) => ({ id: row.id, languageCode: row.languageCode, ...syllableFacts(row) })),
     },
     audio: {
-      set: async (ctx, { id }, soundId, file) => {
+      set: async (ctx, { id }, soundId, file, note) => {
         if (soundId !== undefined) throw invalidField('soundId', 'Only a grapheme has sounds: do not give "soundId"');
-        await library.syllableMedia.putAudio(id, file, ctx.user);
+        await library.syllableMedia.putAudio(id, file, ctx.user, note);
       },
       remove: async (ctx, { id }, soundId) => {
         if (soundId !== undefined) throw invalidField('soundId', 'Only a grapheme has sounds: do not give "soundId"');

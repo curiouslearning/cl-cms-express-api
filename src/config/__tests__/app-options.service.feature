@@ -52,6 +52,23 @@ Feature: App options derived from the environment
       | testing    | not be |
       |            | not be |
 
+  Scenario Outline: Reviewer accounts are off unless the environment switches them on (Git Issue #61)
+    Given the environment "REVIEWERS_ENABLED=<value>" and "NODE_ENV=development"
+    When the server's app options are derived
+    Then the app's reviewer accounts should be switched <state>
+
+    Examples:
+      | value | state |
+      | true  | on    |
+      | 1     | on    |
+      | false | off   |
+      | 0     | off   |
+
+  Scenario: Reviewer accounts are off when the environment says nothing (Git Issue #61)
+    Given the environment "NODE_ENV=production", "ALLOW_MOCK_AUTH=true" and "MCP_ENABLED=true"
+    When the server's app options are derived
+    Then the app's reviewer accounts should be switched off
+
   Scenario: The library import concurrency reaches the app
     Given the environment "MCP_UPSERT_CONCURRENCY=2" and "MCP_RATE_MAX=7"
     When the server's app options are derived
