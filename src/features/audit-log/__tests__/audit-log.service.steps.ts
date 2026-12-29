@@ -1,4 +1,5 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import type { AccessChange } from '@/shared/http/stored';
 import { featurePath } from '@test/support/test-app';
 import type { AuditLogRepository } from '../audit-log.repository';
 import { createMockAuditLogRepository } from '../audit-log.repository.mock';
@@ -115,8 +116,33 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       records: [record],
       status: 200,
       tokenId: null,
+      access: null,
     });
     resolved = true;
+  });
+
+  when(/^the editor's change of a person's access (\{.*\}) is recorded$/, async (json: string) => {
+    await service.recordChange({
+      at: new Date('2026-12-29T09:00:00.000Z'),
+      actor: EDITOR,
+      via: 'session',
+      operation: 'PATCH /api/users/{email}',
+      path: '/api/users/{email}',
+      records: ['u-1'],
+      status: 200,
+      tokenId: null,
+      access: JSON.parse(json) as AccessChange,
+    });
+  });
+
+  then(/^the access listed for "(.*)" should be (\{.*\})$/, async (id: string, json: string) => {
+    const { items } = await service.list({ limit: 50, offset: 0 });
+    expect(items.map((item) => ({ id: item.id, access: item.change?.access }))).toEqual([{ id, access: JSON.parse(json) as unknown }]);
+  });
+
+  then(/^the entry in the error log should have the access (\{.*\})$/, (json: string) => {
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ fields: { entry: { access: JSON.parse(json) as unknown } } });
   });
 
   and(/^the error log should have "(.*)" with the change "(.*)"$/, (msg: string, id: string) => {
@@ -142,6 +168,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
             status: 200,
             records: ['w1'],
             tokenId: null,
+            access: null,
           },
           err: { name: 'Error', message: 'the database went away' },
         },
@@ -195,6 +222,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       status: null,
       records: [],
       tokenId: null,
+      access: null,
     });
   });
 
@@ -229,6 +257,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
             status: null,
             records: [],
             tokenId: null,
+            access: null,
           },
           err: { name: 'Error', message: 'the database went away' },
         },

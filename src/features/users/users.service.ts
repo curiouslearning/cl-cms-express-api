@@ -1,12 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { isReviewer, type CurrentUser, type Role } from '@/shared/auth/auth';
 import { BadRequestError, ConflictError, NotFoundError } from '@/shared/http/errors';
-import { isActive, NO_ADMIN, NO_LANGUAGE, sameLanguages, type Reactivation, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
+import type { AccessChange, UserAccess } from '@/shared/http/stored';
+import { isActive, NO_ADMIN, NO_LANGUAGE, sameLanguages, type Reactivation, type UserPatch, type UserRecord, type UsersRepository, type UserUpdate } from './users.repository';
 import type { User } from './users.types';
 import type { CreateUserInput, UpdateUserInput, UserListStatus } from './users.validation';
 
 /** The admin making the change. */
 export type Actor = Pick<CurrentUser, 'id' | 'email'>;
+
+/** A user as an add or a change left them, and the access it gave or took (Git Issue #178); null when it did neither. */
+export interface SavedUser {
+  user: User;
+  access: AccessChange | null;
+}
 
 /**
  * The allowlist (spec 037-user-ids): only active users are found by email; the list shows active users unless asked
@@ -17,9 +24,10 @@ export interface UsersService {
   /** By email; `active` (the default), `deactivated` or `all`. */
   list: (status?: UserListStatus) => Promise<User[]>;
   get: (email: string) => Promise<User>;
-  create: (input: CreateUserInput, by: Actor) => Promise<User>;
-  update: (email: string, input: UpdateUserInput, by: Actor) => Promise<User>;
-  remove: (email: string, by: Actor) => Promise<void>;
+  create: (input: CreateUserInput, by: Actor) => Promise<SavedUser>;
+  update: (email: string, input: UpdateUserInput, by: Actor) => Promise<SavedUser>;
+  /** The id of the user removed, and the access it took away. */
+  remove: (email: string, by: Actor) => Promise<{ id: string; access: AccessChange }>;
 }
 
 export interface UsersServiceDeps {
@@ -68,6 +76,15 @@ const toUser = (row: UserRecord): User => ({
   status: isActive(row) ? 'active' : 'deactivated',
   deactivatedAt: row.deactivatedAt?.toISOString() ?? null,
 });
+
+const accessOf = ({ role, reviewLanguages }: UserRecord): UserAccess => ({ role, reviewLanguages: reviewLanguages ?? [] });
+
+/** What a change did to a person's access; their languages in another order are the same access. */
+const accessChanged = ({ before, after }: UserUpdate): AccessChange | null => {
+  const had = accessOf(before);
+  const has = accessOf(after);
+  return had.role === has.role && sameLanguages(had.reviewLanguages, has.reviewLanguages) ? null : { before: had, after: has };
+};
 
 const listed: Record<UserListStatus, (row: UserRecord) => boolean> = {
   active: isActive,
@@ -174,7 +191,8 @@ export function createUsersService({
       const added = await repository.insert({ ...entry, id: generateId(), email: input.email, deactivatedAt: null, deactivatedBy: null }, by.id);
       const row = assertLanguagesStayed(assertAdminsStayed(added)) ?? (await reactivate(input.email, entry, by));
       if (!row) throw new ConflictError(`${input.email} is already allowlisted`);
-      return toUser(row);
+      // Someone new, or removed until now: they had no access.
+      return { user: toUser(row), access: { before: null, after: accessOf(row) } };
     },
 
     update: async (email, input, by) => {
@@ -207,12 +225,12 @@ export function createUsersService({
       // Back to staff: what a failed clean-up left would work again, so it goes first, and a failure stops the change.
       if (wasReviewer && !becomes) await deleteTokens(email);
       const onRole = patch.role !== undefined || patch.reviewLanguages !== undefined || input.expectedRole !== undefined;
-      const row = assertLanguagesStayed(
+      const written = assertLanguagesStayed(
         assertAdminsStayed(
           await repository.update(email, patch, { role: onRole ? current.role : undefined, reviewLanguages: input.expectedReviewLanguages }, by.id),
         ),
       );
-      if (!row) {
+      if (!written) {
         assertAsSeen(await requireUser(email), input);
         throw roleChanged(email);
       }
@@ -221,7 +239,7 @@ export function createUsersService({
           onCleanupFailed(email, error);
         });
       }
-      return toUser(row);
+      return { user: toUser(written.after), access: accessChanged(written) };
     },
 
     remove: async (email, by) => {
@@ -230,9 +248,11 @@ export function createUsersService({
       // The row stays, deactivated, so the user's id keeps resolving (spec 037-user-ids). Deactivating first refuses
       // every credential at once and stops new sign-ins and tokens; what is left is then deleted. Should that fail, the
       // leftovers stay refused (and older than any later re-add's entry), and a re-add tidies them after reactivating.
-      if (!assertAdminsStayed(await repository.deactivate(email, { at: now(), by: by.id }))) throw new NotFoundError(`User ${email} not found`);
+      const removed = assertAdminsStayed(await repository.deactivate(email, { at: now(), by: by.id }));
+      if (!removed) throw new NotFoundError(`User ${email} not found`);
       // Only tidying, as on a re-add: a 500 here would hide that the user is removed, and turn the retry into a 404.
       await tidy(email);
+      return { id: removed.id, access: { before: accessOf(removed), after: null } };
     },
   };
 }

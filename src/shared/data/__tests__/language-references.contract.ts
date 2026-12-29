@@ -80,6 +80,14 @@ export const languageReferencesContract =
       syncedAt: null,
     });
 
+    let lastDelete: Awaited<ReturnType<Repositories['languages']['deleteByCode']>> = false;
+
+    /** The outcome alone: whether the language was deleted, or is in use. */
+    const deleteLanguage = async (code: string): Promise<boolean | 'in-use'> => {
+      const deleted = await repos.languages.deleteByCode(code);
+      return typeof deleted === 'object' ? true : deleted;
+    };
+
     given('the repositories of the data source, freshly seeded', async () => {
       repos = await factory();
       rounds = [];
@@ -90,7 +98,8 @@ export const languageReferencesContract =
     });
 
     when(/^the language "(.*)" is deleted$/, async (code: string) => {
-      expect(await repos.languages.deleteByCode(code)).toBe(true);
+      lastDelete = await repos.languages.deleteByCode(code);
+      expect(lastDelete).toHaveProperty('reviewerIds');
     });
 
     // Git Issue #40: a review outlives its asset, not its language.
@@ -145,7 +154,7 @@ export const languageReferencesContract =
         for (let i = 0; i < Number(times); i += 1) {
           if (!(await repos.languages.findByCode(code))) await repos.languages.insert(language(code));
           const [deleted, created] = await Promise.all([
-            repos.languages.deleteByCode(code),
+            deleteLanguage(code),
             repos.apps.insertContent(appContent(code, `Round ${String(i)}`)),
           ]);
           rounds.push({
@@ -188,7 +197,7 @@ export const languageReferencesContract =
         await repos.languages.insert(language(code));
         // A reviewer is given it at the same time: that write locks the language, then the allowlist, as the delete does.
         const email = `race${String(i)}@example.org`;
-        const [deleted, created] = await Promise.all([repos.languages.deleteByCode(code), keepRecording(code), repos.users.insert(reviewer(email, [code]))]);
+        const [deleted, created] = await Promise.all([deleteLanguage(code), keepRecording(code), repos.users.insert(reviewer(email, [code]))]);
         if (deleted === true) expect((await repos.users.findByEmail(email))?.reviewLanguages ?? []).toEqual([]);
         rounds.push({ deleted, created, languageLeft: (await repos.languages.findByCode(code)) !== undefined, rowsLeft: await repos.audioVersions.countByLanguage(code) });
       }
@@ -247,7 +256,7 @@ export const languageReferencesContract =
           const remove = async (): Promise<boolean | 'in-use'> => {
             if (i % 2 === 0) await storing;
             else await media.deleteAsset(id, by);
-            return repos.languages.deleteByCode(code);
+            return deleteLanguage(code);
           };
           const upload = media.putAudio(id, file, by).catch((error: unknown) => {
             if (error instanceof NotFoundError) return 'no-language';
@@ -268,7 +277,7 @@ export const languageReferencesContract =
     });
 
     then(/^deleting the language "(.*)" should report "(.*)"$/, async (code: string, outcome: string) => {
-      expect(String(await repos.languages.deleteByCode(code))).toBe(outcome);
+      expect(String(await deleteLanguage(code))).toBe(outcome);
     });
 
     then(/^the language "(.*)" should have (\d+) app overrides?$/, async (code: string, n: string) => {
@@ -288,7 +297,7 @@ export const languageReferencesContract =
             i % 2 === 0
               ? repos.phonics.insertGrapheme(grapheme(code, `g${String(i)}`))
               : repos.phonics.insertPhoneme(phoneme(code, `p${String(i)}`));
-          const [deleted, created] = await Promise.all([repos.languages.deleteByCode(code), create]);
+          const [deleted, created] = await Promise.all([deleteLanguage(code), create]);
           rounds.push({
             deleted,
             created,
@@ -333,6 +342,10 @@ export const languageReferencesContract =
       expect((await repos.users.findByEmail('covers@example.org'))?.reviewLanguages).toEqual(codes.split(', '));
     });
 
+    then('it should have been taken from the reviewer', async () => {
+      expect(lastDelete).toEqual({ reviewerIds: [(await repos.users.findByEmail('covers@example.org'))?.id] });
+    });
+
     given('a removed reviewer', async () => {
       await repos.users.insert(reviewer('removed@example.org', []));
       await removeUser('removed@example.org');
@@ -357,7 +370,7 @@ export const languageReferencesContract =
           await new Promise((resolve) => setTimeout(resolve, i));
           return write();
         });
-        const [deleted] = await Promise.all([repos.languages.deleteByCode(code), ...started]);
+        const [deleted] = await Promise.all([deleteLanguage(code), ...started]);
         expect(deleted).toBe(true);
         for (const { email } of writes) {
           if ((await repos.users.findByEmail(email))?.reviewLanguages?.includes(code)) staleReviewers.push(`${String(i)} ${email}`);

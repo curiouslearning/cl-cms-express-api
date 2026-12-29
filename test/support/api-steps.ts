@@ -503,8 +503,9 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
               status: 200,
               records: (row['records'] ?? '').split(', '),
               tokenId: null,
+              access: null,
             }
-          : { via: null, operation: null, path: null, status: null, records: [], tokenId: null }),
+          : { via: null, operation: null, path: null, status: null, records: [], tokenId: null, access: null }),
       });
     }
   });
@@ -521,6 +522,17 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       const expected = [...ids.matchAll(/"([^"]*)"/g)].map((match) => fill(match[1] ?? ''));
       expect(rows[0]?.records).toEqual(expect.arrayContaining(expected));
     }
+  });
+
+  // Review of #178: the entry's record comes from the write itself, not from a second read.
+  given(/^no user can be read by email any more once "(.*)" was changed$/, (email: string) => {
+    const { users } = ctx.repositories;
+    const update = users.update.bind(users);
+    users.update = async (...args) => {
+      const written = await update(...args);
+      if (args[0] === email) users.findByEmail = () => Promise.reject(new Error('the users store failed on purpose'));
+      return written;
+    };
   });
 
   // Git Issue #118 review: a change to a person names them by user id; their email is not kept.

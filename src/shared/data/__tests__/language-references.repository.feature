@@ -84,6 +84,12 @@ Feature: Languages and the phonics rows and app contents that refer to them stay
     When the language "zu" is deleted
     Then adding, changing and re-adding a reviewer of "en, zu" should each report "no-language"
 
+  Scenario: Deleting a language answers whom it was taken from (review of #178)
+    Given a reviewer of "zu, en"
+    When the language "zu" is deleted
+    Then it should have been taken from the reviewer
+    And the reviewer should cover "en"
+
   Scenario: A language deleted while it is given to reviewers stays with none of them (Git Issue #61)
     A later language with the same code would otherwise be theirs.
     Given a removed reviewer

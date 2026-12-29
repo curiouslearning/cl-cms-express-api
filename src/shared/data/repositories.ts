@@ -210,8 +210,9 @@ export const createMockRepositories = (): Repositories => {
       await registry.atomically((unit) => registry.writer.deleteByLanguage(unit, code));
       await languageAppOverrides.deleteByLanguage(code);
       await gameManifests.deleteByLanguage(code);
-      await users.removeReviewLanguage(code);
+      const reviewers = await users.removeReviewLanguage(code);
       await reviews.deleteByLanguage(code);
+      return reviewers;
     },
     lockLanguage,
   });
@@ -288,8 +289,9 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
       await createPostgresRegistryWriter().deleteByLanguage(tx, code);
       await deleteLanguageAppOverrides(tx, code);
       await deleteGameManifestsOfLanguage(tx, code);
-      await removeReviewLanguage(tx, code);
+      const reviewers = await removeReviewLanguage(tx, code);
       await deleteReviewsOfLanguage(tx, code);
+      return reviewers;
     },
   }),
   // A version a manifest pins is never deleted: the pins are read inside the delete's transaction (#121 review).

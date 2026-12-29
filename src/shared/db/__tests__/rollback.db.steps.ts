@@ -400,7 +400,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
-  // Git Issue #40: a review (the down of 0046 guards its table).
+  // Git Issue #40: a review (the down of 0047 guards its table).
   and(/^a review of the grapheme "(.*)" is stored$/, async (graphemeId: string) => {
     await db().execute(
       sql`insert into library_reviews (id, asset_id, language_code, state, via, created_at, created_by)
@@ -482,6 +482,13 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   and('a change entry is stored', async () => {
     await db().execute(
       sql`insert into audit_entries (id, kind, outcome, at, actor_user_id, actor_email, languages, manifests, via, operation, path, status, records, token_id) values ('c1', 'change', 'succeeded', now(), 'u1', 'editor@curiouslearning.org', '[]', '[]', 'bearer', 'PATCH /api/words/{id}', '/api/words/w1', 200, array['w1'], 't1')`,
+    );
+  });
+
+  // Git Issue #178: a person given a reviewer role.
+  and("a change of a person's access is stored", async () => {
+    await db().execute(
+      sql`insert into audit_entries (id, kind, outcome, at, actor_user_id, actor_email, languages, manifests, via, operation, path, status, records, access) values ('c2', 'change', 'succeeded', now(), 'u1', 'admin@curiouslearning.org', '[]', '[]', 'session', 'PATCH /api/users/{email}', '/api/users/{email}', 200, array['u2'], '{"before":{"role":"user","reviewLanguages":[]},"after":{"role":"asset-reviewer","reviewLanguages":["fr"]}}')`,
     );
   });
 

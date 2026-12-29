@@ -46,6 +46,18 @@ Feature: Users (allowlist) repository contract
     When I change "editor@curiouslearning.org" to the role "user" with the review languages null
     Then the stored review languages of "editor@curiouslearning.org" should be null
 
+  Scenario: A change answers the person as they were and as they are (Git Issue #178)
+    When I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr"]
+    Then the update should have replaced the role "user" and the review languages null
+    When I change "editor@curiouslearning.org" to the role "game-reviewer" with the review languages ["fr", "es"]
+    Then the update should have replaced the role "asset-reviewer" and the review languages ["fr"]
+    When I update "editor@curiouslearning.org" with nothing
+    Then the update should have replaced the role "game-reviewer" and the review languages ["fr", "es"]
+
+  Scenario: Two changes at the same time: one replaces what the other wrote (Git Issue #178)
+    When two requests make "editor@curiouslearning.org" an "asset-reviewer" and a "contributor" at the same time
+    Then one change should have replaced the role "user" and the other what the first one wrote
+
   Scenario: A change decided on a role is refused once the role is another (Git Issue #61)
     When I change the role of "editor@curiouslearning.org" to "asset-reviewer" expecting the role "contributor"
     Then the update should return nothing
@@ -80,9 +92,19 @@ Feature: Users (allowlist) repository contract
     Given I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr", "es", "de"]
     And I change "contributor@curiouslearning.org" to the role "game-reviewer" with the review languages ["es"]
     When the language "es" is taken from every reviewer
+    Then it should have been taken from "contributor@curiouslearning.org, editor@curiouslearning.org"
     Then the stored review languages of "editor@curiouslearning.org" should be ["fr", "de"]
     And the stored review languages of "contributor@curiouslearning.org" should be []
     And the stored review languages of "admin@curiouslearning.org" should be null
+
+  Scenario: A language is taken from nobody when no active reviewer covers it (review of #178)
+    Given I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr", "es"]
+    When the language "de" is taken from every reviewer
+    Then it should have been taken from ""
+    When I deactivate "editor@curiouslearning.org" at "2026-12-02T10:00:00.000Z" by "b1000000-0000-4000-8000-000000000001"
+    And the language "es" is taken from every reviewer
+    Then it should have been taken from ""
+    And the stored review languages of "editor@curiouslearning.org" should be ["fr"]
 
   Scenario: What is stored does not follow the caller's own list (Git Issue #61)
     When I change "editor@curiouslearning.org" to an asset reviewer of ["fr"] and then add "es" to my list
@@ -114,6 +136,11 @@ Feature: Users (allowlist) repository contract
     Then the users found should be "admin@curiouslearning.org, editor@curiouslearning.org"
     When I look up no ids
     Then the users found should be ""
+
+  Scenario: A deactivation answers the access the person had (review of #178)
+    Given I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr"]
+    When I deactivate "editor@curiouslearning.org" at "2026-12-02T10:00:00.000Z" by "b1000000-0000-4000-8000-000000000001"
+    Then the deactivation should return the role "asset-reviewer" and the review languages ["fr"]
 
   Scenario: Deactivating a user keeps the row and its id, and records when and by whom (CLT-185)
     When I deactivate "EDITOR@curiouslearning.org" at "2026-12-02T10:00:00.000Z" by "b1000000-0000-4000-8000-000000000001"

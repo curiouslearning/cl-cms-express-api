@@ -248,3 +248,44 @@ Feature: Users service
     Then the role of "s@example.org" should be "contributor"
     When the admin changes "s@example.org" to "user"
     Then the role of "s@example.org" should be "user"
+
+  Scenario: The access a person had and has, for the audit log (Git Issue #178)
+    When the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    Then the access should have changed from null to { "role": "asset-reviewer", "reviewLanguages": ["fr"] }
+    When the admin changes "r@example.org" reviewing ["fr", "es"]
+    Then the access should have changed from { "role": "asset-reviewer", "reviewLanguages": ["fr"] } to { "role": "asset-reviewer", "reviewLanguages": ["fr", "es"] }
+    When the admin changes "r@example.org" to "game-reviewer"
+    Then the access should have changed from { "role": "asset-reviewer", "reviewLanguages": ["fr", "es"] } to { "role": "game-reviewer", "reviewLanguages": ["fr", "es"] }
+    When the admin changes "r@example.org" to "user"
+    Then the access should have changed from { "role": "game-reviewer", "reviewLanguages": ["fr", "es"] } to { "role": "user", "reviewLanguages": [] }
+
+  Scenario: A change that gives and takes no access says so (Git Issue #178)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr", "es"]
+    When the admin notes "Swahili reviewer" on "r@example.org"
+    Then no access should have changed
+    When the admin changes "r@example.org" to "asset-reviewer" reviewing ["es", "fr"]
+    Then no access should have changed
+
+  Scenario: A removed person who is added back had no access (Git Issue #178)
+    Given "editor@curiouslearning.org" has been removed
+    When the admin adds "editor@curiouslearning.org" as a "contributor" with no review languages
+    Then the access should have changed from null to { "role": "contributor", "reviewLanguages": [] }
+
+  Scenario: What a person had is what the change replaced, not what was read earlier (Git Issue #178)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    And another admin has "r@example.org" review ["es"] right after the next read
+    When the admin changes "r@example.org" reviewing ["fr", "es"]
+    Then the access should have changed from { "role": "asset-reviewer", "reviewLanguages": ["es"] } to { "role": "asset-reviewer", "reviewLanguages": ["fr", "es"] }
+
+  Scenario: A removal takes away the access the person had (review of #178)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    When the admin removes "r@example.org"
+    Then the access should have changed from { "role": "asset-reviewer", "reviewLanguages": ["fr"] } to null
+    When the admin removes "editor@curiouslearning.org"
+    Then the access should have changed from { "role": "user", "reviewLanguages": [] } to null
+
+  Scenario: What a removal takes away is what the person had when it was stored (review of #178)
+    Given the admin adds "r@example.org" as an "asset-reviewer" reviewing ["fr"]
+    And another admin has "r@example.org" review ["es"] right after the next read
+    When the admin removes "r@example.org"
+    Then the access should have changed from { "role": "asset-reviewer", "reviewLanguages": ["es"] } to null

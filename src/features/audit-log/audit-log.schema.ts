@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { bigserial, check, index, integer, json, pgTable, text } from 'drizzle-orm/pg-core';
 import { instant } from '@/shared/db/columns';
+import type { AccessChange } from '@/shared/http/stored';
 import type { AuditKind, AuditManifestRef, AuditOutcome, AuditReason, AuditVia } from './audit-log.types';
 
 /**
@@ -35,6 +36,8 @@ export const auditEntriesTable = pgTable(
     status: integer('status'),
     records: text('records').array().notNull().default(sql`'{}'::text[]`),
     tokenId: text('token_id'),
+    /** A change of a person's role or review languages (#178), never their note or email; null for every other entry. */
+    access: json('access').$type<AccessChange>(),
     /** Insertion order, for ties in the list order. */
     seq: bigserial('seq', { mode: 'number' }).notNull(),
   },
