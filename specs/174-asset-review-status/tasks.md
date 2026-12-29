@@ -66,8 +66,9 @@ its recording, read back.
 - [X] T020 The missing scenarios: a token over Native reviewed on REST and MCP, 20 races on a recording, the history of a
   deleted asset
 - [X] T021 `docs/migrations.md`: reviews left without a recording or an asset after a rollback
-- [X] T022 `spec.md`: the exception that lets two folders use 040
+- [X] T022 `spec.md`: the exception that lets two folders use 040 (withdrawn by T024)
 - [X] T023 TESTSPEC counts and the fragments
+- [X] T024 The folder is `specs/174-asset-review-status`, the next free number; references follow
 
 ## Dependencies
 
