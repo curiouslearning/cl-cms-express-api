@@ -181,3 +181,20 @@ what is wrong. Everyone on staff sees the state, and the history keeps every ear
 
 - The previous release ignores the new data; nothing has to be filled in for existing assets: they are Not reviewed.
 - Pictures have no state of their own: a letter's picture is part of the letter.
+
+## At the merge: the migration is regenerated
+
+Git Issue #178 also has a migration 0046 (`0046_audit-user-access`) and merges into `develop` first, so this one becomes
+0047. After #178 is in `develop`, on this branch:
+
+1. Before the merge, copy the text of `drizzle/down/0046_asset-reviews.sql` aside. Then merge `develop` without committing
+   yet; for `drizzle/meta/_journal.json` and `drizzle/meta/0046_snapshot.json` take `develop`'s side.
+2. Remove `drizzle/0046_asset-reviews.sql` and `drizzle/down/0046_asset-reviews.sql`; `develop`'s 0046 files stay as they are.
+3. `npm run db:generate -- --name asset-reviews` writes `0047_asset-reviews.sql`, its snapshot and its journal entry. The SQL
+   must be the same as before: the table `library_reviews` and its two indexes, nothing of #178's.
+4. Put the down back as `drizzle/down/0047_asset-reviews.sql`, its comments and any tag in it renamed.
+5. Rename the tag where it stands for this migration: `docs/migrations.md`, DEVSPEC, TESTSPEC, the fragments of this issue,
+   `rollback.db.feature`, `rollback.db.steps.ts` and `scripts.db.feature`. In the two features the lists of what is rolled back
+   gain #178's 0046 after 0047, and the number of migrations goes from 47 to 48.
+6. Commit the merge, then run the full gates again, `npm run test:db` included (it runs up, down and up). No database but
+   throwaway ones has had the old 0046, so none needs repair.
