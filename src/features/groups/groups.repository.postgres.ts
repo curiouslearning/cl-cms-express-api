@@ -28,6 +28,11 @@ export async function groupsListingIn(tx: DbTx, manifestId: string): Promise<Man
     .map(({ id, code, name }) => ({ id, code, name }));
 }
 
+/** Takes a language's manifests out of every group inside the caller's transaction (the language's delete). */
+export async function deleteGroupManifestsOfLanguage(tx: Pick<Database, 'delete'>, langCode: string): Promise<number> {
+  return (await tx.delete(groupManifestsTable).where(eq(groupManifestsTable.langCode, langCode)).returning({ groupId: groupManifestsTable.groupId })).length;
+}
+
 export interface PostgresGroupsOptions {
   /**
    * Locks a manifest a write newly lists, inside its transaction, and says whether it exists (the manifests'
@@ -101,5 +106,7 @@ export function createPostgresGroupsRepository(db: Database, { lockManifest = ()
         }
         return locked(tx, id);
       }),
+
+    deleteByLanguage: (langCode) => deleteGroupManifestsOfLanguage(db, langCode),
   };
 }

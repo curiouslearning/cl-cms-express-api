@@ -60,6 +60,12 @@ Feature: Groups repository (Git Issue #65)
     When I write "g-3" twice at once, each adding one to the version
     Then the group "g-3" should have the code "arm-b", the version 3 and the manifests ""
 
+  Scenario: A deleted language leaves every group, and no group's version changes
+    When I take the language "sw" out of every group
+    Then 3 rows should have gone
+    And the group "g-1" should have the code "zebra", the version 1 and the manifests "ha: m-2"
+    And the group "g-2" should have the code "old-study", the version 1 and the manifests ""
+
   Scenario: What is read is a copy
     When I change the group "g-1" I read
     Then the group "g-1" should have the code "zebra", the version 1 and the manifests "ha: m-2, sw: m-1"

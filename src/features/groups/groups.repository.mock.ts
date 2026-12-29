@@ -71,5 +71,7 @@ export function createMockGroupsRepository(
         for (const manifest of given) row.manifests.set(manifest.langCode, structuredClone({ ...manifest, groupId: id }));
         return stored(row);
       }),
+
+    deleteByLanguage: (langCode) => Promise.resolve([...rows.values()].filter((row) => row.manifests.delete(langCode)).length),
   };
 }

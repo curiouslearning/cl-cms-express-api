@@ -64,7 +64,7 @@ Nothing to set up: no new dependency, setting or tool.
   `src/features/game-manifests/game-manifests.service.ts` and its repositories, `src/shared/data/repositories.ts`,
   `docs/openapi.yaml`). Scenarios: `game-manifests.service.feature`, `groups.api.feature`,
   `groups.manifest-lock.db.feature`.
-- [ ] T008 [US3] Deleting a language removes its rows from groups, in the delete's transaction (FR-008;
+- [X] T008 [US3] Deleting a language removes its rows from groups, in the delete's transaction (FR-008;
   `src/shared/data/repositories.ts`). Scenarios: `groups.repository.feature`, `groups.api.feature`.
 
 ## Phase 6: Living documents (fragments in `docs/specs/changes/`)

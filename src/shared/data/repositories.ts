@@ -107,7 +107,7 @@ import {
   createPostgresRevisionsRepository,
   type RevisionsRepository,
 } from '@/features/revisions';
-import { createMockGroupsRepository, createPostgresGroupsRepository, groupsListingIn, type GroupsRepository } from '@/features/groups';
+import { createMockGroupsRepository, createPostgresGroupsRepository, deleteGroupManifestsOfLanguage, groupsListingIn, type GroupsRepository } from '@/features/groups';
 import { assertContentKey } from '@/features/v2-format';
 import type { Database } from '@/shared/db/client';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
@@ -207,11 +207,12 @@ export const createMockRepositories = (): Repositories => {
     // Once nothing refers to the language, its registry rows (all retired) go with it, so a later language of the same
     // code starts with free keys.
     // ... and its app overrides (spec 029: no foreign key; they go with their language), and its manifests (#121),
-    // and its place in reviewers' lists (Git Issue #61).
+    // its place in reviewers' lists (Git Issue #61) and in groups (Git Issue #65).
     deleteDependents: async (code) => {
       await registry.atomically((unit) => registry.writer.deleteByLanguage(unit, code));
       await languageAppOverrides.deleteByLanguage(code);
       await gameManifests.deleteByLanguage(code);
+      await groups.deleteByLanguage(code);
       await users.removeReviewLanguage(code);
     },
     lockLanguage,
@@ -278,11 +279,12 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
     countReferences: async (tx, code) =>
       (await countPhonicsRows(tx, code)) + (await countAppContentRows(tx, code)) + (await countLibraryRows(tx, code)),
     // The library's registry rows, the language's app overrides (spec 029), its manifests (#121) and its place in
-    // reviewers' lists (Git Issue #61), inside the delete's transaction.
+    // groups (#65) and in reviewers' lists (Git Issue #61), inside the delete's transaction.
     deleteDependents: async (tx, code) => {
       await createPostgresRegistryWriter().deleteByLanguage(tx, code);
       await deleteLanguageAppOverrides(tx, code);
       await deleteGameManifestsOfLanguage(tx, code);
+      await deleteGroupManifestsOfLanguage(tx, code);
       await removeReviewLanguage(tx, code);
     },
   }),

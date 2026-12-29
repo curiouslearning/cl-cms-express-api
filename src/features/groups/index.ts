@@ -13,4 +13,4 @@ export type { Group, GroupManifest, GroupStatus } from './groups.types';
 export { groupManifestsTable, groupsTable } from './groups.schema';
 export type { GroupFilter, GroupManifestRecord, GroupRecord, GroupsRepository, StoredGroup } from './groups.repository';
 export { createMockGroupsRepository } from './groups.repository.mock';
-export { createPostgresGroupsRepository, groupsListingIn } from './groups.repository.postgres';
+export { createPostgresGroupsRepository, deleteGroupManifestsOfLanguage, groupsListingIn } from './groups.repository.postgres';

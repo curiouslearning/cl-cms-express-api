@@ -162,6 +162,27 @@ Feature: Groups through HTTP (Git Issue #65)
     When I DELETE "/api/game-manifests/{{pilot}}"
     Then the response status should be 204
 
+  Scenario: Deleting a language takes its manifests out of the groups
+    Given I send PUT "/api/groups/{{group}}/manifests/{{pilot}}" with the body {}
+    And I POST "/api/languages" with:
+      """
+      { "code": "pt", "displayName": "Portuguese" }
+      """
+    And I POST "/api/game-manifests" with:
+      """
+      { "purpose": "pilot", "langCode": "pt", "name": "Portuguese pilot" }
+      """
+    And I remember the response field "id" as "portuguese"
+    And I send PUT "/api/groups/{{group}}/manifests/{{portuguese}}" with the body {}
+    And the response status should be 200
+    When I DELETE "/api/languages/pt"
+    Then the response status should be 204
+    When I GET "/api/groups?manifestId={{portuguese}}"
+    Then the response field "items" should be a list whose "id" values are ""
+    When I GET "/api/groups/{{group}}"
+    Then the response field "manifests" should be a list whose "langCode" values are "es"
+    And the response field "version" should equal 3
+
   Scenario: Groups change nothing that is published: no change to publish, and the next Publish writes the same files (SC-003)
     Given the language "es" can be published with the app "ftm"
     And I POST "/api/game-manifests/{{pilot}}/entries" with:

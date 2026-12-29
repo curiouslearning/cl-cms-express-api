@@ -51,6 +51,8 @@ export interface GroupsRepository {
    * A newly listed manifest that no longer exists is a `NotFoundError`, and nothing is stored.
    */
   write: (id: string, apply: (current: StoredGroup) => StoredGroup | undefined) => Promise<StoredGroup | undefined>;
+  /** Takes a language's manifests out of every group (when the language is deleted); how many rows. No version changes. */
+  deleteByLanguage: (langCode: string) => Promise<number>;
 }
 
 export const manifestGone = (id: string): NotFoundError => new NotFoundError(`Manifest "${id}" not found`);
