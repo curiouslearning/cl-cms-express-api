@@ -595,6 +595,13 @@ rollback scenario asserts the message "The files of revision 1 were put back, bu
 recorded. Roll back to revision 1 again to record it.", that it does not mention "Publish again", and that rolling
 back to revision 1 again records revision 4; the publish scenario asserts "Publish again to record it."
 
+A rollback to the live revision (Git Issue #182): `revisions.service.feature` accepts it after a publish that was not
+recorded, a rollback that was not recorded and a publish that stopped part-way (each time the live revision's stored
+files are back under the new number), after an attempt past the 10-minute limit and after one that wrote nothing; it
+refuses it as `ROLLBACK_TARGET_LIVE` with nothing attempted after it and as `PUBLISH_RUNNING` while an attempt runs.
+`revisions.rollback.api.feature` accepts it over HTTP, on the mocks and on Postgres, after a publish that stopped
+part-way, and keeps the scenario of the refused live target.
+
 ## 25. Manifests, old model (R-36) · 36 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
