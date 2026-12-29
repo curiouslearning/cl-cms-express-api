@@ -37,7 +37,7 @@ None: no dependency, no schema change.
 - [X] T009 Full gates, finding 1: the first scenario of `recording-worklist.api.feature` fails on Postgres, as `db:seed` loads
   no app-list override and the game has its plain title there; the scenario stores the mock data's overrides first.
 - [X] T010 The folder takes the next free number, 173 (it was `specs/041-recording-worklist`), with the references to it.
-- [ ] T008 TESTSPEC section 42: the branch's full gates; fragment `41-testspec-42.md`.
+- [X] T008 TESTSPEC section 42: the branch's full gates; fragment `41-testspec-42.md`.
 
 ## Dependencies and strategy
 
