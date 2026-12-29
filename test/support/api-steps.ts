@@ -503,8 +503,9 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
               status: 200,
               records: (row['records'] ?? '').split(', '),
               tokenId: null,
+              access: null,
             }
-          : { via: null, operation: null, path: null, status: null, records: [], tokenId: null }),
+          : { via: null, operation: null, path: null, status: null, records: [], tokenId: null, access: null }),
       });
     }
   });

@@ -80,13 +80,13 @@ const toEntry = (row: AuditEntryRecord): AuditEntry => ({
   reason: row.reason,
   change:
     row.kind === 'change' && row.via !== null && row.operation !== null
-      ? { via: row.via, operation: row.operation, path: row.path, records: row.records, status: row.status, tokenId: row.tokenId }
+      ? { via: row.via, operation: row.operation, path: row.path, records: row.records, status: row.status, tokenId: row.tokenId, access: row.access }
       : null,
   recordType: recordTypeOf(row),
 });
 
 /** The `change` columns of an entry of another kind (#118). */
-const NO_CHANGE = { via: null, operation: null, path: null, status: null, records: [], tokenId: null } as const satisfies Partial<AuditEntryRecord>;
+const NO_CHANGE = { via: null, operation: null, path: null, status: null, records: [], tokenId: null, access: null } as const satisfies Partial<AuditEntryRecord>;
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const timer = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms).unref());
@@ -120,7 +120,7 @@ export function createAuditLogService({ repository, logger, newId = randomUUID, 
   return {
     record: ({ actor, ...input }) => store({ id: newId(), ...input, actorUserId: actor.userId, actorEmail: actor.email, ...NO_CHANGE }),
 
-    recordChange: ({ at, actor, via, operation, path, records, status, tokenId }) =>
+    recordChange: ({ at, actor, via, operation, path, records, status, tokenId, access }) =>
       store({
         id: newId(),
         kind: 'change',
@@ -139,6 +139,7 @@ export function createAuditLogService({ repository, logger, newId = randomUUID, 
         status,
         records,
         tokenId,
+        access,
       }),
 
     list: async ({ limit, offset, ...filter }) => {
@@ -169,5 +170,5 @@ export const toolChangeRecorder =
   async ({ tool, user, tokenId, ids, nothingStored = false }: AuditToolWrite): Promise<void> => {
     if (tool in NOT_RECORDED_TOOLS || ids.length === 0) return;
     if (tool in RECORDED_WHEN_STORED_TOOLS && nothingStored) return;
-    await changes.recordChange({ at: now(), actor: { userId: user.id, email: user.email }, via: 'mcp', operation: tool, path: null, records: [...ids], status: null, tokenId });
+    await changes.recordChange({ at: now(), actor: { userId: user.id, email: user.email }, via: 'mcp', operation: tool, path: null, records: [...ids], status: null, tokenId, access: null });
   };

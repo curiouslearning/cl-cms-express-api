@@ -1,6 +1,6 @@
 import type { Request, RequestHandler, Response } from 'express';
 import { findCurrentUser } from '@/shared/auth/auth';
-import { nothingWasStored, storedRecords } from '@/shared/http/stored';
+import { accessChange, nothingWasStored, storedRecords } from '@/shared/http/stored';
 import { BY_EMAIL, contractOperation, NOT_RECORDED, RECORDED_WHEN_STORED } from './audit-log.coverage';
 import type { AuditChangeInput, AuditChangeRecorder } from './audit-log.service';
 
@@ -55,6 +55,7 @@ function changeOf(req: Request, res: Response, mountPath: string, now: () => Dat
     records: [...new Set([...params, ...createdId(res), ...storedRecords(res)])],
     status: res.statusCode,
     tokenId: user.tokenId ?? null,
+    access: accessChange(res),
   };
 }
 

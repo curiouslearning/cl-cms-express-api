@@ -5,7 +5,7 @@ then implements. One commit per task (constitution VIII), fast mode. In order; n
 
 ## Phase 1: Foundational
 
-- [ ] T001 The entry can hold an access change: `AccessChange` and its `res.locals` accessors in
+- [X] T001 The entry can hold an access change: `AccessChange` and its `res.locals` accessors in
   `src/shared/http/stored.ts`; the nullable json column `audit_entries.access` (`audit-log.schema.ts`, migration
   `drizzle/0046_audit-user-access.sql` with its down, `docs/migrations.md`); `recordChange`, `recordChanges` and
   `change.access` in `src/features/audit-log/`, null when the handler gave none; `AuditChange.access` in
