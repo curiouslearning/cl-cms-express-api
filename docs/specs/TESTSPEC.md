@@ -284,6 +284,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `phonics.api.feature` | 77 (15 outlines) | test, db | R-10, R-11, R-12 |
+| `phonics.library-source.service.feature` | 3 (1 outline) | test | R-10, R-61 (one letter, phoneme or word is read without its whole language, and answers as the language's list does) |
 | `phonics.public-audio.api.feature` | 23 (6 outlines) | test, db | R-11 |
 | `phonics.registry.repository.feature` | 6 (1 outline) | test, db | R-10 |
 | `phonics.repository.feature` | 22 | test, db | R-10 |

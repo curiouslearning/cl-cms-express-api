@@ -1118,7 +1118,8 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
     409 `REVIEW_CONTENT_CHANGED` and nothing is stored. Every entry keeps the marker that was checked, a recording's its
     asset's, so an edit that lands between that check and the insert, or any time later, shows as changed since.
   - The list items and the detail carry the asset's own state as `review: { state, reviewedAt, changedSince }`, read once per
-    language for a list and by the asset's own rows (`library_reviews_asset_idx`) for a detail and its recordings, and `review` filters on it; an audio version carries its own `review` with the same fields, `changedSince` against its asset's content now (false once the asset is deleted). A UI text has its own
+    language for a list and by the asset's own rows (`library_reviews_asset_idx`) for a detail and its recordings (the marker of one letter or word is made from its own
+    rows, sounds, letters and phonemes, not from its language's), and `review` filters on it; an audio version carries its own `review` with the same fields, `changedSince` against its asset's content now (false once the asset is deleted). A UI text has its own
     approval (14.3): its `review` is null, setting one is a 400, and a list of UI text filtered by a state is empty.
   - `createdBy` is shown to editors only, null to others, as a version's `uploadedBy`. The REST history answers a deleted
     asset's id; `library_list_reviews` does not (`NOT_FOUND`), as it also reads the live asset's state and marker.

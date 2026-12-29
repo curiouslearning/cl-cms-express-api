@@ -197,15 +197,37 @@ export function phonicsLibrarySource(repository: PhonicsRepository): PhonicsLibr
     return items;
   };
 
+  /** The rows a word or a letter shows of these sounds: their letters and phonemes. */
+  const shownBy = async (sounds: readonly SoundRecord[]) => {
+    const graphemes = await Promise.all([...new Set(sounds.map((s) => s.graphemeId))].map((id) => repository.findGrapheme(id)));
+    const phonemes = await Promise.all([...new Set(sounds.map((s) => s.phonemeId))].map((id) => repository.findPhoneme(id)));
+    return { graphemes: graphemes.filter((row) => row !== undefined), phonemes: phonemes.filter((row) => row !== undefined) };
+  };
+
+  /** What `build` needs of one asset, without the rest of its language: only a phoneme reads the letters, for the sounds that use it. */
+  const loadOne = async (id: string): Promise<Awaited<ReturnType<typeof load>> | undefined> => {
+    const grapheme = await repository.findGrapheme(id);
+    if (grapheme) {
+      const sounds = await repository.listSounds([id]);
+      return { graphemes: [grapheme], phonemes: (await shownBy(sounds)).phonemes, sounds, words: [], segments: [] };
+    }
+    const phoneme = await repository.findPhoneme(id);
+    if (phoneme) {
+      const graphemes = await repository.listGraphemes(phoneme.languageCode);
+      return { graphemes, phonemes: [phoneme], sounds: await repository.listSounds(graphemes.map((g) => g.id)), words: [], segments: [] };
+    }
+    const word = await repository.findWord(id);
+    if (!word) return undefined;
+    const segments = await repository.listSegments([id]);
+    const sounds = (await Promise.all([...new Set(segments.map((s) => s.soundId))].map((soundId) => repository.findSound(soundId)))).filter((row) => row !== undefined);
+    return { ...(await shownBy(sounds)), sounds, words: [word], segments };
+  };
+
   return {
     list: async (languageCode) => build(await load(languageCode)),
     find: async (id) => {
-      const languageCode =
-        (await repository.findGrapheme(id))?.languageCode ??
-        (await repository.findPhoneme(id))?.languageCode ??
-        (await repository.findWord(id))?.languageCode;
-      if (languageCode === undefined) return undefined;
-      return build(await load(languageCode)).find((item) => item.asset.id === id);
+      const data = await loadOne(id);
+      return data && build(data).find((item) => item.asset.id === id);
     },
   };
 }
