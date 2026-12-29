@@ -26,7 +26,7 @@ them back; read the log.
 
 ## Phase 3: Checks left from earlier reviews
 
-- [ ] T004 L4: `src/shared/http/__tests__/contract.steps.ts` takes a YAML comment after a text, and a half-open range
+- [X] T004 L4: `src/shared/http/__tests__/contract.steps.ts` takes a YAML comment after a text, and a half-open range
   (`[from, to)`), for what they are. Scenarios: `contract.feature`.
 - [ ] T005 L6: the keyword check of the same file reports `example`, `examples`, `default`, `const` or `enum` without a
   value. Scenarios: `contract.feature`.

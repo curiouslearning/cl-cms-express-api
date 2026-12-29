@@ -99,5 +99,8 @@ Feature: The published contract matches the server
       | description: Takes `from, or nothing                      | description   |
       | description: 'Closed ) before it opens ('                 | description   |
       | description: 'Since Git Issue #63, `[from, to]` (both)'   |               |
+      | description: 'The time is in `[from, to)`, or (from, to]' |               |
+      | description: 'Takes [from, to, or (nothing)'              | description   |
+      | description: Ends well. # a note to the next editor       |               |
       | properties: { summary: { description: Ends well. } }      |               |
       | example: { summary: 'Half (' }                            |               |

@@ -183,10 +183,13 @@ const unknownKeys = (value: unknown, at: string[] = [], named = false): string[]
 
 const CLOSES: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
 
-/** Whether every bracket closes in order and the backticks come in pairs. */
+/** A half-open range, `[from, to)` or `(from, to]`: the only brackets that are meant to close with the other kind. */
+const HALF_OPEN = /\[[^[\]()]*,[^[\]()]*\)|\([^[\]()]*,[^[\]()]*\]/g;
+
+/** Whether every bracket closes in order, half-open ranges aside, and the backticks come in pairs. */
 const isBalanced = (text: string): boolean => {
   const open: string[] = [];
-  for (const char of text) {
+  for (const char of text.replace(HALF_OPEN, '')) {
     if (Object.values(CLOSES).includes(char)) open.push(char);
     else if (char in CLOSES && open.pop() !== CLOSES[char]) return false;
   }
@@ -195,7 +198,8 @@ const isBalanced = (text: string): boolean => {
 
 /**
  * The descriptions and summaries that are cut short, by their path. In an unquoted `One (#63)` YAML reads ` #` as the
- * start of a comment, so the text ends there; a bracket or a backtick left open is what other cuts leave behind.
+ * start of a comment, so the text ends there; a comment meant as one (`One # note`) has a space after its `#`. A bracket
+ * or a backtick left open is what other cuts leave behind.
  */
 const cutTexts = (node: unknown, at: string[] = [], named = false): string[] => {
   if (isSeq(node)) return node.items.flatMap((item, index) => cutTexts(item, [...at, String(index)]));
@@ -205,7 +209,7 @@ const cutTexts = (node: unknown, at: string[] = [], named = false): string[] => 
     const here = [...at, key];
     if (!named && DATA.has(key)) return [];
     if (!named && (key === 'description' || key === 'summary') && isScalar(value)) {
-      const commented = value.type === 'PLAIN' && value.comment != null;
+      const commented = value.type === 'PLAIN' && value.comment != null && !/^\s/.test(value.comment);
       return commented || !isBalanced(String(value.value)) ? [here.join(' > ')] : [];
     }
     return cutTexts(value, here, !named && NAME_MAPS.has(key));
