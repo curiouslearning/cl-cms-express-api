@@ -1,1 +1,2 @@
 - George Dzavashvili — A change of a user says which role the admin saw (Git Issue #183): section 8 describes the outline for a change without `expectedRole`.
+- George Dzavashvili — Section 42 has the full test of the branch `183-expected-role` (Git Issue #183).

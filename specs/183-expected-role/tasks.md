@@ -20,7 +20,7 @@
 
 ## Phase 3: Full gates
 
-- [ ] T004 The full gates once in Docker; numbers in `183-testspec-42.md`.
+- [X] T004 The full gates once in Docker; numbers in `183-testspec-42.md`.
 
 ## Dependencies
 
