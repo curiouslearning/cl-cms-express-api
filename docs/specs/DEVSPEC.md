@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.55 (Git Issue #182) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.39 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.59
+**Status:** v0.56 (Git Issue #41) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.40 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.60
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -3133,3 +3133,14 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
 - 2026-12-29 — George Dzavashvili — Audit log of role and language changes (Git Issue #178, `specs/178-audit-user-changes`): 40.3 adds `access`, the role and review languages before and after a change of a user, and how it reaches the entry, and a language's delete whose entry names the reviewers it was taken from; 40.1 and 8 name the field and the column `audit_entries.access`, 33 the migration `0046_audit-user-access`; 6.2 says what the contract test takes for a half-open range and a missing value.
 - 2026-12-30 — George Dzavashvili — Review status of assets and recordings (Git Issue #40, roadmap F20, `specs/174-asset-review-status`): 14.2 describes the four states, their history, what a token may set and `changedSince`, of an asset and of a recording; what counts as changed since a review (content only, decided by george on 2026-12-29), the reviews' own content marker and the 409 `REVIEW_CONTENT_CHANGED`; 14.1 adds the three review routes, the paged history and the `review` filter, 6.3.1 what a token can write, 8.2 the table `library_reviews`, 28.5 the tools `library_list_reviews` and `library_add_review` (71 tools), 33 the migration `0047_asset-reviews` and 33.1 its place in the content copy.
 - 2026-12-30 — George Dzavashvili — Rolling back to the live revision after a later attempt (Git Issue #182): 25.4 refuses the live revision as `ROLLBACK_TARGET_LIVE` only when no revision has a higher number, and otherwise writes its files again as a new revision; 25.1 and 25.2 step 7 follow; 25.4 also says that a rollback removes no file, so a language only the failed attempt wrote stays in the bucket, unlisted.
+- 2026-12-30 — George Dzavashvili — The recording worklist (Git Issue #41, roadmap F5, `specs/173-recording-worklist`): new section 42 (the read model, its route, who needs an item, the order, the ports) with its row in 6.2; 14.2 names the opened library and its `toRecord()`; section 22's `checkMany` takes a library its caller has opened; 28.5 lists `recording_worklist_get` (72 tools); section 35 names what is left of the issue (placeholders for items a game needs, recording in the browser).
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42, a game needs an item only while the rule it fails is short, and `short` per game.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42, an item whose text is too long for a rule is not needed by it, one that is not split right into stones still is.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): sections 14.2 and 42, `pendingDraft` says whether a recording waits for review, per sound for a letter; pictures no longer count.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 14.2, an opened library works each list out once for all its pages, so a check of many games does not sort the library again for each page.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42 says what `notInLibrary` counts and that it is an upper bound.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42 says `toRecord` is an upper bound when letters share a sound.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42 says to read again from offset 0 after an upload.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 14.2 names what an opened library answers (`list`, `files`, `wordSegments`, `toRecord`).
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42, the MCP tool's page is at most 100 items.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the second review (Git Issue #41): section 42, only a blocking `audioRequired` check makes an item needed.

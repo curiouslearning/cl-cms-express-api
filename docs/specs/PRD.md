@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.39 (Git Issue #182) · **Last updated:** 2026-12-30
-**Trace targets:** DEVSPEC v0.55 · UISPEC v0.1 · TESTSPEC v0.59
+**Status:** v0.40 (Git Issue #41) · **Last updated:** 2026-12-30
+**Trace targets:** DEVSPEC v0.56 · UISPEC v0.1 · TESTSPEC v0.60
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -391,3 +391,5 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-29 — George Dzavashvili — Audit log of role and language changes (Git Issue #178): R-54 says a change of a person's role or review languages, their being added, added back or removed included, holds the role and languages they had and have, from what is stored, and never their note, and that a language's delete names the reviewers it was taken from; its traceability row names `users`.
 - 2026-12-30 — George Dzavashvili — Review status of assets and recordings (Git Issue #40, roadmap F20, `specs/174-asset-review-status`): new R-61 (four states, their history, what a token may set, what counts as changed since a review, information only) with its traceability row; R-13 filters the library by review state, R-60 points to R-61, and section 5 counts 71 MCP tools.
 - 2026-12-30 — George Dzavashvili — Rolling back to the live revision after a later attempt (Git Issue #182): R-34 lets an editor put the live revision's files back once a later Publish or rollback was attempted, and says that a rollback removes no file.
+- 2026-12-30 — George Dzavashvili — The recording worklist (Git Issue #41, roadmap F5, `specs/173-recording-worklist`): new R-63 (what a language still needs recorded, for which games, with upload onto the item; placeholders and recording in the browser are the second slice) with its traceability row; section 5 counts 72 MCP tools.
+- 2026-12-30 — George Dzavashvili — R-63 after the review (Git Issue #41): a game needs an item recorded only while the requirement it fails is short of items, and the list says how many more items each game asks for.
