@@ -7361,7 +7361,7 @@ components:
     AuditChange:
       type: object
       description: What a change did (#118). Never a request body, a token or a file.
-      required: [via, operation, path, records, status, tokenId]
+      required: [via, operation, path, records, status, tokenId, access]
       properties:
         via:
           type: string
@@ -7372,9 +7372,35 @@ components:
         records:
           type: array
           items: { type: string }
-          description: The ids it touched; the path's parameters and a created record's id (REST), or what the tool reported (MCP). A person changed through `/api/users` is named by their user id, never their email.
+          description: The ids it touched; the path's parameters and a created record's id (REST), or what the tool reported (MCP). A language's delete names the reviewers it was taken from, by user id (#178). A person changed through `/api/users` is named by their user id, never their email.
         status: { type: [integer, 'null'], description: The HTTP status (REST); null for MCP. }
         tokenId: { type: [string, 'null'], description: 'The id of the token that made it (a bearer change on REST, or MCP; never its value); null for a session.' }
+        access:
+          description: '#178: the role and review languages a person had and has, when the change altered either, gave them access or removed them; null otherwise, and for entries from before #178.'
+          oneOf:
+            - $ref: '#/components/schemas/AccessChange'
+            - type: 'null'
+    AccessChange:
+      type: object
+      description: A change of a person's access (#178), from the stored values. Never their note or email.
+      required: [before, after]
+      properties:
+        before:
+          description: Null when they had no access, as a person just added or added back after a removal.
+          oneOf:
+            - $ref: '#/components/schemas/UserAccess'
+            - type: 'null'
+        after:
+          description: Null when they were removed.
+          oneOf:
+            - $ref: '#/components/schemas/UserAccess'
+            - type: 'null'
+    UserAccess:
+      type: object
+      required: [role, reviewLanguages]
+      properties:
+        role: { $ref: '#/components/schemas/Role' }
+        reviewLanguages: { type: array, items: { type: string }, description: 'The codes of the languages a reviewer covers; empty for staff.' }
     AuditEntryList:
       type: object
       required: [items, total, limit, offset]

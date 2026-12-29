@@ -135,7 +135,7 @@ export function languagesTools(deps: LanguagesServiceDeps): ToolModule {
         requires: 'edit',
         handler: async (ctx, { code }) => {
           touch(ctx, code);
-          await service.remove(code);
+          ctx.touched(await service.remove(code), 'reviewerId');
           return { deleted: true as const, code };
         },
       }),

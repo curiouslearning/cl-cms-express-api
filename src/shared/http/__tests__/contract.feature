@@ -84,6 +84,9 @@ Feature: The published contract matches the server
       | components: { schemas: { A: { example: { two: null } } } }        |                                             |
       | components: { schemas: { A: { description: Old, deprecated } } }  | components > schemas > A > deprecated       |
       | components: { schemas: { A: { properties: { b: {}, two } } } }    | components > schemas > A > properties > two |
+      | components: { schemas: { A: { description: One, default } } }     | components > schemas > A > default          |
+      | components: { schemas: { A: { description: One, example: } } }    | components > schemas > A > example          |
+      | components: { schemas: { A: { default: null } } }                 |                                             |
 
   Scenario: No description or summary is cut at an unquoted number sign (Git Issue #171)
     Then no description or summary of the contract should be cut short
@@ -99,5 +102,9 @@ Feature: The published contract matches the server
       | description: Takes `from, or nothing                      | description   |
       | description: 'Closed ) before it opens ('                 | description   |
       | description: 'Since Git Issue #63, `[from, to]` (both)'   |               |
+      | description: 'The time is in `[from, to)`, or (from, to]' |               |
+      | description: 'Takes [from, to, or (nothing)'              | description   |
+      | description: Costs # of items                             | description   |
+      | description: Ends well. # a note to the next editor       | description   |
       | properties: { summary: { description: Ends well. } }      |               |
       | example: { summary: 'Half (' }                            |               |
