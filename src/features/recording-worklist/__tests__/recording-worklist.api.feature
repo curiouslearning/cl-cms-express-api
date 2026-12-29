@@ -55,3 +55,30 @@ Feature: GET /api/languages/{code}/worklist (Git Issue #41, F5)
     Given I am not signed in
     When I GET "/api/languages/en/worklist"
     Then the response status should be 401
+
+  Scenario Outline: A game that is not switched on, and a page over 200, are refused naming the parameter
+    Given I am signed in as a contributor
+    When I GET "/api/languages/en/worklist?<query>"
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path" should equal ["<path>"]
+
+    Examples:
+      | query             | path     |
+      | neededBy=nope::en | neededBy |
+      | limit=201         | limit    |
+
+  Scenario: An editor's upload takes a word off the list
+    Given I am signed in as an editor
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "zebra", "segments": [] }
+      """
+    Then the response status should be 201
+    Given I remember the response field "id" as "word"
+    When I GET "/api/languages/en/worklist?type=word&limit=200"
+    Then the response field "items" should contain an item with "text" equal to "zebra"
+    When I PUT a "audio/mpeg" file of 1000 bytes to "/api/words/{{word}}/audio"
+    Then the response status should be 200
+    When I GET "/api/languages/en/worklist?type=word&limit=200"
+    Then the response field "items" should equal []

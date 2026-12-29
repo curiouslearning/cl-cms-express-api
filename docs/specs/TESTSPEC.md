@@ -1501,11 +1501,12 @@ Git Issue #41, `specs/173-recording-worklist`.
 | `src/features/recording-worklist/__tests__/recording-worklist.mcp.feature` | 0 | test, db | R-63, R-38 |
 | `src/features/recording-worklist/__tests__/recording-worklist.service.feature` | 0 | test | R-63 |
 
-Checks: the order, who needs an item (a phoneme's need falls on its letters; another failed rule is no need), which games
-count, a check that cannot run, the filters, paging and whole-list counts, one library read (service, with fakes); the
-route over the seeded library and games, an editor's upload that takes the item off the list and a token's draft that
-does not, 400, 401 and 404 (API); the tool answers what the route answers (MCP). What an opened library lists is in
-`library.service` (§13), a check on a library its caller opened in `language-assets.service` (§20), and the refusal of
+Checks: the order (equal texts by id), who needs an item (a phoneme's need falls on its letters; another failed rule is no
+need, nor a rule already met or a text too long; two failed rules of one game count once), which games count, a check that cannot run, the filters, paging and whole-list counts, one library read (service, with fakes); the
+route over the seeded library and games, an editor's upload that takes a letter or a word off the list and a token's draft that
+does not, 400 naming the parameter, 401 and 404 (API); the tool answers what the route answers, in any case of the code,
+at most 100 items a page (MCP). What an opened library lists, with the recordings (not
+pictures) waiting for review, and that it works a list out once are in `library.service` (§13), a check on a library its caller opened in `language-assets.service` (§20), and the refusal of
 reviewers in `reviewer-access.api` (§10).
 
 ## 44. Change log

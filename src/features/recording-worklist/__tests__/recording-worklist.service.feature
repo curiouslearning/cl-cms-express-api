@@ -34,6 +34,25 @@ Feature: The recording worklist of a language (Git Issue #41, F5)
     And the item "s1" should be needed by "ftm::en"
     And the item "g2" should be needed by ""
 
+  Scenario: An item that fails two rules of one game is that game's once
+    Given "ftm" needs the recordings of "w2, s1"
+    And "ftm" needs the recordings of "w2"
+    When the worklist is read
+    Then the item "w2" should be needed by "ftm::en"
+    And the games should be:
+      | app          | status   | message | short | toRecord | notInLibrary |
+      | ftm::en      | blocking |         | 3     | 2        | 0            |
+      | crwp:cat::en | complete |         | 0     | 0        | 0            |
+
+  Scenario: Items of the same type and text are ordered by id, so a page never repeats one
+    Given the items to record of English:
+      | id | type | text | sounds | draft |
+      | w9 | word | bank |        |       |
+      | w3 | word | bank |        |       |
+      | w5 | word | bank |        |       |
+    When the worklist is read
+    Then the items should be "w3, w5, w9"
+
   Scenario: A game that needs a phoneme recorded needs the letters whose unrecorded sounds use it
     Given "ftm" needs the recordings of the phoneme "e"
     When the worklist is read
