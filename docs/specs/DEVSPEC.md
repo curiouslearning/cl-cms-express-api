@@ -1109,7 +1109,8 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   - An asset's state stays when its content changes; `changedSince` is then true: the entry's `content_fingerprint` is not
     the asset's marker now (`library.reviews.marker.ts`). The marker covers what a learner sees or hears described: the
     text, the gloss, a letter's picture and sounds, a word's segments (each sound and its letter's text) and the
-    pronunciation derived from the phonemes, so a phoneme's IPA edit marks the letters and words that show it. Tags, notes
+    pronunciation derived from the phonemes, so a phoneme's IPA edit marks the letters and words that show it. As designed, they show a phoneme by its IPA, or by
+    its label when it has none, so an edit to the label of a phoneme that has an IPA marks that phoneme only. Tags, notes
     and recordings are not in it. It is not the registry's `content_fingerprint` (section 14.1), which snapshots and the
     content copy use and which has the tags and notes but not the pronunciation.
   - The same marker keeps a review from landing on content its writer never saw: the detail, each audio version (its

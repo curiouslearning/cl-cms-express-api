@@ -189,6 +189,46 @@ Feature: Review states of assets and recordings through the API (Git Issue #40, 
     When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001"
     Then the response field "review.changedSince" should equal true
 
+  Scenario: A phoneme's new label marks the phoneme, and the letters and words that show it only when it has no IPA
+    Given I PATCH "/api/phonemes/20000000-0000-4000-8000-000000000001" with:
+      """
+      { "ipa": "æ" }
+      """
+    And I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "a", "segments": ["30000000-0000-4000-8000-000000000001"] }
+      """
+    And I remember the response field "id" as "word"
+    And I POST "/api/library/assets/{{word}}/reviews" with:
+      """
+      { "state": "nativeReviewed" }
+      """
+    And I POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with:
+      """
+      { "state": "nativeReviewed" }
+      """
+    And I POST "/api/library/assets/20000000-0000-4000-8000-000000000001/reviews" with:
+      """
+      { "state": "nativeReviewed" }
+      """
+    When I PATCH "/api/phonemes/20000000-0000-4000-8000-000000000001" with:
+      """
+      { "label": "short a" }
+      """
+    Then the response status should be 200
+    When I GET "/api/library/assets/20000000-0000-4000-8000-000000000001"
+    Then the response field "review.changedSince" should equal true
+    When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001"
+    Then the response field "review.changedSince" should equal false
+    When I GET "/api/library/assets/{{word}}"
+    Then the response field "review.changedSince" should equal false
+    When I PATCH "/api/phonemes/20000000-0000-4000-8000-000000000001" with:
+      """
+      { "ipa": null }
+      """
+    And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001"
+    Then the response field "review.changedSince" should equal true
+
   Scenario: A replaced picture marks its letter, and a new review clears the mark
     Given I PUT a "image/png" file of 300 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/image"
     And I POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with:
