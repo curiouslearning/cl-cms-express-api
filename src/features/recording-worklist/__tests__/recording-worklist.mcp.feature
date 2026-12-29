@@ -16,3 +16,9 @@ Feature: The recording worklist read tool (Git Issue #41)
     When I call the tool "recording_worklist_get" with {"language":"xx"}
     Then the result is an error "NOT_FOUND"
     And the error message should include "languages_list"
+
+  @tool:recording_worklist_get
+  Scenario: The language code is taken in any case, as REST takes it
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "recording_worklist_get" with {"language":"EN","limit":1}
+    Then the result equals the REST response of GET "/api/languages/EN/worklist?limit=1"
