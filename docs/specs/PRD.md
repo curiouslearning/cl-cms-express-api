@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.36 (Git Issue #39) · **Last updated:** 2026-12-29
-**Trace targets:** DEVSPEC v0.52 · UISPEC v0.1 · TESTSPEC v0.56
+**Status:** v0.37 (Git Issue #178) · **Last updated:** 2026-12-29
+**Trace targets:** DEVSPEC v0.53 · UISPEC v0.1 · TESTSPEC v0.57
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -384,3 +384,4 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-28 — George Dzavashvili — Reviewer roles, after the reviews (Git Issue #61): R-59 says a game reviewer reads published games only, that `REVIEWERS_ENABLED` is off by default and why, and that tokens and deleted languages do not come back; its rows name the web features `review`, `users` and `auth`.
 - 2026-12-28 — George Dzavashvili — Reviewer roles, after the second security review (Git Issue #61): R-59 says published games are those of the live revision, and R-03 that an admin is always left.
 - 2026-12-29 — George Dzavashvili — Audio as a managed asset (Git Issue #39, roadmap F3, `specs/162-audio-managed-asset`): new R-60 (every recording that was served is kept as a numbered version, and an old snapshot leads to its recordings) with its traceability row; R-09 refuses to delete a language that has recordings; R-11 keeps a replaced or removed recording, R-14 plays a snapshot's recordings, and R-58's accepted recording is the next version.
+- 2026-12-29 — George Dzavashvili — Audit log of role and language changes (Git Issue #178): R-54 says a change of a person's role or review languages, their being added, added back or removed included, holds the role and languages they had and have, from what is stored, and never their note, and that a language's delete names the reviewers it was taken from; its traceability row names `users`.
