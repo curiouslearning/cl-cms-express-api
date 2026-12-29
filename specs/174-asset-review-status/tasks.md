@@ -69,6 +69,7 @@ its recording, read back.
 - [X] T022 `spec.md`: the exception that lets two folders use 040 (withdrawn by T024)
 - [X] T023 TESTSPEC counts and the fragments
 - [X] T024 The folder is `specs/174-asset-review-status`, the next free number; references follow
+- [X] T025 The full gates after the review, in the TESTSPEC fragment
 
 ## Dependencies
 
