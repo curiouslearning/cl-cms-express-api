@@ -1,10 +1,10 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { gameManifestsTable, lockGameManifestIn } from '@/features/game-manifests';
 import type { DbTx } from '@/shared/data/asset-registry';
 import { createPostgresRepositories, type Repositories } from '@/shared/data/repositories';
 import { captureError } from '@test/support/service-steps';
-import { resetTestDatabase, testDatabase } from '@test/support/database';
+import { eventually, resetTestDatabase, testDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import { groupManifestsTable } from '../groups.schema';
 
@@ -20,12 +20,18 @@ const gate = (): { wait: Promise<void>; open: () => void } => {
   return { wait, open };
 };
 
+/** Lets the held transaction go; also after a scenario that failed before it did, so the next one is not kept waiting. */
+let release: () => void = () => undefined;
+afterEach(() => {
+  release();
+});
+
 const steps: StepDefinitions = ({ given, when, then, and }) => {
   let repos: Repositories;
   let held: Promise<unknown> | undefined;
-  let release: () => void = () => undefined;
   let giving: Promise<unknown> | undefined;
   let deleting: Promise<unknown> | undefined;
+  let deletedLanguage: unknown;
 
   /** Starts a transaction on its own connection, runs `first`, then waits until released and runs `last`. */
   const hold = async (first: (tx: DbTx) => Promise<void>, last: (tx: DbTx) => Promise<void> = () => Promise.resolve()): Promise<void> => {
@@ -76,7 +82,30 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
-  and('the held write commits', async () => {
+  when(/^the language "(.*)" is deleted$/, (code: string) => {
+    deleting = captureError(async () => {
+      deletedLanguage = await repos.languages.deleteByCode(code);
+    });
+  });
+
+  // Seen in the database, so the scenario fails when nothing waits, whatever order the two sides finish in.
+  then("it should be waiting for the held transaction's lock", () =>
+    eventually(async () => {
+      const waiting = await testDatabase().db.execute<{ n: number }>(
+        sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+      );
+      expect(waiting.rows[0]?.n).toBe(1);
+    }),
+  );
+
+  then(/^the language "(.*)" and the manifest "(.*)" should be gone$/, async (code: string, id: string) => {
+    expect(await deleting).toBeUndefined();
+    expect(deletedLanguage).toBe(true);
+    expect(await repos.languages.findByCode(code)).toBeUndefined();
+    expect(await repos.gameManifests.findById(id)).toBeUndefined();
+  });
+
+  when('the held write commits', async () => {
     release();
     await held;
   });
@@ -99,7 +128,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
-  and('the held delete removes the manifest and commits', async () => {
+  when('the held delete removes the manifest and commits', async () => {
     release();
     await held;
   });

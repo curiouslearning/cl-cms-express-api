@@ -77,6 +77,11 @@ Nothing to set up: no new dependency, setting or tool.
 
 `docs/specs/UISPEC.md` is unchanged: the screen is the web repository's S41.
 
+## Phase 7: The independent review
+
+- [X] T013 The waiting scenarios of `groups.manifest-lock.db.feature` see the wait in `pg_stat_activity`, so they fail without the
+  locks, and a language deleted while one of its manifests is given is raced too.
+
 ## Dependencies
 
 T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 to T012. Story 2 and story 3 each need only story 1.

@@ -1491,7 +1491,7 @@ the games of the live revision only (an edit since the Publish is not seen, nor 
 restored titles; nothing live, or a language retired since, is an empty list; a game with a part that no longer exists is
 left out; a stored file that cannot be read is an error), and the wiring over the seeded library and games.
 
-## 49. Groups (R-64) · 44 scenarios [auto]
+## 49. Groups (R-64) · 45 scenarios [auto]
 
 Git Issue #65, `specs/065-group-access`, slice 1.
 
@@ -1501,7 +1501,7 @@ Git Issue #65, `specs/065-group-access`, slice 1.
 | `src/features/groups/__tests__/groups.service.feature` | 17 (2 outlines) | test | R-64 |
 | `src/features/groups/__tests__/groups.api.feature` | 11 (3 outlines) | test, db | R-02, R-05, R-32, R-52, R-64 |
 | `src/features/groups/__tests__/groups.audit.api.feature` | 3 | test, db | R-54, R-64 |
-| `src/features/groups/__tests__/groups.manifest-lock.db.feature` | 3 | db | R-52, R-64 |
+| `src/features/groups/__tests__/groups.manifest-lock.db.feature` | 4 | db | R-52, R-64 |
 
 Checks: the repository contract on the mock and on Postgres (list order, a code used once, open or closed, one manifest
 per language, a write that fails or changes nothing, a deleted language leaving every group); the rules with fakes
