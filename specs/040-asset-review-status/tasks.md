@@ -45,7 +45,7 @@ its recording, read back.
 ## Phase 5: Living documents (body and fragment in `docs/specs/changes/`)
 
 - [X] T007 `docs/specs/DEVSPEC.md`: sections 6.3.1, 8.2, 14, 28.5, 33, 33.1; fragment `40-devspec.md`
-- [ ] T008 `docs/specs/PRD.md`: R-61 and its traceability row, R-13 and R-60's mention of #40; fragment `40-prd.md`
+- [X] T008 `docs/specs/PRD.md`: R-61 and its traceability row, R-13 and R-60's mention of #40; fragment `40-prd.md`
 - [ ] T009 `docs/specs/TESTSPEC.md`: the new feature files' rows; fragment `40-testspec.md`
 
 ## Dependencies
