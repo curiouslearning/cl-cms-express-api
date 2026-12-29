@@ -19,5 +19,18 @@ export const updateGroupSchema = z
   .object({ name: nameSchema.optional(), description: descriptionSchema.optional(), expectedVersion: expectedVersionSchema.optional() })
   .strict();
 
+export const groupParamsSchema = z.object({ id: z.uuid() });
+
+export const groupManifestParamsSchema = z.object({ id: z.uuid(), manifestId: z.uuid() });
+
+/** `GET /`: `?manifestId=`, the groups that list this manifest. */
+export const listGroupsQuerySchema = z.object({ manifestId: z.uuid().optional() }).strict();
+
+/** The body of giving a manifest; none is the same as `{}`. */
+export const giveManifestSchema = z.object({ expectedVersion: expectedVersionSchema.optional() }).strict();
+
+/** `?expectedVersion=` of taking a manifest away. */
+export const expectedVersionQuerySchema = z.object({ expectedVersion: z.coerce.number().pipe(expectedVersionSchema).optional() }).strict();
+
 export type CreateGroupInput = z.infer<typeof createGroupSchema>;
 export type UpdateGroupInput = z.infer<typeof updateGroupSchema>;

@@ -35,7 +35,7 @@ Nothing to set up: no new dependency, setting or tool.
   `lockGameManifestIn` in `src/features/game-manifests/game-manifests.repository.postgres.ts`, wired in
   `src/shared/data/repositories.ts`. Scenarios: `groups.repository.feature` (a manifest that is gone) and
   `src/features/groups/__tests__/groups.manifest-lock.db.feature` (Postgres only).
-- [ ] T004 [US1] The routes (`src/features/groups/groups.routes.ts`, `groups.validation.ts`), the mount in `src/app.ts`,
+- [X] T004 [US1] The routes (`src/features/groups/groups.routes.ts`, `groups.validation.ts`), the mount in `src/app.ts`,
   `docs/openapi.yaml`, and the audit log's kind of record `group` (`src/features/audit-log/audit-log.record-types.ts`).
   Writes are session-only and editor-only from the start (FR-005). Scenarios: `groups.api.feature`, one of them showing
   that the preview and a Publish write what they wrote without the group (FR-011, SC-003).
