@@ -34,8 +34,10 @@ None: no dependency, no schema change.
 - [X] T005 DEVSPEC: sections 6.2, 14.2, 22, 28.5, 35, new section 42; fragment `41-devspec.md`.
 - [X] T006 PRD: new R-63 and its traceability row, section 5's tool count; fragment `41-prd.md`.
 - [X] T007 TESTSPEC: the new feature files' rows; fragment `41-testspec.md`.
+- [X] T009 Full gates, finding 1: the first scenario of `recording-worklist.api.feature` fails on Postgres, as `db:seed` loads
+  no app-list override and the game has its plain title there; the scenario stores the mock data's overrides first.
 - [ ] T008 TESTSPEC section 42: the branch's full gates; fragment `41-testspec-42.md`.
 
 ## Dependencies and strategy
 
-T001 → T002 → T003 → T004 → T005 to T008. No two tasks run in parallel. T001 to T003 alone are a releasable slice.
+T001 → T002 → T003 → T004 → T005 to T007 → T009 → T008. No two tasks run in parallel. T001 to T003 alone are a releasable slice.

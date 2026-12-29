@@ -1,11 +1,13 @@
 Feature: GET /api/languages/{code}/worklist (Git Issue #41, F5)
   The wiring: the real library, app list and checks, and the audio routes that take an item off the list. The rules are
   in `recording-worklist.service.feature`. In the mock data, English has the letters a to z without recordings, and Feed
-  The Monster's built-in list wants every letter recorded. Reviewers are refused by
+  The Monster's built-in list wants every letter recorded; the game's own title there is an override, which `db:seed`
+  does not load, so the scenario that reads it stores it first. Reviewers are refused by
   `src/shared/http/__tests__/reviewer-access.api.feature`.
 
   Scenario: A contributor reads what English still needs, with the game that needs it
     Given I am signed in as a contributor
+    And the language app overrides of the mock data are stored
     And the language "en" can be published with the app "ftm"
     When I GET "/api/languages/EN/worklist?type=grapheme&neededBy=ftm::en&limit=1"
     Then the response status should be 200
