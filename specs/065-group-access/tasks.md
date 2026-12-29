@@ -95,6 +95,9 @@ Nothing to set up: no new dependency, setting or tool.
   to reopen the group, take the manifest away and close it again; `spec.md`, `docs/openapi.yaml`, DEVSPEC 39. Scenario:
   `game-manifests.service.feature`.
 
+- [X] T018 `spec.md`, slice 2: a listing left behind by the release before this one (its manifest deleted) is left out and
+  logged by the Publish (FR-020).
+
 ## Dependencies
 
 T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 to T012. Story 2 and story 3 each need only story 1.

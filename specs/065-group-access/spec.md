@@ -232,6 +232,9 @@ with a Publish before the group existed: the same apart from revision and time.
 
 - **FR-020**: Publish MUST write a file for every group and one for every manifest an open group lists that ships. A
   manifest ships when it is in QA or Production, has a game that would ship, and its language is in this Publish.
+  A listing whose manifest no longer exists MUST be left out and logged, never fail the Publish: the release before
+  this one does not know groups, so while it still runs beside the new one, or after a roll back to it, it can delete a
+  manifest a group lists.
 - **FR-021**: The files for everybody MUST NOT change because groups exist, and MUST NOT name a group.
 - **FR-022**: A manifest written for a group MUST move from QA to Production by the same rule as a language manifest
   (only at the version published).
