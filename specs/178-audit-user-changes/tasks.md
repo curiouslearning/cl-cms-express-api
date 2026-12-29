@@ -20,7 +20,7 @@ then implements. One commit per task (constitution VIII), fast mode. In order; n
 **Independent test**: over HTTP, add a reviewer, change their languages, their role and their note, remove them and add
 them back; read the log.
 
-- [ ] T003 [US1] [US2] The users service says what access a create, a re-add and an update changed
+- [X] T003 [US1] [US2] The users service says what access a create, a re-add and an update changed
   (`src/features/users/users.service.ts`), and `users.routes.ts` hands it to the audit log. Scenarios:
   `users.service.feature` (each rule of FR-001 to FR-004), `audit-log.api.feature` (the connection, FR-005).
 

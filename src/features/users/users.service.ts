@@ -1,12 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { isReviewer, type CurrentUser, type Role } from '@/shared/auth/auth';
 import { BadRequestError, ConflictError, NotFoundError } from '@/shared/http/errors';
-import { isActive, NO_ADMIN, NO_LANGUAGE, sameLanguages, type Reactivation, type UserPatch, type UserRecord, type UsersRepository } from './users.repository';
+import type { AccessChange, UserAccess } from '@/shared/http/stored';
+import { isActive, NO_ADMIN, NO_LANGUAGE, sameLanguages, type Reactivation, type UserPatch, type UserRecord, type UsersRepository, type UserUpdate } from './users.repository';
 import type { User } from './users.types';
 import type { CreateUserInput, UpdateUserInput, UserListStatus } from './users.validation';
 
 /** The admin making the change. */
 export type Actor = Pick<CurrentUser, 'id' | 'email'>;
+
+/** A user as an add or a change left them, and the access it gave or took (Git Issue #178); null when it did neither. */
+export interface SavedUser {
+  user: User;
+  access: AccessChange | null;
+}
 
 /**
  * The allowlist (spec 037-user-ids): only active users are found by email; the list shows active users unless asked
@@ -17,8 +24,8 @@ export interface UsersService {
   /** By email; `active` (the default), `deactivated` or `all`. */
   list: (status?: UserListStatus) => Promise<User[]>;
   get: (email: string) => Promise<User>;
-  create: (input: CreateUserInput, by: Actor) => Promise<User>;
-  update: (email: string, input: UpdateUserInput, by: Actor) => Promise<User>;
+  create: (input: CreateUserInput, by: Actor) => Promise<SavedUser>;
+  update: (email: string, input: UpdateUserInput, by: Actor) => Promise<SavedUser>;
   remove: (email: string, by: Actor) => Promise<void>;
 }
 
@@ -68,6 +75,15 @@ const toUser = (row: UserRecord): User => ({
   status: isActive(row) ? 'active' : 'deactivated',
   deactivatedAt: row.deactivatedAt?.toISOString() ?? null,
 });
+
+const accessOf = ({ role, reviewLanguages }: UserRecord): UserAccess => ({ role, reviewLanguages: reviewLanguages ?? [] });
+
+/** What a change did to a person's access; their languages in another order are the same access. */
+const accessChanged = ({ before, after }: UserUpdate): AccessChange | null => {
+  const had = accessOf(before);
+  const has = accessOf(after);
+  return had.role === has.role && sameLanguages(had.reviewLanguages, has.reviewLanguages) ? null : { before: had, after: has };
+};
 
 const listed: Record<UserListStatus, (row: UserRecord) => boolean> = {
   active: isActive,
@@ -174,7 +190,8 @@ export function createUsersService({
       const added = await repository.insert({ ...entry, id: generateId(), email: input.email, deactivatedAt: null, deactivatedBy: null }, by.id);
       const row = assertLanguagesStayed(assertAdminsStayed(added)) ?? (await reactivate(input.email, entry, by));
       if (!row) throw new ConflictError(`${input.email} is already allowlisted`);
-      return toUser(row);
+      // Someone new, or removed until now: they had no access.
+      return { user: toUser(row), access: { before: null, after: accessOf(row) } };
     },
 
     update: async (email, input, by) => {
@@ -221,7 +238,7 @@ export function createUsersService({
           onCleanupFailed(email, error);
         });
       }
-      return toUser(written.after);
+      return { user: toUser(written.after), access: accessChanged(written) };
     },
 
     remove: async (email, by) => {

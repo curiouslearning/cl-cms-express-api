@@ -114,6 +114,26 @@ Feature: Reading the audit log through the API (Git Issue #63)
     And the response field "items.2.change.path" should equal "/api/users"
     And the response body should not contain "new.person"
 
+  Scenario: A change of a person's role or review languages says what they had and have, never their note (#178)
+    Given I am signed in as an admin
+    When I send POST "/api/users" with the body { "email": "new.person@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr"], "note": "a private note" }
+    Then the response status should be 201
+    When I send PATCH "/api/users/new.person@example.org" with the body { "role": "user", "note": "another private note" }
+    Then the response status should be 200
+    When I send PATCH "/api/users/new.person@example.org" with the body { "note": "one more private note" }
+    Then the response status should be 200
+    When I send DELETE "/api/users/new.person@example.org" with the body {}
+    Then the response status should be 204
+    When I GET "/api/audit-log?recordType=user"
+    Then the response field "total" should equal 4
+    And the response field "items.0.change.access" should equal null
+    And the response field "items.1.change.access" should equal null
+    And the response field "items.2.change.access" should equal { "before": { "role": "asset-reviewer", "reviewLanguages": ["fr"] }, "after": { "role": "user", "reviewLanguages": [] } }
+    And the response field "items.2.actor.email" should equal "admin@curiouslearning.org"
+    And the response field "items.3.change.access" should equal { "before": null, "after": { "role": "asset-reviewer", "reviewLanguages": ["fr"] } }
+    And the response body should not contain "private note"
+    And the response body should not contain "new.person"
+
   Scenario Outline: Only admins read the log (<role>)
     Given I am signed in as <role>
     When I GET "/api/audit-log"
