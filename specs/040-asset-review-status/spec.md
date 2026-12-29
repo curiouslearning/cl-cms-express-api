@@ -9,8 +9,9 @@
 **Input**: GitHub issue #40 in curiouslearning/cl-cms-express-api, "F20 · Asset-level review status" (CMS Product Features,
 Staged plan, Stage 1): each language asset shows its review state, who reviewed it and when, per audio version too.
 
-**Issue**: #40. The folder takes the next free number, 173: `specs/040-engine-schema` already uses 040 (constitution,
-"Folder numbers"). The web part is `specs/040-asset-review-status` in cl-cms-react-app.
+**Issue**: #40. The folder takes the issue's number, as the coordinator of the work asked, although
+`specs/040-engine-schema` uses 040 too (Spec Kit had given the next free number, 173, which is another issue's). The web
+part is `specs/040-asset-review-status` in cl-cms-react-app.
 
 **Requirements touched**: new **R-61** (review state of an asset and of a recording version). Read, not changed: R-05 and
 R-58 (what a token may do), R-59 (reviewers, switched off), R-60 (recording versions), R-13 (library list), R-48 (UI text
