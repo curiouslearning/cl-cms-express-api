@@ -532,8 +532,104 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
       | langCode | message                                                                                |
       | en       | The language "en" is no longer in the CMS, but the rollback put it back for app users. |
 
-  # Rollback hardening (spec 036 T010): only v2 files of their own path are written back, from a set with one index.
+  # Git Issue #182: the live revision can be rolled back to once a later attempt exists, since that attempt may have
+  # left other files live. With nothing attempted after it, it is still refused.
+  Scenario: After a publish that was not recorded, a rollback to the live revision puts its files back (Git Issue #182)
+    Given no revision exists
+    And revision 1 published the languages "en, es"
+    And the CMS has the languages:
+      | code | status | apps | title |
+      | en   | active | ftm  | Newer |
+      | es   | active | ftm  | Newer |
+    And recording the outcome fails with a database error
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 503 "PUBLISH_NOT_RECORDED"
+    And the bucket file "static/v2/index.json" should have revision 2
+    When "editor@curiouslearning.org" rolls back to revision 1 again, the database working again
+    Then the rollback should answer revision 3, a rollback of 1, without warnings
+    And the bucket file "static/v2/languages/en.json" should be revision 1's stored file with revision 3
+    And the bucket file "static/v2/languages/es.json" should be revision 1's stored file with revision 3
+    And the bucket file "static/v2/index.json" should be revision 1's stored file with revision 3
 
+  Scenario: After a rollback that was not recorded, a rollback to the live revision puts its files back (Git Issue #182)
+    Given no revision exists
+    And revision 1 published the languages "en"
+    And revision 2 published the languages "en, es"
+    And the CMS has the languages:
+      | code | status | apps |
+      | en   | active | ftm  |
+      | es   | active | ftm  |
+    And recording the outcome fails with a database error
+    When "editor@curiouslearning.org" rolls back to revision 1
+    Then the publish should be refused with 503 "PUBLISH_NOT_RECORDED"
+    When "editor@curiouslearning.org" rolls back to revision 2 again, the database working again
+    Then the rollback should answer revision 4, a rollback of 2, without warnings
+    And the bucket file "static/v2/languages/en.json" should be revision 2's stored file with revision 4
+    And the bucket file "static/v2/index.json" should be revision 2's stored file with revision 4
+
+  Scenario: After a publish that stopped part-way, a rollback to the live revision puts its files back (Git Issue #182)
+    Given no revision exists
+    And revision 1 published the languages "en, es"
+    And the CMS has the languages:
+      | code | status | apps | title |
+      | en   | active | ftm  | Newer |
+      | es   | active | ftm  | Newer |
+    And the content bucket fails its 2nd write
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 503 "PUBLISH_WRITE_FAILED"
+    And the bucket file "static/v2/languages/en.json" should have revision 2
+    When "editor@curiouslearning.org" rolls back to revision 1 again, the database working again
+    Then the rollback should answer revision 3, a rollback of 1, without warnings
+    And the bucket file "static/v2/languages/en.json" should be revision 1's stored file with revision 3
+    And the bucket file "static/v2/languages/es.json" should be revision 1's stored file with revision 3
+    And the bucket file "static/v2/index.json" should be revision 1's stored file with revision 3
+
+  Scenario: A rollback to the live revision takes over from an attempt past the 10-minute limit (Git Issue #182)
+    Given no revision exists
+    And revision 1 published the languages "es"
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | active | ftm  |
+    And a publish by "admin@curiouslearning.org" has been running since 09:15
+    When "editor@curiouslearning.org" rolls back to revision 1
+    Then the rollback should answer revision 3, a rollback of 1, without warnings
+    And revision 2 should have the error "PUBLISH_TIMED_OUT"
+    And the one audit entry should be a "rollback" that succeeded with revision 3
+
+  Scenario: A later attempt that wrote nothing also allows a rollback to the live revision (Git Issue #182)
+    Given no revision exists
+    And revision 1 published the languages "es"
+    And the CMS has the languages:
+      | code | status | apps |
+      | es   | draft  | ftm  |
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 422 "NOTHING_TO_PUBLISH"
+    And nothing should have been written
+    When "editor@curiouslearning.org" rolls back to revision 1 again, the database working again
+    Then the rollback should answer revision 3, a rollback of 1, with the warnings:
+      | langCode | message                                                                            |
+      | es       | The language "es" is draft in the CMS, but the rollback put it back for app users. |
+
+  Scenario: A rollback to the live revision with nothing attempted after it is refused (Git Issue #182)
+    Given no revision exists
+    And revision 1 published the languages "es"
+    And revision 2 published the languages "es"
+    When "editor@curiouslearning.org" rolls back to revision 2
+    Then the publish should be refused with 409 "ROLLBACK_TARGET_LIVE"
+    And the error message should be "Revision 2 is already live, so there is nothing to roll back to."
+    And nothing should have been written
+    And there should be no revision 3
+
+  Scenario: A rollback to the live revision while an attempt runs is refused as running (Git Issue #182)
+    Given no revision exists
+    And revision 1 published the languages "es"
+    And a publish by "admin@curiouslearning.org" has been running since 09:25
+    When "editor@curiouslearning.org" rolls back to revision 1
+    Then the publish should be refused with 409 "PUBLISH_RUNNING"
+    And nothing should have been written
+    And there should be no revision 3
+
+  # Rollback hardening (spec 036 T010): only v2 files of their own path are written back, from a set with one index.
   Scenario Outline: A stored file set that is not a v2 publish is refused and recorded, and nothing is written (spec 036 T010)
     Given no revision exists
     And revision 1 published the languages "en, es"

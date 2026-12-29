@@ -19,7 +19,7 @@ No setup or foundational phase: no dependency, table or shared code is added.
 
 **Independent test**: `npx jest src/features/revisions`.
 
-- [ ] T001 [US1, US2] The rule. Scenarios first in `src/features/revisions/__tests__/revisions.service.feature`: rolling back
+- [X] T001 [US1, US2] The rule. Scenarios first in `src/features/revisions/__tests__/revisions.service.feature`: rolling back
   to the live revision is accepted after a publish that was not recorded, a rollback that was not recorded, a publish
   that stopped part-way, an attempt past the 10-minute limit and a publish refused before writing (US1, 1 to 5); it is
   refused with nothing attempted after it, and while an attempt runs (US2, 1 and 2); a step for a rollback without

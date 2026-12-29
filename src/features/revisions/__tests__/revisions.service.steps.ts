@@ -466,6 +466,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     },
   );
 
+  then(/^the rollback should answer revision (\d+), a rollback of (\d+), without warnings$/, (number: string, target: string) => {
+    expect(refusal).toBeUndefined();
+    expect(answer).toMatchObject({ number: Number(number), state: 'published', rollbackOf: Number(target), warnings: [] });
+  });
+
   then(/^the bucket file "(.*)" should be revision (\d+)'s stored file with revision (\d+)$/, async (key: string, from: string, number: string) => {
     const stored = seed.find((row) => row.number === Number(from))?.files?.find((file) => file.path === key)?.json as Record<string, unknown>;
     const expected = { ...stored, revision: Number(number), ...(key === indexPath() ? { publishedAt: NOW.toISOString() } : {}) };
