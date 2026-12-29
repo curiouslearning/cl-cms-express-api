@@ -233,17 +233,22 @@ export function createLibraryReadService({ registry, sources, references, latest
 
   const markerOf = (item: SourceItem): string | null => (item.asset.type === 'ui_text' ? null : contentMarkerOf(item));
 
+  const sourceItem = async (id: string): Promise<SourceItem | undefined> => {
+    for (const source of sources) {
+      const item = await source.find(id);
+      if (item) return item;
+    }
+    return undefined;
+  };
+  const lostAsset = (id: string): never => {
+    throw new Error(`Library asset ${id} has a live registry row but no asset; reset and re-seed the database`);
+  };
+
   /** A live asset's registry row and source item (404 for an unknown or retired id). */
   const liveItem = async (id: string): Promise<{ row: LibraryAssetRecord; item: SourceItem }> => {
     const row = await registry.findAsset(id);
     if (!row || row.retiredAt !== null) throw new NotFoundError(`Library asset "${id}" not found`);
-    let item: SourceItem | undefined;
-    for (const source of sources) {
-      item = await source.find(id);
-      if (item) break;
-    }
-    if (!item) throw new Error(`Library asset ${id} has a live registry row but no asset; reset and re-seed the database`);
-    return { row, item };
+    return { row, item: (await sourceItem(id)) ?? lostAsset(id) };
   };
 
   return {
@@ -306,8 +311,12 @@ export function createLibraryReadService({ registry, sources, references, latest
     },
 
     contentMarker: async (id) => {
-      const row = await registry.findAsset(id);
-      return !row || row.retiredAt !== null ? null : markerOf((await liveItem(id)).item);
+      const isLive = async (): Promise<boolean> => (await registry.findAsset(id))?.retiredAt === null;
+      if (!(await isLive())) return null;
+      const item = await sourceItem(id);
+      if (item) return markerOf(item);
+      // Deleted between the two reads, unless the row is still live.
+      return (await isLive()) ? lostAsset(id) : null;
     },
 
     usages: async (id) => references.usages((await liveItem(id)).item.asset.targets),

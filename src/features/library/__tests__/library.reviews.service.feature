@@ -108,6 +108,11 @@ Feature: The review state of an asset and of a recording (Git Issue #40, R-61)
     Then it should be refused with 404
     And the history of "w1" should be "aiChecked"
 
+  Scenario: An asset deleted while its content is checked is not found, whatever marker was sent
+    Given "w1" is deleted when its content is next read
+    When a person sets "w1" to "aiChecked", having read "before"
+    Then it should be refused with 404
+
   Scenario: What the library does not have, a language deleted meanwhile and a UI text are refused
     When a person sets "w9" to "aiChecked"
     Then it should be refused with 404

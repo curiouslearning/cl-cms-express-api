@@ -21,6 +21,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let reviewReads = 0;
   let reviewsOf: string[] = [];
   let registry: ReturnType<typeof createMockRegistry>;
+  let lost: string | undefined;
+  let deletedMeanwhile: string | undefined;
   const idOf = new Map<string, string>();
 
   const list = async (type: string, extra: Partial<Parameters<LibraryReadService['list']>[0]> = {}): Promise<LibraryPage> =>
@@ -30,6 +32,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     registry = createMockRegistry();
     reviewReads = 0;
     reviewsOf = [];
+    lost = undefined;
+    deletedMeanwhile = undefined;
     const items: SourceItem[] = [];
     const unit = { undo: [] };
     for (const row of rows) {
@@ -65,7 +69,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         reads += 1;
         return Promise.resolve(items.filter((item) => item.asset.languageCode === code));
       },
-      find: (id) => Promise.resolve(items.find((item) => item.asset.id === id)),
+      find: async (id) => {
+        if (id === deletedMeanwhile) await registry.writer.retire({ undo: [] }, id, new Date());
+        return id === lost || id === deletedMeanwhile ? undefined : items.find((item) => item.asset.id === id);
+      },
     };
     const repository = registry.repository;
     service = createLibraryReadService({
@@ -98,6 +105,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   given(/^the registry row of "(.*)" is retired$/, async (id: string) => {
     await registry.writer.retire({ undo: [] }, id, new Date());
+  });
+
+  given(/^"(.*)" is deleted while the sources are asked for it$/, (id: string) => {
+    deletedMeanwhile = id;
+  });
+  given(/^the sources do not have "(.*)"$/, (id: string) => {
+    lost = id;
+  });
+  then(/^"(.*)" should have no content marker$/, async (id: string) => {
+    expect(await service.contentMarker(id)).toBeNull();
+  });
+  when(/^I try to read the content marker of "(.*)"$/, async (id: string) => {
+    thrown = await captureError(() => service.contentMarker(id));
   });
 
   when(/^I list the "(.*)" assets$/, async (type: string) => {

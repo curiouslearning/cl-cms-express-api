@@ -65,6 +65,13 @@ Feature: Library read service (spec 019)
     When I read the detail of "w1"
     Then the reviews read should be those of "w1" only
 
+  Scenario: An asset deleted while its marker is read has none; one the sources lost fails loudly (Git Issue #40)
+    Given "w1" is deleted while the sources are asked for it
+    Then "w1" should have no content marker
+    Given the sources do not have "w2"
+    When I try to read the content marker of "w2"
+    Then the read should fail mentioning "has a live registry row but no asset"
+
   Scenario: A language opened once answers its sizes and word segments too (CLT-130)
     When I open the "en" library
     Then its sizes should cover "en.word.apple, en.word.apple-2, en.word.banana, en.sentence.i-eat"

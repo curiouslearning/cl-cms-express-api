@@ -15,15 +15,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let service: ReviewsService;
   let languageGone: boolean;
   let editAfterRead: string | undefined;
+  let goneWhenRead: string | undefined;
   let refused: AppError | undefined;
 
   const asset = (id: string, assetType: string): LibraryAssetRecord => ({
     id, languageCode: 'en', assetType, key: `en.${assetType}.${id}`, text: id, contentFingerprint: 'before', audioFingerprint: null, createdAt: NOW, updatedAt: NOW, retiredAt: null,
   });
-  const write = async (who: string, target: ReviewTarget, state?: string, comment?: string): Promise<void> => {
+  const write = async (who: string, target: ReviewTarget, state?: string, comment?: string, contentMarker?: string): Promise<void> => {
     refused = undefined;
     try {
-      await service.add(target, { state: state as ReviewState | undefined, comment }, { email: 'ed@example.org', credential: who === 'token' ? 'bearer' : 'session' });
+      await service.add(target, { state: state as ReviewState | undefined, comment, contentMarker }, { email: 'ed@example.org', credential: who === 'token' ? 'bearer' : 'session' });
     } catch (error: unknown) {
       refused = error as AppError;
     }
@@ -42,11 +43,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     assets = new Map([[word, asset(word, 'word')], ['u1', asset('u1', 'ui_text')]]);
     languageGone = false;
     editAfterRead = undefined;
+    goneWhenRead = undefined;
     repository = createMockReviewsRepository({ languageExists: () => Promise.resolve(!languageGone) });
     service = createReviewsService({
       repository,
       findAsset: (id) => Promise.resolve(assets.get(id)),
       contentMarker: (id) => {
+        if (goneWhenRead === id) return Promise.resolve(null);
         const marker = markerOf(id);
         if (editAfterRead === id) edit(id);
         return Promise.resolve(marker);
@@ -57,6 +60,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when(/^a (person|token) sets (?:the UI text )?"([^"]*)" to "([^"]*)"$/, (who: string, assetId: string, state: string) => write(who, { assetId }, state));
+  when(/^a (person|token) sets "([^"]*)" to "([^"]*)", having read "([^"]*)"$/, (who: string, assetId: string, state: string, marker: string) => write(who, { assetId }, state, undefined, marker));
   when(/^a (person|token) sets "([^"]*)" to "([^"]*)" with the comment "([^"]*)"$/, (who: string, assetId: string, state: string, comment: string) => write(who, { assetId }, state, comment));
   when(/^a (person|token) sets the recording "([^"]*)" to "([^"]*)"$/, (who: string, audioVersionId: string, state: string) => write(who, { audioVersionId }, state));
   when(/^a (person|token) sets the recording "([^"]*)" to "([^"]*)" with the comment "([^"]*)"$/, (who: string, audioVersionId: string, state: string, comment: string) =>
@@ -65,6 +69,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   when(/^a (person|token) comments "([^"]*)" on "([^"]*)"$/, (who: string, comment: string, assetId: string) => write(who, { assetId }, undefined, comment));
   when(/^a person sends neither for "([^"]*)"$/, (assetId: string) => write('person', { assetId }));
   when(/^the content of "([^"]*)" changes$/, edit);
+  given(/^"([^"]*)" is deleted when its content is next read$/, (id: string) => {
+    goneWhenRead = id;
+  });
   given(/^the content of "([^"]*)" changes right after it is next read$/, (id: string) => {
     editAfterRead = id;
   });

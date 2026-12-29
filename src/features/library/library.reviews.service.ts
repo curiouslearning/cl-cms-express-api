@@ -118,6 +118,7 @@ export function createReviewsService({ repository, findAsset, contentMarker, fin
       }
       // Read before the write: an edit that lands in between leaves this marker on the entry, so the state shows as outdated.
       const marker = await contentMarker(assetId);
+      if (marker === null) throw new NotFoundError(`Library asset "${assetId}" not found`);
       if (read !== undefined && read !== marker) {
         throw new CodedConflictError('REVIEW_CONTENT_CHANGED', 'The content of this asset changed since it was read. Read it again before reviewing it');
       }
