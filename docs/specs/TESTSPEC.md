@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.58 (Git Issue #40) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.38 · DEVSPEC v0.54 · UISPEC v0.1
+**Status:** v0.59 (Git Issue #182) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.39 · DEVSPEC v0.55 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
@@ -43,7 +43,7 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 320 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3756, of which 512 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 3765, of which 512 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 352 `*.steps.ts`: 303 run in `npm test`, 171 run in `npm run test:db` (some run in both) |
 | MCP tools | 71 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
@@ -585,7 +585,7 @@ All pure module checks.
 | `v2-publish.errors.service.feature` | 9 (3 outlines) | test | R-31 |
 | `v2-publish.generate.service.feature` | 31 (5 outlines) | test | R-28, R-31, R-32 |
 
-## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 166 scenarios [auto]
+## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 175 scenarios [auto]
 
 The v2 (current) publish model.
 
@@ -599,8 +599,8 @@ The v2 (current) publish model.
 | `revisions.preview.api.feature` | 13 | test, db | R-33 |
 | `revisions.references.service.feature` | 5 | test | R-19 |
 | `revisions.repository.feature` | 18 | test, db | R-32, R-34, R-42 |
-| `revisions.rollback.api.feature` | 12 (1 outline) | test, db | R-34 |
-| `revisions.service.feature` | 43 (2 outlines) | test | R-28, R-32, R-34 |
+| `revisions.rollback.api.feature` | 13 (1 outline) | test, db | R-34 |
+| `revisions.service.feature` | 51 (2 outlines) | test | R-28, R-32, R-34 |
 | `revisions.snapshot.service.feature` | 4 | test | R-32 |
 | `revisions.start.service.feature` | 5 | test | R-32 |
 | `revisions.tools.service.feature` | 7 | test | R-32, R-33, R-38 |
@@ -612,6 +612,14 @@ A publish or rollback whose files are written but whose revision cannot be recor
 rollback scenario asserts the message "The files of revision 1 were put back, but the rollback could not be
 recorded. Roll back to revision 1 again to record it.", that it does not mention "Publish again", and that rolling
 back to revision 1 again records revision 4; the publish scenario asserts "Publish again to record it."
+
+A rollback to the live revision (Git Issue #182): `revisions.service.feature` accepts it after a publish that was not
+recorded, a rollback that was not recorded and a publish that stopped part-way (each time the live revision's stored
+files are back under the new number), after an attempt past the 10-minute limit and after one that wrote nothing; a
+language file only the failed publish wrote stays in the bucket and the restored index does not list it; it
+refuses it as `ROLLBACK_TARGET_LIVE` with nothing attempted after it and as `PUBLISH_RUNNING` while an attempt runs.
+`revisions.rollback.api.feature` accepts it over HTTP, on the mocks and on Postgres, after a publish that stopped
+part-way, and keeps the scenario of the refused live target.
 
 ## 25. Manifests, old model (R-36) · 36 scenarios [auto]
 
@@ -1047,6 +1055,8 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 | Content copy on Postgres (R-50) | `copy.db.feature` (with the end-to-end scenario of Git Issue #105) was written without a local Postgres; it runs in CI's `test-db` job only. The stores there are memory stores described as GCS buckets, so the wiring to real GCS buckets is covered only by the trial copy (§40) |
 
 ## 42. Current pass count [auto]
+
+**Rolling back to the live revision after a later attempt (Git Issue #182, branch `182-rollback-after-failed-publish`), 2026-12-30.** On `f554791e`, after the review's fixes (T007, T008) and the merge of `develop` (Git Issue #178), in the gate container (`node:22-bookworm-slim`, `git` installed, `node_modules` in a volume) with a throwaway `postgres:16`: fast mode at each commit, then the full gates: typecheck and lint pass; `test:coverage` (2 workers) 298 of 298 suites, 5609 of 5609 tests (95.71%, 88.34%, 94.22%, 97.34%); `test:db` (in band) 168 of 168 suites, 3058 of 3058 tests (96.93%, 88.2%, 97.19%, 98.53%). All pass. Before the review, on `074c8c00`, the first complete `test:db` run failed 3 scenarios this branch does not touch (2 in `developer-spec.api.feature`, 1 in `game-manifests.api.feature`) on a busy machine; their messages were not kept, so the cause is not known. They passed in both complete runs since. The commit after `f554791e` changes documents only.
 
 **The full test of Git Issue #40's branch `40-asset-review-status`, 2026-12-30.** Run at `ba8aa422`, after the second review's findings and the merge of `develop` with Git Issue #178, whose migration makes this one `0047_asset-reviews`, in the gate container (`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`: `npm ci`, then typecheck, lint, `test:coverage` (2 workers; 303 suites, 5668 tests; statements 95.76%, branches 88.49%, functions 94.26%, lines 97.35%) and `test:db` (171 suites, 3101 tests). All pass. The commit after it changes only documents.
 
@@ -1676,3 +1686,5 @@ left out; a stored file that cannot be read is an error), and the wiring over th
 - 2026-12-29 — George Dzavashvili — Audio as a managed asset (Git Issue #39, `specs/162-audio-managed-asset`): section 13 adds `library.audio-versions.api.feature`, `library.audio-versions.repository.feature` and `library.audio-versions.service.feature` with a paragraph on what each proves, and its audio suites and `phonics.api.feature` (section 12) expect a replaced, removed or deleted recording to stay in the store; section 34's `rollback.db.feature` proves the backfill and the guarded down of `0045_audio-versions`, and `copy-plan.service.feature` the two moved tables, `copy-export.service.feature` and `copy-verify.service.feature` the rows of a deleted language and an earlier recording's missing file; section 11's languages features and `language-references.repository.feature` refuse to delete a language with recordings; section 39 adds R-60; the audio version and media draft suites cover a commit in doubt and whose bytes a shared file holds, `language-references.repository.feature` a real upload racing with the delete of its language, and the counts of the suites this branch changed are taken again.
 - 2026-12-29 — George Dzavashvili — Audit log of role and language changes (Git Issue #178): sections 8 and 47 describe the scenarios of a change of access (users repository and service, audit log repository, service and API), section 34 the guard of `0046_audit-user-access`, section 31 what the contract's checks newly find and leave alone, section 47 the check that a kind of entry belongs to one kind of record, and the coverage row of R-54 names them.
 - 2026-12-30 — George Dzavashvili — Review status of assets and recordings (Git Issue #40, `specs/174-asset-review-status`): section 13 adds `library.reviews.api.feature`, `library.reviews.mcp.feature`, `library.reviews.repository.feature` and `library.reviews.service.feature` with a paragraph on what each proves; `library.service.feature` and `language-assets.api.feature` prove that checks and the asset set read no reviews; section 12 adds `phonics.library-source.service.feature` (one asset read without its language); section 34 names the down of `0047_asset-reviews` and the language delete, and the traceability table has R-61.
+- 2026-12-30 — George Dzavashvili — Rolling back to the live revision after a later attempt (Git Issue #182): section 24 says what the 9 new scenarios check (8 in `revisions.service.feature`, 1 in `revisions.rollback.api.feature`); none removed.
+- 2026-12-30 — George Dzavashvili — Section 42 has the gates' results for rolling back to the live revision after a later attempt (Git Issue #182).

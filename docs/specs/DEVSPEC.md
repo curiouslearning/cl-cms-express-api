@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.54 (Git Issue #40) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.38 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.58
+**Status:** v0.55 (Git Issue #182) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.39 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.59
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -1806,7 +1806,7 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
 | Method | Path | Roles | Session-only | Success | Errors |
 |---|---|---|---|---|---|
 | POST | `/` (body absent or `{}`) | editor | yes | 201, `Location: /api/revisions/<n>`, `Revision` | 415; 409 `PUBLISH_RUNNING`; 422 `V2_INVALID_FILE`, `NOTHING_TO_PUBLISH`, `MISSING_FILES`; 503 `STORAGE_UNAVAILABLE`, `PUBLISH_INTERRUPTED`, `PUBLISH_WRITE_FAILED`, `PUBLISH_NOT_RECORDED`; 409 `PUBLISH_TAKEN_OVER`; 400 body not empty; 500 |
-| POST | `/:number/rollback` | editor | yes | 201, `Location` of the new revision | 400 bad number or body not empty; 404; 409 `ROLLBACK_TARGET_NOT_PUBLISHED` `{number, state}`; 409 `ROLLBACK_TARGET_LIVE`; then the publish errors except `NOTHING_TO_PUBLISH` |
+| POST | `/:number/rollback` | editor | yes | 201, `Location` of the new revision | 400 bad number or body not empty; 404; 409 `ROLLBACK_TARGET_NOT_PUBLISHED` `{number, state}`; 409 `ROLLBACK_TARGET_LIVE` `{number}` (live, with nothing attempted after it, 25.4); then the publish errors except `NOTHING_TO_PUBLISH` |
 | GET | `/?limit=1-200&offset=` | any | no | 200 `{ items, total, limit, offset }`, newest first | 400 |
 | GET | `/live` | any | no | 200 `{ live: Revision \| null, running: {number, startedBy, startedAt, releasesAt} \| null }` | none |
 | GET | `/preview` | any | no | 200 `RevisionPreview` (writes nothing) | 422 `V2_INVALID_FILE` |
@@ -1846,8 +1846,8 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
    fails (every file is written and live), the revision is recorded `failed` once with `PUBLISH_NOT_RECORDED`, its
    files and summary, and the answer is 503 `PUBLISH_NOT_RECORDED` `{revision, written, indexWritten: true,
    liveChanged: true}`. Its message says to publish again; for a rollback to revision N it says to roll back to N
-   again instead (N is not live in the database, so that rollback is accepted; publishing would put the CMS content
-   back over the rolled-back files). If that record fails too, the answer is the same and the row times out by step
+   again instead (that rollback is accepted, 25.4; publishing would put the CMS content back over the rolled-back
+   files). If that record fails too, the answer is the same and the row times out by step
    1's rule; if the row turns out `published` after all, the answer is 201 with it; if a take-over failed it meanwhile,
    409 `PUBLISH_TAKEN_OVER` with `indexWritten: true` (Git Issue #71).
 8. **Audit** (Git Issue #63, section 40): once the outcome is known (after step 7, or when the attempt is refused or
@@ -1886,7 +1886,15 @@ problems }`.
 
 ### 25.4 Rollback (R-34)
 
-- The target must exist, be `published` with files, and not be live. A rollback of a rollback is allowed.
+- The target must exist and be `published` with files. A rollback of a rollback is allowed.
+- The live revision is refused (409 `ROLLBACK_TARGET_LIVE`) only when no revision has a higher number: the service reads
+  the newest one with `findPage({ limit: 1, offset: 0 })`. When a later attempt exists, in any state, the rollback is
+  accepted and writes the live revision's stored files again as a new revision: files are written before the record, so
+  that attempt may have left other files live (Git Issue #182; decided by george, 29 Dec 2026). An attempt that wrote
+  nothing allows it too. While the later attempt is `running` the lock still answers 409 `PUBLISH_RUNNING`; past the
+  10-minute limit the rollback takes over from it (25.2 step 1).
+- A rollback writes the target's files and removes none. A language file only the failed attempt wrote stays in the
+  bucket; the restored index does not list it.
 - The stored set must be exactly one `index.json` plus `static/v2/languages/<code>.json` files whose `langCode`
   matches the path. Files are restamped (`revision` = new number; `publishedAt` on the index = start time),
   re-validated, existence-checked and written like a publish (language files, then index). The new row has
@@ -3076,3 +3084,4 @@ Folder `src/features/review` (Git Issue #61, `specs/061-reviewer-roles`). Mount 
 - 2026-12-29 — George Dzavashvili — Audio as a managed asset (Git Issue #39, `specs/162-audio-managed-asset`): 14.2 describes the numbered recordings of letter sounds, words, syllables and sentences, which nothing overwrites or deletes, and how a snapshot leads to them; 14.1 adds the three audio version routes, 13.1 and 14.1 the `note` of an upload, 13.2 and the media drafts keep a replaced recording's file, 8.2 and 8.3 list the two new tables and the files' keys, 28.5 the `note` of `library_set_audio`, 12 the refused delete of a language with recordings, 33 the migration `0045_audio-versions` with its backfill, and 33.1 the two moved tables, the rows of a deleted language left behind and the warning for an earlier recording's missing file; 14.2 also says that an upload's or a draft's file stays when its commit is in doubt, and that a version's file route decides by the bytes it reads, with the limit for a recording without a size.
 - 2026-12-29 — George Dzavashvili — Audit log of role and language changes (Git Issue #178, `specs/178-audit-user-changes`): 40.3 adds `access`, the role and review languages before and after a change of a user, and how it reaches the entry, and a language's delete whose entry names the reviewers it was taken from; 40.1 and 8 name the field and the column `audit_entries.access`, 33 the migration `0046_audit-user-access`; 6.2 says what the contract test takes for a half-open range and a missing value.
 - 2026-12-30 — George Dzavashvili — Review status of assets and recordings (Git Issue #40, roadmap F20, `specs/174-asset-review-status`): 14.2 describes the four states, their history, what a token may set and `changedSince`, of an asset and of a recording; what counts as changed since a review (content only, decided by george on 2026-12-29), the reviews' own content marker and the 409 `REVIEW_CONTENT_CHANGED`; 14.1 adds the three review routes, the paged history and the `review` filter, 6.3.1 what a token can write, 8.2 the table `library_reviews`, 28.5 the tools `library_list_reviews` and `library_add_review` (71 tools), 33 the migration `0047_asset-reviews` and 33.1 its place in the content copy.
+- 2026-12-30 — George Dzavashvili — Rolling back to the live revision after a later attempt (Git Issue #182): 25.4 refuses the live revision as `ROLLBACK_TARGET_LIVE` only when no revision has a higher number, and otherwise writes its files again as a new revision; 25.1 and 25.2 step 7 follow; 25.4 also says that a rollback removes no file, so a language only the failed attempt wrote stays in the bucket, unlisted.

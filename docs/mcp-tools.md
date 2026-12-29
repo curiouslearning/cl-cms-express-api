@@ -1148,8 +1148,8 @@ Input `{ language?, maxItems? }` (a language code, trimmed and lower-cased; `max
 - `live`: the live revision, that is the last successful Publish or rollback (`number`, `startedAt`, `finishedAt`,
   `publishedBy`, `rollbackOf`, `summary`, `warnings`), or null before the first Publish. A later failed attempt may have
   left newer language files in the bucket (they are written before the index), so a fresh install can see newer
-  content than `live` says. `running`: a Publish or rollback running now (`number`, `startedAt`, `releasesAt`,
-  `startedBy`), or null.
+  content than `live` says; a person can then roll back to the live revision in the CMS to put its files back (#182).
+  `running`: a Publish or rollback running now (`number`, `startedAt`, `releasesAt`, `startedBy`), or null.
 - `languages`: each language of the live revision's files (`live: { revision, appIds }`: every Publish rewrites every
   published language's file, so each live language is live at the live revision) and each language the next Publish
   would add (`live: null`), by code, with `pendingChange` (`added`, `dropped`, `changed`; null when nothing would

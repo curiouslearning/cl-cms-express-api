@@ -2179,12 +2179,15 @@ paths:
     post:
       tags: [revisions]
       operationId: rollbackRevision
-      summary: Put an earlier published revision's files back as a new revision (spec 036)
+      summary: Put a published revision's files back as a new revision (spec 036)
       description: |
         Session only, like publish (spec 036 AC8, AC13): a bearer token gets 403 `FORBIDDEN` ("This action requires a
         signed-in session"), checked before the role. Refused with no revision created: an unknown number (404), a
         target that failed or is still running (409 `ROLLBACK_TARGET_NOT_PUBLISHED`, `details { number, state }`), the
-        live revision (409 `ROLLBACK_TARGET_LIVE`, `details { number }`), a running publish (409 `PUBLISH_RUNNING`).
+        live revision when nothing was attempted after it (409 `ROLLBACK_TARGET_LIVE`, `details { number }`), a running
+        publish (409 `PUBLISH_RUNNING`). When a revision with a higher number exists, whatever its state, the live revision
+        is accepted: that attempt may have left other files live, and the rollback puts the live revision's files back
+        (Git Issue #182).
         Otherwise the target's stored files are written again with the new revision's number (and `publishedAt` in
         `static/v2/index.json`), through the same steps as publish: every referenced pack manifest and icon must exist,
         the language files then the index are written, the CDN is asked to clear them, and the revision is recorded with
@@ -2228,8 +2231,8 @@ paths:
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
         '409':
           description: >-
-            `ROLLBACK_TARGET_NOT_PUBLISHED`, `ROLLBACK_TARGET_LIVE` or `PUBLISH_RUNNING` (no revision is created), or
-            `PUBLISH_TAKEN_OVER` as for publish.
+            `ROLLBACK_TARGET_NOT_PUBLISHED`, `ROLLBACK_TARGET_LIVE` (the live revision, with nothing attempted after it) or
+            `PUBLISH_RUNNING` (no revision is created), or `PUBLISH_TAKEN_OVER` as for publish.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
