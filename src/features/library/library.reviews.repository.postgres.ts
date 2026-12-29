@@ -10,6 +10,8 @@ export interface PostgresReviewsOptions {
 }
 
 const t = libraryReviewsTable;
+/** A `StateReview`: comments and authors are not read for a list. */
+const stateColumns = { assetId: t.assetId, audioVersionId: t.audioVersionId, state: t.state, contentFingerprint: t.contentFingerprint, createdAt: t.createdAt };
 
 /** Reviews on Postgres (Git Issue #40): the same results and order as the mock. */
 export function createPostgresReviewsRepository(db: Database, { lockLanguage = () => Promise.resolve(true) }: PostgresReviewsOptions = {}): ReviewsRepository {
@@ -29,13 +31,13 @@ export function createPostgresReviewsRepository(db: Database, { lockLanguage = (
     listFor: (assetId) => db.select().from(t).where(eq(t.assetId, assetId)).orderBy(desc(t.seq)),
     currentOf: async (assetId) =>
       (await db
-        .selectDistinctOn([t.audioVersionId])
+        .selectDistinctOn([t.audioVersionId], stateColumns)
         .from(t)
         .where(and(eq(t.assetId, assetId), isNotNull(t.state)))
         .orderBy(t.audioVersionId, desc(t.seq))) as StateReview[],
     currentByLanguage: async (languageCode) => {
       const rows = await db
-        .selectDistinctOn([t.assetId])
+        .selectDistinctOn([t.assetId], stateColumns)
         .from(t)
         .where(and(eq(t.languageCode, languageCode), isNull(t.audioVersionId), isNotNull(t.state)))
         .orderBy(t.assetId, desc(t.seq));

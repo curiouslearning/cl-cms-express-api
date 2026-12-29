@@ -9,8 +9,8 @@ export type ReviewRecord = typeof libraryReviewsTable.$inferSelect;
 /** What an insert takes: the store assigns the order. */
 export type NewReview = Omit<ReviewRecord, 'seq'>;
 
-/** An entry that set a state. */
-export type StateReview = ReviewRecord & { state: ReviewState };
+/** The entry that set a state, with what a current state needs of it: no comment or author. */
+export type StateReview = Pick<ReviewRecord, 'assetId' | 'audioVersionId' | 'contentFingerprint' | 'createdAt'> & { state: ReviewState };
 
 export type AddReviewResult = { outcome: 'added'; review: ReviewRecord } | { outcome: 'no-language' } | { outcome: 'refused'; state: ReviewState };
 

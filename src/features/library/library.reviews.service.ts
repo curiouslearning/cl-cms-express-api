@@ -3,7 +3,7 @@ import { CodedConflictError, ForbiddenError, NotFoundError, ValidationError } fr
 import type { AudioVersionRecord } from './library.audio-versions.repository';
 import { isDraftWriter, type MediaWriter } from './library.media-drafts.service';
 import type { LibraryAssetRecord } from './library.repository';
-import type { ReviewCredential, ReviewRecord, ReviewsRepository, ReviewState } from './library.reviews.repository';
+import type { ReviewCredential, ReviewRecord, ReviewsRepository, ReviewState, StateReview } from './library.reviews.repository';
 
 /** The state an asset or a recording is in, and when it was set (null: never). */
 export interface CurrentReview {
@@ -90,7 +90,7 @@ const view = (row: ReviewRecord, showAuthor: boolean): AssetReview => ({
 });
 
 /** An asset's own state from the entry that set it, against its content now (asked for only when the entry can be outdated). */
-export const assetReviewState = (review: ReviewRecord & { state: ReviewState } | undefined, contentMarker: () => string): AssetReviewState =>
+export const assetReviewState = (review: StateReview | undefined, contentMarker: () => string): AssetReviewState =>
   review
     ? { state: review.state, reviewedAt: review.createdAt.toISOString(), changedSince: review.state !== 'notReviewed' && review.contentFingerprint !== contentMarker() }
     : { ...NOT_REVIEWED, changedSince: false };

@@ -1,10 +1,12 @@
-import type { ReviewRecord, ReviewsRepository, StateReview } from './library.reviews.repository';
+import type { ReviewRecord, ReviewsRepository, ReviewState, StateReview } from './library.reviews.repository';
 
 export interface MockReviewsOptions {
   languageExists?: (code: string) => Promise<boolean>;
   /** The keyed lock the language delete holds (shared by the mock repositories). */
   lockLanguage?: <T>(code: string, run: () => Promise<T>) => Promise<T>;
 }
+
+const stateOf = ({ assetId, audioVersionId, contentFingerprint, createdAt }: ReviewRecord, state: ReviewState): StateReview => ({ assetId, audioVersionId, state, contentFingerprint, createdAt });
 
 /** In-memory reviews (Git Issue #40). */
 export function createMockReviewsRepository({ languageExists = () => Promise.resolve(true), lockLanguage = (_code, run) => run() }: MockReviewsOptions = {}): ReviewsRepository & {
@@ -16,7 +18,7 @@ export function createMockReviewsRepository({ languageExists = () => Promise.res
   /** Each target's newest entry with a state, by the recording's id or null, among an asset's rows. */
   const currentOf = (assetId: string): StateReview[] => {
     const current = new Map<string | null, StateReview>();
-    for (const row of rows) if (row.assetId === assetId && row.state !== null) current.set(row.audioVersionId, { ...row, state: row.state });
+    for (const row of rows) if (row.assetId === assetId && row.state !== null) current.set(row.audioVersionId, stateOf(row, row.state));
     return [...current.values()];
   };
   const newestFirst = (of: (row: ReviewRecord) => boolean): ReviewRecord[] => rows.filter(of).reverse().map((row) => ({ ...row }));
@@ -35,7 +37,7 @@ export function createMockReviewsRepository({ languageExists = () => Promise.res
     currentOf: (assetId) => Promise.resolve(currentOf(assetId)),
     currentByLanguage: (languageCode) => {
       const current = new Map<string, StateReview>();
-      for (const row of rows) if (row.languageCode === languageCode && row.audioVersionId === null && row.state !== null) current.set(row.assetId, { ...row, state: row.state });
+      for (const row of rows) if (row.languageCode === languageCode && row.audioVersionId === null && row.state !== null) current.set(row.assetId, stateOf(row, row.state));
       return Promise.resolve(current);
     },
     deleteByLanguage: (languageCode) => {

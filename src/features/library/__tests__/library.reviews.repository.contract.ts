@@ -60,6 +60,11 @@ export const reviewsContract =
       const current = await repo.currentByLanguage(languageCode);
       expect([...current].map(([asset, review]) => `${asset} ${review.state}`).join(', ')).toBe(expected);
     });
+    then(/^a current state of "([^"]*)" or of the asset "([^"]*)" should hold only what a list needs$/, async (languageCode: string, asset: string) => {
+      const expected = { assetId: asset, audioVersionId: null, state: 'nativeReviewed', contentFingerprint: `fp-${asset}`, createdAt: AT };
+      expect((await repo.currentByLanguage(languageCode)).get(asset)).toEqual(expected);
+      expect((await repo.currentOf(asset)).find((review) => review.audioVersionId === null)).toEqual(expected);
+    });
     then(/^the current states of the asset "([^"]*)" should be "([^"]*)"$/, async (asset: string, expected: string) => {
       const current = await repo.currentOf(asset);
       expect(current.map((review) => `${review.audioVersionId ?? review.assetId} ${review.state}`).sort().join(', ')).toBe(expected);
