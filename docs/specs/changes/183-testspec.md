@@ -1,0 +1,1 @@
+- George Dzavashvili — A change of a user says which role the admin saw (Git Issue #183): section 8 describes the outline for a change without `expectedRole`.

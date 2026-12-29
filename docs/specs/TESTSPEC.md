@@ -237,7 +237,9 @@ taken from every reviewer, and one created again under its code giving nobody ac
 (section 33's `language-references`, both data sources, 20 races). Two admins who demote or remove each other at once leave
 one (repository, both data sources, 20 races each), the last admin stays, and someone no longer an admin changes, adds
 and brings back nobody (an admin removed while their add is in flight included). A change sent with a role or languages the
-user no longer has is a 409, also when the languages are taken away at the same moment. A manifest's users moved to
+user no longer has is a 409, also when the languages are taken away at the same moment. One that does not say which role
+the admin saw is a 400 naming the field, and changes nothing, for a role, a note and languages (Git Issue #183,
+`users.api`); the service's steps send the role the user has unless a scenario says what the admin saw. A manifest's users moved to
 another while some of them are changed (201 users, 20 times): every write succeeds, where Postgres refused one before.
 
 A change of access for the audit log (Git Issue #178): the repository contract shows the row a change replaced and the
