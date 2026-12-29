@@ -3,7 +3,7 @@ import { defineTool, mayCall, withNextStep, type RegisteredTool } from '@/featur
 import { CodedConflictError, ForbiddenError } from '@/shared/http/errors';
 import { REVIEW_STATES } from '../library.reviews.repository';
 import { contentMarker, reviewComment } from '../library.validation';
-import { assetRefSchema, assetReviewStateSchema, currentReviewSchema, exactlyOne, refShape } from './library.tool-schemas';
+import { assetReviewStateSchema, currentReviewSchema, exactlyOne, page, refShape, withAssetRef } from './library.tool-schemas';
 import { resolveAssetId, type LibraryToolDeps } from './library.tool-support';
 
 const state = z.enum(REVIEW_STATES);
@@ -27,7 +27,10 @@ const listReviewsOutputSchema = z.object({
   recordings: z.array(
     z.object({ id: z.string(), soundId: z.string().nullable(), version: z.number(), current: z.boolean(), note: z.string().nullable(), review: currentReviewSchema }),
   ),
-  reviews: z.array(reviewSchema),
+  reviews: z.array(reviewSchema).describe('A page of the history, newest first.'),
+  total: z.number().describe('All entries of the asset and its recordings.'),
+  limit: z.number(),
+  offset: z.number(),
 });
 
 const addReviewInputSchema = z
@@ -51,8 +54,8 @@ export function reviewTools(deps: LibraryToolDeps): RegisteredTool[] {
       name: 'library_list_reviews',
       title: 'Review state and history of an asset',
       description:
-        'The review state of an asset (notReviewed, aiChecked, nativeReviewed or problemFound) and of each of its recording versions, and the history of states and comments of both, newest first. changedSince: true means the asset\'s text, gloss, picture, sounds, segments or derived pronunciation changed after its state was set (tags, notes and recordings do not count). Information only: it does not change what apps are served. createdBy is shown only to an edit token whose owner has an editor role. Find assets by state with library_list_assets (review).',
-      inputSchema: assetRefSchema,
+        'The review state of an asset (notReviewed, aiChecked, nativeReviewed or problemFound) and of each of its recording versions, and the history of states and comments of both, newest first, a page at a time (limit, offset, total). changedSince: true means the asset\'s text, gloss, picture, sounds, segments or derived pronunciation changed after its state was set (tags, notes and recordings do not count). Information only: it does not change what apps are served. createdBy is shown only to an edit token whose owner has an editor role. Find assets by state with library_list_assets (review).',
+      inputSchema: withAssetRef(page),
       outputSchema: listReviewsOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       requires: 'read',
@@ -60,12 +63,14 @@ export function reviewTools(deps: LibraryToolDeps): RegisteredTool[] {
         const id = await resolveAssetId(deps, input);
         const { review, contentMarker: marker } = await read.detail(id);
         const recordings = await audioVersions.list(id, false);
+        const { items, ...paging } = await reviews.list(id, { limit: input.limit, offset: input.offset }, mayCall(ctx, 'edit'));
         return {
           id,
           review,
           contentMarker: marker,
           recordings: recordings.map(({ id: versionId, soundId, version, current, note, review: own }) => ({ id: versionId, soundId, version, current, note, review: own })),
-          reviews: await reviews.list(id, mayCall(ctx, 'edit')),
+          reviews: items,
+          ...paging,
         };
       },
     }),

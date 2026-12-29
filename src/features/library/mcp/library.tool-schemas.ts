@@ -41,7 +41,7 @@ export const withAssetRef = <S extends z.ZodRawShape>(shape: S) =>
 
 export const assetRefSchema = withAssetRef({});
 
-const page = {
+export const page = {
   limit: z.number().int().min(1).max(200).default(50).describe('Page size, 1 to 200 (default 50).'),
   offset: z.number().int().min(0).default(0).describe('Items to skip (default 0).'),
 };

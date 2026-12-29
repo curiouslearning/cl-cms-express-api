@@ -20,13 +20,40 @@ Feature: Review states of assets and recordings through the API (Git Issue #40, 
     And the audit log should hold one change "POST /api/library/assets/{id}/reviews" whose records include "10000000-0000-4000-8000-000000000001"
     When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews"
     Then the response status should be 200
-    And the response should be a list of 1 items
-    And the response field "0.createdBy" should equal "editor@curiouslearning.org"
+    And the response field "total" should equal 1
+    And the response field "items.0.createdBy" should equal "editor@curiouslearning.org"
     Given I am not signed in
     And I am signed in as a contributor
     When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews"
-    Then the response field "0.state" should equal "problemFound"
-    And the response field "0.createdBy" should equal null
+    Then the response field "items.0.state" should equal "problemFound"
+    And the response field "items.0.createdBy" should equal null
+
+  Scenario Outline: The history is read a page at a time, 50 entries unless asked otherwise
+    When I send POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with the body {"comment":"comment 1"}
+    And I send POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with the body {"comment":"comment 2"}
+    And I send POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with the body {"comment":"comment 3"}
+    And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews<query>"
+    Then the response status should be 200
+    And the response field "total" should equal 3
+    And the response field "limit" should equal <limit>
+    And the response field "offset" should equal <offset>
+    And the response field "items" should be a list of <items> items
+    And the response field "items.0.comment" should equal "<first>"
+
+    Examples:
+      | query             | limit | offset | items | first     |
+      |                   | 50    | 0      | 3     | comment 3 |
+      | ?limit=2&offset=1 | 2     | 1      | 2     | comment 2 |
+
+  Scenario Outline: A page of the history that does not fit is refused
+    When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews?<query>"
+    Then the response status should be 400
+
+    Examples:
+      | query     |
+      | limit=0   |
+      | limit=201 |
+      | offset=-1 |
 
   Scenario: A recording version is reviewed on its own route; the audit entry names the version and its asset
     When I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
@@ -202,7 +229,7 @@ Feature: Review states of assets and recordings through the API (Git Issue #40, 
       """
     Then the response status should be 201
     When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews"
-    Then the response should be a list of 2 items
+    Then the response field "total" should equal 2
 
   Scenario: A UI text and a deleted asset's recordings have no marker
     Given I POST "/api/ui-texts" with:

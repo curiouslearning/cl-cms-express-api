@@ -32,7 +32,10 @@ export function createPostgresReviewsRepository(db: Database, { lockLanguage = (
         if (!row) throw new Error('The review was not stored');
         return { outcome: 'added', review: row };
       }),
-    listFor: (assetId) => db.select().from(t).where(eq(t.assetId, assetId)).orderBy(desc(t.seq)),
+    listFor: async (assetId, { limit, offset }) => {
+      const items = await db.select().from(t).where(eq(t.assetId, assetId)).orderBy(desc(t.seq)).limit(limit).offset(offset);
+      return { items, total: await db.$count(t, eq(t.assetId, assetId)) };
+    },
     currentOf: async (assetId) =>
       (await db
         .selectDistinctOn([t.audioVersionId], stateColumns)

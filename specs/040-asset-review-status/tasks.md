@@ -60,7 +60,7 @@ its recording, read back.
 - [X] T014 [US3] The states of a language are read with the columns a list needs
 - [X] T015 [US1] A deleted asset is refused inside the write's transaction
 - [X] T016 [US1] An entry's time is taken inside the write's lock, so times follow the order
-- [ ] T017 [US1] The history is paged, on REST and MCP
+- [X] T017 [US1] The history is paged, on REST and MCP
 - [ ] T018 [US4] What the tools answer for a deleted asset is documented
 - [ ] T019 [US3] `review=changed` lists what changed since its review
 - [ ] T020 The missing scenarios: a token over Native reviewed on REST and MCP, 20 races on a recording, the history of a

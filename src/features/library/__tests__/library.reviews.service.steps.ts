@@ -6,6 +6,7 @@ import type { ReviewsRepository, ReviewState } from '../library.reviews.reposito
 import { createMockReviewsRepository } from '../library.reviews.repository.mock';
 import { assetReviewState, createReviewsService, type ReviewsService, type ReviewTarget } from '../library.reviews.service';
 
+const ALL = { limit: 200, offset: 0 };
 const NOW = new Date('2026-12-29T10:00:00.000Z');
 
 const steps: StepDefinitions = ({ given, when, then }) => {
@@ -73,18 +74,18 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect((await service.ofRecordings('w1')).get(id)?.state ?? 'notReviewed').toBe(state);
   });
   then(/^the history of "([^"]*)" should be "([^"]*)"$/, async (id: string, expected: string) => {
-    const entries = await service.list(id, true);
+    const entries = (await service.list(id, ALL, true)).items;
     expect(entries.map((entry) => `${entry.audioVersionId ? `${entry.audioVersionId} ` : ''}${entry.state ?? 'comment'}${entry.comment === null ? '' : ` (${entry.comment})`}`).join(', ')).toBe(expected);
   });
   then(/^the history of "([^"]*)" should not be found$/, async (id: string) => {
-    await expect(service.list(id, true)).rejects.toMatchObject({ status: 404 });
+    await expect(service.list(id, ALL, true)).rejects.toMatchObject({ status: 404 });
   });
   then(/^the entries of "([^"]*)" should be written "([^"]*)"$/, async (id: string, expected: string) => {
-    expect((await service.list(id, true)).map((entry) => entry.via).join(', ')).toBe(expected);
+    expect((await service.list(id, ALL, true)).items.map((entry) => entry.via).join(', ')).toBe(expected);
   });
   then(/^the author of the entry of "([^"]*)" should be "([^"]*)" for an editor and hidden for others$/, async (id: string, author: string) => {
-    expect((await service.list(id, true)).map((entry) => entry.createdBy)).toEqual([author]);
-    expect((await service.list(id, false)).map((entry) => entry.createdBy)).toEqual([null]);
+    expect((await service.list(id, ALL, true)).items.map((entry) => entry.createdBy)).toEqual([author]);
+    expect((await service.list(id, ALL, false)).items.map((entry) => entry.createdBy)).toEqual([null]);
   });
   then(/^it should be refused with (\d+)$/, (status: string) => {
     expect(refused?.status).toBe(Number(status));

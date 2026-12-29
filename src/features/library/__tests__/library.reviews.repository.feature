@@ -14,6 +14,15 @@ Feature: Review repository (Git Issue #40)
     And the entries of "w3" should be ""
     And the first entry of "w2" should be found as it was stored
 
+  Scenario: A page of an asset's entries, with how many there are
+    When "w1" is set to "aiChecked"
+    And the recording "v1" of "w1" is set to "problemFound"
+    And "w1" is only commented on
+    And "w2" is set to "nativeReviewed"
+    Then the entries of "w1" from 1, at most 1, should be "v1 problemFound" of 3
+    And the entries of "w1" from 3, at most 5, should be "" of 3
+    And the entries of "w3" from 0, at most 5, should be "" of 0
+
   Scenario: The current states of a language are each asset's own newest one; comments and recordings change none
     When "w1" is set to "aiChecked"
     And "w1" is set to "nativeReviewed"

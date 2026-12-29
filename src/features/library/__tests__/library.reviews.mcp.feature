@@ -23,6 +23,12 @@ Feature: The review tools (Git Issue #40, R-61)
     When I call the tool "library_list_reviews" with {"id":"10000000-0000-4000-8000-000000000001"}
     Then the result "recordings.0.review.state" equals "aiChecked"
     And the result "reviews" has 2 items
+    When I call the tool "library_list_reviews" with {"key":"en.grapheme.a","limit":1,"offset":1}
+    Then the result "reviews" has 1 item
+    And the result "reviews.0.comment" equals "clear"
+    And the result "total" equals 2
+    And the result "limit" equals 1
+    And the result "offset" equals 1
 
   @tool:library_add_review
   Scenario: Native reviewed is refused with what a token may do; an unclear target is VALIDATION

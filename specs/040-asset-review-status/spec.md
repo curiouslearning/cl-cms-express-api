@@ -153,7 +153,7 @@ what is wrong. Everyone on staff sees the state, and the history keeps every ear
 - **FR-004**: Entries MUST never be changed or deleted, except with their language. Each keeps the state, comment, who, when
   and whether a token wrote it.
 - **FR-005**: `GET /api/library/assets/{id}/reviews` MUST answer any staff member the asset's entries and its recordings',
-  newest first, a deleted asset's too; 404 for an id the library never had. Who wrote one is shown to editors only, as a
+  newest first, a page at a time (`limit` 1 to 200, default 50, `offset`, `total`), a deleted asset's too; 404 for an id the library never had. Who wrote one is shown to editors only, as a
   recording's uploader is (R-60).
 - **FR-006**: Library list items and the asset detail MUST carry the asset's state, when it was set and whether the asset
   changed since; the recordings list MUST carry each version's state and when it was set.

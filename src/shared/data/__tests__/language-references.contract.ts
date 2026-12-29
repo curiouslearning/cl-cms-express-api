@@ -108,7 +108,7 @@ export const languageReferencesContract =
       expect((await review(code)).outcome).toBe(outcome);
     });
     then('the reviews should be gone', async () => {
-      expect(await repos.reviews.listFor(reviewed)).toEqual([]);
+      expect(await repos.reviews.listFor(reviewed, { limit: 1, offset: 0 })).toEqual({ items: [], total: 0 });
     });
 
     when(/^a phoneme is created in "(.*)"$/, async (code: string) => {

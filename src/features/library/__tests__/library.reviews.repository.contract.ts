@@ -1,6 +1,7 @@
 import type { StepDefinitions } from 'jest-cucumber';
-import type { NewReview, ReviewsRepository, ReviewState } from '../library.reviews.repository';
+import type { NewReview, ReviewRecord, ReviewsRepository, ReviewState } from '../library.reviews.repository';
 
+const ALL = { limit: 200, offset: 0 };
 const AT = new Date('2026-12-29T09:00:00.000Z');
 
 /** The live assets the scenarios review, by language. */
@@ -30,6 +31,8 @@ export const reviewsContract =
     const states = (list: string): ReviewState[] => list.split(', ') as ReviewState[];
     const report = (result: Awaited<ReturnType<ReviewsRepository['add']>>): string => (result.outcome === 'refused' ? `refused ${result.state}` : result.outcome);
 
+    const named = (rows: readonly ReviewRecord[]): string => rows.map((row) => [row.audioVersionId, row.state ?? 'comment'].filter(Boolean).join(' ')).join(', ');
+
     given('an empty review repository', async () => {
       ({ repository: repo, retire } = await factory());
       n = 0;
@@ -58,11 +61,15 @@ export const reviewsContract =
     });
 
     then(/^the entries of "([^"]*)" should be "([^"]*)"$/, async (asset: string, expected: string) => {
-      const rows = await repo.listFor(asset);
-      expect(rows.map((row) => [row.audioVersionId, row.state ?? 'comment'].filter(Boolean).join(' ')).join(', ')).toBe(expected);
+      const rows = (await repo.listFor(asset, ALL)).items;
+      expect(named(rows)).toBe(expected);
+    });
+    then(/^the entries of "([^"]*)" from (\d+), at most (\d+), should be "([^"]*)" of (\d+)$/, async (asset: string, offset: string, limit: string, expected: string, total: string) => {
+      const page = await repo.listFor(asset, { limit: Number(limit), offset: Number(offset) });
+      expect({ entries: named(page.items), total: page.total }).toEqual({ entries: expected, total: Number(total) });
     });
     then(/^the first entry of "([^"]*)" should be found as it was stored$/, async (asset: string) => {
-      const [row] = await repo.listFor(asset);
+      const [row] = (await repo.listFor(asset, ALL)).items;
       n = 3;
       expect(row).toEqual({ ...entry(asset, 'nativeReviewed'), createdAt: AT, seq: expect.any(Number) as number });
     });
@@ -76,7 +83,7 @@ export const reviewsContract =
       expect((await repo.currentOf(asset)).find((review) => review.audioVersionId === null)).toEqual(expected);
     });
     then(/^the times of the entries of "([^"]*)" should follow their order$/, async (asset: string) => {
-      const times = (await repo.listFor(asset)).map((row) => row.createdAt.getTime());
+      const times = (await repo.listFor(asset, ALL)).items.map((row) => row.createdAt.getTime());
       expect(times).toHaveLength(20);
       expect(times).toEqual([...times].sort((x, y) => y - x));
       expect(new Set(times).size).toBe(20);

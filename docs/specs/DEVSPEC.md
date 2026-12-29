@@ -956,7 +956,7 @@ UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (publ
 | GET | `/api/library/assets/:id/audio-versions` | any | 200 `AudioVersion[]`, a letter's in its sounds' order (removed sounds last), newest first; a deleted asset's too | 400; 404 an id the library never had |
 | GET | `/api/library/audio-versions/:versionId/file` | any signed-in | 200 bytes, `Cache-Control: private, no-cache` | 400; 404 unknown, or its file is gone or was written over |
 | GET | `/api/library/snapshots/:id/assets/:assetId/audio-versions` | any | 200 `{ versions, notKept }`: what the snapshot pointed at, and the sounds whose recording was not kept; both empty for an item without audio | 400; 404 unknown snapshot, an asset it does not hold, none of its recordings was kept |
-| GET | `/api/library/assets/:id/reviews` | any | 200 `AssetReview[]`, the asset's and its recordings', newest first; a deleted asset's too | 400; 404 an id the library never had |
+| GET | `/api/library/assets/:id/reviews?limit=&offset=` | any | 200 `{items, total, limit, offset}` (limit 1-200, default 50) of `AssetReview`, the asset's and its recordings', newest first; a deleted asset's too | 400; 404 an id the library never had |
 | POST | `/api/library/assets/:id/reviews` `{state?, comment? <=500, contentMarker?}` | editor | 201 `AssetReview` | 400 also neither a state nor a comment, `problemFound` without a comment, a UI text; 403 a bearer's state other than `aiChecked`, or over a person's; 404 unknown or deleted; 409 `REVIEW_CONTENT_CHANGED` |
 | POST | `/api/library/audio-versions/:versionId/reviews` (same body) | editor | 201 `AssetReview` | as above; 404 also an unknown recording |
 | GET | `/api/library/assets/:id/usages` | any | 200 | 404 unknown or retired |

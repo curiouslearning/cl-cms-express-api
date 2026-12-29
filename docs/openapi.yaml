@@ -3314,12 +3314,19 @@ paths:
         Every state and comment given to the asset or to one of its recordings (`audioVersionId`); entries are only added. A
         deleted asset's id answers them too. 404 for an id the library never had. Who wrote an entry is shown to editors only.
       x-roles: [admin, user, contributor]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
       responses:
         '200':
-          description: The entries.
+          description: The page.
           content:
             application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/AssetReview' } }
+              schema: { $ref: '#/components/schemas/AssetReviewPage' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -7200,6 +7207,14 @@ components:
         via: { type: string, enum: [session, bearer], description: 'A signed-in person, or a token in its owner''s name.' }
         createdAt: { type: string, format: date-time }
         createdBy: { type: [string, 'null'], description: Email; null for a caller who is not an editor. }
+    AssetReviewPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AssetReview' } }
+        total: { type: integer, minimum: 0, description: All entries of the asset and its recordings. }
+        limit: { type: integer }
+        offset: { type: integer }
     SnapshotAudioVersions:
       type: object
       required: [versions, notKept]

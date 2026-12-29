@@ -7,7 +7,7 @@ import type { MediaDraftsService } from './library.media-drafts.service';
 import type { LibraryReadService } from './library.read.service';
 import type { ReviewsService } from './library.reviews.service';
 import type { SnapshotsService } from './library.snapshots.service';
-import { createSnapshotSchema, draftParamsSchema, idParamsSchema, listQuerySchema, reviewSchema, snapshotItemParamsSchema, snapshotListQuerySchema, summaryQuerySchema, versionParamsSchema } from './library.validation';
+import { createSnapshotSchema, draftParamsSchema, idParamsSchema, listQuerySchema, reviewPageSchema, reviewSchema, snapshotItemParamsSchema, snapshotListQuerySchema, summaryQuerySchema, versionParamsSchema } from './library.validation';
 
 /** Mounted at /api/library: the unified read API (spec 019). Reads need a signed-in user, nothing more. */
 export function createLibraryRouter(read: LibraryReadService, snapshots: SnapshotsService, mediaDrafts: MediaDraftsService, audioVersions: AudioVersionsService, reviews: ReviewsService): Router {
@@ -58,7 +58,7 @@ export function createLibraryRouter(read: LibraryReadService, snapshots: Snapsho
 
   // Git Issue #40: the review history and state of an asset and its recordings. What a token may set is the service's rule.
   router.get('/assets/:id/reviews', async (req, res) => {
-    res.json(await reviews.list(idParamsSchema.parse(req.params).id, hasRole(currentUser(req), EDITOR_ROLES)));
+    res.json(await reviews.list(idParamsSchema.parse(req.params).id, reviewPageSchema.parse(req.query), hasRole(currentUser(req), EDITOR_ROLES)));
   });
 
   router.post('/assets/:id/reviews', editorOnly, async (req, res) => {

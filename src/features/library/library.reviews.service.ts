@@ -3,7 +3,7 @@ import { CodedConflictError, ForbiddenError, NotFoundError, ValidationError } fr
 import type { AudioVersionRecord } from './library.audio-versions.repository';
 import { isDraftWriter, type MediaWriter } from './library.media-drafts.service';
 import type { LibraryAssetRecord } from './library.repository';
-import type { ReviewCredential, ReviewRecord, ReviewsRepository, ReviewState, StateReview } from './library.reviews.repository';
+import type { ReviewCredential, ReviewPage, ReviewRecord, ReviewsRepository, ReviewState, StateReview } from './library.reviews.repository';
 
 /** The state an asset or a recording is in, and when it was set (null: never). */
 export interface CurrentReview {
@@ -34,6 +34,12 @@ export interface AssetReview {
   createdAt: string;
   /** Email, for editors only, as a recording's uploader. */
   createdBy: string | null;
+}
+
+export interface AssetReviewPage extends ReviewPage {
+  items: AssetReview[];
+  /** All entries of the asset and its recordings. */
+  total: number;
 }
 
 export interface ReviewInput {
@@ -67,8 +73,8 @@ export interface ReviewsService {
    * against its asset's text). A token may set `aiChecked` only, and not over what a person found; it may always comment.
    */
   add: (target: ReviewTarget, input: ReviewInput, by: MediaWriter) => Promise<AssetReview>;
-  /** The entries of an asset and its recordings, newest first; a deleted asset's too. 404 for an id the library never had. */
-  list: (assetId: string, showAuthor: boolean) => Promise<AssetReview[]>;
+  /** A page of the entries of an asset and its recordings, newest first; a deleted asset's too. 404 for an id the library never had. */
+  list: (assetId: string, page: ReviewPage, showAuthor: boolean) => Promise<AssetReviewPage>;
   /** The state of each of an asset's recordings that has one, by version id. */
   ofRecordings: (assetId: string) => Promise<Map<string, CurrentReview>>;
 }
@@ -137,9 +143,10 @@ export function createReviewsService({ repository, findAsset, contentMarker, fin
       return view(result.review, true);
     },
 
-    list: async (assetId, showAuthor) => {
+    list: async (assetId, { limit, offset }, showAuthor) => {
       if (!(await findAsset(assetId))) throw new NotFoundError(`Library asset "${assetId}" not found`);
-      return (await repository.listFor(assetId)).map((row) => view(row, showAuthor));
+      const { items, total } = await repository.listFor(assetId, { limit, offset });
+      return { items: items.map((row) => view(row, showAuthor)), total, limit, offset };
     },
 
     ofRecordings: async (assetId) =>

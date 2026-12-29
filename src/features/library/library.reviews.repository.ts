@@ -14,6 +14,11 @@ export type StateReview = Pick<ReviewRecord, 'assetId' | 'audioVersionId' | 'con
 
 export type AddReviewResult = { outcome: 'added'; review: ReviewRecord } | { outcome: 'no-language' } | { outcome: 'no-asset' } | { outcome: 'refused'; state: ReviewState };
 
+export interface ReviewPage {
+  limit: number;
+  offset: number;
+}
+
 /**
  * Data-access port for `library_reviews`; rows are only added. Implementations: `library.reviews.repository.mock.ts` and
  * `library.reviews.repository.postgres.ts`; both pass `__tests__/library.reviews.repository.feature`.
@@ -26,8 +31,8 @@ export interface ReviewsRepository {
    * `no-asset` when it was deleted, or never existed.
    */
   add: (review: NewReview, unlessState?: readonly ReviewState[]) => Promise<AddReviewResult>;
-  /** An asset's entries and its recordings', newest first, a deleted asset's too. */
-  listFor: (assetId: string) => Promise<ReviewRecord[]>;
+  /** A page of an asset's entries and its recordings', newest first, and how many there are; a deleted asset's too. */
+  listFor: (assetId: string, page: ReviewPage) => Promise<{ items: ReviewRecord[]; total: number }>;
   /** The entry that set the state of the asset itself and of each of its recordings, in no order; none for one never set. */
   currentOf: (assetId: string) => Promise<StateReview[]>;
   /** By asset id, the entry that set each asset's own state in a language (one read, for lists); assets without one are absent. */

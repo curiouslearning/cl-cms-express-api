@@ -23,7 +23,6 @@ export function createMockReviewsRepository({ languageExists = () => Promise.res
     for (const row of rows) if (row.assetId === assetId && row.state !== null) current.set(row.audioVersionId, stateOf(row, row.state));
     return [...current.values()];
   };
-  const newestFirst = (of: (row: ReviewRecord) => boolean): ReviewRecord[] => rows.filter(of).reverse().map((row) => ({ ...row }));
 
   return {
     add: (review, unlessState = []) =>
@@ -36,7 +35,10 @@ export function createMockReviewsRepository({ languageExists = () => Promise.res
         rows.push(row);
         return { outcome: 'added', review: { ...row } };
       }),
-    listFor: (assetId) => Promise.resolve(newestFirst((row) => row.assetId === assetId)),
+    listFor: (assetId, { limit, offset }) => {
+      const all = rows.filter((row) => row.assetId === assetId).reverse();
+      return Promise.resolve({ items: all.slice(offset, offset + limit).map((row) => ({ ...row })), total: all.length });
+    },
     currentOf: (assetId) => Promise.resolve(currentOf(assetId)),
     currentByLanguage: (languageCode) => {
       const current = new Map<string, StateReview>();

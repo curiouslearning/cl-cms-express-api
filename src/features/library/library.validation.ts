@@ -18,6 +18,12 @@ export const reviewComment = audioNote;
 export const contentMarker = z.string().min(1).max(200);
 export const reviewSchema = z.object({ state: z.enum(REVIEW_STATES).optional(), comment: reviewComment.nullable().optional(), contentMarker: contentMarker.optional() }).strict();
 
+/** A page of the review history: `limit` 1-200 (default 50), `offset` >= 0. */
+export const reviewPageSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
 const language = z.string().trim().min(1, 'Language is required').max(64);
 
 export const summaryQuerySchema = z.object({ language });
