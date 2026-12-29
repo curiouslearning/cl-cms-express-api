@@ -76,7 +76,7 @@ rows next to each other in one table both keep theirs when the merge is resolved
 | CI and runtime | `src/shared/runtime/__tests__/*` | `Dockerfile`, `.github/workflows/*.yml`, `scripts/ci/*.sh`, `deploy/test-vm.env.example` | files; CI scripts run under bash with stub commands (`test/support/bash.ts`) | `npm test` |
 
 The constitution (`.specify/memory/constitution.md`, Principle III) asks every feature for API, repository-contract and
-service scenarios. Features without a repository of their own (`activity-library`, `home`, `language-assets`, `developer-spec`,
+service scenarios. Features without a repository of their own (`activity-library`, `home`, `language-assets`, `recording-worklist`, `developer-spec`,
 `mcp`, `v2-format`, `v2-publish`) have none.
 
 ### 2.1 Where a new test belongs
@@ -631,7 +631,7 @@ back to revision 1 again records revision 4; the publish scenario asserts "Publi
 `mcp.wiring.mcp.feature` also shows a tool's input holding U+0000 refused as `VALIDATION` before the tool runs, with
 nothing stored (`languages_create`, Git Issue #149).
 
-`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (69) and a scenario
+`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (70) and a scenario
 tagged `@tool:<name>`, and the reverse; no tool may promote, demote, publish, upload a pack, reload a schema or activate a schema version (Git Issue #83), and
 only `admin` tools write schema apps (Git Issue #113). The `admin` level (an `edit` token whose owner is an admin)
 is checked in `mcp.registry.service` (who sees what), `mcp.errors.service` (an admin tool is `FORBIDDEN` to a user's
@@ -964,7 +964,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
 | R-36 | §25 `manifests.*` |
 | R-37 | §26 `publishing.*` |
-| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (69 tools; the admin tools in `apps.admin.mcp` and `requirements.write.mcp`); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
+| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (70 tools; the admin tools in `apps.admin.mcp` and `requirements.write.mcp`); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature; U+0000 refused (Git Issue #149): `nul.service`, `nul.api`, `mcp.wiring.mcp`, `mcp-oauth.api` |
@@ -987,6 +987,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-60 | §13 `library.audio-versions.service` (the rules), `library.audio-versions.repository` (the table on the mock and on Postgres), `library.audio-versions.api` (the routes, each kind, a snapshot's recordings), `library.repository` (what a letter's audio fingerprint is made of), `library.media-drafts.service` (an accepted recording is a version); `copy-plan.service` (both tables move); `languages.service`, `languages.api` and `language-references.repository` (a language with recordings is not deleted); `copy-export` and `copy-verify` (rows of a deleted language, an earlier recording's missing file); `rollback.db` (0045) |
 | R-57 | §13 `library.match.service` (the match by library key), §18 `apps.language-version.service` (the rules), `apps.language-version.api` (the route), `apps.write.mcp` (the tool `app_contents_copy_to_language`) |
 | R-62 | Web only: the web repository's TESTSPEC §32 lists its specs; the public read it opens is R-25's |
+| R-63 | §49 `recording-worklist.service`, `recording-worklist.api`, `recording-worklist.mcp`; §13 `library.service` (what an opened library lists); §20 `language-assets.service` (a check on an opened library); the page: web repo |
 
 ## 40. Checks done by hand [manual]
 
@@ -1489,6 +1490,23 @@ taken away refused at the next request, what an asset and a game carry (and that
 the games of the live revision only (an edit since the Publish is not seen, nor a manifest only in QA; a rollback shows the
 restored titles; nothing live, or a language retired since, is an empty list; a game with a part that no longer exists is
 left out; a stored file that cannot be read is an error), and the wiring over the seeded library and games.
+
+## 49. Recording worklist (R-63) · 0 scenarios [auto]
+
+Git Issue #41, `specs/041-recording-worklist`.
+
+| File | Scenarios | Runs in | R-ids |
+|---|---|---|---|
+| `src/features/recording-worklist/__tests__/recording-worklist.api.feature` | 0 | test, db | R-63 |
+| `src/features/recording-worklist/__tests__/recording-worklist.mcp.feature` | 0 | test, db | R-63, R-38 |
+| `src/features/recording-worklist/__tests__/recording-worklist.service.feature` | 0 | test | R-63 |
+
+Checks: the order, who needs an item (a phoneme's need falls on its letters; another failed rule is no need), which games
+count, a check that cannot run, the filters, paging and whole-list counts, one library read (service, with fakes); the
+route over the seeded library and games, an editor's upload that takes the item off the list and a token's draft that
+does not, 400, 401 and 404 (API); the tool answers what the route answers (MCP). What an opened library lists is in
+`library.service` (§13), a check on a library its caller opened in `language-assets.service` (§20), and the refusal of
+reviewers in `reviewer-access.api` (§10).
 
 ## 44. Change log
 
