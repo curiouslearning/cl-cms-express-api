@@ -14,7 +14,7 @@ Nothing to set up: no new dependency, setting or tool.
 
 ## Phase 2: Foundational (storage)
 
-- [ ] T001 The tables `groups` and `group_manifests` (`src/features/groups/groups.schema.ts`, columns and checks as in
+- [X] T001 The tables `groups` and `group_manifests` (`src/features/groups/groups.schema.ts`, columns and checks as in
   data-model.md: code `^[a-z0-9]+(-[a-z0-9]+)*$`, 3 to 32, unique; status `open` or `closed`; one manifest per language
   by the primary key), migration `drizzle/0046_groups.sql` with its guarded `drizzle/down/0046_groups.sql`, the
   repository interface, mock and Postgres (`groups.repository*.ts`) with one contract

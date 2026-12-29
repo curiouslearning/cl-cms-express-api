@@ -378,6 +378,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
+  // Git Issue #65: a group that lists a manifest.
+  and(/^the group "(.*)" is stored with a manifest$/, async (code: string) => {
+    await db().execute(
+      sql`insert into groups (id, code, name, created_at, created_by, updated_at, updated_by) values ('g-1', ${code}, 'Pilot', now(), 'system', now(), 'system')`,
+    );
+    await db().execute(sql`insert into group_manifests (group_id, lang_code, manifest_id, given_at, given_by) values ('g-1', 'sw', 'm-1', now(), 'system')`);
+  });
+
   // #122: a manifest out of the column's default (the down of 0039 guards it).
   and(/^the game manifest "(.*)" is put in the state "(.*)"$/, async (id: string, state: string) => {
     await db().execute(sql`update game_manifests set state = ${state} where id = ${id}`);

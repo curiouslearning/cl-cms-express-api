@@ -106,6 +106,7 @@ import {
   createPostgresRevisionsRepository,
   type RevisionsRepository,
 } from '@/features/revisions';
+import { createMockGroupsRepository, createPostgresGroupsRepository, type GroupsRepository } from '@/features/groups';
 import { assertContentKey } from '@/features/v2-format';
 import type { Database } from '@/shared/db/client';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
@@ -128,6 +129,8 @@ export interface Repositories {
   contentItems: ContentItemsRepository;
   /** Manifests: each language's list of games with a pinned version of each part (#121). */
   gameManifests: GameManifestsRepository;
+  /** Groups and the manifest each gets per language (Git Issue #65). */
+  groups: GroupsRepository;
   uploadClaims: UploadClaimsRepository;
   /** Deleted versions whose public files are not all deleted yet (spec 035). */
   pendingPackDeletions: PendingPackDeletionsRepository;
@@ -234,6 +237,7 @@ export const createMockRepositories = (): Repositories => {
     // A version a manifest pins is never deleted: the delete checks the pins itself (#121 review).
     contentItems: createMockContentItemsRepository(undefined, { pinned: (ids) => pinnedItemIds(gameManifests, ids) }),
     gameManifests,
+    groups: createMockGroupsRepository(),
     uploadClaims: createMockUploadClaimsRepository(),
     pendingPackDeletions: createMockPendingPackDeletionsRepository(),
     schemaProposals: createMockSchemaProposalsRepository(),
@@ -281,6 +285,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   contentItems: createPostgresContentItemsRepository(db, { pinnedIn: pinnedItemIdsIn }),
   // A manifest write locks the versions it newly pins, so it and their delete wait for each other (#121 review).
   gameManifests: createPostgresGameManifestsRepository(db, { lockPins: lockContentItemsIn }),
+  groups: createPostgresGroupsRepository(db),
   uploadClaims: createPostgresUploadClaimsRepository(db),
   pendingPackDeletions: createPostgresPendingPackDeletionsRepository(db),
   schemaProposals: createPostgresSchemaProposalsRepository(db),

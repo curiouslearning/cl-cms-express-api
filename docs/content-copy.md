@@ -57,6 +57,7 @@ in one of its two lists.
 | Apps, schemas, gameplay data | `apps`, `app_schema_versions`, `app_schema_activations`, `app_contents`, `app_content_versions`, `app_content_references` |
 | Each language's app list | `language_app_overrides` |
 | Manifests (#121) | `game_manifests`, `game_manifest_entries` (every purpose, with the versions they pin; the target's start-up makes none for a language that already has its language manifest) |
+| Groups (#65) | `groups` (closed ones too, so their codes stay taken), `group_manifests` (what a group lists for an excluded language stays behind; the group moves) |
 
 Files that move: every uploads-store file a moved row points to (letter pictures, recordings, earlier recordings too, uploaded ZIPs, language
 pack icons), and for each moved content item its public pack (`static/packs/<id>/`) and public icon
