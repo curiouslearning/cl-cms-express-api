@@ -52,7 +52,7 @@ None: no dependency, no schema change.
 - [X] T019 L5: the MCP tool takes a language code in any case, as REST does.
 - [X] T020 L6: the MCP tool's page is at most 100 items.
 - [X] T021 L8: the scenarios the review missed.
-- [ ] T022 The full gates again; the entry in `41-testspec-42.md`.
+- [X] T022 The full gates again; the entry in `41-testspec-42.md`.
 
 ## Dependencies and strategy
 
