@@ -73,12 +73,13 @@ Nothing to set up: no new dependency, setting or tool.
 - [X] T010 `docs/specs/DEVSPEC.md`: mount, session-only writes, the groups section, manifests' delete, audit kinds,
   migrations, the content copy; `65-devspec.md`.
 - [X] T011 `docs/specs/TESTSPEC.md`: the new feature files' rows and R-64's trace; `65-testspec.md`.
+- [X] T012 The full gates' results: `docs/specs/changes/65-testspec-42.md`.
 
 `docs/specs/UISPEC.md` is unchanged: the screen is the web repository's S41.
 
 ## Dependencies
 
-T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 to T011. Story 2 and story 3 each need only story 1.
+T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 to T012. Story 2 and story 3 each need only story 1.
 Nothing runs in parallel: the tasks share the groups files, `repositories.ts` and `docs/openapi.yaml`.
 
 ## Implementation strategy

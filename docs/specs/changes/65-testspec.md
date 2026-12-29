@@ -1,1 +1,2 @@
 - George Dzavashvili — Groups in the API, slice 1 (Git Issue #65, `specs/065-group-access`): new section 49 (`groups.repository`, `groups.service`, `groups.api`, `groups.audit.api` and `groups.manifest-lock.db`) and the traceability row of R-64; section 46's `game-manifests.service` gains the refused delete of a manifest a group lists, and section 34's `rollback.db` the down of 0046.
+- George Dzavashvili — Section 42 has the gates' results for groups in the API, slice 1 (Git Issue #65).
