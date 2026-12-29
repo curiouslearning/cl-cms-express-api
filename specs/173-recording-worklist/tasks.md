@@ -44,7 +44,7 @@ None: no dependency, no schema change.
 - [X] T011 M1: a game needs an item only while the rule it fails is short; `short` per game.
 - [X] T012 M2: an item that a recording alone cannot make pass (its text is too long) is not needed; `maxStones` still is.
 - [X] T013 M3: only recordings waiting for review count, per sound for a letter: `pendingDraft` for `pendingMediaDrafts`.
-- [ ] T014 M4: an opened library filters and sorts each list once, not once a page.
+- [X] T014 M4: an opened library filters and sorts each list once, not once a page.
 - [ ] T015 L1: `notInLibrary` described as what it is, an upper bound.
 - [ ] T016 L2: `toRecord` described as an upper bound when letters share a sound.
 - [ ] T017 L3: the contract and the tool say to read again from offset 0 after an upload.

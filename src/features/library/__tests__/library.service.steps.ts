@@ -193,6 +193,20 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const query = queryOf(type, undefined, Number(limit), Number(offset));
     expect(await openedList(query)).toEqual(await service.list(query));
   });
+  then(/^the pages of its words of one item each should be "(.*)", worked out once$/, async (ids: string) => {
+    const whole = await openedList(queryOf('word'));
+    const pages = await Promise.all(whole.items.map((_, offset) => openedList(queryOf('word', undefined, 1, offset))));
+    expect(pages.flatMap((one) => one.items).map((item) => item.id)).toEqual(ids.split(', '));
+    // The very objects of the first answer: nothing was filtered, built or sorted again.
+    pages.forEach((one, offset) => {
+      expect(one.items[0]).toBe(whole.items[offset]);
+    });
+  });
+  then(/^its words with the tag "(.*)" should be "(.*)", with (\d+) match$/, async (tag: string, ids: string, total: string) => {
+    const found = await openedList(queryOf('word', tag));
+    expect(found.items.map((item) => item.id).join(', ')).toBe(ids);
+    expect(found.total).toBe(Number(total));
+  });
   then('every source should have been listed exactly once by the opened library, and its lists should have read nothing more', () => {
     // The open read each source once. Its lists then read no source, registry row or app index again (the plain lists
     // they were compared with did).

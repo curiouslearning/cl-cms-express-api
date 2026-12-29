@@ -60,6 +60,11 @@ Feature: Library read service (spec 019)
     Then its sizes should cover "en.word.apple, en.word.apple-2, en.word.banana, en.sentence.i-eat"
     And its word segments should cover "w1, w2, w3"
 
+  Scenario: A language opened once works a list out once for all its pages, and again for another filter (Git Issue #41)
+    When I open the "en" library
+    Then the pages of its words of one item each should be "w1, w2, w3", worked out once
+    And its words with the tag "food" should be "w1", with 1 match
+
   Scenario: What a language opened once still needs recorded: a letter names its unrecorded sounds, phonemes and UI text are left out (Git Issue #41)
     Given the phonemes "ph1 /a/, ph2 /ei/" and the UI text "u1", none with audio
     And the letter "g1" with the sounds:

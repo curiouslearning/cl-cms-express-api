@@ -7,6 +7,9 @@ import type { AssetSource, SourceItem, SourceSound, SourceTarget } from './libra
 import type { LibraryAssetDetail, LibraryAssetSummary, LibraryCounts, LibraryPage, LibrarySummary, PendingMediaDraft, UsedByApp } from './library.types';
 import type { ListQuery } from './library.validation';
 
+/** A list's filter and order, without its page. */
+type ListFilter = Omit<ListQuery, 'language' | 'limit' | 'offset'>;
+
 /** One live content version that references an asset (the fields the library groups; apps' `Usage` has more). */
 export interface UsageLike {
   appId: string;
@@ -201,10 +204,10 @@ export function createLibraryReadService({ registry, sources, references, latest
     };
   };
 
-  /** One page of a list, filtered, sorted and paged in memory from what was read (no reads of its own). */
-  const listFrom = ({ rows, index, items, drafts }: Loaded, { type, q, tag, audio, mediaDrafts, usedBy, sort, limit, offset }: ListQuery): LibraryPage => {
+  /** Every match of a list, filtered and sorted in memory from what was read (no reads of its own). */
+  const matchesFrom = ({ rows, index, items, drafts }: Loaded, { type, q, tag, audio, mediaDrafts, usedBy, sort }: ListFilter): LibraryAssetSummary[] => {
     const needle = q?.normalize('NFC').toLowerCase();
-    const matches = items
+    return items
       .filter(({ asset }) => asset.type === type)
       .filter(({ asset }) => needle === undefined || needle === '' || asset.text.normalize('NFC').toLowerCase().includes(needle))
       .filter(({ asset }) => type !== 'word' || tag === undefined || tag === '' || asset.tags.some((t) => t.normalize('NFC') === tag))
@@ -213,8 +216,9 @@ export function createLibraryReadService({ registry, sources, references, latest
       .filter((summary) => mediaDrafts === undefined || (mediaDrafts === 'pending') === summary.pendingMediaDrafts > 0)
       .filter((summary) => usedBy === undefined || (usedBy === 'any' ? summary.usedByApps.length > 0 : usedBy === 'none' ? summary.usedByApps.length === 0 : summary.usedByApps.some((app) => app.appId === usedBy)))
       .sort(sort === 'updatedAt' ? byUpdated : byText);
-    return { items: matches.slice(offset, offset + limit), total: matches.length, limit, offset };
   };
+  const pageOf = (matches: readonly LibraryAssetSummary[], { limit, offset }: ListQuery): LibraryPage => ({ items: matches.slice(offset, offset + limit), total: matches.length, limit, offset });
+  const listFrom = (loaded: Loaded, query: ListQuery): LibraryPage => pageOf(matchesFrom(loaded, query), query);
 
   /** The loaded assets that are missing audio and take a recording. */
   const toRecordFrom = async ({ rows, items, drafts }: Loaded): Promise<AssetToRecord[]> => {
@@ -275,13 +279,19 @@ export function createLibraryReadService({ registry, sources, references, latest
       const index = await appIndex();
       const items = (await Promise.all(sources.map((source) => source.list(languageCode)))).flat();
       const loaded: Loaded = { rows, index, items, drafts: await pendingMediaDraftCounts(languageCode) };
+      // A requirement rule reads its list page by page, and several rules or games ask for the same one: each is worked out once.
+      const matchesOf = new Map<string, LibraryAssetSummary[]>();
       return {
         list: async (query) => {
           await checkUsedBy(query.usedBy);
           if (query.language !== languageCode) {
             return listFrom({ rows: await liveRows(query.language), index, drafts: await pendingMediaDraftCounts(query.language), items: await itemsOf(query.language, query.type) }, query);
           }
-          return listFrom(loaded, query);
+          const { type, q, tag, audio, mediaDrafts, usedBy, sort } = query;
+          const key = JSON.stringify([type, q ?? null, tag ?? null, audio ?? null, mediaDrafts ?? null, usedBy ?? null, sort]);
+          const matches = matchesOf.get(key) ?? matchesFrom(loaded, query);
+          matchesOf.set(key, matches);
+          return pageOf(matches, query);
         },
         files: () => filesOf(rows, items),
         wordSegments: () =>

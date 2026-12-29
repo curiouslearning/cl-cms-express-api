@@ -998,7 +998,8 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   Postgres) covers both kinds: a referenced row is refused, a save that references a deleted one is refused, and a
   delete racing a save has exactly one winner. Usages and `usedBy` list these references; UI text is never a reference
   kind.
-- `services.read.open(language)` reads a language's library once and answers from memory: `match` and `referenced` for
+- `services.read.open(language)` reads a language's library once and answers from memory, filtering and sorting each list
+  once for all its pages (Git Issue #41): `match` and `referenced` for
   the requirement checks, and `toRecord()` (Git Issue #41), the letters, syllables, words and sentences missing audio,
   each with whether a recording waits for review and, for a letter, its unrecorded sounds. A UI text (its recording is optional) and
   a phoneme (recorded as its letters' sounds) are left out.
