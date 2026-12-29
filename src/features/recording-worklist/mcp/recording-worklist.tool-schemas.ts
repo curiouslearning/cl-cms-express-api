@@ -1,0 +1,54 @@
+import { z } from 'zod';
+import { RECORDED_TYPES } from '@/features/library';
+import { TYPED_TEXT } from '@/features/mcp';
+import { worklistQuerySchema } from '../recording-worklist.validation';
+
+/** REST's query with real numbers for `limit` and `offset`, and the language. */
+export const recordingWorklistInput = z
+  .object({
+    language: z.string().trim().min(1).max(64).describe('The language code, as languages_list gives it.'),
+    type: worklistQuerySchema.shape.type.describe('Only this type; every type when left out.'),
+    neededBy: worklistQuerySchema.shape.neededBy.describe('"any" for the items some game needs, or the appId of one of the games in the answer.'),
+    limit: z.number().int().min(1).max(200).default(50).describe('Page size, 1 to 200 (default 50).'),
+    offset: z.number().int().min(0).default(0).describe('Items to skip (default 0).'),
+  })
+  .strict();
+
+/** As `GET /api/languages/{code}/worklist` answers it (recording-worklist.types.ts). */
+export const recordingWorklistOutput = z.object({
+  languageCode: z.string(),
+  counts: z
+    .object({ grapheme: z.number(), syllable: z.number(), word: z.number(), sentence: z.number() })
+    .describe('Items per type in the whole worklist, whatever the filter.'),
+  games: z
+    .array(
+      z.object({
+        appId: z.string(),
+        title: z.string().describe(TYPED_TEXT),
+        status: z.enum(['complete', 'warnings', 'blocking', 'no-requirements', 'check-failed']).describe("The game's requirements check in this language."),
+        message: z.string().nullable().describe('Why the check could not run; null otherwise.'),
+        toRecord: z.number().describe('Items of the whole worklist this game needs recorded.'),
+        notInLibrary: z.number().describe('How many more items its rules ask for than the library has; they are not listed (requirements_list_missing names the rules).'),
+      }),
+    )
+    .describe('The games switched on in the language.'),
+  items: z.array(
+    z.object({
+      id: z.string(),
+      key: z.string(),
+      type: z.enum(RECORDED_TYPES),
+      text: z.string().describe(TYPED_TEXT),
+      gloss: z.string().nullable().describe(TYPED_TEXT),
+      pronunciation: z.string().nullable(),
+      neededBy: z.array(z.object({ appId: z.string(), title: z.string().describe(TYPED_TEXT) })).describe('The games that need this item recorded.'),
+      pendingMediaDrafts: z.number().describe("Pictures or recordings a token sent for it that wait for a person's review: do not send another."),
+      sounds: z
+        .array(z.object({ id: z.string(), phoneme: z.object({ id: z.string(), label: z.string(), ipa: z.string().nullable() }) }))
+        .nullable()
+        .describe("A letter's unrecorded sounds, each one recording; null for every other type."),
+    }),
+  ),
+  total: z.number().describe('Items that match the filter.'),
+  limit: z.number(),
+  offset: z.number(),
+});

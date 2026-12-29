@@ -1,0 +1,18 @@
+Feature: The recording worklist read tool (Git Issue #41)
+  The tool calls the service the REST route calls; the rules are in `recording-worklist.service.feature`.
+
+  @tool:recording_worklist_get
+  Scenario: The tool answers what GET /api/languages/{code}/worklist answers, and is read-only
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "recording_worklist_get" with {"language":"en","type":"grapheme","limit":3,"offset":1}
+    Then the result equals the REST response of GET "/api/languages/en/worklist?type=grapheme&limit=3&offset=1"
+    And the result "total" equals 26
+    When I list the tools
+    Then the listed tool "recording_worklist_get" should be annotated read-only
+
+  @tool:recording_worklist_get
+  Scenario: An unknown language is NOT_FOUND with a next step
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "recording_worklist_get" with {"language":"xx"}
+    Then the result is an error "NOT_FOUND"
+    And the error message should include "languages_list"

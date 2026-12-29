@@ -26,7 +26,7 @@ None: no dependency, no schema change.
 
 ## Phase 4: User Story 4 - MCP (P2)
 
-- [ ] T004 [US4] `recording_worklist_get`: `src/features/recording-worklist/mcp/`, registered in `src/app.ts`,
+- [X] T004 [US4] `recording_worklist_get`: `src/features/recording-worklist/mcp/`, registered in `src/app.ts`,
   `docs/mcp-tools.md`; scenarios in `recording-worklist.mcp.feature`.
 
 ## Phase 5: Living documents (fragments in `docs/specs/changes/`)

@@ -43,7 +43,7 @@ import {
   type LanguageAppOverridesDeps,
 } from '@/features/language-apps';
 import { languageAssetsModule } from '@/features/language-assets';
-import { createRecordingWorklistService, recordingWorklistModule } from '@/features/recording-worklist';
+import { createRecordingWorklistService, recordingWorklistModule, recordingWorklistTools } from '@/features/recording-worklist';
 import {
   createApplyGate,
   libraryModule,
@@ -688,6 +688,7 @@ export function buildCms({
     library: { open: (code) => library.services.read.open(code) },
     checkMany: (list, code, opened) => languageAssets.checkMany(list, code, opened),
   });
+  mcp.register(recordingWorklistTools(recordingWorklist));
 
   // The REST routes and the MCP tools share these deps (CLT-159), so a notes edit through either schedules the same
   // manifest check and rebuild.
