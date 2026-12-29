@@ -2884,7 +2884,9 @@ so a new route or tool is recorded without feature code.
   stored nothing (an update to the same values) is still an entry; a slow audit store delays every write's answer, by
   at most 7.2 s; a bulk write records only its path's ids, not each record it changed; deleting a language
   takes it from its reviewers as part of that one change, whose entry names the language and those reviewers' user ids in
-  `records`, so it is in each one's history, but holds no `access` (Git Issue #178).
+  `records`, so it is in each one's history, but holds no `access` (Git Issue #178); an entry's `at` is
+  the time of the answer, not of the write, so two close changes to one person can list out of order, while their `before`
+  and `after` still chain (Git Issue #178).
 
 ## 41. Reviewer reads (R-59)
 

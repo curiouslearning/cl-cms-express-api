@@ -51,7 +51,7 @@ them back; read the log.
 - [X] T013 L3: the contract test reports any comment after an unquoted one-line description or summary again
   (`contract.steps.ts`, DEVSPEC 6.2). Scenario: `contract.feature`.
 - [X] T014 L5: a language-only change and a re-add, read over HTTP (`audit-log.api.feature`).
-- [ ] T015 L2: DEVSPEC's known limits say that `at` is the time of the answer.
+- [X] T015 L2: DEVSPEC's known limits say that `at` is the time of the answer.
 
 ## Dependencies
 
