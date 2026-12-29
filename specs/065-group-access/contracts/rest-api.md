@@ -1,6 +1,6 @@
 # REST contract: groups (slice 1)
 
-Mount `/api/groups` (signed-in). Reads: any role, session or token. Writes: `admin` or `user`, session only.
+Mount `/api/groups` (signed-in). Reads: any staff role, session or token (an outside reviewer: 403). Writes: `admin` or `user`, session only.
 
 | Method | Path | Body or query | Success |
 |---|---|---|---|
@@ -11,7 +11,8 @@ Mount `/api/groups` (signed-in). Reads: any role, session or token. Writes: `adm
 | PUT | `/:id/manifests/:manifestId` | `{ expectedVersion? }` or no body | 200 `Group`; replaces the language's manifest |
 | DELETE | `/:id/manifests/:manifestId` | `?expectedVersion=` | 200 `Group` |
 
-There is no `DELETE /:id`. Bodies are strict. A change that changes nothing answers 200 at the same version. A PATCH
+There is no `DELETE /:id`. Bodies are strict. A change that changes nothing answers 200 at the same version and
+leaves no audit entry. The version is checked before "closed". A PATCH
 that reopens a closed group may also rename it.
 
 ```json
@@ -30,8 +31,8 @@ that reopens a closed group may also rename it.
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `BAD_REQUEST` | Invalid input |
-| 403 | `FORBIDDEN` | A contributor, or a token on a write |
+| 400 | `VALIDATION_ERROR` | Invalid input |
+| 403 | `FORBIDDEN` | A contributor or a token on a write; a reviewer on anything |
 | 404 | `NOT_FOUND` | Unknown group or manifest; taking away a manifest the group does not list |
 | 409 | `GROUP_CODE_TAKEN` | The code belongs to a group, open or closed |
 | 409 | `GROUP_CHANGED` | `expectedVersion` is not the current version (`details.version`) |

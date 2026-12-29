@@ -1,12 +1,11 @@
 # Feature Specification: Group access and targeting
 
-**Feature Branch**: `65-group-access` (from `origin/develop` at `2f02af71`)
+**Feature Branch**: `65-group-access` (from `origin/develop`; brought up to date on 29 Dec 2026)
 
 **Created**: 2026-12-28
 
-**Status**: Draft, waiting for answers. Specify, clarify and plan are done; there are no tasks and no code. Every
-clarify answer below is **the agent's assumption** until a person confirms it. The build starts after the questions in
-"Questions to answer before the build" are answered.
+**Status**: Slice 1 is being built (george's decision of 29 Dec 2026, under "Clarifications"). Slice 2 waits for
+Stephanie and Creesen to confirm the answers below, and for the parent app team's agreement on the contract.
 
 **Input**: GitHub issue #65 ("F15 · Group access and targeting"): different groups get different content at the same
 time. Decided: manifests are the unit, so a group is given a manifest (16 Dec 2026); Stephanie and Creesen own
@@ -15,9 +14,8 @@ targeting and maintain the groups (11 Dec 2026); write the spec now and bring it
 
 **Issue**: #65 in curiouslearning/cl-cms-express-api; the folder number matches it.
 
-**Requirements touched**: slice 1: new requirement (the next free id when built, R-59 today) for groups and their
-manifests; **R-05** (group changes are session-only), **R-50** (the content copy carries groups), **R-52** (a manifest
-given to a group cannot be deleted). Slice 2: **R-31**, **R-32**, **R-33**, **R-34**, **R-40**, **R-54**, **R-55**.
+**Requirements touched**: slice 1: new requirement **R-64** for groups and their manifests; **R-05** (group changes are session-only), **R-50** (the content copy carries groups), **R-52** (a manifest
+given to a group cannot be deleted), **R-54** (group changes are a kind of record in the audit log). Slice 2: **R-31**, **R-32**, **R-33**, **R-34**, **R-40**, **R-54**, **R-55**.
 Upheld without change: **R-43** (the CMS holds no learner data).
 
 ## How it works today
@@ -130,7 +128,7 @@ with a Publish before the group existed: the same apart from revision and time.
 **Acceptance Scenarios**:
 
 1. **Given** a contributor, or any token, **When** they change a group, **Then** it is refused (403) and nothing
-   changes. Anyone signed in, and any token, can read groups.
+   changes. Any member of staff who is signed in, and any token, can read groups; an outside reviewer (R-59) cannot.
 2. **Given** an editor gives a manifest to a group, **When** an admin reads the audit log, **Then** one entry says who,
    when, which group and which manifest, and names the manifest it replaced when there was one.
 3. **Given** a group's or a manifest's id, **When** an admin narrows the log to it, **Then** every time that group
@@ -215,14 +213,15 @@ with a Publish before the group existed: the same apart from revision and time.
   second manifest of the same language MUST replace the first.
 - **FR-004**: One manifest MAY be given to several groups, in any manifest state. Giving it MUST NOT change the
   manifest, its version or its state.
-- **FR-005**: Only editors with a signed-in session MUST be able to change groups. Anyone signed in MUST be able to
-  read them. No token MUST change a group.
+- **FR-005**: Only editors with a signed-in session MUST be able to change groups. Staff who are signed in, and
+  tokens, MUST be able to read them; an outside reviewer (R-59) MUST NOT. No token MUST change a group.
 - **FR-006**: A change based on an older version MUST be refused, naming the current version.
 - **FR-007**: A closed group MUST refuse every change except reopening. No group MUST ever be deleted.
 - **FR-008**: Deleting a manifest a group lists MUST be refused, naming the groups. Deleting a language MUST remove its
   manifests from groups.
 - **FR-009**: Each stored change MUST be one audit entry holding the group's id and, when a manifest is given or taken
-  away, the id of each manifest involved.
+  away, the id of each manifest involved. A request that changes nothing MUST leave no entry. The log MUST offer
+  groups as a kind of record.
 - **FR-010**: The CMS MUST NOT store anything about who or which device is in a group. The Groups screen MUST say not
   to put people's names in a group's name or description.
 - **FR-011**: Nothing in slice 1 MUST change what Publish, the preview or a rollback does, and the Groups screen MUST
@@ -302,6 +301,36 @@ for everybody also sends what is ready for groups, and the other way round (as d
 
 ## Clarifications
 
+### Session 2026-12-29 (a person's decision: george)
+
+- Q: Build slice 1 before Stephanie and Creesen answer? → A (**george, 29 Dec 2026**): Yes, on this spec's recommended
+  answers: S1 to S9 and O1 to O5 as recommended. The first slice is option A (groups and their manifests in the API,
+  then one Groups screen). Who may change groups is option A (signed-in editors, no tokens).
+- Slice 1 changes nothing phones read: a Publish writes the same files as before (SC-003).
+- Stephanie and Creesen confirm the answers before slice 2 starts. Until slice 2 is live, the Groups screen says plainly
+  that groups do not reach phones yet.
+- Slice 2 (published files, and the lock on a study's manifest that S5's answer adds) is not built.
+
+### Session 2026-12-29 (the agent's answers, from the documents as they are now)
+
+- Q: Which ids does this take now that `develop` moved? → A: Requirement **R-64** and web screen **S41**.
+- Q: Which number has the migration? → A: `0048` was set aside for it, with 0046 and 0047 for other open branches. The
+  repository's own check (`checkMigrations`, `npm test`) refuses a number that is not the migration's place in the
+  journal, so on this branch, where 0045 is the last, it is `0046_groups`. "Merging the migration" says how it is made
+  again at the merge.
+- Q: Do outside reviewers (R-59, new since this spec) read groups? → A: No. They see S39 and nothing else.
+- Q: A change that changes nothing, such as giving a manifest the group already has? → A: 200 at the same version, and no
+  audit entry (FR-009).
+- Q: In which order are a closed group and an old version checked? → A: The version first, so an editor whose page is out
+  of date is told to load the group again, and then sees that it is closed.
+- Analyze (slice 1): 12 of 12 slice 1 requirements have a task (FR-001 to FR-009, FR-011 and FR-012 in the API; the
+  notices of FR-010 and FR-011 are the web part), no critical finding. Two gaps, answered here:
+  - Q: May a group get a manifest of a retired or draft language? → A: Yes. The state and the language decide what ships,
+    not what can be prepared.
+  - Q: May two groups have the same name? → A: Yes. The code tells them apart, and every list shows it.
+- Q: Can a manifest listed by a closed group ever be deleted? → A: Yes, after reopening the group and taking the
+  manifest away; the refusal says so.
+
 ### Session 2026-12-28 (every answer is the agent's assumption, not a person's decision)
 
 - Q: Are QA and release stored as groups? → A (assumption): No. QA is a manifest state with its own location, and
@@ -325,7 +354,9 @@ for everybody also sends what is ready for groups, and the other way round (as d
 - Q: Does a group have start and end dates? → A (assumption): No. Publish is a person's act, so a date could not take
   effect by itself.
 
-## Questions to answer before the build
+## Questions to confirm before slice 2
+
+george took the recommended answers for slice 1 on 29 Dec 2026; the people named here confirm them before slice 2.
 
 For **Stephanie and Creesen** (recommended answer after each):
 
@@ -360,6 +391,20 @@ For the **owner**:
 
 An answer that changes the design: S2 "no", S3 "several groups", S6 "yes" or S9 "at random". S5 "yes" and S8 "only us"
 add to it.
+
+## Merging the migration
+
+Other open branches also add a migration, so whichever merges later makes its own again. On this branch:
+
+1. Delete `drizzle/0046_groups.sql` and `drizzle/meta/0046_snapshot.json`; keep a copy of `drizzle/down/0046_groups.sql`.
+2. Merge `develop`, keeping `develop`'s side of `drizzle/meta/_journal.json` and its snapshots whole.
+3. `npm run db:generate -- --name groups`. The SQL must be the one `0046_groups.sql` had; the number is `0048` once 0046
+   and 0047 are on `develop`.
+4. Put the down back under the new number, with the number in its header, and correct every count or "last migration" in
+   `rollback.db.feature`, `docs/migrations.md` and DEVSPEC 33.
+5. `npm test -- src/shared/db`, then `npm run test:db` (up, down, up).
+
+No database outside a test run has `0046_groups`, so nothing applied is edited.
 
 ## Out of scope
 

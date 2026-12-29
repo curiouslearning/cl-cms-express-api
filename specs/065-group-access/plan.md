@@ -2,7 +2,7 @@
 
 **Branch**: `65-group-access` | **Date**: 2026-12-28 | **Spec**: [spec.md](spec.md) | **Issue**: #65
 
-**Do not start**: S1 to S9 and O1 to O5 in the spec are open. `/speckit-tasks` runs after they are answered.
+**Now**: slice 1 (parts 1a and 1b) is built, on george's decision of 29 Dec 2026. Slice 2 waits.
 
 ## Summary
 
@@ -12,9 +12,9 @@ stores no members.
 
 | Part | Repo | Safe to release alone | Waits for |
 |---|---|---|---|
-| 1a. Groups API | API | Yes: nothing published changes | The answers |
+| 1a. Groups API | API | Yes: nothing published changes | Nothing |
 | 1b. Groups screen | Web | Yes, after 1a is released; says groups do not reach phones yet | 1a |
-| 2a. Read group files (rollback check, pack protection) | API | Yes: nothing writes them yet | The parent app team's agreement on the contract |
+| 2a. Read group files (rollback check, pack protection) | API | Yes: nothing writes them yet | Stephanie and Creesen's confirmation; the parent app team's agreement on the contract |
 | 2b. Publish and preview write and show them; contract 1.4 | API | Only after 2a is released, so putting the previous image back still works | 2a |
 | 2c. The preview's group section; the notice removed | Web | Yes, after 2b | 2b |
 
@@ -36,7 +36,7 @@ stores no members.
 
 **Scale/Scope**: tens of groups, a few languages each
 
-## Constitution Check
+## Constitution Check (constitution 1.10.0)
 
 - **I. Feature-driven**: pass. New folder `src/features/groups`; manifests and languages reached through ports wired
   in `src/app.ts` and `src/shared/data/repositories.ts`.
@@ -58,14 +58,19 @@ Checked again after the design: no violation, so no Complexity Tracking.
   update, asks a port which groups list it and refuses with 409 `MANIFEST_IN_GROUPS`.
 - **Deleting a language**: the languages repository's `deleteDependents` also removes the language's group rows.
 - **Audit**: the `change` entry comes from the existing seam. Group and manifest ids are both in the path, and a
-  replaced manifest's id is added with `addStoredRecords`; no new audit kind.
-- **Access**: mount `signed-in`; writes add `requireSession()` and `requireRole(EDITOR_ROLES)`.
+  replaced manifest's id is added with `addStoredRecords`; no new audit kind of entry. `RECORD_TYPES` gains the kind of
+  record `group` (mount `groups`). A PATCH or PUT that changes nothing calls `markNothingStored`, and both are listed in
+  `RECORDED_WHEN_STORED`.
+- **Access**: mount `signed-in`, not opened to reviewers (R-59); writes add `requireSession()` and
+  `requireRole(EDITOR_ROLES)`.
+- **A write touches only the languages it changes**: rows of other languages are never written back, so a language
+  deleted at the same time cannot leave a row behind.
 - **Content copy**: both tables join `MOVED_TABLES` after `game_manifests` (a test fails until they are listed). A
   copy that leaves a language behind leaves its group rows behind; the group itself moves.
 
 ### Web (part 1b, in `cl-cms-react-app`, its own spec section)
 
-- "Groups" in the Release menu, `/groups` and `/groups/:id`, laid out like Manifests: list, then one group.
+- Screen S41: "Groups" in the Release menu, `/groups` and `/groups/:id`, laid out like Manifests: list, then one group.
 - A group: name, code with a copy button, status, a row per language with its manifest and state (link to the
   manifest), "Give a manifest", "Take away", "Close group". Read-only for contributors.
 - A permanent notice in slice 1: "Groups don't reach phones yet." The name and description fields say not to enter
@@ -97,11 +102,11 @@ specs/065-group-access/
 src/features/groups/                 new (slice 1)
   index.ts  groups.routes.ts  groups.service.ts  groups.validation.ts  groups.types.ts
   groups.repository.ts  groups.repository.mock.ts  groups.repository.postgres.ts
-  groups.schema.ts  groups.fixtures.ts  __tests__/
+  groups.schema.ts  __tests__/       (no fixtures: like manifests, the sample data has none)
 src/features/game-manifests/         the delete refusal; the row lock port
-src/features/languages/              deleteDependents
+src/features/audit-log/              the kind of record `group`; the two writes recorded only when stored
 src/shared/db/                       schema, copy plan
-src/shared/data/repositories.ts      registration and ports
+src/shared/data/repositories.ts      registration, ports, and the language delete's dependents
 src/app.ts                           mount and ports
 drizzle/, drizzle/down/              one migration
 docs/openapi.yaml                    the operations
