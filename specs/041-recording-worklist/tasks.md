@@ -20,7 +20,7 @@ None: no dependency, no schema change.
 - [X] T002 [US1] [US3] `src/features/recording-worklist/recording-worklist.service.ts`, `.types.ts`, `.validation.ts`: items,
   who needs them, order, filters, paging, counts, games; `checkMany` of `src/features/language-assets` takes an opened
   library; scenarios in `recording-worklist.service.feature` and `language-assets.service.feature`.
-- [ ] T003 [US1] [US2] `GET /api/languages/{code}/worklist`: `recording-worklist.routes.ts`, `index.ts`, the mount in
+- [X] T003 [US1] [US2] `GET /api/languages/{code}/worklist`: `recording-worklist.routes.ts`, `index.ts`, the mount in
   `src/app.ts`, `docs/openapi.yaml`; scenarios in `recording-worklist.api.feature` (the read, its access, its errors, an
   editor's upload and a token's draft).
 

@@ -43,6 +43,7 @@ import {
   type LanguageAppOverridesDeps,
 } from '@/features/language-apps';
 import { languageAssetsModule } from '@/features/language-assets';
+import { createRecordingWorklistService, recordingWorklistModule } from '@/features/recording-worklist';
 import {
   createApplyGate,
   libraryModule,
@@ -680,6 +681,13 @@ export function buildCms({
     checkApp: (scope, code, opened) => requirements.checkAssets(scope, code, opened),
     library: { open: (code) => library.services.read.open(code) },
   });
+  // Git Issue #41 (F5): what still needs a recording in a language, for the route and the MCP tool. Read only.
+  const recordingWorklist = createRecordingWorklistService({
+    languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    apps: languageApps,
+    library: { open: (code) => library.services.read.open(code) },
+    checkMany: (list, code, opened) => languageAssets.checkMany(list, code, opened),
+  });
 
   // The REST routes and the MCP tools share these deps (CLT-159), so a notes edit through either schedules the same
   // manifest check and rebuild.
@@ -795,6 +803,8 @@ export function buildCms({
     },
     // CLT-130: GET /api/languages/{code}/assets, next to the languages feature's own routes.
     { path: '/api/languages', access: 'signed-in', router: languageAssets.router },
+    // Git Issue #41: GET /api/languages/{code}/worklist.
+    { path: '/api/languages', access: 'signed-in', router: recordingWorklistModule(recordingWorklist) },
     // Spec 035 (CLT-213): a language's app list and its overrides; editors change, anyone signed in reads.
     {
       path: '/api/languages',
