@@ -1,1 +1,0 @@
-- George Dzavashvili — Review status of assets and recordings (Git Issue #40, roadmap F20, `specs/174-asset-review-status`): new R-61 (four states, their history, what a token may set, what counts as changed since a review, information only) with its traceability row; R-13 filters the library by review state, R-60 points to R-61, and section 5 counts 71 MCP tools.

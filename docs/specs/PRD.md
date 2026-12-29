@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.37 (Git Issue #178) · **Last updated:** 2026-12-29
-**Trace targets:** DEVSPEC v0.53 · UISPEC v0.1 · TESTSPEC v0.57
+**Status:** v0.38 (Git Issue #40) · **Last updated:** 2026-12-30
+**Trace targets:** DEVSPEC v0.54 · UISPEC v0.1 · TESTSPEC v0.58
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -387,3 +387,4 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-28 — George Dzavashvili — Reviewer roles, after the second security review (Git Issue #61): R-59 says published games are those of the live revision, and R-03 that an admin is always left.
 - 2026-12-29 — George Dzavashvili — Audio as a managed asset (Git Issue #39, roadmap F3, `specs/162-audio-managed-asset`): new R-60 (every recording that was served is kept as a numbered version, and an old snapshot leads to its recordings) with its traceability row; R-09 refuses to delete a language that has recordings; R-11 keeps a replaced or removed recording, R-14 plays a snapshot's recordings, and R-58's accepted recording is the next version.
 - 2026-12-29 — George Dzavashvili — Audit log of role and language changes (Git Issue #178): R-54 says a change of a person's role or review languages, their being added, added back or removed included, holds the role and languages they had and have, from what is stored, and never their note, and that a language's delete names the reviewers it was taken from; its traceability row names `users`.
+- 2026-12-30 — George Dzavashvili — Review status of assets and recordings (Git Issue #40, roadmap F20, `specs/174-asset-review-status`): new R-61 (four states, their history, what a token may set, what counts as changed since a review, information only) with its traceability row; R-13 filters the library by review state, R-60 points to R-61, and section 5 counts 71 MCP tools.
