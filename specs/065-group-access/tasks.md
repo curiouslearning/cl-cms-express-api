@@ -31,7 +31,7 @@ Nothing to set up: no new dependency, setting or tool.
 - [X] T002 [US1] The rules in `src/features/groups/groups.service.ts`: create, rename, give (replacing the language's
   manifest), take away, versions (`GROUP_CHANGED`), `GROUP_CODE_TAKEN`, `LANGUAGE_PURPOSE`, unknown group or manifest
   (FR-001 to FR-004, FR-006). Scenarios: `groups.service.feature`.
-- [ ] T003 [US1] Giving a manifest locks its row, so one deleted at the same moment is refused and nothing is stored:
+- [X] T003 [US1] Giving a manifest locks its row, so one deleted at the same moment is refused and nothing is stored:
   `lockGameManifestIn` in `src/features/game-manifests/game-manifests.repository.postgres.ts`, wired in
   `src/shared/data/repositories.ts`. Scenarios: `groups.repository.feature` (a manifest that is gone) and
   `src/features/groups/__tests__/groups.manifest-lock.db.feature` (Postgres only).

@@ -2,7 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { uniqueViolationConstraint } from '@/shared/db/rows';
-import { byLanguage, byListOrder, manifestChanges, type GroupManifestRecord, type GroupRecord, type GroupsRepository, type StoredGroup } from './groups.repository';
+import { byLanguage, byListOrder, manifestChanges, manifestGone, type GroupManifestRecord, type GroupRecord, type GroupsRepository, type StoredGroup } from './groups.repository';
 import { groupManifestsTable, groupsTable } from './groups.schema';
 
 const CODE_KEY = 'groups_code_unique';
@@ -14,8 +14,16 @@ const withoutSeq = ({ seq: _seq, ...group }: typeof groupsTable.$inferSelect): G
 const manifestsOf = async (db: Queries, groupIds: readonly string[]): Promise<GroupManifestRecord[]> =>
   groupIds.length === 0 ? [] : (await db.select().from(groupManifestsTable).where(inArray(groupManifestsTable.groupId, [...groupIds]))).sort(byLanguage);
 
+export interface PostgresGroupsOptions {
+  /**
+   * Locks a manifest a write newly lists, inside its transaction, and says whether it exists (the manifests'
+   * `lockGameManifestIn`, wired in repositories.ts). Not wired: nothing is locked or checked.
+   */
+  lockManifest?: (tx: DbTx, manifestId: string) => Promise<boolean>;
+}
+
 /** Postgres implementation of GroupsRepository; behaves like the mock (groups.repository.feature). */
-export function createPostgresGroupsRepository(db: Database): GroupsRepository {
+export function createPostgresGroupsRepository(db: Database, { lockManifest = () => Promise.resolve(true) }: PostgresGroupsOptions = {}): GroupsRepository {
   /** The group locked FOR UPDATE inside `tx`, with its manifests. */
   const locked = async (tx: DbTx, id: string): Promise<StoredGroup | undefined> => {
     const [row] = await tx.select().from(groupsTable).where(eq(groupsTable.id, id)).for('update');
@@ -64,6 +72,8 @@ export function createPostgresGroupsRepository(db: Database): GroupsRepository {
         const next = apply(structuredClone(current));
         if (next === undefined) return current;
         const { removed, given } = manifestChanges(current.manifests, next.manifests);
+        // The manifests first, then the group's rows: the order a language's delete takes them in.
+        for (const { manifestId } of given) if (!(await lockManifest(tx, manifestId))) throw manifestGone(manifestId);
         const { id: _id, code: _code, ...fields } = next.group;
         await tx.update(groupsTable).set(fields).where(eq(groupsTable.id, id));
         if (removed.length > 0) {

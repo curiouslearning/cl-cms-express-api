@@ -6,5 +6,5 @@ import { groupsRepositoryContract } from './groups.repository.contract';
 // The contract against the in-memory mock (default suite).
 autoBindSteps(
   [loadFeature(featurePath(__dirname, 'groups.repository.feature'))],
-  [groupsRepositoryContract((groups, manifests) => Promise.resolve(createMockGroupsRepository({ groups, manifests })))],
+  [groupsRepositoryContract((groups, manifests, manifestExists) => Promise.resolve(createMockGroupsRepository({ groups, manifests }, { manifestExists })))],
 );

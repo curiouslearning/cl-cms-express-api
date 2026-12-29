@@ -1,5 +1,5 @@
 import { createKeyedLock } from '@/shared/data/keyed-lock';
-import { byLanguage, byListOrder, manifestChanges, type GroupManifestRecord, type GroupRecord, type GroupsRepository, type StoredGroup } from './groups.repository';
+import { byLanguage, byListOrder, manifestChanges, manifestGone, type GroupManifestRecord, type GroupRecord, type GroupsRepository, type StoredGroup } from './groups.repository';
 
 interface Row {
   group: GroupRecord;
@@ -8,8 +8,16 @@ interface Row {
   seq: number;
 }
 
+export interface MockGroupsOptions {
+  /** Whether a manifest a write newly lists still exists. Not wired: every one does. */
+  manifestExists?: (manifestId: string) => Promise<boolean>;
+}
+
 /** In-memory groups over a private copy of the seed; writes of one group run one after the other (a keyed lock). */
-export function createMockGroupsRepository(seed: { groups: GroupRecord[]; manifests: GroupManifestRecord[] } = { groups: [], manifests: [] }): GroupsRepository {
+export function createMockGroupsRepository(
+  seed: { groups: GroupRecord[]; manifests: GroupManifestRecord[] } = { groups: [], manifests: [] },
+  { manifestExists = () => Promise.resolve(true) }: MockGroupsOptions = {},
+): GroupsRepository {
   const rows = new Map<string, Row>();
   const lock = createKeyedLock();
   let seq = 0;
@@ -50,19 +58,18 @@ export function createMockGroupsRepository(seed: { groups: GroupRecord[]; manife
     },
 
     write: (id, apply) =>
-      lock(id, () =>
-        Promise.resolve().then(() => {
-          const row = rows.get(id);
-          if (!row) return undefined;
-          const current = stored(row);
-          const next = apply(stored(row));
-          if (next === undefined) return current;
-          const { removed, given } = manifestChanges(current.manifests, next.manifests);
-          row.group = structuredClone({ ...next.group, id, code: row.group.code });
-          for (const langCode of removed) row.manifests.delete(langCode);
-          for (const manifest of given) row.manifests.set(manifest.langCode, structuredClone({ ...manifest, groupId: id }));
-          return stored(row);
-        }),
-      ),
+      lock(id, async () => {
+        const row = rows.get(id);
+        if (!row) return undefined;
+        const current = stored(row);
+        const next = apply(stored(row));
+        if (next === undefined) return current;
+        const { removed, given } = manifestChanges(current.manifests, next.manifests);
+        for (const { manifestId } of given) if (!(await manifestExists(manifestId))) throw manifestGone(manifestId);
+        row.group = structuredClone({ ...next.group, id, code: row.group.code });
+        for (const langCode of removed) row.manifests.delete(langCode);
+        for (const manifest of given) row.manifests.set(manifest.langCode, structuredClone({ ...manifest, groupId: id }));
+        return stored(row);
+      }),
   };
 }

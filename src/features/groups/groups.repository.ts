@@ -1,4 +1,5 @@
 import { compareText } from '@/shared/data/collation';
+import { NotFoundError } from '@/shared/http/errors';
 import type { groupManifestsTable, groupsTable } from './groups.schema';
 import type { GroupStatus } from './groups.types';
 
@@ -47,9 +48,12 @@ export interface GroupsRepository {
    * leave it as it is. An error thrown by `apply` stores nothing and is rethrown. Answers the stored state after the
    * write; undefined for an unknown id. The id and code are kept whatever `apply` returns. Only the languages whose
    * manifest differs are written, so a language deleted meanwhile never comes back through another language's change.
+   * A newly listed manifest that no longer exists is a `NotFoundError`, and nothing is stored.
    */
   write: (id: string, apply: (current: StoredGroup) => StoredGroup | undefined) => Promise<StoredGroup | undefined>;
 }
+
+export const manifestGone = (id: string): NotFoundError => new NotFoundError(`Manifest "${id}" not found`);
 
 /** What a write changes in a group's manifests: the languages no longer listed, and the rows that are new or replace one. */
 export function manifestChanges(before: readonly GroupManifestRecord[], after: readonly GroupManifestRecord[]): { removed: string[]; given: GroupManifestRecord[] } {

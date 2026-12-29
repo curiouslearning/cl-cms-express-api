@@ -10,12 +10,12 @@ import { groupsRepositoryContract } from './groups.repository.contract';
 autoBindSteps(
   [loadFeature(featurePath(__dirname, 'groups.repository.feature'))],
   [
-    groupsRepositoryContract(async (groups, manifests) => {
+    groupsRepositoryContract(async (groups, manifests, exists) => {
       await resetTestDatabase();
       const { db } = testDatabase();
       for (const group of groups) await db.insert(groupsTable).values(group);
       if (manifests.length > 0) await db.insert(groupManifestsTable).values(manifests);
-      return createPostgresGroupsRepository(db);
+      return createPostgresGroupsRepository(db, { lockManifest: (_tx, id) => exists(id) });
     }),
   ],
 );

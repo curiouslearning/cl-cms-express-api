@@ -1,9 +1,10 @@
 import type { StepDefinitions } from 'jest-cucumber';
+import { captureError } from '@test/support/service-steps';
 import type { GroupManifestRecord, GroupRecord, GroupsRepository, StoredGroup } from '../groups.repository';
 import type { GroupStatus } from '../groups.types';
 
-/** Builds a fresh repository holding exactly these groups (in insertion order) and what they list. */
-export type GroupsRepositoryFactory = (groups: GroupRecord[], manifests: GroupManifestRecord[]) => Promise<GroupsRepository>;
+/** Builds a fresh repository holding exactly these groups (in insertion order) and what they list, over the manifests `exists` knows. */
+export type GroupsRepositoryFactory = (groups: GroupRecord[], manifests: GroupManifestRecord[], exists: (manifestId: string) => Promise<boolean>) => Promise<GroupsRepository>;
 
 const AT = new Date('2026-12-28T10:00:00.000Z');
 const BY = 'editor@curiouslearning.org';
@@ -47,6 +48,7 @@ export const groupsRepositoryContract =
       repo = await factory(
         table.map((row) => groupRow(row['id'] ?? '', row['code'] ?? '', row['name'], row['status'] as GroupStatus)),
         table.flatMap((row) => given(row['id'] ?? '', row['manifests'] ?? '')),
+        (manifestId) => Promise.resolve(manifestId !== 'm-gone'),
       );
       failure = undefined;
     });
@@ -86,10 +88,15 @@ export const groupsRepositoryContract =
       expect(inserted).toBe('code-taken');
     });
 
-    when(/^I write "(.*)" at "(.*)" with the manifests "(.*)"$/, async (id: string, at: string, manifests: string) => {
+    when(/^I write "(.*)" at "(.*)" with the manifests "([^"]*)"$/, async (id: string, at: string, manifests: string) => {
       const when = new Date(at);
       written = await repo.write(id, ({ group }) => ({ group: { ...group, version: group.version + 1, updatedAt: when }, manifests: given(id, manifests, when) }));
       expect(pairs(written?.manifests ?? [])).toBe(manifests);
+    });
+
+    when(/^I write "(.*)" at "(.*)" with the manifests "(.*)", which is refused$/, async (id: string, at: string, manifests: string) => {
+      const when = new Date(at);
+      failure = await captureError(() => repo.write(id, ({ group }) => ({ group: { ...group, version: group.version + 1 }, manifests: given(id, manifests, when) })));
     });
 
     and(/^"(.*)" should have been given "(.*)" at "(.*)" and "(.*)" at "(.*)"$/, async (id: string, first: string, firstAt: string, second: string, secondAt: string) => {

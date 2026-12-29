@@ -1,6 +1,6 @@
 import type { GameManifestPurpose, GameManifestState } from '@/features/game-manifests';
 import { CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
-import { byLanguage, type GroupFilter, type GroupManifestRecord, type GroupRecord, type GroupsRepository, type StoredGroup } from './groups.repository';
+import { byLanguage, manifestGone, type GroupFilter, type GroupManifestRecord, type GroupRecord, type GroupsRepository, type StoredGroup } from './groups.repository';
 import type { Group, GroupManifest } from './groups.types';
 import type { CreateGroupInput, UpdateGroupInput } from './groups.validation';
 
@@ -119,7 +119,7 @@ export function createGroupsService({ repository, manifests, now = () => new Dat
 
     give: async (id, manifestId, expectedVersion, by) => {
       const [manifest] = await manifests([manifestId]);
-      if (!manifest) throw new NotFoundError(`Manifest "${manifestId}" not found`);
+      if (!manifest) throw manifestGone(manifestId);
       if (manifest.purpose === 'language') {
         throw new UnprocessableEntityError('LANGUAGE_PURPOSE', 'A group gets normal content by listing nothing for the language. Give it a study, pilot or other manifest');
       }

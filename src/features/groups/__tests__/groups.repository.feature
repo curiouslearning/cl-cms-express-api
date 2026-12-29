@@ -7,7 +7,7 @@ Feature: Groups repository (Git Issue #65)
       | g-1 | zebra        | Zebra pilot     | open   | sw: m-1, ha: m-2  |
       | g-2 | old-study    | A finished one  | closed | sw: m-1           |
       | g-3 | arm-b        | arm             | open   |                   |
-      | g-4 | arm-a        | arm             | open   | sw: m-3           |
+      | g-4 | arm-a        | arm             | open   | sw: m-gone        |
 
   Scenario: Open groups come first, then by name, then as they were made
     Then all groups should be "g-3, g-4, g-1, g-2"
@@ -48,6 +48,13 @@ Feature: Groups repository (Git Issue #65)
     And the group "g-1" should have the code "zebra", the version 1 and the manifests "ha: m-2, sw: m-1"
     When I write "g-9" and return nothing
     Then the write should answer no group
+
+  Scenario: A manifest that is gone cannot be given; one the group already lists is not looked at again
+    When I write "g-1" at "2026-12-29T10:00:00.000Z" with the manifests "ha: m-2, sw: m-gone", which is refused
+    Then the write should have failed with "Manifest "m-gone" not found"
+    And the group "g-1" should have the code "zebra", the version 1 and the manifests "ha: m-2, sw: m-1"
+    When I write "g-4" at "2026-12-29T10:00:00.000Z" with the manifests "ha: m-4, sw: m-gone"
+    Then the group "g-4" should have the code "arm-a", the version 2 and the manifests "ha: m-4, sw: m-gone"
 
   Scenario: Two writes of one group run one after the other
     When I write "g-3" twice at once, each adding one to the version

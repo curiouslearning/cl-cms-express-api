@@ -68,6 +68,15 @@ export async function deleteGameManifestsOfLanguage(tx: DbTx | Queries, langCode
   return deleted.length;
 }
 
+/**
+ * Locks a manifest FOR KEY SHARE inside the caller's transaction and says whether it exists: a group that lists it and
+ * its delete wait for each other (Git Issue #65).
+ */
+export async function lockGameManifestIn(tx: DbTx, id: string): Promise<boolean> {
+  const rows = await tx.select({ id: gameManifestsTable.id }).from(gameManifestsTable).where(eq(gameManifestsTable.id, id)).for('key share');
+  return rows.length > 0;
+}
+
 export interface PostgresGameManifestsOptions {
   /**
    * Locks the content items a write newly pins inside its transaction and answers those that exist (#121 review;

@@ -29,7 +29,7 @@ export type {
 export { gameManifestsFixtures } from './game-manifests.fixtures';
 export { createMockGameManifestsRepository } from './game-manifests.repository.mock';
 export { pinnedItemIds } from './game-manifests.repository';
-export { createPostgresGameManifestsRepository, deleteGameManifestsOfLanguage, pinnedItemIdsIn } from './game-manifests.repository.postgres';
+export { createPostgresGameManifestsRepository, deleteGameManifestsOfLanguage, lockGameManifestIn, pinnedItemIdsIn } from './game-manifests.repository.postgres';
 export { ensureLanguageManifests } from './game-manifests.adopt';
 export { assertQaRoot, createQaLocation, DEFAULT_QA_ROOT } from './game-manifests.qa';
 export type { QaLocation } from './game-manifests.qa';

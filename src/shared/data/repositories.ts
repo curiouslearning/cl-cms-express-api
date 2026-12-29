@@ -29,6 +29,7 @@ import {
   createMockGameManifestsRepository,
   createPostgresGameManifestsRepository,
   deleteGameManifestsOfLanguage,
+  lockGameManifestIn,
   pinnedItemIds,
   pinnedItemIdsIn,
   type GameManifestsRepository,
@@ -237,7 +238,7 @@ export const createMockRepositories = (): Repositories => {
     // A version a manifest pins is never deleted: the delete checks the pins itself (#121 review).
     contentItems: createMockContentItemsRepository(undefined, { pinned: (ids) => pinnedItemIds(gameManifests, ids) }),
     gameManifests,
-    groups: createMockGroupsRepository(),
+    groups: createMockGroupsRepository(undefined, { manifestExists: async (id) => (await gameManifests.findById(id)) !== undefined }),
     uploadClaims: createMockUploadClaimsRepository(),
     pendingPackDeletions: createMockPendingPackDeletionsRepository(),
     schemaProposals: createMockSchemaProposalsRepository(),
@@ -285,7 +286,8 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   contentItems: createPostgresContentItemsRepository(db, { pinnedIn: pinnedItemIdsIn }),
   // A manifest write locks the versions it newly pins, so it and their delete wait for each other (#121 review).
   gameManifests: createPostgresGameManifestsRepository(db, { lockPins: lockContentItemsIn }),
-  groups: createPostgresGroupsRepository(db),
+  // A group's write locks the manifest it newly lists, so it and the manifest's delete wait for each other (#65).
+  groups: createPostgresGroupsRepository(db, { lockManifest: lockGameManifestIn }),
   uploadClaims: createPostgresUploadClaimsRepository(db),
   pendingPackDeletions: createPostgresPendingPackDeletionsRepository(db),
   schemaProposals: createPostgresSchemaProposalsRepository(db),
