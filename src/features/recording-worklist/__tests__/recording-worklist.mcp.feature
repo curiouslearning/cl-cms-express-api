@@ -22,3 +22,11 @@ Feature: The recording worklist read tool (Git Issue #41)
     Given an "upload" token owned by a "contributor"
     When I call the tool "recording_worklist_get" with {"language":"EN","limit":1}
     Then the result equals the REST response of GET "/api/languages/EN/worklist?limit=1"
+
+  @tool:recording_worklist_get
+  Scenario: A page is at most 100 items, half of REST's, so an answer stays readable for an AI client
+    Given an "upload" token owned by a "contributor"
+    When I call the tool "recording_worklist_get" with {"language":"en","limit":100}
+    Then the result "limit" equals 100
+    When I call the tool "recording_worklist_get" with {"language":"en","limit":101}
+    Then the result is an error "VALIDATION"

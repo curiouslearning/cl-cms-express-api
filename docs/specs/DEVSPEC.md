@@ -2943,7 +2943,7 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
   person's upload takes the item off the list at the next read; a token's is a draft (R-58), so its item stays, with
   `pendingDraft`, until a person accepts it. Only a waiting recording counts, not a picture: `pendingDraft` is on the item,
   or, for a letter (where the item's is null), on each unrecorded sound.
-- **MCP**: `recording_worklist_get` (read) answers what the route answers.
+- **MCP**: `recording_worklist_get` (read) answers what the route answers, at most 100 items a page.
 - Ports (wired in `src/app.ts`): `languageExists`, `apps.build`, `library.open`, `checkMany`.
 
 ## 37. Change log

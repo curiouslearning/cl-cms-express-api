@@ -4,13 +4,13 @@ import { RECORDED_TYPES } from '@/features/library';
 import { TYPED_TEXT } from '@/features/mcp';
 import { worklistQuerySchema } from '../recording-worklist.validation';
 
-/** REST's query with real numbers for `limit` and `offset`, and the language. */
+/** REST's query with real numbers for `limit` (a smaller page: each item is long for an AI client) and `offset`, and the language. */
 export const recordingWorklistInput = z
   .object({
     language: languageCodeParamsSchema.shape.code.describe('The language code, as languages_list gives it (any case).'),
     type: worklistQuerySchema.shape.type.describe('Only this type; every type when left out.'),
     neededBy: worklistQuerySchema.shape.neededBy.describe('"any" for the items some game needs, or the appId of one of the games in the answer.'),
-    limit: z.number().int().min(1).max(200).default(50).describe('Page size, 1 to 200 (default 50).'),
+    limit: z.number().int().min(1).max(100).default(50).describe('Page size, 1 to 100 (default 50).'),
     offset: z.number().int().min(0).default(0).describe('Items to skip (default 0).'),
   })
   .strict();

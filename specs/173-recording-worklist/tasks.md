@@ -50,7 +50,7 @@ None: no dependency, no schema change.
 - [X] T017 L3: the contract and the tool say to read again from offset 0 after an upload.
 - [X] T018 L4: DEVSPEC 14.2 lists what an opened library answers.
 - [X] T019 L5: the MCP tool takes a language code in any case, as REST does.
-- [ ] T020 L6: the MCP tool's page is at most 100 items.
+- [X] T020 L6: the MCP tool's page is at most 100 items.
 - [ ] T021 L8: the scenarios the review missed.
 - [ ] T022 The full gates again; the entry in `41-testspec-42.md`.
 

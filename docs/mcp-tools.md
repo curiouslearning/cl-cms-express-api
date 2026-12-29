@@ -775,7 +775,7 @@ rules equal one of the list's versions (nothing saved, that version returned).
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ language, type? (grapheme|syllable|word|sentence), neededBy? (any|<app id>), limit? (1-200, default 50), offset? }`.
+Input `{ language, type? (grapheme|syllable|word|sentence), neededBy? (any|<app id>), limit? (1-100, default 50), offset? }`.
 What still needs a recording in a language (Git Issue #41), as `GET /api/languages/{code}/worklist`: `{ languageCode,
 counts, games, items, total, limit, offset }`. `items` are the library items not fully recorded, those a game switched
 on in the language needs first; each has `neededBy` (the games), `pendingDraft` (a recording sent for it waits for review: do not send
