@@ -472,6 +472,7 @@ export function buildCms({
     listLanguages: async () => (await repos.languages.findAll()).map(({ code, displayName, status }) => ({ code, displayName, status })),
     mediaDrafts: repos.mediaDrafts,
     audioVersions: repos.audioVersions,
+    reviews: repos.reviews,
     draftTargets: phonics.draftTargets,
   });
   mcp.register(

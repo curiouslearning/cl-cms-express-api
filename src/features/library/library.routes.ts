@@ -5,11 +5,12 @@ import { addStoredRecords } from '@/shared/http/stored';
 import type { AudioVersionsService } from './library.audio-versions.service';
 import type { MediaDraftsService } from './library.media-drafts.service';
 import type { LibraryReadService } from './library.read.service';
+import type { ReviewsService } from './library.reviews.service';
 import type { SnapshotsService } from './library.snapshots.service';
-import { createSnapshotSchema, draftParamsSchema, idParamsSchema, listQuerySchema, snapshotItemParamsSchema, snapshotListQuerySchema, summaryQuerySchema, versionParamsSchema } from './library.validation';
+import { createSnapshotSchema, draftParamsSchema, idParamsSchema, listQuerySchema, reviewSchema, snapshotItemParamsSchema, snapshotListQuerySchema, summaryQuerySchema, versionParamsSchema } from './library.validation';
 
 /** Mounted at /api/library: the unified read API (spec 019). Reads need a signed-in user, nothing more. */
-export function createLibraryRouter(read: LibraryReadService, snapshots: SnapshotsService, mediaDrafts: MediaDraftsService, audioVersions: AudioVersionsService): Router {
+export function createLibraryRouter(read: LibraryReadService, snapshots: SnapshotsService, mediaDrafts: MediaDraftsService, audioVersions: AudioVersionsService, reviews: ReviewsService): Router {
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
   // Git Issue #83: accepting or discarding a token's picture or recording is a person's act (as #120's drafts), so a
@@ -53,6 +54,24 @@ export function createLibraryRouter(read: LibraryReadService, snapshots: Snapsho
 
   router.get('/audio-versions/:versionId/file', async (req, res) => {
     sendFile(res, await audioVersions.file(versionParamsSchema.parse(req.params).versionId));
+  });
+
+  // Git Issue #40: the review history and state of an asset and its recordings. What a token may set is the service's rule.
+  router.get('/assets/:id/reviews', async (req, res) => {
+    res.json(await reviews.list(idParamsSchema.parse(req.params).id, hasRole(currentUser(req), EDITOR_ROLES)));
+  });
+
+  router.post('/assets/:id/reviews', editorOnly, async (req, res) => {
+    const { id } = idParamsSchema.parse(req.params);
+    res.status(201).json(await reviews.add({ assetId: id }, reviewSchema.parse(req.body), currentUser(req)));
+  });
+
+  router.post('/audio-versions/:versionId/reviews', editorOnly, async (req, res) => {
+    const { versionId } = versionParamsSchema.parse(req.params);
+    const review = await reviews.add({ audioVersionId: versionId }, reviewSchema.parse(req.body), currentUser(req));
+    // The audit entry (#118) names the asset as well as the version.
+    addStoredRecords(res, [review.assetId]);
+    res.status(201).json(review);
   });
 
   router.get('/assets/:id', async (req, res) => {

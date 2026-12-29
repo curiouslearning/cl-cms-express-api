@@ -3299,6 +3299,80 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/assets/{id}/reviews:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [library]
+      operationId: listLibraryReviews
+      summary: "#40: the review history of an asset and its recordings, newest first"
+      description: >-
+        Every state and comment given to the asset or to one of its recordings (`audioVersionId`); entries are only added. A
+        deleted asset's id answers them too. 404 for an id the library never had. Who wrote an entry is shown to editors only.
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: The entries.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AssetReview' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [library]
+      operationId: reviewLibraryAsset
+      summary: "#40: set an asset's review state, comment on it, or both"
+      description: >-
+        A signed-in editor sets any of the four states; `problemFound` needs a comment (400 without). A bearer token may set
+        `aiChecked` only, and not over `nativeReviewed` or `problemFound` (403), and may always comment. Information only: what
+        the apps are served and what Publish writes does not depend on it. 400 for a UI text, which has its own approval; 404
+        for a deleted asset.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewInput' }
+      responses:
+        '201':
+          description: The entry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssetReview' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/library/audio-versions/{versionId}/reviews:
+    parameters:
+      - name: versionId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [library]
+      operationId: reviewLibraryAudioVersion
+      summary: "#40: set a recording version's review state, comment on it, or both"
+      description: >-
+        The rules of an asset's review, for one recording version, served now or before. It changes neither the asset's own
+        state nor another version's. The entry is in the asset's history. 404 for an unknown version or a deleted asset.
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReviewInput' }
+      responses:
+        '201':
+          description: The entry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssetReview' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/library/audio-versions/{versionId}/file:
     parameters:
       - name: versionId
@@ -7060,6 +7134,34 @@ components:
         uploadedAt: { type: [string, 'null'], format: date-time, description: Null for a recording from before versions. }
         uploadedBy: { type: [string, 'null'], description: "The uploader's email (for a token's recording, its owner's); null when unknown, and for a caller who is not an editor." }
         fileUrl: { type: string, description: 'The signed-in route of the file (`/api/library/audio-versions/{id}/file`); never public.' }
+    ReviewState:
+      type: string
+      enum: [notReviewed, aiChecked, nativeReviewed, problemFound]
+      description: '#40: `notReviewed` until one is set. Only a person sets `nativeReviewed` and `problemFound`.'
+    ReviewInput:
+      type: object
+      additionalProperties: false
+      description: At least one of the two.
+      properties:
+        state: { $ref: '#/components/schemas/ReviewState' }
+        comment: { type: [string, 'null'], maxLength: 500, description: 'Trimmed; a blank one is none. Required for `problemFound`.' }
+    AssetReview:
+      type: object
+      description: '#40: one entry in the review history of an asset or of one of its recordings.'
+      required: [id, assetId, audioVersionId, state, comment, via, createdAt, createdBy]
+      properties:
+        id: { type: string, format: uuid }
+        assetId: { type: string, format: uuid }
+        audioVersionId: { type: [string, 'null'], format: uuid, description: The recording version the entry is about; null for the asset itself. }
+        state:
+          oneOf:
+            - $ref: '#/components/schemas/ReviewState'
+            - { type: 'null' }
+          description: Null for a comment that changed no state.
+        comment: { type: [string, 'null'] }
+        via: { type: string, enum: [session, bearer], description: 'A signed-in person, or a token in its owner''s name.' }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: [string, 'null'], description: Email; null for a caller who is not an editor. }
     SnapshotAudioVersions:
       type: object
       required: [versions, notKept]

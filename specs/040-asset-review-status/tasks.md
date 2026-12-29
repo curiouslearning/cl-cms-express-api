@@ -21,7 +21,7 @@ the migration also runs its Postgres suites. Nothing here is `[P]`: the tasks to
 **Goal**: an editor sets states and comments; staff read the history. **Independent test**: two states on a word and one on
 its recording, read back.
 
-- [ ] T003 [US1] `POST` and `GET /api/library/assets/{id}/reviews` and `POST /api/library/audio-versions/{versionId}/reviews`
+- [X] T003 [US1] `POST` and `GET /api/library/assets/{id}/reviews` and `POST /api/library/audio-versions/{versionId}/reviews`
   (`library.routes.ts`, `library.validation.ts`, comment "at most 500 characters"), `docs/openapi.yaml`, the audit entry
   that names the asset (`__tests__/library.reviews.api.feature`)
 - [ ] T004 [US2] Each recording version carries `review` (`library.audio-versions.service.ts`, `docs/openapi.yaml`); a new

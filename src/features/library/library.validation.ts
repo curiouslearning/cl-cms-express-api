@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { ASSET_TYPES } from '@/shared/data/asset-registry';
+import { audioNote } from '@/shared/http/media-types';
+import { REVIEW_STATES } from './library.schema';
 
 /** Ids are UUIDs; a malformed one is a 400, never a lookup. */
 export const idParamsSchema = z.object({ id: z.uuid() });
@@ -9,6 +11,10 @@ export const draftParamsSchema = z.object({ draftId: z.uuid() });
 export const snapshotItemParamsSchema = z.object({ id: z.string(), assetId: z.uuid() });
 /** An audio version id (Git Issue #39). */
 export const versionParamsSchema = z.object({ versionId: z.uuid() });
+
+/** A review's comment (Git Issue #40): the same text as a recording's note. */
+export const reviewComment = audioNote;
+export const reviewSchema = z.object({ state: z.enum(REVIEW_STATES).optional(), comment: reviewComment.nullable().optional() }).strict();
 
 const language = z.string().trim().min(1, 'Language is required').max(64);
 

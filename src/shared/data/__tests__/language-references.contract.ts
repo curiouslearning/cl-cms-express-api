@@ -210,6 +210,7 @@ export const languageReferencesContract =
         listLanguages: () => Promise.resolve([]),
         mediaDrafts: repos.mediaDrafts,
         audioVersions: repos.audioVersions,
+        reviews: repos.reviews,
         draftTargets: { grapheme: phonicsTarget, word: phonicsTarget },
       }).services.syllableMedia;
     };
