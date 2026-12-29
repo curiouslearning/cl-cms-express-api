@@ -15,7 +15,7 @@
 
 ## Phase 2: Living documents (fragments in `docs/specs/changes/`)
 
-- [ ] T002 DEVSPEC section 10; fragment `183-devspec.md`.
+- [X] T002 DEVSPEC section 10; fragment `183-devspec.md`.
 - [ ] T003 TESTSPEC section 8; fragment `183-testspec.md`.
 
 ## Phase 3: Full gates
