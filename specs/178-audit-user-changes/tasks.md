@@ -28,7 +28,7 @@ them back; read the log.
 
 - [X] T004 L4: `src/shared/http/__tests__/contract.steps.ts` takes a YAML comment after a text, and a half-open range
   (`[from, to)`), for what they are. Scenarios: `contract.feature`.
-- [ ] T005 L6: the keyword check of the same file reports `example`, `examples`, `default`, `const` or `enum` without a
+- [X] T005 L6: the keyword check of the same file reports `example`, `examples`, `default`, `const` or `enum` without a
   value. Scenarios: `contract.feature`.
 - [ ] T006 L7: `audit-log.coverage.feature` fails when a kind of entry belongs to two kinds of record.
 

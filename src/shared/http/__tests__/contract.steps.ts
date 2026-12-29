@@ -167,17 +167,19 @@ const DATA = new Set(['example', 'examples', 'default', 'const', 'enum']);
  * `two` as a key of its own: the description is cut and a stray key is left. When that key is itself a keyword, or sits
  * among names of our own, its missing value gives it away.
  */
-const unknownKeys = (value: unknown, at: string[] = [], named = false): string[] => {
-  if (Array.isArray(value)) {
-    // A security requirement's keys are the names of schemes.
-    return at.at(-1) === 'security' ? [] : value.flatMap((item, index) => unknownKeys(item, [...at, String(index)]));
-  }
-  if (!isRecord(value)) return [];
-  return Object.entries(value).flatMap(([key, child]) => {
+const unknownKeys = (node: unknown, at: string[] = [], named = false): string[] => {
+  // A security requirement's keys are the names of schemes.
+  if (isSeq(node)) return at.at(-1) === 'security' ? [] : node.items.flatMap((item, index) => unknownKeys(item, [...at, String(index)]));
+  if (!isMap(node)) return [];
+  return node.items.flatMap(({ key: name, value }) => {
+    const key = String(name);
     const here = [...at, key];
-    if (!named && DATA.has(key)) return [];
-    if (child === null || (!named && !KEYWORDS.has(key))) return [here.join(' > ')];
-    return unknownKeys(child, here, !named && NAME_MAPS.has(key));
+    // A key alone (`{ a, b }`) has no value node, `b:` an empty one.
+    const missing = value == null || (isScalar(value) && value.value === null && value.source === '');
+    // Data may be a written `null` (`default: null`); a keyword or a name of ours may not.
+    if (!named && DATA.has(key)) return missing ? [here.join(' > ')] : [];
+    if (missing || (isScalar(value) && value.value === null) || (!named && !KEYWORDS.has(key))) return [here.join(' > ')];
+    return unknownKeys(value, here, !named && NAME_MAPS.has(key));
   });
 };
 
@@ -418,13 +420,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then('every key of the contract should be an OpenAPI or JSON Schema keyword', () => {
-    expect(unknownKeys(contract)).toEqual([]);
+    expect(unknownKeys(parseDocument(source).contents)).toEqual([]);
   });
 
   let unknown: string[] = [];
 
   when(/^the keys of the contract (.*) are checked$/, (yaml: string) => {
-    unknown = unknownKeys(parse(yaml));
+    unknown = unknownKeys(parseDocument(yaml).contents);
   });
 
   then(/^the unknown keys should be "(.*)"$/, (keys: string) => {
