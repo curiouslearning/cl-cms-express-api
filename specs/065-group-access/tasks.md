@@ -28,7 +28,7 @@ Nothing to set up: no new dependency, setting or tool.
 
 **Independent test**: create a group, give it a pilot manifest, read it back; Publish's preview is what it was.
 
-- [ ] T002 [US1] The rules in `src/features/groups/groups.service.ts`: create, rename, give (replacing the language's
+- [X] T002 [US1] The rules in `src/features/groups/groups.service.ts`: create, rename, give (replacing the language's
   manifest), take away, versions (`GROUP_CHANGED`), `GROUP_CODE_TAKEN`, `LANGUAGE_PURPOSE`, unknown group or manifest
   (FR-001 to FR-004, FR-006). Scenarios: `groups.service.feature`.
 - [ ] T003 [US1] Giving a manifest locks its row, so one deleted at the same moment is refused and nothing is stored:
