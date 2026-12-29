@@ -4,7 +4,7 @@ import { featurePath } from '@test/support/test-app';
 import type { LibraryAssetRecord } from '../library.repository';
 import type { ReviewsRepository, ReviewState } from '../library.reviews.repository';
 import { createMockReviewsRepository } from '../library.reviews.repository.mock';
-import { assetReviewState, createReviewsService, type ReviewsService, type ReviewTarget } from '../library.reviews.service';
+import { createReviewsService, currentReview, type ReviewsService, type ReviewTarget } from '../library.reviews.service';
 
 const ALL = { limit: 200, offset: 0 };
 const NOW = new Date('2026-12-29T10:00:00.000Z');
@@ -14,6 +14,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let repository: ReviewsRepository;
   let service: ReviewsService;
   let languageGone: boolean;
+  let editAfterRead: string | undefined;
   let refused: AppError | undefined;
 
   const asset = (id: string, assetType: string): LibraryAssetRecord => ({
@@ -31,14 +32,25 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     assets.set(id, { ...(assets.get(id) ?? asset(id, 'word')), ...patch });
   };
 
+  const markerOf = (id: string): string => assets.get(id)?.contentFingerprint ?? '';
+  const edit = (id: string): void => {
+    editAfterRead = undefined;
+    change(id, { contentFingerprint: `${markerOf(id)}+` });
+  };
+
   given(/^the word "(.*)" with the recordings "(.*)" and "(.*)"$/, (word: string, first: string, second: string) => {
     assets = new Map([[word, asset(word, 'word')], ['u1', asset('u1', 'ui_text')]]);
     languageGone = false;
+    editAfterRead = undefined;
     repository = createMockReviewsRepository({ languageExists: () => Promise.resolve(!languageGone) });
     service = createReviewsService({
       repository,
       findAsset: (id) => Promise.resolve(assets.get(id)),
-      contentMarker: (id) => Promise.resolve(assets.get(id)?.contentFingerprint ?? ''),
+      contentMarker: (id) => {
+        const marker = markerOf(id);
+        if (editAfterRead === id) edit(id);
+        return Promise.resolve(marker);
+      },
       findAudioVersion: (id) => Promise.resolve([first, second].includes(id) ? { id, assetId: word } : undefined),
       now: () => NOW,
     });
@@ -52,8 +64,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   );
   when(/^a (person|token) comments "([^"]*)" on "([^"]*)"$/, (who: string, comment: string, assetId: string) => write(who, { assetId }, undefined, comment));
   when(/^a person sends neither for "([^"]*)"$/, (assetId: string) => write('person', { assetId }));
-  when(/^the content of "([^"]*)" changes$/, (id: string) => {
-    change(id, { contentFingerprint: `${assets.get(id)?.contentFingerprint ?? ''}+` });
+  when(/^the content of "([^"]*)" changes$/, edit);
+  given(/^the content of "([^"]*)" changes right after it is next read$/, (id: string) => {
+    editAfterRead = id;
   });
   when(/^"([^"]*)" is deleted$/, (id: string) => {
     change(id, { retiredAt: NOW });
@@ -64,14 +77,17 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the state of "([^"]*)" should be "([^"]*)", (never set|set now|changed since)$/, async (id: string, state: string, when_: string) => {
     const current = await repository.currentByLanguage('en');
-    expect(assetReviewState(current.get(id), () => assets.get(id)?.contentFingerprint ?? '')).toEqual({
+    expect(currentReview(current.get(id), () => assets.get(id)?.contentFingerprint ?? '')).toEqual({
       state,
       reviewedAt: when_ === 'never set' ? null : NOW.toISOString(),
       changedSince: when_ === 'changed since',
     });
   });
   then(/^the state of the recording "([^"]*)" should be "([^"]*)"$/, async (id: string, state: string) => {
-    expect((await service.ofRecordings('w1')).get(id)?.state ?? 'notReviewed').toBe(state);
+    expect((await service.ofRecordings('w1', markerOf('w1'))).get(id)?.state ?? 'notReviewed').toBe(state);
+  });
+  then(/^the recording "([^"]*)" should (not )?be changed since its review$/, async (id: string, not: string | null) => {
+    expect((await service.ofRecordings('w1', markerOf('w1'))).get(id)?.changedSince).toBe(!not);
   });
   then(/^the history of "([^"]*)" should be "([^"]*)"$/, async (id: string, expected: string) => {
     const entries = (await service.list(id, ALL, true)).items;

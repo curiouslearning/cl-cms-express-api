@@ -5,17 +5,14 @@ import { isDraftWriter, type MediaWriter } from './library.media-drafts.service'
 import type { LibraryAssetRecord } from './library.repository';
 import type { ReviewCredential, ReviewPage, ReviewRecord, ReviewsRepository, ReviewState, StateReview } from './library.reviews.repository';
 
-/** The state an asset or a recording is in, and when it was set (null: never). */
+/** The state an asset or a recording is in. */
 export interface CurrentReview {
   state: ReviewState;
+  /** When it was set; null: never. */
   reviewedAt: string | null;
-}
-
-/** An asset's own state. */
-export interface AssetReviewState extends CurrentReview {
   /**
-   * Whether what a learner sees or hears described changed after a review found something about it (`contentMarkerOf`: not
-   * tags, notes or recordings); its state stays until someone sets another.
+   * Whether what a learner sees or hears described in the asset changed after a review found something (`contentMarkerOf`:
+   * not tags, notes or recordings); the state stays until someone sets another.
    */
   changedSince: boolean;
 }
@@ -75,11 +72,11 @@ export interface ReviewsService {
   add: (target: ReviewTarget, input: ReviewInput, by: MediaWriter) => Promise<AssetReview>;
   /** A page of the entries of an asset and its recordings, newest first; a deleted asset's too. 404 for an id the library never had. */
   list: (assetId: string, page: ReviewPage, showAuthor: boolean) => Promise<AssetReviewPage>;
-  /** The state of each of an asset's recordings that has one, by version id. */
-  ofRecordings: (assetId: string) => Promise<Map<string, CurrentReview>>;
+  /** The state of each of an asset's recordings that has one, by version id, against the marker of the asset's content now. */
+  ofRecordings: (assetId: string, contentMarker: string | null) => Promise<Map<string, CurrentReview>>;
 }
 
-export const NOT_REVIEWED: CurrentReview = { state: 'notReviewed', reviewedAt: null };
+export const NOT_REVIEWED: CurrentReview = { state: 'notReviewed', reviewedAt: null, changedSince: false };
 
 /** What only a person sets, so a token neither sets nor replaces it. */
 const FOUND_BY_A_PERSON: readonly ReviewState[] = ['nativeReviewed', 'problemFound'];
@@ -95,11 +92,12 @@ const view = (row: ReviewRecord, showAuthor: boolean): AssetReview => ({
   createdBy: showAuthor ? row.createdBy : null,
 });
 
-/** An asset's own state from the entry that set it, against its content now (asked for only when the entry can be outdated). */
-export const assetReviewState = (review: StateReview | undefined, contentMarker: () => string): AssetReviewState =>
-  review
-    ? { state: review.state, reviewedAt: review.createdAt.toISOString(), changedSince: review.state !== 'notReviewed' && review.contentFingerprint !== contentMarker() }
-    : { ...NOT_REVIEWED, changedSince: false };
+/** A state from the entry that set it, against the asset's content now (asked for only when the entry can be outdated; null: the asset is gone). */
+export const currentReview = (review: StateReview | undefined, contentMarker: () => string | null): CurrentReview => {
+  if (!review) return NOT_REVIEWED;
+  const now = review.state === 'notReviewed' ? null : contentMarker();
+  return { state: review.state, reviewedAt: review.createdAt.toISOString(), changedSince: now !== null && review.contentFingerprint !== now };
+};
 
 export function createReviewsService({ repository, findAsset, contentMarker, findAudioVersion, now = () => new Date(), generateId = randomUUID }: ReviewsServiceDeps): ReviewsService {
   return {
@@ -119,7 +117,7 @@ export function createReviewsService({ repository, findAsset, contentMarker, fin
         throw new ForbiddenError(`A token cannot set "${state}": a person signed in to the CMS sets it. A token may set "aiChecked" and comment`);
       }
       // Read before the write: an edit that lands in between leaves this marker on the entry, so the state shows as outdated.
-      const marker = version && read === undefined ? null : await contentMarker(assetId);
+      const marker = await contentMarker(assetId);
       if (read !== undefined && read !== marker) {
         throw new CodedConflictError('REVIEW_CONTENT_CHANGED', 'The content of this asset changed since it was read. Read it again before reviewing it');
       }
@@ -131,7 +129,7 @@ export function createReviewsService({ repository, findAsset, contentMarker, fin
           audioVersionId: version?.id ?? null,
           state: state ?? null,
           comment,
-          contentFingerprint: version ? null : marker,
+          contentFingerprint: marker,
           via: byToken ? 'bearer' : 'session',
           createdAt: now,
           createdBy: by.email,
@@ -149,11 +147,9 @@ export function createReviewsService({ repository, findAsset, contentMarker, fin
       return { items: items.map((row) => view(row, showAuthor)), total, limit, offset };
     },
 
-    ofRecordings: async (assetId) =>
+    ofRecordings: async (assetId, marker) =>
       new Map(
-        (await repository.currentOf(assetId)).flatMap(({ audioVersionId, state, createdAt }) =>
-          audioVersionId === null ? [] : [[audioVersionId, { state, reviewedAt: createdAt.toISOString() }] as const],
-        ),
+        (await repository.currentOf(assetId)).flatMap((review) => (review.audioVersionId === null ? [] : [[review.audioVersionId, currentReview(review, () => marker)] as const])),
       ),
   };
 }

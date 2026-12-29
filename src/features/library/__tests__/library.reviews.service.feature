@@ -44,6 +44,23 @@ Feature: The review state of an asset and of a recording (Git Issue #40, R-61)
     And the content of "w1" changes
     Then the state of "w1" should be "notReviewed", set now
 
+  Scenario: A recording's state says too when the content of its asset changed since
+    Given a person sets the recording "v1" to "nativeReviewed"
+    Then the recording "v1" should not be changed since its review
+    When the content of "w1" changes
+    Then the recording "v1" should be changed since its review
+    And the state of the recording "v1" should be "nativeReviewed"
+    When a person sets the recording "v1" to "aiChecked"
+    Then the recording "v1" should not be changed since its review
+
+  Scenario: An edit that lands between the check of the content and the write shows as changed since
+    Given the content of "w1" changes right after it is next read
+    When a person sets the recording "v1" to "nativeReviewed"
+    Then the recording "v1" should be changed since its review
+    Given the content of "w1" changes right after it is next read
+    When a person sets "w1" to "nativeReviewed"
+    Then the state of "w1" should be "nativeReviewed", changed since
+
   Scenario Outline: A token sets AI checked only
     When a token sets "w1" to "<state>" with the comment "c"
     Then it should be refused with 403

@@ -82,7 +82,7 @@ export interface AudioVersionsServiceDeps {
   /** The accepted media draft that put this file in place, if one did. */
   acceptedDraft: (objectKey: string) => Promise<{ createdBy: string; createdAt: Date; note: string | null } | undefined>;
   /** The review states of an asset's recordings, by version id (Git Issue #40); all `notReviewed` without it. */
-  reviewsOf?: (assetId: string) => Promise<Map<string, CurrentReview>>;
+  reviewsOf?: (assetId: string, contentMarker: string | null) => Promise<Map<string, CurrentReview>>;
   /** The marker of an asset's content now (Git Issue #40); null for a deleted one, and without it. */
   contentMarker?: (assetId: string) => Promise<string | null>;
   now?: () => Date;
@@ -191,8 +191,8 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
     const order = ((await targetOf(assetType)?.sounds?.(assetId)) ?? []).map((sound) => sound.soundId);
     const place = (soundId: string | null): number => (order.includes(soundId ?? '') ? order.indexOf(soundId ?? '') : order.length);
     const rows = (await settled(assetType, assetId, audio)).filter(wanted);
-    const states = await reviewsOf(assetId);
     const marker = await contentMarker(assetId);
+    const states = await reviewsOf(assetId, marker);
     return rows.sort((a, b) => place(a.soundId) - place(b.soundId)).map((row) => ({
       id: row.id,
       assetId: row.assetId,

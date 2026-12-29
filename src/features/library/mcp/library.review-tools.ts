@@ -3,7 +3,7 @@ import { defineTool, mayCall, withNextStep, type RegisteredTool } from '@/featur
 import { CodedConflictError, ForbiddenError } from '@/shared/http/errors';
 import { REVIEW_STATES } from '../library.reviews.repository';
 import { contentMarker, reviewComment } from '../library.validation';
-import { assetReviewStateSchema, currentReviewSchema, exactlyOne, page, refShape, withAssetRef } from './library.tool-schemas';
+import { currentReviewSchema, exactlyOne, page, refShape, withAssetRef } from './library.tool-schemas';
 import { resolveAssetId, type LibraryToolDeps } from './library.tool-support';
 
 const state = z.enum(REVIEW_STATES);
@@ -22,7 +22,7 @@ const reviewSchema = z.object({
 
 const listReviewsOutputSchema = z.object({
   id: z.string(),
-  review: assetReviewStateSchema.nullable().describe("The asset's own state; null for a ui_text, which has its own approval."),
+  review: currentReviewSchema.nullable().describe("The asset's own state; null for a ui_text, which has its own approval."),
   contentMarker: z.string().nullable().describe('Opaque: names the content as it is now. Send it with library_add_review, for the asset or a recording; null for a ui_text.'),
   recordings: z.array(
     z.object({ id: z.string(), soundId: z.string().nullable(), version: z.number(), current: z.boolean(), note: z.string().nullable(), review: currentReviewSchema }),
@@ -54,7 +54,7 @@ export function reviewTools(deps: LibraryToolDeps): RegisteredTool[] {
       name: 'library_list_reviews',
       title: 'Review state and history of an asset',
       description:
-        'The review state of an asset (notReviewed, aiChecked, nativeReviewed or problemFound) and of each of its recording versions, and the history of states and comments of both, newest first, a page at a time (limit, offset, total). changedSince: true means the asset\'s text, gloss, picture, sounds, segments or derived pronunciation changed after its state was set (tags, notes and recordings do not count). Information only: it does not change what apps are served. createdBy is shown only to an edit token whose owner has an editor role. Find assets by state with library_list_assets (review). A deleted asset is NOT_FOUND here; its history is kept and read through the CMS\'s REST API.',
+        'The review state of an asset (notReviewed, aiChecked, nativeReviewed or problemFound) and of each of its recording versions, and the history of states and comments of both, newest first, a page at a time (limit, offset, total). changedSince: true means the asset\'s text, gloss, picture, sounds, segments or derived pronunciation changed after the state was set, of the asset or of the recording (tags, notes and recordings do not count). Information only: it does not change what apps are served. createdBy is shown only to an edit token whose owner has an editor role. Find assets by state with library_list_assets (review). A deleted asset is NOT_FOUND here; its history is kept and read through the CMS\'s REST API.',
       inputSchema: withAssetRef(page),
       outputSchema: listReviewsOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

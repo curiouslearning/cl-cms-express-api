@@ -5,7 +5,7 @@ import { compareText } from '@/shared/data/collation';
 import type { LibraryAssetRecord, LibraryRepository } from './library.repository';
 import type { StateReview } from './library.reviews.repository';
 import { contentMarkerOf } from './library.reviews.marker';
-import { assetReviewState, type AssetReviewState } from './library.reviews.service';
+import { currentReview as stateOf, type CurrentReview } from './library.reviews.service';
 import type { AssetSource, SourceItem, SourceTarget } from './library.source';
 import type { LibraryAssetDetail, LibraryCounts, LibraryItem, LibraryItemsPage, LibraryPage, LibrarySummary, PendingMediaDraft, UsedByApp } from './library.types';
 import type { ListQuery } from './library.validation';
@@ -198,8 +198,8 @@ export function createLibraryReadService({ registry, sources, references, latest
   };
 
   /** An item's own review state, from the entry that set it. */
-  const reviewOf = (item: SourceItem, review: StateReview | undefined): AssetReviewState | null =>
-    item.asset.type === 'ui_text' ? null : assetReviewState(review, () => contentMarkerOf(item));
+  const reviewOf = (item: SourceItem, review: StateReview | undefined): CurrentReview | null =>
+    item.asset.type === 'ui_text' ? null : stateOf(review, () => contentMarkerOf(item));
 
   /** What was read, filtered and sorted in memory (no reads of its own). */
   const matching = ({ rows, index, items, drafts }: Loaded, { type, q, tag, audio, mediaDrafts, usedBy, sort }: ItemsQuery): { item: SourceItem; summary: LibraryItem }[] => {

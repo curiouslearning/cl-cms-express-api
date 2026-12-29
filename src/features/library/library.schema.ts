@@ -246,7 +246,7 @@ export const libraryReviewsTable = pgTable(
     /** Null for a comment that changes no state. */
     state: text('state').$type<ReviewState>(),
     comment: text('comment'),
-    /** The marker of the asset's content at the time (`contentMarkerOf`, not the registry's fingerprint), to tell whether it changed since; null for a recording, whose file never does. */
+    /** The marker of the asset's content at the time (`contentMarkerOf`, not the registry's fingerprint), to tell whether it changed since; a recording's entry has its asset's. */
     contentFingerprint: text('content_fingerprint'),
     /** session: a signed-in person. bearer: a token (MCP or REST). */
     via: text('via').$type<ReviewCredential>().notNull(),

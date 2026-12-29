@@ -7026,7 +7026,7 @@ components:
           description: '#83: how many pictures or recordings a token sent wait for a person to accept or discard them (a letter counts its sounds'' recordings).'
         review:
           oneOf:
-            - $ref: '#/components/schemas/AssetReviewState'
+            - $ref: '#/components/schemas/CurrentReview'
             - { type: 'null' }
           description: "#40: the asset's own review state; null for a UI text, which has its own approval."
         createdAt: { type: string, format: date-time }
@@ -7169,19 +7169,12 @@ components:
       description: '#40: `notReviewed` until one is set. Only a person sets `nativeReviewed` and `problemFound`.'
     CurrentReview:
       type: object
-      description: '#40: the review state of a recording and when it was set.'
-      required: [state, reviewedAt]
-      properties:
-        state: { $ref: '#/components/schemas/ReviewState' }
-        reviewedAt: { type: [string, 'null'], format: date-time, description: Null when none was ever set. }
-    AssetReviewState:
-      type: object
-      description: "#40: an asset's own review state."
+      description: "#40: the review state of an asset or of one of its recordings."
       required: [state, reviewedAt, changedSince]
       properties:
         state: { $ref: '#/components/schemas/ReviewState' }
         reviewedAt: { type: [string, 'null'], format: date-time, description: Null when none was ever set. }
-        changedSince: { type: boolean, description: 'Whether what a learner sees or hears described changed after the state was set: the text, gloss, picture, a letter''s sounds, a word''s segments, or the pronunciation derived from the phonemes. Tags, internal notes and recordings (which have their own states) do not count. The state stays until someone sets another.' }
+        changedSince: { type: boolean, description: 'Whether what a learner sees or hears described in the asset changed after the state was set: the text, gloss, picture, a letter''s sounds, a word''s segments, or the pronunciation derived from the phonemes. Tags, internal notes and recordings (which have their own states) do not count. The state stays until someone sets another. False once the asset is deleted.' }
     ReviewInput:
       type: object
       additionalProperties: false

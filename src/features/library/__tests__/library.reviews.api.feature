@@ -80,9 +80,19 @@ Feature: Review states of assets and recordings through the API (Git Issue #40, 
     And I PUT a "audio/mpeg" file of 2000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
     And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/audio-versions"
     Then the response field "0.version" should equal 2
-    And the response field "0.review" should equal { "state": "notReviewed", "reviewedAt": null }
+    And the response field "0.review" should equal { "state": "notReviewed", "reviewedAt": null, "changedSince": false }
     And the response field "1.review.state" should equal "nativeReviewed"
-    And the response field "1.review.reviewedAt" should equal "{{when}}"
+    And the response field "1.review" should equal { "state": "nativeReviewed", "reviewedAt": "{{when}}", "changedSince": false }
+    When I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000001" with:
+      """
+      { "text": "á" }
+      """
+    And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/audio-versions"
+    Then the response field "0.review.changedSince" should equal false
+    And the response field "1.review.changedSince" should equal true
+    When I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001"
+    And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/audio-versions"
+    Then the response field "1.review.changedSince" should equal false
 
   Scenario: The list and the detail carry the state, and the list filters by it, with the other filters
     When I POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with:

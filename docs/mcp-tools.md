@@ -314,7 +314,7 @@ Input `{ id | key, limit? (1-200, default 50), offset? }`. Returns `{ id, review
 `{ state, reviewedAt, changedSince }` (null for a ui_text, which has its own approval), each recording version with its
 state (`{ id, soundId, version, current, note, review }`), and a page of the history of both, newest first
 (`GET /api/library/assets/:id/reviews`). `changedSince` is true when the text, gloss, picture, sounds, segments or derived
-pronunciation changed after the state was set; tags, notes and recordings do not count. `contentMarker` is opaque and names the content as it is now: send it with
+pronunciation changed after the state was set, of the asset or of the recording; tags, notes and recordings do not count. `contentMarker` is opaque and names the content as it is now: send it with
 `library_add_review`. States: `notReviewed`, `aiChecked`, `nativeReviewed`, `problemFound`.
 `createdBy` is null unless the token's level is `edit` and its owner an editor. The states are information only: no app is
 served anything else because of them. A deleted asset is `NOT_FOUND`, as in `library_get_asset`; its history is kept, and

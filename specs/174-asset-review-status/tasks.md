@@ -71,6 +71,17 @@ its recording, read back.
 - [X] T024 The folder is `specs/174-asset-review-status`, the next free number; references follow
 - [X] T025 The full gates after the review, in the TESTSPEC fragment
 
+## Phase 7: The second review of the branch
+
+- [X] T026 [US1] A recording's entry keeps the marker that was checked, and its state says when the asset's content changed since
+- [ ] T027 [US1] One letter, phoneme or word is read without its whole language, so a marker is cheap
+- [ ] T028 [US1] An asset deleted while its marker is read answers 404, not 500
+- [ ] T029 [US4] The tools say where the marker to send comes from
+- [ ] T030 The review page's lists read no review states (`src/app.ts`)
+- [ ] T031 DEVSPEC 14.2: a phoneme's label edit marks the phoneme only while it has an IPA
+- [ ] T032 TESTSPEC counts and the fragments
+- [ ] T033 The full gates, in the TESTSPEC fragment
+
 ## Dependencies
 
 T001 → T002 → T003 → T004 → T005 → T006 → T007 to T009. MVP: T001 to T003. T011 needs T010; the web part needs

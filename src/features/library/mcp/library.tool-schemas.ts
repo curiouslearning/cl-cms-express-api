@@ -76,10 +76,10 @@ export const summaryOutputSchema = z.object({
   latestSnapshotId: z.string().nullable(),
 });
 
-/** A recording's review state (Git Issue #40; REST `CurrentReview`). */
-export const currentReviewSchema = z.object({ state: z.enum(REVIEW_STATES), reviewedAt: z.string().nullable() });
-/** An asset's own (REST `AssetReviewState`). */
-export const assetReviewStateSchema = currentReviewSchema.extend({
+/** The review state of an asset or a recording (Git Issue #40; REST `CurrentReview`). */
+export const currentReviewSchema = z.object({
+  state: z.enum(REVIEW_STATES),
+  reviewedAt: z.string().nullable(),
   changedSince: z.boolean().describe("Whether the asset's text, gloss, picture, sounds, segments or pronunciation changed after the state was set (not its tags, notes or recordings)."),
 });
 
@@ -98,7 +98,7 @@ export const assetSummarySchema = z.object({
   soundsTotal: z.number().nullable(),
   usedByApps: z.array(z.object({ appId: z.string(), appName: z.string() })),
   pendingMediaDrafts: z.number().describe('How many pictures or recordings a token sent wait for a person to accept or discard them.'),
-  review: assetReviewStateSchema.nullable().describe('The review state; null for a ui_text, which has its own approval.'),
+  review: currentReviewSchema.nullable().describe('The review state; null for a ui_text, which has its own approval.'),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
