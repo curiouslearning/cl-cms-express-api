@@ -625,7 +625,7 @@ export function buildCms({
 
   // POC (CLT-129): game asset requirements, checked against the language library.
   const requirements = requirementsModule({
-    library: { list: (query) => library.services.read.list(query) },
+    library: { list: (query) => library.services.read.items(query) },
     // How many segments (FTM's stones) each word has, from phonics' own view of the library.
     wordSegments: async (code) =>
       new Map(

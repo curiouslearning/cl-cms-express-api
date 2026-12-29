@@ -152,6 +152,7 @@ export const mediaDraftSchema = z.object({
 });
 
 export const assetDetailSchema = assetSummarySchema.extend({
+  contentMarker: z.string().nullable().describe('Opaque: names the content as it is now. Send it with library_add_review; null for a ui_text.'),
   detail: detailPartSchema,
   usedBy: z.array(usedByAppSchema),
   mediaDrafts: z.array(mediaDraftSchema).describe('Pictures and recordings a token wrote, waiting for a person signed in to the CMS to accept or discard them (newest first). Apps are not served them.'),

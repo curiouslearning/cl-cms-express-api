@@ -957,7 +957,7 @@ UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (publ
 | GET | `/api/library/audio-versions/:versionId/file` | any signed-in | 200 bytes, `Cache-Control: private, no-cache` | 400; 404 unknown, or its file is gone or was written over |
 | GET | `/api/library/snapshots/:id/assets/:assetId/audio-versions` | any | 200 `{ versions, notKept }`: what the snapshot pointed at, and the sounds whose recording was not kept; both empty for an item without audio | 400; 404 unknown snapshot, an asset it does not hold, none of its recordings was kept |
 | GET | `/api/library/assets/:id/reviews` | any | 200 `AssetReview[]`, the asset's and its recordings', newest first; a deleted asset's too | 400; 404 an id the library never had |
-| POST | `/api/library/assets/:id/reviews` `{state?, comment? <=500}` | editor | 201 `AssetReview` | 400 also neither a state nor a comment, `problemFound` without a comment, a UI text; 403 a bearer's state other than `aiChecked`, or over a person's; 404 unknown or deleted |
+| POST | `/api/library/assets/:id/reviews` `{state?, comment? <=500, contentMarker?}` | editor | 201 `AssetReview` | 400 also neither a state nor a comment, `problemFound` without a comment, a UI text; 403 a bearer's state other than `aiChecked`, or over a person's; 404 unknown or deleted; 409 `REVIEW_CONTENT_CHANGED` |
 | POST | `/api/library/audio-versions/:versionId/reviews` (same body) | editor | 201 `AssetReview` | as above; 404 also an unknown recording |
 | GET | `/api/library/assets/:id/usages` | any | 200 | 404 unknown or retired |
 | POST | `/api/library/snapshots` `{languageCode}` | editor | 201 with `Location` when new; 200 with `unchanged: true` otherwise | 400 unknown language |
@@ -1111,11 +1111,17 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
     pronunciation derived from the phonemes, so a phoneme's IPA edit marks the letters and words that show it. Tags, notes
     and recordings are not in it. It is not the registry's `content_fingerprint` (section 14.1), which snapshots and the
     content copy use and which has the tags and notes but not the pronunciation.
+  - The same marker keeps a review from landing on content its writer never saw: the detail, each audio version (its
+    asset's marker, null for a deleted asset) and `library_list_reviews` carry it as `contentMarker`, opaque to clients.
+    Both POST routes and `library_add_review` take it back, optionally; when it is not the asset's marker now the answer is
+    409 `REVIEW_CONTENT_CHANGED` and nothing is stored. An edit that lands between that check and the insert leaves the
+    marker that was checked on the entry, so the state shows as changed since.
   - The list items and the detail carry the asset's own state as `review: { state, reviewedAt, changedSince }`, read once per
     list, and `review` filters on it; an audio version carries `review: { state, reviewedAt }`. A UI text has its own
     approval (14.3): its `review` is null, setting one is a 400, and a list of UI text filtered by a state is empty.
   - `createdBy` is shown to editors only, null to others, as a version's `uploadedBy`.
-  - Information only: requirement checks, snapshots, language manifests and Publish do not read it.
+  - Information only: requirement checks, snapshots, language manifests and Publish do not read it; the library lists the
+    checks and the asset set use (`items`, and `open()`'s) carry no review state.
   - The service does not decide roles; the routes do (`requireRole(EDITOR_ROLES)`), so the reviewer routes (section 41, Git
     Issue #61) can call it for a reviewer's languages later. Nothing does today: `/api/library` refuses reviewers.
 - **Bulk import** (`library_upsert_assets`, MCP only, R-15): see section 28.5. One type per call, 1 to 500 items. A dry

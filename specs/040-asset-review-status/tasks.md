@@ -53,7 +53,7 @@ its recording, read back.
 - [X] T010 [US1] A content marker of the reviews' own, for "changed since its review" (george, 29 December 2026: "content
   only", D8): text, gloss, picture, a letter's sounds, a word's segments and the derived pronunciation; tags and notes do
   not count (`library.reviews.marker.ts`)
-- [ ] T011 [US1] The marker on the asset detail, each recording version and `library_list_reviews`; accepted by both POST
+- [X] T011 [US1] The marker on the asset detail, each recording version and `library_list_reviews`; accepted by both POST
   routes and `library_add_review`; 409 `REVIEW_CONTENT_CHANGED` when the content is another one
 - [ ] T012 [US3] Requirement checks and Publish's asset set read no reviews (`open()` of `library.read.service.ts`)
 - [ ] T013 [US3] The detail and the recordings read the current states of one asset, not a language's or a whole history

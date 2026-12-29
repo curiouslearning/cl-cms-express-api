@@ -55,6 +55,12 @@ Feature: Library read service (spec 019)
     And its list of "word" assets with limit 2 and offset 1 should equal the plain list
     And every source should have been listed exactly once by the opened library, and its lists should have read nothing more
 
+  Scenario: What the checks and Publish read never asks for the reviews (Git Issue #40)
+    When I read the "word" items for a check
+    And I open the "en" library
+    Then its list of "word" assets should equal the plain list without the reviews
+    And the reviews should have been read once, by the plain list
+
   Scenario: A language opened once answers its sizes and word segments too (CLT-130)
     When I open the "en" library
     Then its sizes should cover "en.word.apple, en.word.apple-2, en.word.banana, en.sentence.i-eat"

@@ -14,7 +14,9 @@ export const versionParamsSchema = z.object({ versionId: z.uuid() });
 
 /** A review's comment (Git Issue #40): the same text as a recording's note. */
 export const reviewComment = audioNote;
-export const reviewSchema = z.object({ state: z.enum(REVIEW_STATES).optional(), comment: reviewComment.nullable().optional() }).strict();
+/** The marker a client read with the content it reviews; opaque, so only its size is checked. */
+export const contentMarker = z.string().min(1).max(200);
+export const reviewSchema = z.object({ state: z.enum(REVIEW_STATES).optional(), comment: reviewComment.nullable().optional(), contentMarker: contentMarker.optional() }).strict();
 
 const language = z.string().trim().min(1, 'Language is required').max(64);
 

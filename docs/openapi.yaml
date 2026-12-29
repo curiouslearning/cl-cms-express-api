@@ -3348,6 +3348,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`REVIEW_CONTENT_CHANGED`: the content is not the one `contentMarker` names; nothing is stored. Read it again.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/library/audio-versions/{versionId}/reviews:
     parameters:
       - name: versionId
@@ -3377,6 +3382,11 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`REVIEW_CONTENT_CHANGED`: the content is not the one `contentMarker` names; nothing is stored. Read it again.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/library/audio-versions/{versionId}/file:
     parameters:
       - name: versionId
@@ -7100,8 +7110,9 @@ components:
       allOf:
         - $ref: '#/components/schemas/LibraryAssetSummary'
         - type: object
-          required: [detail, usedBy, mediaDrafts]
+          required: [contentMarker, detail, usedBy, mediaDrafts]
           properties:
+            contentMarker: { type: [string, 'null'], description: '#40: opaque; names the content as it is now, to send back with a review of it. Null for a UI text.' }
             detail: { $ref: '#/components/schemas/LibraryAssetDetailPart' }
             usedBy: { type: array, items: { $ref: '#/components/schemas/LibraryUsedByApp' }, description: 'By app name, then content name; empty when unused.' }
             mediaDrafts: { type: array, items: { $ref: '#/components/schemas/MediaDraft' }, description: 'Git Issue #83: the pending pictures and recordings a token wrote, newest first; empty when none.' }
@@ -7129,7 +7140,7 @@ components:
     AudioVersion:
       type: object
       description: 'Git Issue #39: one recording that was served. Its file is never overwritten or deleted.'
-      required: [id, assetId, assetType, soundId, version, current, contentType, bytes, note, uploadedAt, uploadedBy, fileUrl, review]
+      required: [id, assetId, assetType, soundId, version, current, contentType, bytes, note, uploadedAt, uploadedBy, fileUrl, contentMarker, review]
       properties:
         id: { type: string, format: uuid }
         assetId: { type: string, format: uuid }
@@ -7143,6 +7154,7 @@ components:
         uploadedAt: { type: [string, 'null'], format: date-time, description: Null for a recording from before versions. }
         uploadedBy: { type: [string, 'null'], description: "The uploader's email (for a token's recording, its owner's); null when unknown, and for a caller who is not an editor." }
         fileUrl: { type: string, description: 'The signed-in route of the file (`/api/library/audio-versions/{id}/file`); never public.' }
+        contentMarker: { type: [string, 'null'], description: '#40: the marker of its asset''s content now (as on the asset), to send back with a review of this recording. Null when the asset is deleted.' }
         review: { $ref: '#/components/schemas/CurrentReview' }
     ReviewState:
       type: string
@@ -7166,10 +7178,11 @@ components:
     ReviewInput:
       type: object
       additionalProperties: false
-      description: At least one of the two.
+      description: A state, a comment or both.
       properties:
         state: { $ref: '#/components/schemas/ReviewState' }
         comment: { type: [string, 'null'], maxLength: 500, description: 'Trimmed; a blank one is none. Required for `problemFound`.' }
+        contentMarker: { type: string, minLength: 1, maxLength: 200, description: 'The marker read with the content (or the recording) under review; 409 when the content is another one now. Not checked when absent.' }
     AssetReview:
       type: object
       description: '#40: one entry in the review history of an asset or of one of its recordings.'
@@ -7316,7 +7329,7 @@ components:
                      ROLLBACK_TARGET_NOT_PUBLISHED, ENGINE_ALREADY_LINKED,
                      CONTENT_INVALID, CONTENT_NOT_RESOLVED, CONTENT_VERSION_MISSING, CONTENT_VERSION_UNKNOWN, IMPORT_FAILED,
                      SCHEMA_FETCH_FAILED, SCHEMA_DEFINITION_INVALID, SCHEMA_REVISION_UNKNOWN, SCHEMA_REVISION_CONFLICT,
-                     SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, SCHEMA_PROPOSAL_REPLACED, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT,
+                     SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, SCHEMA_PROPOSAL_REPLACED, REVIEW_CONTENT_CHANGED, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT,
                      LANGUAGE_RETIRED, LANGUAGE_PURPOSE, LANGUAGE_MANIFEST, MANIFEST_CHANGED, ENTRY_EXISTS, MANIFEST_FULL,
                      NO_LANGUAGE_PACK, NO_ENGINE_PACK, NO_BOOK_PACK, PACK_NOT_READY, UNKNOWN_VERSION, PIN_WRONG_SLOT,
                      MANIFEST_NOT_IN_DEVELOPMENT, MANIFEST_NOT_IN_QA, CROSS_CHECK_FAILED, NOTHING_TO_PROMOTE, MANIFEST_IN_QA]

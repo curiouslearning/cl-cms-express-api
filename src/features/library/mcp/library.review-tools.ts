@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { defineTool, mayCall, withNextStep, type RegisteredTool } from '@/features/mcp';
-import { ForbiddenError } from '@/shared/http/errors';
+import { CodedConflictError, ForbiddenError } from '@/shared/http/errors';
 import { REVIEW_STATES } from '../library.reviews.repository';
-import { reviewComment } from '../library.validation';
+import { contentMarker, reviewComment } from '../library.validation';
 import { assetRefSchema, assetReviewStateSchema, currentReviewSchema, exactlyOne, refShape } from './library.tool-schemas';
 import { resolveAssetId, type LibraryToolDeps } from './library.tool-support';
 
@@ -23,6 +23,7 @@ const reviewSchema = z.object({
 const listReviewsOutputSchema = z.object({
   id: z.string(),
   review: assetReviewStateSchema.nullable().describe("The asset's own state; null for a ui_text, which has its own approval."),
+  contentMarker: z.string().nullable().describe('Opaque: names the content as it is now. Send it with library_add_review, for the asset or a recording; null for a ui_text.'),
   recordings: z.array(
     z.object({ id: z.string(), soundId: z.string().nullable(), version: z.number(), current: z.boolean(), note: z.string().nullable(), review: currentReviewSchema }),
   ),
@@ -35,6 +36,7 @@ const addReviewInputSchema = z
     audioVersionId: z.uuid().optional().describe('A recording version (an id under "recordings" of library_list_reviews), to review that recording. Give it instead of id or key.'),
     state: state.optional().describe('A token may set "aiChecked" only; a person sets the others.'),
     comment: reviewComment.optional().describe('What the check found, at most 500 characters. May be sent without a state.'),
+    contentMarker: contentMarker.optional().describe('The contentMarker you read with the content you checked: when the content changed since, nothing is stored (CONFLICT). Always send it with a state.'),
   })
   .strict()
   .refine((value) => (value.audioVersionId === undefined ? exactlyOne(value) : value.id === undefined && value.key === undefined), {
@@ -56,11 +58,12 @@ export function reviewTools(deps: LibraryToolDeps): RegisteredTool[] {
       requires: 'read',
       handler: async (ctx, input) => {
         const id = await resolveAssetId(deps, input);
-        const { review } = await read.detail(id);
+        const { review, contentMarker: marker } = await read.detail(id);
         const recordings = await audioVersions.list(id, false);
         return {
           id,
           review,
+          contentMarker: marker,
           recordings: recordings.map(({ id: versionId, soundId, version, current, note, review: own }) => ({ id: versionId, soundId, version, current, note, review: own })),
           reviews: await reviews.list(id, mayCall(ctx, 'edit')),
         };
@@ -70,7 +73,7 @@ export function reviewTools(deps: LibraryToolDeps): RegisteredTool[] {
       name: 'library_add_review',
       title: 'Record an AI check or a comment',
       description:
-        'Adds an entry to the review history of an asset (id or key) or of one recording version (audioVersionId): the state "aiChecked", a comment, or both. It never sets "nativeReviewed", "problemFound" or "notReviewed", and never replaces a "nativeReviewed" or "problemFound" a person set: those are FORBIDDEN. When you find a problem, say it in a comment; a person decides. Not for a ui_text.',
+        'Adds an entry to the review history of an asset (id or key) or of one recording version (audioVersionId): the state "aiChecked", a comment, or both. It never sets "nativeReviewed", "problemFound" or "notReviewed", and never replaces a "nativeReviewed" or "problemFound" a person set: those are FORBIDDEN. When you find a problem, say it in a comment; a person decides. Send the contentMarker you read with the content: CONFLICT means the content changed since, so read it again. Not for a ui_text.',
       inputSchema: addReviewInputSchema,
       outputSchema: reviewSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
@@ -78,12 +81,13 @@ export function reviewTools(deps: LibraryToolDeps): RegisteredTool[] {
       handler: async (ctx, input) => {
         const target = input.audioVersionId === undefined ? { assetId: await resolveAssetId(deps, input) } : { audioVersionId: input.audioVersionId };
         try {
-          const review = await reviews.add(target, { state: input.state, comment: input.comment }, ctx.user);
+          const review = await reviews.add(target, { state: input.state, comment: input.comment, contentMarker: input.contentMarker }, ctx.user);
           ctx.touched([review.assetId, ...(review.audioVersionId === null ? [] : [review.audioVersionId])]);
           return review;
         } catch (error: unknown) {
           // No other token can: the reason already says what this one may do.
-          throw error instanceof ForbiddenError ? withNextStep(error, null) : error;
+          if (error instanceof ForbiddenError) throw withNextStep(error, null);
+          throw error instanceof CodedConflictError ? withNextStep(error, 'Call library_list_reviews and library_get_asset again, check the new content, then send the new contentMarker.') : error;
         }
       },
     }),

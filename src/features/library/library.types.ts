@@ -36,12 +36,17 @@ export interface LibrarySummary {
   latestSnapshotId: string | null;
 }
 
+/** A library item without its review state: what the checks and Publish read, which reviews do not change (R-61). */
+export type LibraryItem = Omit<LibraryAssetSummary, 'review'>;
+
 export interface LibraryPage {
   items: LibraryAssetSummary[];
   total: number;
   limit: number;
   offset: number;
 }
+
+export type LibraryItemsPage = Omit<LibraryPage, 'items'> & { items: LibraryItem[] };
 
 /** A sound of a grapheme or word segment, with its phoneme and where its audio is. */
 export interface SoundView {
@@ -82,6 +87,8 @@ export type LibraryAssetDetailPart =
   | { type: 'ui_text' };
 
 export interface LibraryAssetDetail extends LibraryAssetSummary {
+  /** Opaque: names the content as it is now, for a review sent back about it (Git Issue #40); null for a UI text. */
+  contentMarker: string | null;
   detail: LibraryAssetDetailPart;
   usedBy: UsedByApp[];
   /** Pictures and recordings a token wrote, waiting for a signed-in editor (Git Issue #83), newest first. */

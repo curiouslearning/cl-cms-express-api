@@ -310,11 +310,12 @@ or both ways is `VALIDATION`; no such snapshot is `NOT_FOUND`. `createdBy` as in
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ id }` or `{ key }`. Returns `{ id, review, recordings, reviews }` (Git Issue #40): the asset's own state
+Input `{ id }` or `{ key }`. Returns `{ id, review, contentMarker, recordings, reviews }` (Git Issue #40): the asset's own state
 `{ state, reviewedAt, changedSince }` (null for a ui_text, which has its own approval), each recording version with its
 state (`{ id, soundId, version, current, note, review }`), and the history of both, newest first
 (`GET /api/library/assets/:id/reviews`). `changedSince` is true when the text, gloss, picture, sounds, segments or derived
-pronunciation changed after the state was set; tags, notes and recordings do not count. States: `notReviewed`, `aiChecked`, `nativeReviewed`, `problemFound`.
+pronunciation changed after the state was set; tags, notes and recordings do not count. `contentMarker` is opaque and names the content as it is now: send it with
+`library_add_review`. States: `notReviewed`, `aiChecked`, `nativeReviewed`, `problemFound`.
 `createdBy` is null unless the token's level is `edit` and its owner an editor. The states are information only: no app is
 served anything else because of them.
 
@@ -451,10 +452,12 @@ the apps are served is removed only by a person signed in to the CMS: the tool i
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=false, idempotent=false
 
-Input `{ id | key | audioVersionId, state?, comment? (at most 500 characters) }`, with a state, a comment or both. Adds an
+Input `{ id | key | audioVersionId, state?, comment? (at most 500 characters), contentMarker? }`, with a state, a comment or both. Adds an
 entry to the review history of an asset, or of one recording version (`audioVersionId`, from `library_list_reviews`), in
 the token owner's name (Git Issue #40). A token sets `aiChecked` only, and never over a person's `nativeReviewed` or
-`problemFound`: both are `FORBIDDEN`. A problem goes in a comment; a person decides. A ui_text, or neither a state nor a
+`problemFound`: both are `FORBIDDEN`. A problem goes in a comment; a person decides. `contentMarker`
+is the one read with the content (`library_list_reviews` or `library_get_asset`), for a recording too: when the content
+changed since, nothing is stored and the answer is `CONFLICT`. A ui_text, or neither a state nor a
 comment, is `VALIDATION`; a deleted asset or an unknown recording is `NOT_FOUND`. Same as
 `POST /api/library/assets/:id/reviews` and `POST /api/library/audio-versions/:versionId/reviews`.
 

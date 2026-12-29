@@ -46,3 +46,17 @@ Feature: The review tools (Git Issue #40, R-61)
     And the result "reviews.0.createdBy" is a null
     When I call the tool "library_add_review" with {"key":"en.grapheme.a","comment":"hello"}
     Then the result is an error "FORBIDDEN"
+
+  @tool:library_list_reviews @tool:library_add_review
+  Scenario: A check of content that changed since it was read is a CONFLICT, and says to read it again
+    Given an "edit" token owned by a "user"
+    When I call the tool "library_list_reviews" with {"key":"en.grapheme.a"}
+    Then the result "contentMarker" is a string
+    And I remember the result field "contentMarker" as "read"
+    When I call the tool "library_add_review" with {"key":"en.grapheme.a","state":"aiChecked","contentMarker":"{{read}}"}
+    Then the result is not an error
+    Given an admin sends PATCH "/api/graphemes/10000000-0000-4000-8000-000000000001" with {"text":"A"}
+    When I call the tool "library_add_review" with {"key":"en.grapheme.a","state":"aiChecked","contentMarker":"{{read}}"}
+    Then the result is an error "CONFLICT"
+    And the error message should include "changed since it was read"
+    And the error message should include "library_list_reviews"

@@ -4,7 +4,7 @@ import { captureError } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import { createMockRegistry } from '../library.registry';
 import { createLibraryReadService, type LibraryReadService } from '../library.read.service';
-import type { LibraryPage } from '../library.types';
+import type { LibraryItemsPage, LibraryPage } from '../library.types';
 import type { AssetSource, SourceItem } from '../library.source';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
@@ -18,6 +18,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   /** Reads of the sources, the registry and the app index, to tell what an opened library's lists read. */
   let reads = 0;
   let openedListReads = 0;
+  let reviewReads = 0;
   let registry: ReturnType<typeof createMockRegistry>;
   const idOf = new Map<string, string>();
 
@@ -26,6 +27,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   given(/^a library with these registered assets in "(.*)":$/, async (language: string, rows: Record<string, string>[]) => {
     registry = createMockRegistry();
+    reviewReads = 0;
     const items: SourceItem[] = [];
     const unit = { undo: [] };
     for (const row of rows) {
@@ -81,6 +83,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         },
         appExists: () => Promise.resolve(true),
       },
+      currentReviews: () => {
+        reviewReads += 1;
+        return Promise.resolve(new Map());
+      },
     });
   });
 
@@ -132,7 +138,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   /** An opened library's list, adding up what it reads on the way. */
-  const openedList = async (query: Parameters<LibraryReadService['list']>[0]): Promise<LibraryPage> => {
+  const openedList = async (query: Parameters<LibraryReadService['items']>[0]): Promise<LibraryItemsPage> => {
     const before = reads;
     const result = await opened.list(query);
     openedListReads += reads - before;
@@ -140,14 +146,24 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   };
 
   then(/^its list of "(.*)" assets with the tag "(.*)" should equal the plain list$/, async (type: string, tag: string) => {
-    expect(await openedList(queryOf(type, tag))).toEqual(await service.list(queryOf(type, tag)));
+    expect(await openedList(queryOf(type, tag))).toEqual(await service.items(queryOf(type, tag)));
   });
   then(/^its list of "(.*)" assets should equal the plain list$/, async (type: string) => {
-    expect(await openedList(queryOf(type))).toEqual(await service.list(queryOf(type)));
+    expect(await openedList(queryOf(type))).toEqual(await service.items(queryOf(type)));
   });
   then(/^its list of "(.*)" assets with limit (\d+) and offset (\d+) should equal the plain list$/, async (type: string, limit: string, offset: string) => {
     const query = queryOf(type, undefined, Number(limit), Number(offset));
-    expect(await openedList(query)).toEqual(await service.list(query));
+    expect(await openedList(query)).toEqual(await service.items(query));
+  });
+  when(/^I read the "(.*)" items for a check$/, async (type: string) => {
+    await service.items(queryOf(type));
+  });
+  then(/^its list of "(.*)" assets should equal the plain list without the reviews$/, async (type: string) => {
+    const plain = await service.list(queryOf(type));
+    expect(await openedList(queryOf(type))).toEqual({ ...plain, items: plain.items.map(({ review: _review, ...item }) => item) });
+  });
+  then('the reviews should have been read once, by the plain list', () => {
+    expect(reviewReads).toBe(1);
   });
   then('every source should have been listed exactly once by the opened library, and its lists should have read nothing more', () => {
     // The open read each source once. Its lists then read no source, registry row or app index again (the plain lists

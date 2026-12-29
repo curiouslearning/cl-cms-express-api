@@ -167,6 +167,61 @@ Feature: Review states of assets and recordings through the API (Git Issue #40, 
     And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001"
     Then the response field "review.changedSince" should equal false
 
+  Scenario: A review names the content its writer read, and is refused when that changed meanwhile
+    Given I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001"
+    And I remember the response field "contentMarker" as "read"
+    And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/audio-versions"
+    Then the response field "0.contentMarker" should equal "{{read}}"
+    When I remember the response field "0.id" as "version"
+    And I POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with:
+      """
+      { "state": "nativeReviewed", "contentMarker": "{{read}}" }
+      """
+    Then the response status should be 201
+    When I PATCH "/api/phonemes/20000000-0000-4000-8000-000000000001" with:
+      """
+      { "ipa": "æ" }
+      """
+    And I POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with:
+      """
+      { "state": "nativeReviewed", "contentMarker": "{{read}}" }
+      """
+    Then the response status should be 409
+    And the response field "error.code" should equal "REVIEW_CONTENT_CHANGED"
+    When I POST "/api/library/audio-versions/{{version}}/reviews" with:
+      """
+      { "state": "nativeReviewed", "contentMarker": "{{read}}" }
+      """
+    Then the response status should be 409
+    And the response field "error.code" should equal "REVIEW_CONTENT_CHANGED"
+    # The marker is optional.
+    When I POST "/api/library/audio-versions/{{version}}/reviews" with:
+      """
+      { "state": "aiChecked" }
+      """
+    Then the response status should be 201
+    When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews"
+    Then the response should be a list of 2 items
+
+  Scenario: A UI text and a deleted asset's recordings have no marker
+    Given I POST "/api/ui-texts" with:
+      """
+      { "languageCode": "en", "uiKey": "common.ok", "text": "OK" }
+      """
+    And I remember the response field "id" as "text"
+    When I GET "/api/library/assets/{{text}}"
+    Then the response field "contentMarker" should equal null
+    Given I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "ab", "segments": [] }
+      """
+    And I remember the response field "id" as "word"
+    And I PUT a "audio/mpeg" file of 1000 bytes to "/api/words/{{word}}/audio"
+    And I DELETE "/api/words/{{word}}"
+    When I GET "/api/library/assets/{{word}}/audio-versions"
+    Then the response field "0.contentMarker" should equal null
+
   Scenario: A UI text has no review state, and a state lists none
     When I POST "/api/ui-texts" with:
       """

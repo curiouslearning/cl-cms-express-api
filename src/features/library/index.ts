@@ -217,6 +217,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     soundAudioOf: (fingerprint) => deps.repository.soundAudioOf(fingerprint),
     acceptedDraft: (objectKey) => mediaDraftsRepository.findAccepted(objectKey),
     reviewsOf: (assetId) => reviews.ofRecordings(assetId),
+    contentMarker: (assetId) => read.contentMarker(assetId),
     ...(deps.now ? { now: deps.now } : {}),
   });
   const mediaDrafts = createMediaDraftsService({

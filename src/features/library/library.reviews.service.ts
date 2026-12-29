@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ForbiddenError, NotFoundError, ValidationError } from '@/shared/http/errors';
+import { CodedConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/shared/http/errors';
 import type { AudioVersionRecord } from './library.audio-versions.repository';
 import { isDraftWriter, type MediaWriter } from './library.media-drafts.service';
 import type { LibraryAssetRecord } from './library.repository';
@@ -40,6 +40,8 @@ export interface ReviewInput {
   state?: ReviewState | undefined;
   /** Trimmed by the input schema; null when blank. */
   comment?: string | null | undefined;
+  /** The marker of the content the writer read (`contentMarkerOf`); not checked when absent. */
+  contentMarker?: string | undefined;
 }
 
 export type ReviewTarget = { assetId: string } | { audioVersionId: string };
@@ -48,8 +50,8 @@ export interface ReviewsServiceDeps {
   repository: ReviewsRepository;
   /** The registry's row of an asset, a deleted one's too. */
   findAsset: (id: string) => Promise<LibraryAssetRecord | undefined>;
-  /** The marker of an asset's content now (`contentMarkerOf`). */
-  contentMarker: (assetId: string) => Promise<string>;
+  /** The marker of an asset's content now (`contentMarkerOf`); null for one that is gone. */
+  contentMarker: (assetId: string) => Promise<string | null>;
   findAudioVersion: (id: string) => Promise<Pick<AudioVersionRecord, 'id' | 'assetId'> | undefined>;
   now?: () => Date;
   generateId?: () => string;
@@ -60,7 +62,10 @@ export interface ReviewsServiceDeps {
  * is served or published. The caller's role is the route's business, so another entry point can use these rules.
  */
 export interface ReviewsService {
-  /** Adds an entry. A token may set `aiChecked` only, and not over what a person found; it may always comment. */
+  /**
+   * Adds an entry; 409 when the writer names a content that is not the asset's any more (for a recording too: it is judged
+   * against its asset's text). A token may set `aiChecked` only, and not over what a person found; it may always comment.
+   */
   add: (target: ReviewTarget, input: ReviewInput, by: MediaWriter) => Promise<AssetReview>;
   /** The entries of an asset and its recordings, newest first; a deleted asset's too. 404 for an id the library never had. */
   list: (assetId: string, showAuthor: boolean) => Promise<AssetReview[]>;
@@ -92,7 +97,7 @@ export const assetReviewState = (review: ReviewRecord & { state: ReviewState } |
 
 export function createReviewsService({ repository, findAsset, contentMarker, findAudioVersion, now = () => new Date(), generateId = randomUUID }: ReviewsServiceDeps): ReviewsService {
   return {
-    add: async (target, { state, comment = null }, by) => {
+    add: async (target, { state, comment = null, contentMarker: read }, by) => {
       if (state === undefined && comment === null) throw new ValidationError('Set a state, write a comment, or both', [{ path: ['state'], message: 'A state or a comment is required' }]);
       if (state === 'problemFound' && comment === null) throw new ValidationError('Say what the problem is', [{ path: ['comment'], message: 'A comment is required for problemFound' }]);
 
@@ -107,6 +112,11 @@ export function createReviewsService({ repository, findAsset, contentMarker, fin
       if (byToken && state !== undefined && state !== 'aiChecked') {
         throw new ForbiddenError(`A token cannot set "${state}": a person signed in to the CMS sets it. A token may set "aiChecked" and comment`);
       }
+      // Read before the write: an edit that lands in between leaves this marker on the entry, so the state shows as outdated.
+      const marker = version && read === undefined ? null : await contentMarker(assetId);
+      if (read !== undefined && read !== marker) {
+        throw new CodedConflictError('REVIEW_CONTENT_CHANGED', 'The content of this asset changed since it was read. Read it again before reviewing it');
+      }
       const result = await repository.add(
         {
           id: generateId(),
@@ -115,7 +125,7 @@ export function createReviewsService({ repository, findAsset, contentMarker, fin
           audioVersionId: version?.id ?? null,
           state: state ?? null,
           comment,
-          contentFingerprint: version ? null : await contentMarker(assetId),
+          contentFingerprint: version ? null : marker,
           via: byToken ? 'bearer' : 'session',
           createdAt: now(),
           createdBy: by.email,

@@ -160,6 +160,8 @@ what is wrong. Everyone on staff sees the state, and the history keeps every ear
 - **FR-007**: The library list MUST filter by one review state, with the other filters.
 - **FR-008**: A bearer token MUST be refused (403) any state but `aiChecked`, and `aiChecked` over `nativeReviewed` or
   `problemFound`, checked together with the write.
+- **FR-014** (review of the branch): the asset detail, each recording version and the MCP read MUST carry an opaque marker
+  of the content. A review MAY send it back; when the content is another one by then, it MUST be refused (409) and not stored.
 - **FR-009**: MCP MUST offer a read of an asset's reviews (any token) and a write with FR-002, FR-003 and FR-008's rules
   (`edit`). The library list tool MUST take the filter.
 - **FR-010**: Each entry MUST be an audit log change that names the asset (R-54).
