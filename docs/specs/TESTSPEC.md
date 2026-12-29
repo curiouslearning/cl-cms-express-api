@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.57 (Git Issue #178) · **Last updated:** 2026-12-29
-**Trace targets:** PRD v0.37 · DEVSPEC v0.53 · UISPEC v0.1
+**Status:** v0.58 (Git Issue #40) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.38 · DEVSPEC v0.54 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
@@ -42,10 +42,10 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
-| Feature files | 315 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3699, of which 506 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 346 `*.steps.ts`: 298 run in `npm test`, 168 run in `npm run test:db` (some run in both) |
-| MCP tools | 69 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
+| Feature files | 320 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3756, of which 512 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 352 `*.steps.ts`: 303 run in `npm test`, 171 run in `npm run test:db` (some run in both) |
+| MCP tools | 71 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
 
@@ -288,11 +288,12 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `languages.write.mcp.feature` | 18 (1 outline) | test, db | R-06, R-08, R-09, R-38 |
 | `src/workflows/__tests__/seed-language-from-template.service.feature` | 9 (1 outline) | test | R-08 |
 
-## 12. Phonics: graphemes, phonemes, sounds and words (R-10, R-11, R-12) · 161 scenarios [auto]
+## 12. Phonics: graphemes, phonemes, sounds and words (R-10, R-11, R-12) · 164 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `phonics.api.feature` | 77 (15 outlines) | test, db | R-10, R-11, R-12 |
+| `phonics.library-source.service.feature` | 3 (1 outline) | test | R-10, R-61 (one letter, phoneme or word is read without its whole language, and answers as the language's list does) |
 | `phonics.public-audio.api.feature` | 23 (6 outlines) | test, db | R-11 |
 | `phonics.registry.repository.feature` | 6 (1 outline) | test, db | R-10 |
 | `phonics.repository.feature` | 22 | test, db | R-10 |
@@ -301,7 +302,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `phonics.template.service.feature` | 3 | test | R-08 |
 | `phonics.usages.api.feature` | 7 | test, db | R-12, R-24 |
 
-## 13. Language library (R-10 to R-15, R-47 to R-49, R-57, R-58) · 456 scenarios [auto]
+## 13. Language library (R-10 to R-15, R-47 to R-49, R-57, R-58) · 506 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -325,11 +326,15 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `library.read.mcp.feature` | 11 | test, db | R-13, R-38 |
 | `library.references.service.feature` | 9 (3 outlines) | test | R-12, R-38 |
 | `library.repository.feature` | 14 (1 outline) | test, db | R-10 |
+| `library.reviews.api.feature` | 19 (3 outlines) | test, db | R-05, R-13, R-54, R-61 (the routes' roles, history and audit entries; a token's `aiChecked` in its owner's name and nothing else; a replaced recording's new version not reviewed; the state in the list and the detail, and the filter; what marks a letter and a word as changed since their review, and what does not; a review of content that changed since it was read, 409; the history by page, and a deleted asset's; Git Issue #40) |
+| `library.reviews.mcp.feature` | 6 | test, db | R-38, R-61 |
+| `library.reviews.repository.feature` | 8 | test, db | R-61 (the newest state per asset and recording, for a language and for one asset; pages; a state refused over another, and a deleted asset, in the same write; times in the order of the entries) |
+| `library.reviews.service.feature` | 14 (2 outlines) | test | R-61 (who sets what, the required comment, UI text, an asset deleted before or during the check, `changedSince` of an asset and of a recording, an edit between the check and the write) |
 | `library.sentences.api.feature` | 12 (1 outline) | test, db | R-10 |
 | `library.sentences.audio.api.feature` | 11 (2 outlines) | test, db | R-11, R-12 |
 | `library.sentences.repository.feature` | 12 (1 outline) | test, db | R-10 |
 | `library.sentences.service.feature` | 2 | test | R-10 |
-| `library.service.feature` | 10 | test | R-13 |
+| `library.service.feature` | 13 | test | R-13, R-61 (a check's reads never ask for reviews, a detail's only for its own asset's; no marker for an asset deleted meanwhile) |
 | `library.snapshots.api.feature` | 11 (1 outline) | test, db | R-14, R-42 |
 | `library.snapshots.immutable.db.feature` | 1 (1 outline) | db | R-14 |
 | `library.snapshots.mcp.feature` | 6 | test, db | R-14, R-38 |
@@ -374,6 +379,10 @@ drafts). `library.media-drafts.repository.feature` runs the table's contract on 
 then accepted by a session editor; accept and discard refuse a bearer token and a contributor; the draft's file; a
 token's removal of a served file is 403. Letters and their sounds take the same path through MCP
 (`library.audio.mcp`, `library.image.mcp`), so the phonics routes add no scenario of their own.
+
+Review states (Git Issue #40): `library.reviews.service.feature` holds the rules on fakes,
+`library.reviews.repository.feature` the table's contract on the mock and on Postgres, `library.reviews.api.feature` the
+routes, the state on a list item, a detail and a recording, and the filter, and `library.reviews.mcp.feature` the two tools.
 
 Audio versions (Git Issue #39): `library.audio-versions.service.feature` holds the rules on fakes,
 `library.audio-versions.repository.feature` the table's contract on the mock and on Postgres, and
@@ -523,11 +532,11 @@ REST answers (`GET /api/requirements/<slug>`, `.../check`, one admin `POST`); it
 scenarios (spec 086) check the gaps against the REST check, the cap included. `requirements.gaps.service.feature`
 runs that tool on a fake check (per-type sums, the cap, a book's app entry).
 
-## 20. Language asset sets (R-28) · 31 scenarios [auto]
+## 20. Language asset sets (R-28) · 32 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `language-assets.api.feature` | 10 | test, db | R-28 |
+| `language-assets.api.feature` | 11 | test, db | R-28, R-61 (a problem found in a letter changes neither the check nor the set) |
 | `language-assets.service.feature` | 21 | test | R-28 |
 
 ## 21. Language app lists (R-29, R-30) · 97 scenarios [auto]
@@ -648,7 +657,7 @@ part-way, and keeps the scenario of the refused live target.
 `mcp.wiring.mcp.feature` also shows a tool's input holding U+0000 refused as `VALIDATION` before the tool runs, with
 nothing stored (`languages_create`, Git Issue #149).
 
-`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (69) and a scenario
+`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (71) and a scenario
 tagged `@tool:<name>`, and the reverse; no tool may promote, demote, publish, upload a pack, reload a schema or activate a schema version (Git Issue #83), and
 only `admin` tools write schema apps (Git Issue #113). The `admin` level (an `edit` token whose owner is an admin)
 is checked in `mcp.registry.service` (who sees what), `mcp.errors.service` (an admin tool is `FORBIDDEN` to a user's
@@ -760,7 +769,7 @@ the 415 is wired once in `phonics.api.feature` and once in `library.image.mcp.fe
 `env-docs.feature` is a guard: every variable the server reads must be in `.env.example` and annotated, nothing
 active there may be unread, and the documented local setup must use containers on local-only ports.
 
-## 33. Shared data layer (R-09, R-12 to R-15, R-28, R-30, R-44) · 47 scenarios in `src/shared/data/__tests__/` [auto]
+## 33. Shared data layer (R-09, R-12 to R-15, R-28, R-30, R-44) · 48 scenarios in `src/shared/data/__tests__/` [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -769,12 +778,12 @@ active there may be unread, and the documented local setup must use containers o
 | `file-bytes.service.feature` | 1 (1 outline) | test | R-28 |
 | `fingerprint.service.feature` | 8 | test | R-14 |
 | `language-delete-dependents.db.feature` | 1 | db | R-09, R-30 |
-| `language-references.repository.feature` | 15 | test, db | R-09, R-59 |
+| `language-references.repository.feature` | 16 | test, db | R-09, R-59, R-61 (a deleted language takes its reviews) |
 | `reference-guard.repository.feature` | 5 (3 outlines) | test, db | R-12 (words, graphemes and sounds; syllables and sentences since the review of pull request #134: refused when referenced, a save after the delete refused, the delete-save race, 13 tests per data source) |
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 3 | test | R-44 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 320 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 322 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -788,7 +797,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `copy-commands.service.feature` | 13 (4 outlines) | test, db | R-50 |
 | `copy-export.service.feature` | 24 | test, db | R-50 |
 | `copy-load.service.feature` | 39 (3 outlines) | test, db | R-50 |
-| `copy-plan.service.feature` | 12 (2 outlines) | test, db | R-50 |
+| `copy-plan.service.feature` | 13 (2 outlines) | test, db | R-50 |
 | `copy-verify.service.feature` | 15 | test, db | R-50 |
 | `copy.db.feature` | 8 | db | R-50 |
 | `client.service.feature` | 8 | test, db | R-44 |
@@ -798,7 +807,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
-| `rollback.db.feature` | 55 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-58 (the down of 0043, Git Issue #83), R-59 (the down of 0044, Git Issue #61), R-60 (0045's backfill and down, Git Issue #39) |
+| `rollback.db.feature` | 56 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-58 (the down of 0043, Git Issue #83), R-59 (the down of 0044, Git Issue #61), R-60 (0045's backfill and down, Git Issue #39), R-61 (the down of 0047, Git Issue #40) |
 | `rollback.service.feature` | 11 (3 outlines) | test, db | R-44 |
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
@@ -815,6 +824,7 @@ clear those ends first). A written draft makes `0041_content-drafts` need the fl
 Any recording makes `0045_audio-versions` need it; another scenario stores recordings as the previous image does and shows
 what the migration makes of them (Git Issue #39). A recorded change of access makes `0046_audit-user-access` need it, an
 entry without one does not (Git Issue #178).
+Any review makes `0047_asset-reviews` need it (Git Issue #40).
 `scripts.db.feature` covers `db:migrate`, `db:seed`, `db:reset`, `db:status`, `db:rollback`, the deployment marker and
 the local-only refusals.
 How a command's failure reads (Git Issue #152): `startup.service` shows which failures are the database's own and get
@@ -984,7 +994,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
 | R-36 | §25 `manifests.*` |
 | R-37 | §26 `publishing.*` |
-| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (69 tools; the admin tools in `apps.admin.mcp` and `requirements.write.mcp`); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
+| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (71 tools; the admin tools in `apps.admin.mcp` and `requirements.write.mcp`); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature; U+0000 refused (Git Issue #149): `nul.service`, `nul.api`, `mcp.wiring.mcp`, `mcp-oauth.api` |
@@ -1005,6 +1015,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-58 | §13 `library.media-drafts.service` (the rules), `library.media-drafts.repository` (the table on the mock and on Postgres), `library.media-drafts.api` (the routes, session only), `library.audio.mcp` and `library.image.mcp` (the tools' writes are drafts); `rollback.db` (0042) |
 | R-59 | §10 `auth.service` (`requireStaff`), `reviewer-access.api` (every route and MCP tool); §8 `users.service`, `users.api` (an admin lets a reviewer in and out), `users.repository`; §9 `mcp-tokens.principal.service`, `mcp-tokens.service`; §7 `session.service`; §48 `review.service`, `review.api` |
 | R-60 | §13 `library.audio-versions.service` (the rules), `library.audio-versions.repository` (the table on the mock and on Postgres), `library.audio-versions.api` (the routes, each kind, a snapshot's recordings), `library.repository` (what a letter's audio fingerprint is made of), `library.media-drafts.service` (an accepted recording is a version); `copy-plan.service` (both tables move); `languages.service`, `languages.api` and `language-references.repository` (a language with recordings is not deleted); `copy-export` and `copy-verify` (rows of a deleted language, an earlier recording's missing file); `rollback.db` (0045) |
+| R-61 | §13 `library.reviews.service` (the rules), `library.reviews.repository` (the table on the mock and on Postgres), `library.reviews.api` (the routes, the list, the filter, a recording's state), `library.reviews.mcp` (what a token reads and sets); `rollback.db` (0047), `copy-plan.service`, `language-references` |
 | R-57 | §13 `library.match.service` (the match by library key), §18 `apps.language-version.service` (the rules), `apps.language-version.api` (the route), `apps.write.mcp` (the tool `app_contents_copy_to_language`) |
 | R-62 | Web only: the web repository's TESTSPEC §32 lists its specs; the public read it opens is R-25's |
 
@@ -1044,6 +1055,8 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 | Content copy on Postgres (R-50) | `copy.db.feature` (with the end-to-end scenario of Git Issue #105) was written without a local Postgres; it runs in CI's `test-db` job only. The stores there are memory stores described as GCS buckets, so the wiring to real GCS buckets is covered only by the trial copy (§40) |
 
 ## 42. Current pass count [auto]
+
+**The full test of Git Issue #40's branch `40-asset-review-status`, 2026-12-30.** Run at `ba8aa422`, after the second review's findings and the merge of `develop` with Git Issue #178, whose migration makes this one `0047_asset-reviews`, in the gate container (`node:22-bookworm-slim`, Linux) with a throwaway `postgres:16`: `npm ci`, then typecheck, lint, `test:coverage` (2 workers; 303 suites, 5668 tests; statements 95.76%, branches 88.49%, functions 94.26%, lines 97.35%) and `test:db` (171 suites, 3101 tests). All pass. The commit after it changes only documents.
 
 **The contract, the README and the db failure lines say what the API does, after the independent review (Git Issue #152, branch `152-contract-readme-errors`), 2026-12-22.** In the gate container (`node:22-bookworm-slim`, `git` installed for the spec-documents tests) with a throwaway `postgres:16`: fast mode at each commit (typecheck, lint, the touched folders' tests; for `src/shared/db` also `scripts.db` and `startup.db` on Postgres; the contract test for `docs/openapi.yaml`), then, after the review's findings (T006 to T010, T012 and T013), the full test once on the head that is pushed: `npm ci`, typecheck, lint and build pass; `test:coverage` (2 workers) 278 of 278 suites, 5168 of 5168 tests; `test:db` (in band) 157 of 157 suites, 2860 of 2860 tests; coverage at or above the 80% threshold in both; `npm run specs:check` ok. All pass. The branch adds 15 tests to `npm test` and 14 to `test:db` (the `startup.service` outline's 13 rows, a `cli.service` row, a `languages.tools.service` scenario) and removes none.
 
@@ -1670,3 +1683,4 @@ left out; a stored file that cannot be read is an error), and the wiring over th
 - 2026-12-28 — George Dzavashvili — Reviewer roles, after the third review (Git Issue #61): section 8 counts and describes the scenarios for the allowlist's one lock, an add by someone no longer an admin, and `expectedReviewLanguages`.
 - 2026-12-29 — George Dzavashvili — Audio as a managed asset (Git Issue #39, `specs/162-audio-managed-asset`): section 13 adds `library.audio-versions.api.feature`, `library.audio-versions.repository.feature` and `library.audio-versions.service.feature` with a paragraph on what each proves, and its audio suites and `phonics.api.feature` (section 12) expect a replaced, removed or deleted recording to stay in the store; section 34's `rollback.db.feature` proves the backfill and the guarded down of `0045_audio-versions`, and `copy-plan.service.feature` the two moved tables, `copy-export.service.feature` and `copy-verify.service.feature` the rows of a deleted language and an earlier recording's missing file; section 11's languages features and `language-references.repository.feature` refuse to delete a language with recordings; section 39 adds R-60; the audio version and media draft suites cover a commit in doubt and whose bytes a shared file holds, `language-references.repository.feature` a real upload racing with the delete of its language, and the counts of the suites this branch changed are taken again.
 - 2026-12-29 — George Dzavashvili — Audit log of role and language changes (Git Issue #178): sections 8 and 47 describe the scenarios of a change of access (users repository and service, audit log repository, service and API), section 34 the guard of `0046_audit-user-access`, section 31 what the contract's checks newly find and leave alone, section 47 the check that a kind of entry belongs to one kind of record, and the coverage row of R-54 names them.
+- 2026-12-30 — George Dzavashvili — Review status of assets and recordings (Git Issue #40, `specs/174-asset-review-status`): section 13 adds `library.reviews.api.feature`, `library.reviews.mcp.feature`, `library.reviews.repository.feature` and `library.reviews.service.feature` with a paragraph on what each proves; `library.service.feature` and `language-assets.api.feature` prove that checks and the asset set read no reviews; section 12 adds `phonics.library-source.service.feature` (one asset read without its language); section 34 names the down of `0047_asset-reviews` and the language delete, and the traceability table has R-61.

@@ -20,6 +20,21 @@ Feature: GET /api/languages/{code}/assets (CLT-130, F25)
     And the response field "assets.25" should equal { "key": "en.grapheme.z", "type": "grapheme", "size": 0 }
     And the response field "estimate.bytes" should equal 0
 
+  Scenario: A problem found in a letter changes neither the check nor the set (Git Issue #40)
+    Given I am signed in as an editor
+    And the language "en" can be published with the app "ftm"
+    When I GET "/api/languages/en/assets"
+    And I remember the response field "apps" as the JSON "apps"
+    And I remember the response field "assets" as the JSON "assets"
+    And I POST "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews" with:
+      """
+      { "state": "problemFound", "comment": "wrong picture" }
+      """
+    Then the response status should be 201
+    When I GET "/api/languages/en/assets"
+    Then the response field "apps" should be exactly the remembered JSON "apps"
+    And the response field "assets" should be exactly the remembered JSON "assets"
+
   Scenario: A letter's size is its picture plus its sounds, and the estimate adds up the set
     Given I am signed in as an editor
     And the language "en" can be published with the app "ftm"

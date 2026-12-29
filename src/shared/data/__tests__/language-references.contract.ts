@@ -102,6 +102,24 @@ export const languageReferencesContract =
       expect(lastDelete).toHaveProperty('reviewerIds');
     });
 
+    // Git Issue #40: a review outlives its asset, not its language.
+    let reviewed = '';
+    const review = (languageCode: string) =>
+      repos.reviews.add({ id: randomUUID(), assetId: reviewed, languageCode, audioVersionId: null, state: 'aiChecked', comment: null, contentFingerprint: null, via: 'session', createdAt: () => at, createdBy: 'editor@curiouslearning.org' });
+    when(/^an asset of "(.*)" is reviewed and deleted$/, async (code: string) => {
+      const asset = phoneme(code, 'r');
+      reviewed = asset.id;
+      await repos.phonics.insertPhoneme(asset);
+      expect((await review(code)).outcome).toBe('added');
+      await repos.phonics.deletePhoneme(asset.id);
+    });
+    then(/^reviewing an asset of "(.*)" should report "(.*)"$/, async (code: string, outcome: string) => {
+      expect((await review(code)).outcome).toBe(outcome);
+    });
+    then('the reviews should be gone', async () => {
+      expect(await repos.reviews.listFor(reviewed, { limit: 1, offset: 0 })).toEqual({ items: [], total: 0 });
+    });
+
     when(/^a phoneme is created in "(.*)"$/, async (code: string) => {
       expect(typeof (await repos.phonics.insertPhoneme(phoneme(code, 'ng')))).toBe('object');
     });
@@ -206,6 +224,7 @@ export const languageReferencesContract =
         listLanguages: () => Promise.resolve([]),
         mediaDrafts: repos.mediaDrafts,
         audioVersions: repos.audioVersions,
+        reviews: repos.reviews,
         draftTargets: { grapheme: phonicsTarget, word: phonicsTarget },
       }).services.syllableMedia;
     };
