@@ -2,6 +2,8 @@ import type { ReviewRecord, ReviewsRepository, ReviewState, StateReview } from '
 
 export interface MockReviewsOptions {
   languageExists?: (code: string) => Promise<boolean>;
+  /** Whether an asset is in the registry and not retired. */
+  assetLive?: (id: string) => Promise<boolean>;
   /** The keyed lock the language delete holds (shared by the mock repositories). */
   lockLanguage?: <T>(code: string, run: () => Promise<T>) => Promise<T>;
 }
@@ -9,7 +11,7 @@ export interface MockReviewsOptions {
 const stateOf = ({ assetId, audioVersionId, contentFingerprint, createdAt }: ReviewRecord, state: ReviewState): StateReview => ({ assetId, audioVersionId, state, contentFingerprint, createdAt });
 
 /** In-memory reviews (Git Issue #40). */
-export function createMockReviewsRepository({ languageExists = () => Promise.resolve(true), lockLanguage = (_code, run) => run() }: MockReviewsOptions = {}): ReviewsRepository & {
+export function createMockReviewsRepository({ languageExists = () => Promise.resolve(true), assetLive = () => Promise.resolve(true), lockLanguage = (_code, run) => run() }: MockReviewsOptions = {}): ReviewsRepository & {
   /** Called by the language delete, which holds the lock. */
   deleteByLanguage: (languageCode: string) => Promise<void>;
 } {
@@ -27,6 +29,7 @@ export function createMockReviewsRepository({ languageExists = () => Promise.res
     add: (review, unlessState = []) =>
       lockLanguage(review.languageCode, async () => {
         if (!(await languageExists(review.languageCode))) return { outcome: 'no-language' };
+        if (!(await assetLive(review.assetId))) return { outcome: 'no-asset' };
         const state = currentOf(review.assetId).find((row) => row.audioVersionId === review.audioVersionId)?.state;
         if (state && unlessState.includes(state)) return { outcome: 'refused', state };
         const row: ReviewRecord = { ...review, seq: ++seq };

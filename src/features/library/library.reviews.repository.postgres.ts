@@ -2,7 +2,7 @@ import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import type { ReviewsRepository, StateReview } from './library.reviews.repository';
-import { libraryReviewsTable } from './library.schema';
+import { libraryAssetsTable, libraryReviewsTable } from './library.schema';
 
 export interface PostgresReviewsOptions {
   /** Locks the language row FOR SHARE in the write's transaction, false when it is gone (the languages feature's; wired in repositories.ts). */
@@ -10,6 +10,7 @@ export interface PostgresReviewsOptions {
 }
 
 const t = libraryReviewsTable;
+const a = libraryAssetsTable;
 /** A `StateReview`: comments and authors are not read for a list. */
 const stateColumns = { assetId: t.assetId, audioVersionId: t.audioVersionId, state: t.state, contentFingerprint: t.contentFingerprint, createdAt: t.createdAt };
 
@@ -19,6 +20,9 @@ export function createPostgresReviewsRepository(db: Database, { lockLanguage = (
     add: (review, unlessState = []) =>
       db.transaction(async (tx) => {
         if (!(await lockLanguage(tx, review.languageCode))) return { outcome: 'no-language' };
+        // A delete retires the row in its own transaction: this waits for it, or makes it wait.
+        const [asset] = await tx.select({ id: a.id }).from(a).where(and(eq(a.id, review.assetId), isNull(a.retiredAt))).for('share');
+        if (!asset) return { outcome: 'no-asset' };
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`library-review:${review.audioVersionId ?? review.assetId}`}))`);
         const target = review.audioVersionId === null ? isNull(t.audioVersionId) : eq(t.audioVersionId, review.audioVersionId);
         const [current] = await tx.select({ state: t.state }).from(t).where(and(eq(t.assetId, review.assetId), target, isNotNull(t.state))).orderBy(desc(t.seq)).limit(1);

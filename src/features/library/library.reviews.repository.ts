@@ -12,7 +12,7 @@ export type NewReview = Omit<ReviewRecord, 'seq'>;
 /** The entry that set a state, with what a current state needs of it: no comment or author. */
 export type StateReview = Pick<ReviewRecord, 'assetId' | 'audioVersionId' | 'contentFingerprint' | 'createdAt'> & { state: ReviewState };
 
-export type AddReviewResult = { outcome: 'added'; review: ReviewRecord } | { outcome: 'no-language' } | { outcome: 'refused'; state: ReviewState };
+export type AddReviewResult = { outcome: 'added'; review: ReviewRecord } | { outcome: 'no-language' } | { outcome: 'no-asset' } | { outcome: 'refused'; state: ReviewState };
 
 /**
  * Data-access port for `library_reviews`; rows are only added. Implementations: `library.reviews.repository.mock.ts` and
@@ -22,7 +22,8 @@ export interface ReviewsRepository {
   /**
    * Adds an entry, unless its target's state is one of `unlessState` (`refused`). Writes to one target run one after the
    * other, so the state read is the one the entry follows. The language row is locked too, so its delete leaves no entry
-   * behind; `no-language` when it is gone.
+   * behind; `no-language` when it is gone. The asset is read under a lock too:
+   * `no-asset` when it was deleted, or never existed.
    */
   add: (review: NewReview, unlessState?: readonly ReviewState[]) => Promise<AddReviewResult>;
   /** An asset's entries and its recordings', newest first, a deleted asset's too. */

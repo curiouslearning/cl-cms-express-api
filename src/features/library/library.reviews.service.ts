@@ -132,7 +132,7 @@ export function createReviewsService({ repository, findAsset, contentMarker, fin
         },
         byToken && state !== undefined ? FOUND_BY_A_PERSON : [],
       );
-      if (result.outcome === 'no-language') throw new NotFoundError(`Library asset "${assetId}" not found`);
+      if (result.outcome === 'no-language' || result.outcome === 'no-asset') throw new NotFoundError(`Library asset "${assetId}" not found`);
       if (result.outcome === 'refused') throw new ForbiddenError(`A person set "${result.state}", and a token cannot replace it. A token may still comment`);
       return view(result.review, true);
     },

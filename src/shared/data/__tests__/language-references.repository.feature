@@ -53,9 +53,9 @@ Feature: Languages and the phonics rows and app contents that refer to them stay
     Then keeping a recording in "st" should be refused as "no-language"
 
   Scenario: Deleting a language deletes the reviews of its deleted assets, and none is added once it is gone (Git Issue #40)
-    When an asset of "zu" is reviewed
+    When an asset of "zu" is reviewed and deleted
     Then deleting the language "zu" should report "true"
-    And "zu" should have no reviews
+    And the reviews should be gone
     And reviewing an asset of "zu" should report "no-language"
 
   Scenario: A language kept for its recordings stays with its reviewers (Git Issues #39 and #61)

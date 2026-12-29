@@ -4,4 +4,15 @@ import { createMockReviewsRepository } from '../library.reviews.repository.mock'
 import { reviewsContract } from './library.reviews.repository.contract';
 
 // The review contract on the in-memory repository (default suite).
-autoBindSteps([loadFeature(featurePath(__dirname, 'library.reviews.repository.feature'))], [reviewsContract(() => Promise.resolve(createMockReviewsRepository()))]);
+autoBindSteps([loadFeature(featurePath(__dirname, 'library.reviews.repository.feature'))], [
+  reviewsContract(() => {
+    const retired = new Set<string>();
+    return Promise.resolve({
+      repository: createMockReviewsRepository({ assetLive: (id) => Promise.resolve(!retired.has(id)) }),
+      retire: (id) => {
+        retired.add(id);
+        return Promise.resolve();
+      },
+    });
+  }),
+]);

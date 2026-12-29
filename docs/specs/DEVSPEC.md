@@ -1104,7 +1104,8 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   - Editors set any state from any state. `problemFound` needs a comment (400). An entry needs a state or a comment.
   - A token, on REST or MCP, sets `aiChecked` only and may comment; another state, or `aiChecked` over a person's
     `nativeReviewed` or `problemFound`, is a 403. That check and the insert run under an advisory lock per asset or recording,
-    so a person's state set at the same moment is never replaced.
+    so a person's state set at the same moment is never replaced. The same transaction locks the asset's registry row, so an
+    asset deleted meanwhile takes no entry (404).
   - An asset's state stays when its content changes; `changedSince` is then true: the entry's `content_fingerprint` is not
     the asset's marker now (`library.reviews.marker.ts`). The marker covers what a learner sees or hears described: the
     text, the gloss, a letter's picture and sounds, a word's segments (each sound and its letter's text) and the

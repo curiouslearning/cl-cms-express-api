@@ -94,16 +94,21 @@ export const languageReferencesContract =
     });
 
     // Git Issue #40: a review outlives its asset, not its language.
+    let reviewed = '';
     const review = (languageCode: string) =>
-      repos.reviews.add({ id: randomUUID(), assetId: `gone-${languageCode}`, languageCode, audioVersionId: null, state: 'aiChecked', comment: null, contentFingerprint: null, via: 'session', createdAt: at, createdBy: 'editor@curiouslearning.org' });
-    when(/^an asset of "(.*)" is reviewed$/, async (code: string) => {
+      repos.reviews.add({ id: randomUUID(), assetId: reviewed, languageCode, audioVersionId: null, state: 'aiChecked', comment: null, contentFingerprint: null, via: 'session', createdAt: at, createdBy: 'editor@curiouslearning.org' });
+    when(/^an asset of "(.*)" is reviewed and deleted$/, async (code: string) => {
+      const asset = phoneme(code, 'r');
+      reviewed = asset.id;
+      await repos.phonics.insertPhoneme(asset);
       expect((await review(code)).outcome).toBe('added');
+      await repos.phonics.deletePhoneme(asset.id);
     });
     then(/^reviewing an asset of "(.*)" should report "(.*)"$/, async (code: string, outcome: string) => {
       expect((await review(code)).outcome).toBe(outcome);
     });
-    then(/^"(.*)" should have no reviews$/, async (code: string) => {
-      expect(await repos.reviews.listFor(`gone-${code}`)).toEqual([]);
+    then('the reviews should be gone', async () => {
+      expect(await repos.reviews.listFor(reviewed)).toEqual([]);
     });
 
     when(/^a phoneme is created in "(.*)"$/, async (code: string) => {

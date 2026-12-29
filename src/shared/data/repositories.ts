@@ -221,7 +221,11 @@ export const createMockRepositories = (): Repositories => {
     countReferences: (targets) => apps.countReferences(targets),
   });
   const audioVersions = createMockAudioVersionsRepository({ languageExists: async (code) => (await languages.findByCode(code)) !== undefined, lockLanguage });
-  const reviews = createMockReviewsRepository({ languageExists: async (code) => (await languages.findByCode(code)) !== undefined, lockLanguage });
+  const reviews = createMockReviewsRepository({
+    languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
+    assetLive: async (id) => (await registry.repository.findAsset(id))?.retiredAt === null,
+    lockLanguage,
+  });
   const phonics = createMockPhonicsRepository(undefined, {
     registry: registry.writer,
     // Deletes count references inside their own unit (spec 019 R6a); apps is built next and only called later.

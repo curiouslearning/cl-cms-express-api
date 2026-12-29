@@ -3,11 +3,15 @@ import type { NewReview, ReviewsRepository, ReviewState } from '../library.revie
 
 const AT = new Date('2026-12-29T09:00:00.000Z');
 
-/** The contract every review repository must pass (library.reviews.repository.feature). */
+/** The live assets the scenarios review, by language. */
+export const CONTRACT_ASSETS = { en: ['w1', 'w2', 'w3', ...Array.from({ length: 20 }, (_, i) => `a${String(i)}`)], fr: ['f1'] };
+
+/** The contract every review repository must pass (library.reviews.repository.feature); the factory's assets are `CONTRACT_ASSETS`. */
 export const reviewsContract =
-  (factory: () => Promise<ReviewsRepository>): StepDefinitions =>
+  (factory: () => Promise<{ repository: ReviewsRepository; retire: (assetId: string) => Promise<void> }>): StepDefinitions =>
   ({ given, when, then }) => {
     let repo: ReviewsRepository;
+    let retire: (assetId: string) => Promise<void>;
     let n = 0;
 
     const entry = (assetId: string, state: string | null, more: Partial<NewReview> = {}): NewReview => ({
@@ -27,7 +31,7 @@ export const reviewsContract =
     const report = (result: Awaited<ReturnType<ReviewsRepository['add']>>): string => (result.outcome === 'refused' ? `refused ${result.state}` : result.outcome);
 
     given('an empty review repository', async () => {
-      repo = await factory();
+      ({ repository: repo, retire } = await factory());
       n = 0;
     });
 
@@ -40,6 +44,7 @@ export const reviewsContract =
     when(/^the recording "([^"]*)" of "([^"]*)" is set to "([^"]*)"$/, async (audioVersionId: string, asset: string, state: string) => {
       await repo.add(entry(asset, state, { audioVersionId }));
     });
+    when(/^the asset "([^"]*)" is deleted$/, (asset: string) => retire(asset));
     when(/^"([^"]*)" is only commented on$/, async (asset: string) => {
       await repo.add(entry(asset, null));
     });

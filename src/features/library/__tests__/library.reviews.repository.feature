@@ -43,6 +43,13 @@ Feature: Review repository (Git Issue #40)
     And setting the recording "v1" of "w1" to "aiChecked" unless it is "nativeReviewed, problemFound" should report "added"
     And the entries of "w1" should be "v1 aiChecked, nativeReviewed"
 
+  Scenario: An entry for an asset that was deleted, or its recording, is refused in the write itself
+    Given "w1" is set to "aiChecked"
+    When the asset "w1" is deleted
+    Then setting "w1" to "nativeReviewed" unless it is "problemFound" should report "no-asset"
+    And setting the recording "v1" of "w1" to "aiChecked" unless it is "problemFound" should report "no-asset"
+    And the entries of "w1" should be "aiChecked"
+
   Scenario: An entry that may not replace a state never lands above it, written at the same time, 20 times
     When 20 assets are set to "nativeReviewed" while each is set to "aiChecked" unless it is "nativeReviewed"
     Then the current state of each should be "nativeReviewed"
