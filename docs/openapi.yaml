@@ -1455,10 +1455,11 @@ paths:
       operationId: listGroups
       summary: "#65: every group, with the manifests it lists"
       description: >-
-        Open groups first, then by name. `manifestId` keeps the groups that list that manifest. Nothing published reads
-        the groups yet: they change no file a phone gets.
+        Open groups first, then by name. `status` keeps the open or the closed ones, `manifestId` the groups that list
+        that manifest. Nothing published reads the groups yet: they change no file a phone gets.
       x-roles: [admin, user, contributor]
       parameters:
+        - { name: status, in: query, required: false, schema: { $ref: '#/components/schemas/GroupStatus' } }
         - { name: manifestId, in: query, required: false, schema: { type: string, format: uuid } }
       responses:
         '200':
@@ -1525,8 +1526,10 @@ paths:
     patch:
       tags: [groups]
       operationId: updateGroup
-      summary: "#65: rename or describe a group"
+      summary: "#65: rename, describe, close or reopen a group"
       description: >-
+        A closed group keeps its manifests and its code and takes no change but reopening (409 `GROUP_CLOSED`); the change
+        that reopens it may rename it too.
         A change that changes something raises the version by one; one that changes nothing answers the group as it is.
         A stale `expectedVersion` is 409 `GROUP_CHANGED` with `details.version`. The code cannot change. Session only.
       x-roles: [admin, user]
@@ -1541,6 +1544,7 @@ paths:
               properties:
                 name: { type: string, minLength: 1, maxLength: 200 }
                 description: { type: string, maxLength: 2000 }
+                status: { $ref: '#/components/schemas/GroupStatus' }
                 expectedVersion: { type: integer, minimum: 1 }
       responses:
         '200':
@@ -6236,8 +6240,9 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     GroupConflict:
       description: >-
-        #65: `GROUP_CODE_TAKEN` (a group, open or closed, has the code) or `GROUP_CHANGED` (`details.version`, the
-        current version: load the group again and redo the change).
+        #65: `GROUP_CODE_TAKEN` (a group, open or closed, has the code), `GROUP_CHANGED` (`details.version`, the
+        current version: load the group again and redo the change) or `GROUP_CLOSED` (any change of a closed group but
+        reopening it).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -7365,7 +7370,7 @@ components:
                      SCHEMA_FETCH_FAILED, SCHEMA_DEFINITION_INVALID, SCHEMA_REVISION_UNKNOWN, SCHEMA_REVISION_CONFLICT,
                      SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, SCHEMA_PROPOSAL_REPLACED, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT,
                      LANGUAGE_RETIRED, LANGUAGE_PURPOSE, LANGUAGE_MANIFEST, MANIFEST_CHANGED, ENTRY_EXISTS, MANIFEST_FULL,
-                     GROUP_CHANGED, GROUP_CODE_TAKEN,
+                     GROUP_CHANGED, GROUP_CLOSED, GROUP_CODE_TAKEN,
                      NO_LANGUAGE_PACK, NO_ENGINE_PACK, NO_BOOK_PACK, PACK_NOT_READY, UNKNOWN_VERSION, PIN_WRONG_SLOT,
                      MANIFEST_NOT_IN_DEVELOPMENT, MANIFEST_NOT_IN_QA, CROSS_CHECK_FAILED, NOTHING_TO_PROMOTE, MANIFEST_IN_QA]
             message: { type: string }
@@ -8042,6 +8047,7 @@ components:
     GroupStatus:
       type: string
       enum: [open, closed]
+      description: '#65: a closed group keeps its manifests for the record and takes no change but reopening.'
     GroupManifest:
       type: object
       description: '#65: a manifest a group lists; `name`, `purpose`, `state` and `version` are the manifest''s now.'

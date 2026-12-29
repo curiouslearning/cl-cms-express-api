@@ -107,6 +107,7 @@ Feature: Groups through HTTP (Git Issue #65)
       | /not-an-id            |
       | ?manifestId=not-an-id |
       | ?member=ana           |
+      | ?status=old           |
 
   Scenario: The refusals of the rules reach the client with their codes
     When I POST "/api/groups" with:
@@ -128,6 +129,24 @@ Feature: Groups through HTTP (Git Issue #65)
     Then the response status should be 404
     When I DELETE "/api/groups/{{group}}/manifests/{{pilot}}"
     Then the response status should be 404
+
+  Scenario: A group is closed, found among the closed ones, and changed again once it is reopened
+    When I PATCH "/api/groups/{{group}}" with:
+      """
+      { "status": "closed" }
+      """
+    Then the response status should be 200
+    And the response field "status" should equal "closed"
+    When I GET "/api/groups?status=closed"
+    Then the response field "items" should be a list whose "code" values are "pilot-north"
+    When I GET "/api/groups?status=open"
+    Then the response field "items" should be a list whose "code" values are ""
+    When I send PUT "/api/groups/{{group}}/manifests/{{pilot}}" with the body {}
+    Then the response status should be 409
+    And the error code should be "GROUP_CLOSED"
+    When I send PATCH "/api/groups/{{group}}" with the body { "status": "open" }
+    Then the response status should be 200
+    And the response field "status" should equal "open"
 
   Scenario: Groups change nothing that is published: no change to publish, and the next Publish writes the same files (SC-003)
     Given the language "es" can be published with the app "ftm"

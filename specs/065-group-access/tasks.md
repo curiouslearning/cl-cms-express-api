@@ -56,7 +56,7 @@ Nothing to set up: no new dependency, setting or tool.
 
 **Independent test**: close a group and try to change it; try to delete a manifest it lists; delete a language.
 
-- [ ] T006 [US3] Close and reopen: `status` in PATCH, `GROUP_CLOSED` for every other change of a closed group, the list's
+- [X] T006 [US3] Close and reopen: `status` in PATCH, `GROUP_CLOSED` for every other change of a closed group, the list's
   `?status=` (FR-007; `groups.service.ts`, `groups.validation.ts`, `docs/openapi.yaml`). Scenarios:
   `groups.service.feature`, `groups.api.feature`.
 - [ ] T007 [US3] Deleting a manifest a group lists, open or closed, is 409 `MANIFEST_IN_GROUPS` with

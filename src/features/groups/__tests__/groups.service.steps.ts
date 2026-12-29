@@ -87,6 +87,21 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     attempt(time, () => service.update(id, { name, description }, by)),
   );
 
+  const close = (by: string, id: string, time: string) => attempt(time, () => service.update(id, { status: 'closed' }, by));
+  given(/^"(.*)" closed "(.*)" at (\S+)$/, close);
+  when(/^"(.*)" closes "(.*)" at (\S+)$/, close);
+  when(/^"(.*)" reopens "(.*)" at (\S+) with the name "(.*)"$/, (by: string, id: string, time: string, name: string) =>
+    attempt(time, () => service.update(id, { status: 'open', name }, by)),
+  );
+
+  then(/^the group should be (open|closed) at version (\d+)$/, (status: string, version: string) => {
+    expect(group()).toMatchObject({ status, version: Number(version) });
+  });
+
+  then(/^the groups that are "(open|closed)" should be "(.*)"$/, async (status: 'open' | 'closed', expected: string) => {
+    expect((await service.list({ status })).map(({ id }) => id).join(', ')).toBe(expected);
+  });
+
   // One step for every row: an outline's step definition is chosen by its first example.
   when(
     /^"([^"]*)" (renames|gives|takes)(?: "([^"]*)" (?:to|from))? "([^"]*)" based on version (\d+)$/,

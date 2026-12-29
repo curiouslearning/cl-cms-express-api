@@ -35,6 +35,7 @@ export interface GroupsService {
   list: (filter: GroupFilter) => Promise<Group[]>;
   get: (id: string) => Promise<Group>;
   create: (input: CreateGroupInput, by: string) => Promise<Group>;
+  /** Renames, describes, closes or reopens a group; a closed one takes no other change. */
   update: (id: string, input: UpdateGroupInput, by: string) => Promise<GroupChange>;
   /** Gives the group a manifest for the manifest's language, in place of the one it had. */
   give: (id: string, manifestId: string, expectedVersion: number | undefined, by: string) => Promise<GroupChange>;
@@ -85,6 +86,9 @@ export function createGroupsService({ repository, manifests, now = () => new Dat
       const at = now();
       const next = apply(current, at);
       if (!next) return undefined;
+      if (current.group.status === 'closed' && next.group.status === 'closed') {
+        throw new CodedConflictError('GROUP_CLOSED', 'The group is closed. Reopen it to change it');
+      }
       stored = true;
       return { ...next, group: { ...next.group, version: version + 1, updatedAt: at, updatedBy: by } };
     });
@@ -111,10 +115,10 @@ export function createGroupsService({ repository, manifests, now = () => new Dat
       return toGroup(stored);
     },
 
-    update: (id, { name, description, expectedVersion }, by) =>
+    update: (id, { name, description, status, expectedVersion }, by) =>
       change(id, expectedVersion, by, ({ group, manifests: rows }) => {
-        const next = { ...group, name: name ?? group.name, description: description ?? group.description };
-        return next.name === group.name && next.description === group.description ? undefined : { group: next, manifests: rows };
+        const next = { ...group, name: name ?? group.name, description: description ?? group.description, status: status ?? group.status };
+        return next.name === group.name && next.description === group.description && next.status === group.status ? undefined : { group: next, manifests: rows };
       }),
 
     give: async (id, manifestId, expectedVersion, by) => {

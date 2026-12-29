@@ -81,6 +81,44 @@ Feature: Groups: who gets which manifest (Git Issue #65)
       | gives "m-sw" to "g-1"     |
       | takes "m-ha" from "g-1"   |
 
+  Scenario: A closed group keeps its list and its code, and takes no change but reopening
+    Given "creesen" gave "m-ha" to "g-1" at 11:00
+    When "stephanie" closes "g-1" at 12:00
+    Then the group should be closed at version 3
+    And the group should list "ha: m-ha (Hausa pilot, pilot, development, v7) by creesen at 11:00"
+    When "creesen" gives "m-sw" to "g-1" at 13:00
+    Then the change should be refused with 409 "GROUP_CLOSED"
+    When "creesen" takes "m-ha" from "g-1" at 13:00
+    Then the change should be refused with 409 "GROUP_CLOSED"
+    When "creesen" changes "g-1" at 13:00 to the name "North" and the description ""
+    Then the change should be refused with 409 "GROUP_CLOSED"
+    When "creesen" makes a group named "Another" with the code "pilot-north" at 13:00
+    Then the change should be refused with 409 "GROUP_CODE_TAKEN"
+    And the stored group "g-1" should be at version 3
+
+  Scenario: Closing a closed group changes nothing; an older version is told before that it is closed
+    Given "stephanie" closed "g-1" at 11:00
+    When "creesen" closes "g-1" at 12:00
+    Then nothing should have been stored
+    And the group should be closed at version 2
+    When "creesen" gives "m-ha" to "g-1" based on version 1
+    Then the change should be refused with 409 "GROUP_CHANGED"
+
+  Scenario: A group is reopened, and may be renamed with it
+    Given "stephanie" closed "g-1" at 11:00
+    When "creesen" reopens "g-1" at 12:00 with the name "North, second year"
+    Then the group should be open at version 3
+    And the group should be named "North, second year" and described ""
+    When "creesen" gives "m-ha" to "g-1" at 13:00
+    Then the group should be at version 4, changed by "creesen" at 13:00
+
+  Scenario: The groups of one status
+    Given "stephanie" made the group "g-2" named "Comparison" with the code "compare" at 11:00
+    And "stephanie" closed "g-2" at 12:00
+    Then the groups that are "open" should be "g-1"
+    And the groups that are "closed" should be "g-2"
+    And every group should be "g-1, g-2"
+
   Scenario: Unknown groups and manifests are not found
     When "creesen" gives "m-ha" to "g-9" at 11:00
     Then the change should be refused with 404 "NOT_FOUND"

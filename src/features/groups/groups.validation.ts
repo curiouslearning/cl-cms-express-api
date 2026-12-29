@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GROUP_STATUSES } from './groups.types';
 
 /** 3 to 32 lower-case letters, digits and single inner hyphens (FR-002). */
 export const groupCodeSchema = z
@@ -16,15 +17,15 @@ const expectedVersionSchema = z.number().int().positive();
 export const createGroupSchema = z.object({ code: groupCodeSchema, name: nameSchema, description: descriptionSchema.optional() }).strict();
 
 export const updateGroupSchema = z
-  .object({ name: nameSchema.optional(), description: descriptionSchema.optional(), expectedVersion: expectedVersionSchema.optional() })
+  .object({ name: nameSchema.optional(), description: descriptionSchema.optional(), status: z.enum(GROUP_STATUSES).optional(), expectedVersion: expectedVersionSchema.optional() })
   .strict();
 
 export const groupParamsSchema = z.object({ id: z.uuid() });
 
 export const groupManifestParamsSchema = z.object({ id: z.uuid(), manifestId: z.uuid() });
 
-/** `GET /`: `?manifestId=`, the groups that list this manifest. */
-export const listGroupsQuerySchema = z.object({ manifestId: z.uuid().optional() }).strict();
+/** `GET /`: `?status=`, and `?manifestId=`, the groups that list this manifest. */
+export const listGroupsQuerySchema = z.object({ status: z.enum(GROUP_STATUSES).optional(), manifestId: z.uuid().optional() }).strict();
 
 /** The body of giving a manifest; none is the same as `{}`. */
 export const giveManifestSchema = z.object({ expectedVersion: expectedVersionSchema.optional() }).strict();
