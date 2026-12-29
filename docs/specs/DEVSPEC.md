@@ -2862,7 +2862,7 @@ so a new route or tool is recorded without feature code.
   then threw, and the error handler's 500) is dropped and nothing changes the held status or headers.
 - **Stored only sometimes** (merge-up with #55): a write listed in `RECORDED_WHEN_STORED` (`POST
   /api/apps/{id}/contents/{contentId}/language-version`, and since Git Issue #65 a group's `PATCH /api/groups/{id}` and
-  `PUT` and `DELETE /api/groups/{id}/manifests/{manifestId}`, which may change nothing) or `RECORDED_WHEN_STORED_TOOLS` (`app_contents_copy_to_language`)
+  `PUT /api/groups/{id}/manifests/{manifestId}`, which may change nothing) or `RECORDED_WHEN_STORED_TOOLS` (`app_contents_copy_to_language`)
   is not recorded when its handler marks that nothing was stored (`markNothingStored(res)` from
   `src/shared/http/stored.ts`, or the tool context's `nothingStored()`, which reaches `onWrite` as `nothingStored`): a
   dry run, or references missing or needing a choice (200). A stored draft (201) is one entry whose records also hold
@@ -2945,8 +2945,9 @@ published reads groups**: a Publish writes the same files with groups as without
   name, a manifest the group already has) answers 200 at the same version and is no audit entry (`markNothingStored`,
   section 40.3). An entry's records are the group and the manifest given or taken away, and the one it replaced
   (`addStoredRecords`).
-- `expectedVersion` is checked before anything else, then that the group is open: a closed group takes only a reopen (a
-  rename in the same request is applied with it).
+- `expectedVersion` is checked before the group's status. A request that would change nothing is 200 on a closed group
+  too, and taking away a manifest the group does not list is 404; any other change of a closed group is refused but a
+  reopen (a rename in the same request is applied with it).
 - Any state of a manifest may be given (the state decides what ships), and any status of its language.
 - Repository: `GroupsRepository` (`findAll`, `findById`, `insert`, `write`, `deleteByLanguage`), a mock and Postgres. On
   Postgres `write` locks the group's row, and then the manifest it newly lists; one already gone is 404 and nothing is
