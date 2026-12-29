@@ -36,8 +36,9 @@ None: no dependency, no schema change.
 - [X] T007 TESTSPEC: the new feature files' rows; fragment `41-testspec.md`.
 - [X] T009 Full gates, finding 1: the first scenario of `recording-worklist.api.feature` fails on Postgres, as `db:seed` loads
   no app-list override and the game has its plain title there; the scenario stores the mock data's overrides first.
+- [X] T010 The folder takes the next free number, 173 (it was `specs/041-recording-worklist`), with the references to it.
 - [ ] T008 TESTSPEC section 42: the branch's full gates; fragment `41-testspec-42.md`.
 
 ## Dependencies and strategy
 
-T001 → T002 → T003 → T004 → T005 to T007 → T009 → T008. No two tasks run in parallel. T001 to T003 alone are a releasable slice.
+T001 → T002 → T003 → T004 → T005 to T007 → T009 → T010 → T008. No two tasks run in parallel. T001 to T003 alone are a releasable slice.

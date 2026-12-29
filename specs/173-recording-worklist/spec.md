@@ -10,7 +10,7 @@ decisions are the product owner's (29 Dec 2026); the clarify and analyze answers
 **Input**: GitHub issue #41 in curiouslearning/cl-cms-express-api, "F5 · Recording and upload worklist" (CMS Product
 Features, Staged plan, Stage 1).
 
-**Issue**: #41. The web part is in cl-cms-react-app, on the branch with the same name (`specs/041-recording-worklist`
+**Issue**: #41. The folder has the next free number, 173. The web part is in cl-cms-react-app, on the branch with the same name (`specs/041-recording-worklist`
 there).
 
 **Requirements touched**: new **R-63** (the worklist). Read, not changed: **R-11** and **R-60** (uploads and audio
@@ -179,13 +179,11 @@ An AI client asks what still needs a recording in a language and gets what the C
 - **Does a waiting draft take an item off the list?** No. The apps are not served it until a person accepts it (R-58).
 - **Does the count of missing items break "placeholders are slice 2"?** No. It is a number the check already answers;
   no item is created or listed.
-- **Folder number**: `041` is shared with the merged `specs/041-activity-library`. The constitution gives issues #38 to #42
-  the next free number; the session that started this work asked for `--number 41`, so the folder follows that, and
-  the two folders are told apart by their names, as the pairs `033`, `036` and `037` are.
+- **Folder number**: `173`, the next free number, as the constitution gives issues #38 to #42: `041` is the merged
+  `specs/041-activity-library`. The commits up to T009 cite the folder by its first name, `041-recording-worklist`.
 
 ### Analyze, 2026-12-29 (the agent's answers)
 
 - Every requirement has a task: FR-001, 002 (T001, T002), FR-003 to 007 (T002), FR-005, 008, 009 (T003), FR-010 (T004),
   FR-011 (no schema task).
-- **The folder number departs from the constitution's "next free number" rule for issue #41.** Kept, as asked (see "Folder
-  number"); nothing reads the number but people and commit subjects.
+- The folder number departed from the constitution's rule for issue #41; corrected in T010 (see "Folder number").

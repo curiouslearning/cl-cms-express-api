@@ -2910,7 +2910,7 @@ Folder `src/features/review` (Git Issue #61, `specs/061-reviewer-roles`). Mount 
 
 ## 42. Recording worklist (R-63)
 
-Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/041-recording-worklist`). Mount
+Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-recording-worklist`). Mount
 `/api/languages` (signed-in). A read model: no table and no write route.
 
 | Method | Path | Role | Success | Errors |

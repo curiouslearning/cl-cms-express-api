@@ -1493,7 +1493,7 @@ left out; a stored file that cannot be read is an error), and the wiring over th
 
 ## 49. Recording worklist (R-63) · 0 scenarios [auto]
 
-Git Issue #41, `specs/041-recording-worklist`.
+Git Issue #41, `specs/173-recording-worklist`.
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
