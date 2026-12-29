@@ -10,7 +10,7 @@ None: no dependency, no schema change.
 
 ## Phase 2: Foundational
 
-- [ ] T001 `OpenedLibrary.toRecord()` in `src/features/library/library.read.service.ts`: the items missing audio (UI text and
+- [X] T001 `OpenedLibrary.toRecord()` in `src/features/library/library.read.service.ts`: the items missing audio (UI text and
   phonemes left out), a letter with its unrecorded sounds; scenarios in `library.service.feature`.
 
 ## Phase 3: User Stories 1 and 3 - the list, and what each game needs (P1, P2)

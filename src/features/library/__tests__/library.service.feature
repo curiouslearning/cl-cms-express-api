@@ -59,3 +59,20 @@ Feature: Library read service (spec 019)
     When I open the "en" library
     Then its sizes should cover "en.word.apple, en.word.apple-2, en.word.banana, en.sentence.i-eat"
     And its word segments should cover "w1, w2, w3"
+
+  Scenario: What a language opened once still needs recorded: a letter names its unrecorded sounds, phonemes and UI text are left out (Git Issue #41)
+    Given the phonemes "ph1 /a/, ph2 /ei/" and the UI text "u1", none with audio
+    And the letter "g1" with the sounds:
+      | id  | phoneme | audio |
+      | so1 | ph1     | yes   |
+      | so2 | ph2     | no    |
+    And the letter "g2" with the sounds:
+      | id  | phoneme | audio |
+      | so3 | ph1     | yes   |
+    When I open the "en" library
+    Then its items to record should be:
+      | item                | sounds                 |
+      | w2 en.word.apple-2  |                        |
+      | w3 en.word.banana   |                        |
+      | s1 en.sentence.i-eat |                       |
+      | g1 en.grapheme.g1   | so2 en.phoneme.ei /ei/ |

@@ -20,13 +20,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let openedListReads = 0;
   let registry: ReturnType<typeof createMockRegistry>;
   const idOf = new Map<string, string>();
+  let items: SourceItem[] = [];
 
   const list = async (type: string, extra: Partial<Parameters<LibraryReadService['list']>[0]> = {}): Promise<LibraryPage> =>
     service.list({ language: 'en', type: type as AssetType, sort: 'text', limit: 50, offset: 0, ...extra });
 
   given(/^a library with these registered assets in "(.*)":$/, async (language: string, rows: Record<string, string>[]) => {
     registry = createMockRegistry();
-    const items: SourceItem[] = [];
+    items = [];
     const unit = { undo: [] };
     for (const row of rows) {
       const type = row['type'] as AssetType;
@@ -82,6 +83,41 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         appExists: () => Promise.resolve(true),
       },
     });
+  });
+
+  /** Registers one more unrecorded asset of English, with its detail. */
+  const add = async (type: AssetType, id: string, text: string, detail: SourceItem['detail'], linked = false): Promise<void> => {
+    await registry.writer.register({ undo: [] }, { id, languageCode: 'en', type, text, contentFingerprint: 'c', audioFingerprint: null, at: new Date(0) });
+    const asset = { gloss: null, tags: [], pronunciation: null, audioUrl: null, soundsWithAudio: null, soundsTotal: null, files: { bytes: 0, unknown: 0 }, targets: [] };
+    items.push({ asset: { ...asset, id, type, languageCode: 'en', text, audioState: linked ? 'linked' : 'missing' }, detail });
+  };
+  const phonemeText = new Map<string, string>();
+  given(/^the phonemes "(.*)" and the UI text "(.*)", none with audio$/, async (phonemes: string, uiText: string) => {
+    for (const phoneme of phonemes.split(', ')) {
+      const [id = '', text = ''] = phoneme.split(' ');
+      phonemeText.set(id, text);
+      await add('phoneme', id, text, { type: 'phoneme', ipa: null, sounds: [] });
+    }
+    await add('ui_text', uiText, uiText, { type: 'ui_text' });
+  });
+  given(/^the letter "(.*)" with the sounds:$/, async (letter: string, rows: Record<string, string>[]) => {
+    const sounds = rows.map((row, sortOrder) => ({
+      id: row['id'] ?? '',
+      graphemeId: letter,
+      graphemeText: letter,
+      phoneme: { id: row['phoneme'] ?? '', label: phonemeText.get(row['phoneme'] ?? '') ?? '', ipa: null },
+      hasAudio: row['audio'] === 'yes',
+      audioUrl: null,
+      sortOrder,
+    }));
+    await add('grapheme', letter, letter, { type: 'grapheme', notes: '', hasImage: false, sounds }, sounds.every((sound) => sound.hasAudio));
+  });
+  then('its items to record should be:', (rows: Record<string, string>[]) => {
+    const found = opened.toRecord().map(({ id, key, sounds }) => ({
+      item: `${id} ${key}`,
+      sounds: (sounds ?? []).map((sound) => `${sound.id} ${String(sound.phonemeKey)} ${sound.phoneme.label}`).join(', '),
+    }));
+    expect(found).toEqual(rows);
   });
 
   given(/^the registry row of "(.*)" is retired$/, async (id: string) => {

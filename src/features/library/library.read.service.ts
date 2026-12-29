@@ -3,7 +3,7 @@ import { ASSET_TYPES, type AssetType } from '@/shared/data/asset-registry';
 import type { FileBytes } from '@/shared/data/file-bytes';
 import { compareText } from '@/shared/data/collation';
 import type { LibraryAssetRecord, LibraryRepository } from './library.repository';
-import type { AssetSource, SourceItem, SourceTarget } from './library.source';
+import type { AssetSource, SourceItem, SourceSound, SourceTarget } from './library.source';
 import type { LibraryAssetDetail, LibraryAssetSummary, LibraryCounts, LibraryPage, LibrarySummary, PendingMediaDraft, UsedByApp } from './library.types';
 import type { ListQuery } from './library.validation';
 
@@ -55,6 +55,21 @@ export interface LibraryReadService {
   open: (languageCode: string) => Promise<OpenedLibrary>;
 }
 
+/**
+ * The types a recording is uploaded onto (Git Issue #41). A phoneme's recordings are its letters' sounds, and a UI
+ * text's is optional (Git Issue #43), so neither is ever waiting for one.
+ */
+export const RECORDED_TYPES = ['grapheme', 'syllable', 'word', 'sentence'] as const satisfies readonly AssetType[];
+export type RecordedType = (typeof RECORDED_TYPES)[number];
+const isRecordedType = (type: AssetType): type is RecordedType => (RECORDED_TYPES as readonly AssetType[]).includes(type);
+
+/** A live asset that is not fully recorded (Git Issue #41). */
+export interface AssetToRecord extends Pick<LibraryAssetSummary, 'id' | 'key' | 'text' | 'gloss' | 'pronunciation' | 'pendingMediaDrafts'> {
+  type: RecordedType;
+  /** A letter's unrecorded sounds, in order, each with its phoneme's key; null for every other type. */
+  sounds: (Pick<SourceSound, 'id' | 'phoneme'> & { phonemeKey: string | null })[] | null;
+}
+
 /** A language's library loaded once (CLT-130): answers like the read service, without reading again. */
 export interface OpenedLibrary {
   list: (query: ListQuery) => Promise<LibraryPage>;
@@ -62,6 +77,8 @@ export interface OpenedLibrary {
   files: () => Map<string, FileBytes>;
   /** Words: how many segments (FTM's stones) each word has, by word id. */
   wordSegments: () => Map<string, number>;
+  /** Every live asset that is missing audio and takes a recording, in no particular order (Git Issue #41). */
+  toRecord: () => AssetToRecord[];
 }
 
 /** The shared collation order of the text (not the host's locale), then id. */
@@ -197,6 +214,21 @@ export function createLibraryReadService({ registry, sources, references, latest
     return { items: matches.slice(offset, offset + limit), total: matches.length, limit, offset };
   };
 
+  /** The loaded assets that are missing audio and take a recording. */
+  const toRecordFrom = ({ rows, items, drafts }: Loaded): AssetToRecord[] =>
+    items.flatMap((item) => {
+      const { type, audioState } = item.asset;
+      if (audioState !== 'missing' || !isRecordedType(type)) return [];
+      const { id, key, text, gloss, pronunciation, pendingMediaDrafts } = summaryOf(item, rows, [], drafts.get(item.asset.id) ?? 0);
+      const sounds =
+        item.detail.type === 'grapheme'
+          ? item.detail.sounds
+              .filter((sound) => !sound.hasAudio)
+              .map((sound) => ({ id: sound.id, phoneme: sound.phoneme, phonemeKey: rows.get(sound.phoneme.id)?.key ?? null }))
+          : null;
+      return [{ id, key, type, text, gloss, pronunciation, pendingMediaDrafts, sounds }];
+    });
+
   /** A live asset's registry row and source item (404 for an unknown or retired id). */
   const liveItem = async (id: string): Promise<{ row: LibraryAssetRecord; item: SourceItem }> => {
     const row = await registry.findAsset(id);
@@ -248,6 +280,7 @@ export function createLibraryReadService({ registry, sources, references, latest
         files: () => filesOf(rows, items),
         wordSegments: () =>
           new Map(items.flatMap(({ asset, detail }) => (detail.type === 'word' ? [[asset.id, detail.segments.length] as const] : []))),
+        toRecord: () => toRecordFrom(loaded),
       };
     },
 
