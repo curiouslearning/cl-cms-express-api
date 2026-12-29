@@ -1,1 +1,0 @@
-- George Dzavashvili — Rolling back to the live revision after a later attempt (Git Issue #182): 25.4 refuses the live revision as `ROLLBACK_TARGET_LIVE` only when no revision has a higher number, and otherwise writes its files again as a new revision; 25.1 and 25.2 step 7 follow.

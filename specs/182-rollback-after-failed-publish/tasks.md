@@ -36,10 +36,10 @@ No setup or foundational phase: no dependency, table or shared code is added.
 
 ## Phase 3: Living documents
 
-- [X] T003 [P] `docs/specs/DEVSPEC.md` 25.1 (the route's errors), 25.2 step 7 and 25.4; fragment
+- [ ] T003 [P] `docs/specs/DEVSPEC.md` 25.1 (the route's errors), 25.2 step 7 and 25.4; fragment
   `docs/specs/changes/182-devspec.md`.
-- [X] T004 [P] `docs/specs/PRD.md` R-34; fragment `docs/specs/changes/182-prd.md`.
-- [X] T005 [P] `docs/specs/TESTSPEC.md` section 24 (what the new scenarios check, and where); fragment
+- [ ] T004 [P] `docs/specs/PRD.md` R-34; fragment `docs/specs/changes/182-prd.md`.
+- [ ] T005 [P] `docs/specs/TESTSPEC.md` section 24 (what the new scenarios check, and where); fragment
   `docs/specs/changes/182-testspec.md`. Counts are the stamp's.
 
 `UISPEC.md` is unchanged: the API serves no screen.
