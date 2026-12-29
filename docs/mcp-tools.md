@@ -317,7 +317,8 @@ state (`{ id, soundId, version, current, note, review }`), and a page of the his
 pronunciation changed after the state was set; tags, notes and recordings do not count. `contentMarker` is opaque and names the content as it is now: send it with
 `library_add_review`. States: `notReviewed`, `aiChecked`, `nativeReviewed`, `problemFound`.
 `createdBy` is null unless the token's level is `edit` and its owner an editor. The states are information only: no app is
-served anything else because of them.
+served anything else because of them. A deleted asset is `NOT_FOUND`, as in `library_get_asset`; its history is kept, and
+the REST route answers it by id.
 
 ### Library: writes
 

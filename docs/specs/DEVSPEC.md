@@ -1120,7 +1120,8 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   - The list items and the detail carry the asset's own state as `review: { state, reviewedAt, changedSince }`, read once per
     language for a list and by the asset's own rows (`library_reviews_asset_idx`) for a detail and its recordings, and `review` filters on it; an audio version carries `review: { state, reviewedAt }`. A UI text has its own
     approval (14.3): its `review` is null, setting one is a 400, and a list of UI text filtered by a state is empty.
-  - `createdBy` is shown to editors only, null to others, as a version's `uploadedBy`.
+  - `createdBy` is shown to editors only, null to others, as a version's `uploadedBy`. The REST history answers a deleted
+    asset's id; `library_list_reviews` does not (`NOT_FOUND`), as it also reads the live asset's state and marker.
   - Information only: requirement checks, snapshots, language manifests and Publish do not read it; the library lists the
     checks and the asset set use (`items`, and `open()`'s) carry no review state.
   - The service does not decide roles; the routes do (`requireRole(EDITOR_ROLES)`), so the reviewer routes (section 41, Git

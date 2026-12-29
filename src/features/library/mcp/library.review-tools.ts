@@ -54,7 +54,7 @@ export function reviewTools(deps: LibraryToolDeps): RegisteredTool[] {
       name: 'library_list_reviews',
       title: 'Review state and history of an asset',
       description:
-        'The review state of an asset (notReviewed, aiChecked, nativeReviewed or problemFound) and of each of its recording versions, and the history of states and comments of both, newest first, a page at a time (limit, offset, total). changedSince: true means the asset\'s text, gloss, picture, sounds, segments or derived pronunciation changed after its state was set (tags, notes and recordings do not count). Information only: it does not change what apps are served. createdBy is shown only to an edit token whose owner has an editor role. Find assets by state with library_list_assets (review).',
+        'The review state of an asset (notReviewed, aiChecked, nativeReviewed or problemFound) and of each of its recording versions, and the history of states and comments of both, newest first, a page at a time (limit, offset, total). changedSince: true means the asset\'s text, gloss, picture, sounds, segments or derived pronunciation changed after its state was set (tags, notes and recordings do not count). Information only: it does not change what apps are served. createdBy is shown only to an edit token whose owner has an editor role. Find assets by state with library_list_assets (review). A deleted asset is NOT_FOUND here; its history is kept and read through the CMS\'s REST API.',
       inputSchema: withAssetRef(page),
       outputSchema: listReviewsOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

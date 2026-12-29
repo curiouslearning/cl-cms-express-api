@@ -66,3 +66,12 @@ Feature: The review tools (Git Issue #40, R-61)
     Then the result is an error "CONFLICT"
     And the error message should include "changed since it was read"
     And the error message should include "library_list_reviews"
+
+  @tool:library_list_reviews
+  Scenario: The history of a deleted asset is not read through MCP
+    Given an admin sends POST "/api/words" with {"languageCode":"en","text":"ab","segments":[]}
+    And I remember the REST response field "id" as "word"
+    And an admin sends DELETE "/api/words/{{word}}" with {}
+    And an "edit" token owned by a "user"
+    When I call the tool "library_list_reviews" with {"id":"{{word}}"}
+    Then the result is an error "NOT_FOUND"
