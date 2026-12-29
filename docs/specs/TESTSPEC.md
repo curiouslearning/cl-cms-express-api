@@ -741,7 +741,7 @@ the 415 is wired once in `phonics.api.feature` and once in `library.image.mcp.fe
 `env-docs.feature` is a guard: every variable the server reads must be in `.env.example` and annotated, nothing
 active there may be unread, and the documented local setup must use containers on local-only ports.
 
-## 33. Shared data layer (R-09, R-12 to R-15, R-28, R-30, R-44) · 46 scenarios in `src/shared/data/__tests__/` [auto]
+## 33. Shared data layer (R-09, R-12 to R-15, R-28, R-30, R-44) · 47 scenarios in `src/shared/data/__tests__/` [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -753,7 +753,7 @@ active there may be unread, and the documented local setup must use containers o
 | `language-references.repository.feature` | 14 | test, db | R-09, R-59 |
 | `reference-guard.repository.feature` | 5 (3 outlines) | test, db | R-12 (words, graphemes and sounds; syllables and sentences since the review of pull request #134: refused when referenced, a save after the delete refused, the delete-save race, 13 tests per data source) |
 | `repositories.db.feature` | 1 | db | R-44 |
-| `repositories.service.feature` | 3 | test | R-44 |
+| `repositories.service.feature` | 4 (1 outline) | test | R-44, R-52, R-64 |
 
 ## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 319 scenarios in `src/shared/db/__tests__/` [auto]
 

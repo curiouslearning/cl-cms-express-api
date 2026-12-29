@@ -1,4 +1,4 @@
-import { createKeyedLock } from '@/shared/data/keyed-lock';
+import { createKeyedLock, type KeyedLock } from '@/shared/data/keyed-lock';
 import { gameManifestsFixtures } from './game-manifests.fixtures';
 import {
   assertDistinctEntries,
@@ -20,6 +20,8 @@ interface Row {
 export interface MockGameManifestsOptions {
   /** The groups that list a manifest (Git Issue #65), wired in repositories.ts. Not wired: none does. */
   groupsListing?: (manifestId: string) => Promise<ManifestGroup[]>;
+  /** The lock per manifest, shared with the groups (Git Issue #65). Not wired: the repository's own. */
+  lock?: KeyedLock;
 }
 
 /**
@@ -28,12 +30,11 @@ export interface MockGameManifestsOptions {
  */
 export function createMockGameManifestsRepository(
   seed: { manifests: GameManifestRecord[]; entries: GameManifestEntryRecord[] } = gameManifestsFixtures(),
-  { groupsListing = () => Promise.resolve([]) }: MockGameManifestsOptions = {},
+  { groupsListing = () => Promise.resolve([]), lock = createKeyedLock() }: MockGameManifestsOptions = {},
 ): GameManifestsRepository {
   const manifests = new Map<string, Row>();
   const entries = new Map<string, GameManifestEntryRecord[]>();
   const steps = new Map<string, Date>();
-  const lock = createKeyedLock();
   let seq = 0;
 
   /** The table's purpose and state checks, so the mock refuses what Postgres refuses. */
@@ -112,15 +113,17 @@ export function createMockGameManifestsRepository(
         return true;
       }),
 
-    deleteByLanguage: (langCode) => {
+    deleteByLanguage: async (langCode) => {
       let deleted = 0;
-      for (const [id, { manifest }] of manifests) {
+      for (const [id, { manifest }] of [...manifests]) {
         if (manifest.langCode !== langCode) continue;
-        manifests.delete(id);
-        entries.delete(id);
-        deleted += 1;
+        await lock(id, () => {
+          if (manifests.delete(id)) deleted += 1;
+          entries.delete(id);
+          return Promise.resolve();
+        });
       }
-      return Promise.resolve(deleted);
+      return deleted;
     },
 
     stepDone: (name) => Promise.resolve(steps.has(name)),

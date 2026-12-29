@@ -88,6 +88,9 @@ Nothing to set up: no new dependency, setting or tool.
 - [X] T015 The scenario "the next Publish writes the same files" (SC-003) compares the stored files' contents, with the pilot
   manifest in QA and listed by a group.
 
+- [X] T016 The mocks of groups and manifests share one lock per manifest, so giving a manifest and deleting it, or its language,
+  never interleave (`src/shared/data/repositories.ts`). Scenario outline: `repositories.service.feature`.
+
 ## Dependencies
 
 T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 to T012. Story 2 and story 3 each need only story 1.

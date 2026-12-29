@@ -187,12 +187,15 @@ export type DataSource = (typeof DATA_SOURCES)[number];
  */
 export const createMockRepositories = (): Repositories => {
   const lockLanguage = createKeyedLock();
+  // Giving a manifest to a group and deleting it run one after the other (Git Issue #65).
+  const lockManifest = createKeyedLock();
   const languageAppOverrides = createMockLanguageAppOverridesRepository();
   const gameManifests = createMockGameManifestsRepository(undefined, {
     // A manifest a group lists is not deleted (Git Issue #65).
     groupsListing: async (manifestId) => (await groups.findAll({ manifestId })).map(({ group: { id, code, name } }) => ({ id, code, name })),
+    lock: lockManifest,
   });
-  const groups = createMockGroupsRepository(undefined, { manifestExists: async (id) => (await gameManifests.findById(id)) !== undefined });
+  const groups = createMockGroupsRepository(undefined, { manifestExists: async (id) => (await gameManifests.findById(id)) !== undefined, lockManifest });
   const users = createMockUsersRepository(undefined, {
     languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
     lockLanguage,
