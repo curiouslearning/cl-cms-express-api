@@ -1,0 +1,157 @@
+import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
+import type { LanguageApp, LanguageAppList } from '@/features/language-apps';
+import type { AppAssetCheck } from '@/features/language-assets';
+import type { AssetToRecord } from '@/features/library';
+import { AppError } from '@/shared/http/errors';
+import { captureError } from '@test/support/service-steps';
+import { featurePath } from '@test/support/test-app';
+import { createRecordingWorklistService } from '../recording-worklist.service';
+import type { RecordingWorklist, WorklistItem } from '../recording-worklist.types';
+import { worklistQuerySchema } from '../recording-worklist.validation';
+
+type RuleCheck = AppAssetCheck['rules'][number];
+type Row = Record<string, string>;
+
+const listOf = (text: string): string[] => (text === '' ? [] : text.split(', '));
+const keyOf = (id: string): string => `en.key.${id}`;
+
+const steps: StepDefinitions = ({ given, when, then }) => {
+  let toRecord: AssetToRecord[] = [];
+  let apps: LanguageApp[] = [];
+  let rules = new Map<string, RuleCheck[]>();
+  let failures = new Map<string, string>();
+  let opened: unknown[] = [];
+  let checkedWith: unknown[] = [];
+  let worklist: RecordingWorklist;
+  let thrown: unknown;
+
+  const addRule = (app: string, rule: Partial<RuleCheck>): void => {
+    const base: RuleCheck = { key: 'k', label: 'k', assetType: 'word', needed: 0, matching: 0, passing: 0, short: 0, status: 'blocking', note: null, failing: [] };
+    rules.set(app, [...(rules.get(app) ?? []), { ...base, ...rule }]);
+  };
+  const failing = (key: string, type: RuleCheck['failing'][number]['failed'][number]['type']): RuleCheck['failing'][number] => ({
+    key,
+    text: key,
+    failed: [{ type, severity: 'blocking', measured: null }],
+  });
+
+  const service = createRecordingWorklistService({
+    languageExists: (code) => Promise.resolve(code === 'en'),
+    apps: { build: (langCode) => Promise.resolve<LanguageAppList>({ langCode, apps, visibleCount: 0 }) },
+    library: {
+      open: () => {
+        const library = { toRecord: () => toRecord };
+        opened.push(library);
+        return Promise.resolve(library);
+      },
+    },
+    checkMany: (list, _code, library) => {
+      checkedWith.push(library);
+      return Promise.resolve(
+        list.map(({ appId, appKey, engineSlug, bookSlug, title }): AppAssetCheck => {
+          const message = failures.get(appKey) ?? null;
+          const own = rules.get(appKey) ?? [];
+          return { appId, engine: engineSlug, book: bookSlug, title, status: message !== null ? 'check-failed' : own.length > 0 ? 'blocking' : 'complete', message, rules: own };
+        }),
+      );
+    },
+  });
+
+  const read = async (code: string, query: unknown = {}): Promise<void> => {
+    thrown = await captureError(async () => {
+      worklist = await service.get(code, worklistQuerySchema.parse(query));
+    });
+  };
+  const itemOf = (id: string): WorklistItem | undefined => worklist.items.find((item) => item.id === id);
+
+  given('the items to record of English:', (rows: Row[]) => {
+    rules = new Map();
+    failures = new Map();
+    opened = [];
+    checkedWith = [];
+    toRecord = rows.map((row): AssetToRecord => ({
+      id: row['id'] ?? '',
+      key: keyOf(row['id'] ?? ''),
+      type: row['type'] as AssetToRecord['type'],
+      text: row['text'] ?? '',
+      gloss: null,
+      pronunciation: null,
+      pendingMediaDrafts: Number(row['drafts']),
+      sounds:
+        row['type'] === 'grapheme'
+          ? (row['sounds'] ?? '').split(' ').map((sound) => {
+              const [id = '', phoneme = ''] = sound.split(':');
+              return { id, phoneme: { id: phoneme, label: phoneme, ipa: null }, phonemeKey: keyOf(phoneme) };
+            })
+          : null,
+    }));
+  });
+  given('the games of English:', (rows: Row[]) => {
+    apps = rows.map((row) => {
+      const appKey = row['app'] ?? '';
+      const [engineSlug = '', bookSlug = null] = appKey.split(':');
+      return { appKey, appId: `${appKey}::en`, engineSlug, bookSlug, title: `Title of ${appKey}`, state: row['state'], visible: row['visible'] === 'yes' } as LanguageApp;
+    });
+  });
+  given('English has nothing to record and no game', () => {
+    toRecord = [];
+    apps = [];
+  });
+  given(/^"([^"]*)" needs the recordings of "([^"]*)"$/, (app: string, ids: string) => {
+    addRule(app, { failing: listOf(ids).map((id) => failing(keyOf(id), 'audioRequired')) });
+  });
+  given(/^"([^"]*)" needs the recordings of the phoneme "([^"]*)"$/, (app: string, phoneme: string) => {
+    addRule(app, { assetType: 'phoneme', failing: [failing(keyOf(phoneme), 'audioRequired')] });
+  });
+  given(/^"([^"]*)" is too long for "([^"]*)"$/, (id: string, app: string) => {
+    addRule(app, { failing: [failing(keyOf(id), 'maxTextLength')] });
+  });
+  given(/^"([^"]*)" asks for (\d+) words and the library has (\d+)$/, (app: string, needed: string, matching: string) => {
+    addRule(app, { needed: Number(needed), matching: Number(matching), short: Number(needed) });
+  });
+  given(/^the check of "([^"]*)" cannot run because "([^"]*)"$/, (app: string, message: string) => {
+    failures.set(app, message);
+  });
+
+  when('the worklist is read', () => read('en'));
+  when(/^the worklist is read with (\{.*\})$/, (query: string) => read('en', JSON.parse(query)));
+  when(/^the worklist of "([^"]*)" is read$/, (code: string) => read(code));
+
+  then(/^the items should be "([^"]*)"$/, (ids: string) => {
+    expect(thrown).toBeUndefined();
+    expect(worklist.items.map((item) => item.id)).toEqual(listOf(ids));
+  });
+  then(/^the item "([^"]*)" should have the sounds "([^"]*)"$/, (id: string, sounds: string) => {
+    expect(itemOf(id)?.sounds?.map((sound) => `${sound.id} ${sound.phoneme.label}`)).toEqual(listOf(sounds));
+  });
+  then(/^the item "([^"]*)" should have no sounds and (\d+) drafts? waiting$/, (id: string, drafts: string) => {
+    expect(itemOf(id)).toMatchObject({ sounds: null, pendingMediaDrafts: Number(drafts) });
+  });
+  then(/^the item "([^"]*)" should be needed by "([^"]*)"$/, (id: string, appIds: string) => {
+    expect(itemOf(id)?.neededBy).toEqual(listOf(appIds).map((appId) => ({ appId, title: `Title of ${appId.split('::')[0] ?? ''}` })));
+  });
+  then('the games should be:', (rows: Row[]) => {
+    expect(
+      worklist.games.map((game) => ({ app: game.appId, status: game.status, message: game.message ?? '', toRecord: String(game.toRecord), notInLibrary: String(game.notInLibrary) })),
+    ).toEqual(rows);
+  });
+  then(/^the total should be (\d+)$/, (total: string) => {
+    expect(worklist.total).toBe(Number(total));
+  });
+  then(/^the counts should be (\d+) letters, (\d+) syllable, (\d+) words and (\d+) sentence$/, (...counts: string[]) => {
+    const [grapheme, syllable, word, sentence] = counts.slice(0, 4).map(Number);
+    expect(worklist.counts).toEqual({ grapheme, syllable, word, sentence });
+  });
+  then('the library should have been opened once and handed to the checks', () => {
+    expect(opened).toHaveLength(1);
+    expect(checkedWith).toEqual(opened);
+    expect(checkedWith[0]).toBe(opened[0]);
+  });
+  then(/^it should fail with "([^"]*)" mentioning "([^"]*)"$/, (code: string, text: string) => {
+    expect(thrown).toBeInstanceOf(AppError);
+    expect((thrown as AppError).code).toBe(code);
+    expect((thrown as AppError).message).toContain(text);
+  });
+};
+
+autoBindSteps([loadFeature(featurePath(__dirname, 'recording-worklist.service.feature'))], [steps]);

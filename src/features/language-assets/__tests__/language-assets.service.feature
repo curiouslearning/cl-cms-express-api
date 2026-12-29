@@ -125,6 +125,12 @@ Feature: A language's asset set and its apps' checks (CLT-130, F25)
     And the library should have been opened once, for "en"
     And every one of the 3 checks should have read the opened library
 
+  Scenario: Several apps' checks read the library their caller has already opened (Git Issue #41)
+    When the checks of the apps "ftm, crwp:the-cat" are worked out in English from an opened library
+    Then those checks should be "ftm::en no-requirements, crwp:the-cat::en no-requirements"
+    And the library should not have been opened
+    And every one of the 2 checks should have read the opened library
+
   Scenario: Checking no apps reads nothing (#121 review)
     When the checks of the apps "" are worked out together in English
     Then those checks should be ""

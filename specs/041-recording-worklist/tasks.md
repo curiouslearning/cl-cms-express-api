@@ -17,7 +17,7 @@ None: no dependency, no schema change.
 
 **Independent test**: `npx jest src/features/recording-worklist`.
 
-- [ ] T002 [US1] [US3] `src/features/recording-worklist/recording-worklist.service.ts`, `.types.ts`, `.validation.ts`: items,
+- [X] T002 [US1] [US3] `src/features/recording-worklist/recording-worklist.service.ts`, `.types.ts`, `.validation.ts`: items,
   who needs them, order, filters, paging, counts, games; `checkMany` of `src/features/language-assets` takes an opened
   library; scenarios in `recording-worklist.service.feature` and `language-assets.service.feature`.
 - [ ] T003 [US1] [US2] `GET /api/languages/{code}/worklist`: `recording-worklist.routes.ts`, `index.ts`, the mount in

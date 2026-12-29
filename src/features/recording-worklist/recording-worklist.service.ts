@@ -1,0 +1,90 @@
+import type { LanguageApp, LanguageAppsBuilder } from '@/features/language-apps';
+import type { AppAssetCheck } from '@/features/language-assets';
+import { RECORDED_TYPES, type AssetToRecord, type OpenedLibrary, type RecordedType } from '@/features/library';
+import { compareText } from '@/shared/data/collation';
+import { NotFoundError, ValidationError } from '@/shared/http/errors';
+import type { RecordingWorklist, WorklistItem } from './recording-worklist.types';
+import type { WorklistQuery } from './recording-worklist.validation';
+
+/** Read-only ports of other features (wired in src/app.ts). */
+export interface RecordingWorklistDeps<L extends Pick<OpenedLibrary, 'toRecord'> = OpenedLibrary> {
+  languageExists: (code: string) => Promise<boolean>;
+  /** The spec 029 builder: the language's app list, from its manifest. */
+  apps: Pick<LanguageAppsBuilder, 'build'>;
+  /** Opens one language's library: read once, then the items and every check come from memory. */
+  library: { open: (languageCode: string) => Promise<L> };
+  /** The checks of several apps in one language, read from the opened library (language assets' `checkMany`). */
+  checkMany: (apps: readonly LanguageApp[], languageCode: string, library: L) => Promise<AppAssetCheck[]>;
+}
+
+export interface RecordingWorklistService {
+  /** What still needs a recording in a language (404 for an unknown one). Stores nothing. */
+  get: (languageCode: string, query: WorklistQuery) => Promise<RecordingWorklist>;
+}
+
+/** The keys of the items a check names as failing for their recording. */
+const unrecordedKeys = (check: AppAssetCheck): Set<string> =>
+  new Set(check.rules.flatMap((rule) => rule.failing.filter((item) => item.failed.some(({ type }) => type === 'audioRequired')).map((item) => item.key)));
+
+/** A phoneme has no recording of its own: a game that needs one needs the letters' unrecorded sounds that use it. */
+const isNamedBy = (item: AssetToRecord, keys: ReadonlySet<string>): boolean =>
+  keys.has(item.key) || (item.sounds ?? []).some(({ phonemeKey }) => phonemeKey !== null && keys.has(phonemeKey));
+
+/** What a game needs first; then by type, text (the shared collation) and id. */
+const byNeed = (a: WorklistItem, b: WorklistItem): number =>
+  Number(b.neededBy.length > 0) - Number(a.neededBy.length > 0) ||
+  RECORDED_TYPES.indexOf(a.type) - RECORDED_TYPES.indexOf(b.type) ||
+  compareText(a.text, b.text) ||
+  compareText(a.id, b.id);
+
+export function createRecordingWorklistService<L extends Pick<OpenedLibrary, 'toRecord'>>({
+  languageExists,
+  apps,
+  library,
+  checkMany,
+}: RecordingWorklistDeps<L>): RecordingWorklistService {
+  return {
+    get: async (languageCode, { type, neededBy, limit, offset }) => {
+      if (!(await languageExists(languageCode))) throw new NotFoundError(`Unknown language "${languageCode}"`);
+      // Switched on, publishable or not: a game that cannot be published yet is the one still waiting for recordings.
+      const games = (await apps.build(languageCode)).apps.filter((app) => app.state === 'on');
+      if (neededBy !== undefined && neededBy !== 'any' && !games.some((game) => game.appId === neededBy)) {
+        const message = `"${neededBy}" is not a game switched on in "${languageCode}"`;
+        throw new ValidationError(message, [{ path: ['neededBy'], message }]);
+      }
+      const opened = await library.open(languageCode);
+      const checks = (await checkMany(games, languageCode, opened)).map((check) => ({ check, keys: unrecordedKeys(check) }));
+
+      const all = opened
+        .toRecord()
+        .map((item): WorklistItem => ({
+          ...item,
+          neededBy: checks.filter(({ keys }) => isNamedBy(item, keys)).map(({ check: { appId, title } }) => ({ appId, title })),
+          sounds: item.sounds?.map(({ id, phoneme }) => ({ id, phoneme })) ?? null,
+        }))
+        .sort(byNeed);
+      const isNeededBy = (item: WorklistItem, appId: string): boolean => item.neededBy.some((game) => game.appId === appId);
+      const countOf = (wanted: RecordedType): number => all.filter((item) => item.type === wanted).length;
+      const matches = all
+        .filter((item) => type === undefined || item.type === type)
+        .filter((item) => neededBy === undefined || (neededBy === 'any' ? item.neededBy.length > 0 : isNeededBy(item, neededBy)));
+
+      return {
+        languageCode,
+        counts: { grapheme: countOf('grapheme'), syllable: countOf('syllable'), word: countOf('word'), sentence: countOf('sentence') },
+        games: checks.map(({ check: { appId, title, status, message, rules } }) => ({
+          appId,
+          title,
+          status,
+          message,
+          toRecord: all.filter((item) => isNeededBy(item, appId)).length,
+          notInLibrary: rules.reduce((sum, rule) => sum + Math.max(0, rule.needed - rule.matching), 0),
+        })),
+        items: matches.slice(offset, offset + limit),
+        total: matches.length,
+        limit,
+        offset,
+      };
+    },
+  };
+}

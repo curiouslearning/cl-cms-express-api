@@ -1,0 +1,89 @@
+Feature: The recording worklist of a language (Git Issue #41, F5)
+  What still needs a recording, worked out at each read from the library's items missing audio and the checks of the
+  games switched on in the language. The library and the checks are fakes here; the API scenarios read the real ones.
+
+  Background:
+    Given the items to record of English:
+      | id | type     | text  | sounds      | drafts |
+      | w2 | word     | pear  |             | 0      |
+      | w1 | word     | Apple |             | 1      |
+      | s1 | sentence | I eat |             | 0      |
+      | y1 | syllable | ka    |             | 0      |
+      | g1 | grapheme | b     | so1:b       | 0      |
+      | g2 | grapheme | a     | so2:a so3:e | 0      |
+    And the games of English:
+      | app      | state   | visible |
+      | ftm      | on      | yes     |
+      | crwp:cat | on      | no      |
+      | old      | off     | no      |
+      | gone     | removed | no      |
+
+  Scenario: Letters, syllables, words, sentences, each by text; a letter names its unrecorded sounds
+    When the worklist is read
+    Then the items should be "g2, g1, y1, w1, w2, s1"
+    And the item "g2" should have the sounds "so2 a, so3 e"
+    And the item "w1" should have no sounds and 1 draft waiting
+
+  Scenario: The items a game needs come first and say which games need them
+    Given "ftm" needs the recordings of "w2, s1"
+    And "crwp:cat" needs the recordings of "w2"
+    When the worklist is read
+    Then the items should be "w2, s1, g2, g1, y1, w1"
+    And the item "w2" should be needed by "ftm::en, crwp:cat::en"
+    And the item "s1" should be needed by "ftm::en"
+    And the item "g2" should be needed by ""
+
+  Scenario: A game that needs a phoneme recorded needs the letters whose unrecorded sounds use it
+    Given "ftm" needs the recordings of the phoneme "e"
+    When the worklist is read
+    Then the item "g2" should be needed by "ftm::en"
+    And the item "g1" should be needed by ""
+
+  Scenario: An item that fails a game's check for another reason than its recording is not needed by it
+    Given "w1" is too long for "ftm"
+    When the worklist is read
+    Then the item "w1" should be needed by ""
+
+  Scenario: The games are those switched on, publishable or not, with what each still needs
+    Given "ftm" needs the recordings of "w2, s1"
+    And "ftm" asks for 10 words and the library has 3
+    And the check of "crwp:cat" cannot run because "Unknown game"
+    When the worklist is read
+    Then the games should be:
+      | app          | status       | message      | toRecord | notInLibrary |
+      | ftm::en      | blocking     |              | 2        | 7            |
+      | crwp:cat::en | check-failed | Unknown game | 0        | 0            |
+
+  Scenario Outline: The list is narrowed and paged; the counts stay those of the whole list
+    Given "ftm" needs the recordings of "w2, s1"
+    And "crwp:cat" needs the recordings of "w2"
+    When the worklist is read with <query>
+    Then the items should be "<items>"
+    And the total should be <total>
+    And the counts should be 2 letters, 1 syllable, 2 words and 1 sentence
+
+    Examples:
+      | query                                       | items  | total |
+      | {"type":"word"}                             | w2, w1 | 2     |
+      | {"neededBy":"any"}                          | w2, s1 | 2     |
+      | {"neededBy":"crwp:cat::en"}                 | w2     | 1     |
+      | {"neededBy":"any","type":"sentence"}        | s1     | 1     |
+      | {"limit":2,"offset":1}                      | s1, g2 | 6     |
+
+  Scenario: The library is opened once, and the checks read it
+    When the worklist is read
+    Then the library should have been opened once and handed to the checks
+
+  Scenario: A language with nothing to record and no game switched on
+    Given English has nothing to record and no game
+    When the worklist is read
+    Then the items should be ""
+    And the total should be 0
+
+  Scenario: A game that is not switched on in the language is refused as a filter
+    When the worklist is read with {"neededBy":"old::en"}
+    Then it should fail with "VALIDATION_ERROR" mentioning "old::en"
+
+  Scenario: An unknown language is not found
+    When the worklist of "xx" is read
+    Then it should fail with "NOT_FOUND" mentioning "xx"
