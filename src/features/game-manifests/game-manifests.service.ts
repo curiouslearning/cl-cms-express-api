@@ -784,12 +784,20 @@ export function createGameManifestsService({
     },
 
     remove: async (id, expectedVersion) => {
-      const removed = await repository.remove(id, (current) => {
+      const removed = await repository.remove(id, (current, groups) => {
         if (current.manifest.purpose === 'language') {
           throw new CodedConflictError('LANGUAGE_MANIFEST', 'A language manifest cannot be deleted: a language always has its one language manifest');
         }
         assertEditable(current);
         assertVersion(current, expectedVersion);
+        if (groups.length > 0) {
+          const codes = groups.map(({ code }) => `"${code}"`).join(', ');
+          throw new CodedConflictError(
+            'MANIFEST_IN_GROUPS',
+            `The manifest is given to ${groups.length === 1 ? 'the group' : 'the groups'} ${codes}. Take it away there first; a closed group must be reopened for that`,
+            { groups },
+          );
+        }
       });
       if (!removed) throw notFound(id);
     },

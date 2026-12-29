@@ -3,7 +3,7 @@ import type { ContentItemRecord } from '@/features/content-items';
 import { AppError } from '@/shared/http/errors';
 import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
-import type { GameManifestsRepository } from '../game-manifests.repository';
+import type { GameManifestsRepository, ManifestGroup } from '../game-manifests.repository';
 import { createMockGameManifestsRepository } from '../game-manifests.repository.mock';
 import { createGameManifestsService, type GameManifestsService } from '../game-manifests.service';
 import type { GameManifest, GameManifestCheck, GameManifestEntry, GameManifestPackKind, GameManifestPurpose, GameManifestSummary } from '../game-manifests.types';
@@ -30,6 +30,7 @@ const EXAMPLE = [
 
 const steps: StepDefinitions = ({ given, when, then, and }) => {
   let repository: GameManifestsRepository;
+  let groupsOf = new Map<string, ManifestGroup[]>();
   let service: GameManifestsService;
   let languages = new Map<string, string>();
   let packs: ContentItemRecord[] = [];
@@ -83,7 +84,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       [b, 'active'],
       [c, 'retired'],
     ]);
-    repository = createMockGameManifestsRepository({ manifests: [], entries: [] });
+    repository = createMockGameManifestsRepository({ manifests: [], entries: [] }, { groupsListing: (id) => Promise.resolve(groupsOf.get(id) ?? []) });
+    groupsOf = new Map();
     clock = at('10:42');
     ids = 0;
     build();
@@ -186,6 +188,19 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and(/^the manifest "(.*)" should be named "(.*)" at version (\d+)$/, async (id: string, name: string, version: string) => {
     expect(await service.get(id)).toMatchObject({ name, version: Number(version) });
+  });
+
+  given(/^the groups "(.*)" list "(.*)"$/, (codes: string, id: string) => {
+    groupsOf.set(
+      id,
+      list(codes).map((code) => ({ id: `id-${code}`, code, name: `Group ${code}` })),
+    );
+  });
+
+  then(/^the refusal should name the groups "(.*)"$/, (codes: string) => {
+    expect(raised).toMatchObject({ status: 409, code: 'MANIFEST_IN_GROUPS' });
+    expect((raised as AppError).details).toEqual({ groups: list(codes).map((code) => ({ id: `id-${code}`, code, name: `Group ${code}` })) });
+    for (const code of list(codes)) expect((raised as AppError).message).toContain(`"${code}"`);
   });
 
   when(/^"(.*)" is deleted(?: based on version (\d+))?$/, async (id: string, version: string | undefined) => {

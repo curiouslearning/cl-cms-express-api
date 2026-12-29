@@ -1163,7 +1163,10 @@ paths:
       tags: [game-manifests]
       operationId: deleteGameManifest
       summary: "#121: delete a study, pilot or other manifest"
-      description: A language manifest cannot be deleted (409 `LANGUAGE_MANIFEST`); a stale `expectedVersion` is 409 `MANIFEST_CHANGED`.
+      description: >-
+        A language manifest cannot be deleted (409 `LANGUAGE_MANIFEST`); a stale `expectedVersion` is 409
+        `MANIFEST_CHANGED`. A manifest a group lists, open or closed, is 409 `MANIFEST_IN_GROUPS` (#65): take it away from
+        the groups first, reopening a closed one for that.
       x-roles: [admin, user]
       parameters:
         - { name: expectedVersion, in: query, required: false, schema: { type: integer, minimum: 1 } }
@@ -6253,7 +6256,8 @@ components:
         `MANIFEST_FULL` (500 games). #122: `MANIFEST_IN_QA` (any change of a manifest in QA: move it back first),
         `MANIFEST_NOT_IN_DEVELOPMENT` and `MANIFEST_NOT_IN_QA` (`details.state`, the
         manifest's state), `CROSS_CHECK_FAILED` (`details.games`: `{ appKey, status, message }` of each game that would
-        ship and is `blocking` or `check-failed`).
+        ship and is `blocking` or `check-failed`). #65: `MANIFEST_IN_GROUPS` (`details.groups`: `{ id, code, name }` of
+        each group that lists it).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -7370,7 +7374,7 @@ components:
                      SCHEMA_FETCH_FAILED, SCHEMA_DEFINITION_INVALID, SCHEMA_REVISION_UNKNOWN, SCHEMA_REVISION_CONFLICT,
                      SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, SCHEMA_PROPOSAL_REPLACED, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT,
                      LANGUAGE_RETIRED, LANGUAGE_PURPOSE, LANGUAGE_MANIFEST, MANIFEST_CHANGED, ENTRY_EXISTS, MANIFEST_FULL,
-                     GROUP_CHANGED, GROUP_CLOSED, GROUP_CODE_TAKEN,
+                     GROUP_CHANGED, GROUP_CLOSED, GROUP_CODE_TAKEN, MANIFEST_IN_GROUPS,
                      NO_LANGUAGE_PACK, NO_ENGINE_PACK, NO_BOOK_PACK, PACK_NOT_READY, UNKNOWN_VERSION, PIN_WRONG_SLOT,
                      MANIFEST_NOT_IN_DEVELOPMENT, MANIFEST_NOT_IN_QA, CROSS_CHECK_FAILED, NOTHING_TO_PROMOTE, MANIFEST_IN_QA]
             message: { type: string }

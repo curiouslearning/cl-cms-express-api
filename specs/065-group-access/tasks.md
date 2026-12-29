@@ -59,7 +59,7 @@ Nothing to set up: no new dependency, setting or tool.
 - [X] T006 [US3] Close and reopen: `status` in PATCH, `GROUP_CLOSED` for every other change of a closed group, the list's
   `?status=` (FR-007; `groups.service.ts`, `groups.validation.ts`, `docs/openapi.yaml`). Scenarios:
   `groups.service.feature`, `groups.api.feature`.
-- [ ] T007 [US3] Deleting a manifest a group lists, open or closed, is 409 `MANIFEST_IN_GROUPS` with
+- [X] T007 [US3] Deleting a manifest a group lists, open or closed, is 409 `MANIFEST_IN_GROUPS` with
   `details.groups [{ id, code, name }]`, read inside the delete's transaction (FR-008;
   `src/features/game-manifests/game-manifests.service.ts` and its repositories, `src/shared/data/repositories.ts`,
   `docs/openapi.yaml`). Scenarios: `game-manifests.service.feature`, `groups.api.feature`,

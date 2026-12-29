@@ -1,4 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
+import type { ManifestGroup } from '@/features/game-manifests';
 import type { DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { uniqueViolationConstraint } from '@/shared/db/rows';
@@ -13,6 +14,19 @@ const withoutSeq = ({ seq: _seq, ...group }: typeof groupsTable.$inferSelect): G
 
 const manifestsOf = async (db: Queries, groupIds: readonly string[]): Promise<GroupManifestRecord[]> =>
   groupIds.length === 0 ? [] : (await db.select().from(groupManifestsTable).where(inArray(groupManifestsTable.groupId, [...groupIds]))).sort(byLanguage);
+
+/** The groups, open and closed, that list a manifest, in list order, inside the caller's transaction (the manifest's delete). */
+export async function groupsListingIn(tx: DbTx, manifestId: string): Promise<ManifestGroup[]> {
+  const rows = await tx
+    .select({ group: groupsTable })
+    .from(groupsTable)
+    .innerJoin(groupManifestsTable, eq(groupManifestsTable.groupId, groupsTable.id))
+    .where(eq(groupManifestsTable.manifestId, manifestId));
+  return rows
+    .map(({ group }) => group)
+    .sort(byListOrder)
+    .map(({ id, code, name }) => ({ id, code, name }));
+}
 
 export interface PostgresGroupsOptions {
   /**

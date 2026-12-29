@@ -107,7 +107,7 @@ import {
   createPostgresRevisionsRepository,
   type RevisionsRepository,
 } from '@/features/revisions';
-import { createMockGroupsRepository, createPostgresGroupsRepository, type GroupsRepository } from '@/features/groups';
+import { createMockGroupsRepository, createPostgresGroupsRepository, groupsListingIn, type GroupsRepository } from '@/features/groups';
 import { assertContentKey } from '@/features/v2-format';
 import type { Database } from '@/shared/db/client';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
@@ -188,7 +188,11 @@ export type DataSource = (typeof DATA_SOURCES)[number];
 export const createMockRepositories = (): Repositories => {
   const lockLanguage = createKeyedLock();
   const languageAppOverrides = createMockLanguageAppOverridesRepository();
-  const gameManifests = createMockGameManifestsRepository();
+  const gameManifests = createMockGameManifestsRepository(undefined, {
+    // A manifest a group lists is not deleted (Git Issue #65).
+    groupsListing: async (manifestId) => (await groups.findAll({ manifestId })).map(({ group: { id, code, name } }) => ({ id, code, name })),
+  });
+  const groups = createMockGroupsRepository(undefined, { manifestExists: async (id) => (await gameManifests.findById(id)) !== undefined });
   const users = createMockUsersRepository(undefined, {
     languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
     lockLanguage,
@@ -238,7 +242,7 @@ export const createMockRepositories = (): Repositories => {
     // A version a manifest pins is never deleted: the delete checks the pins itself (#121 review).
     contentItems: createMockContentItemsRepository(undefined, { pinned: (ids) => pinnedItemIds(gameManifests, ids) }),
     gameManifests,
-    groups: createMockGroupsRepository(undefined, { manifestExists: async (id) => (await gameManifests.findById(id)) !== undefined }),
+    groups,
     uploadClaims: createMockUploadClaimsRepository(),
     pendingPackDeletions: createMockPendingPackDeletionsRepository(),
     schemaProposals: createMockSchemaProposalsRepository(),
@@ -284,8 +288,9 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   }),
   // A version a manifest pins is never deleted: the pins are read inside the delete's transaction (#121 review).
   contentItems: createPostgresContentItemsRepository(db, { pinnedIn: pinnedItemIdsIn }),
-  // A manifest write locks the versions it newly pins, so it and their delete wait for each other (#121 review).
-  gameManifests: createPostgresGameManifestsRepository(db, { lockPins: lockContentItemsIn }),
+  // A manifest write locks the versions it newly pins, so it and their delete wait for each other (#121 review); a
+  // manifest a group lists is not deleted: its delete reads the groups inside its transaction (#65).
+  gameManifests: createPostgresGameManifestsRepository(db, { lockPins: lockContentItemsIn, groupsListing: groupsListingIn }),
   // A group's write locks the manifest it newly lists, so it and the manifest's delete wait for each other (#65).
   groups: createPostgresGroupsRepository(db, { lockManifest: lockGameManifestIn }),
   uploadClaims: createPostgresUploadClaimsRepository(db),

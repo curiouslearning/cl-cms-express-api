@@ -14,6 +14,12 @@ Feature: Giving a manifest and deleting it wait for each other (Git Issue #65, P
     Then the change should be refused with 404
     And the group "g-1" should list "" at version 1
 
+  Scenario: A delete while the manifest is being given waits, then is told of the group
+    Given a write has given the manifest "m-1" to "g-1" and not yet committed
+    When the manifest "m-1" is deleted unless a group lists it
+    And the held write commits
+    Then the delete should have been told of the groups "pilot-north" and deleted nothing
+
   Scenario: A manifest deleted before it is given is refused
     Given the manifest "m-1" is deleted
     When the manifest "m-1" is given to "g-1"

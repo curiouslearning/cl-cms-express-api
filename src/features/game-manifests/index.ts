@@ -24,6 +24,7 @@ export type {
   GameManifestFilter,
   GameManifestRecord,
   GameManifestsRepository,
+  ManifestGroup,
   StoredGameManifest,
 } from './game-manifests.repository';
 export { gameManifestsFixtures } from './game-manifests.fixtures';

@@ -1,11 +1,12 @@
 import { eq } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import { gameManifestsTable } from '@/features/game-manifests';
+import { gameManifestsTable, lockGameManifestIn } from '@/features/game-manifests';
 import type { DbTx } from '@/shared/data/asset-registry';
 import { createPostgresRepositories, type Repositories } from '@/shared/data/repositories';
 import { captureError } from '@test/support/service-steps';
 import { resetTestDatabase, testDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
+import { groupManifestsTable } from '../groups.schema';
 
 const at = new Date('2026-12-29T10:00:00.000Z');
 const BY = 'editor@curiouslearning.org';
@@ -24,9 +25,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let held: Promise<unknown> | undefined;
   let release: () => void = () => undefined;
   let giving: Promise<unknown> | undefined;
+  let deleting: Promise<unknown> | undefined;
 
   /** Starts a transaction on its own connection, runs `first`, then waits until released and runs `last`. */
-  const hold = async (first: (tx: DbTx) => Promise<void>, last: (tx: DbTx) => Promise<void>): Promise<void> => {
+  const hold = async (first: (tx: DbTx) => Promise<void>, last: (tx: DbTx) => Promise<void> = () => Promise.resolve()): Promise<void> => {
     const started = gate();
     const go = gate();
     release = go.open;
@@ -57,6 +59,32 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       },
     ),
   );
+
+  given(/^a write has given the manifest "(.*)" to "(.*)" and not yet committed$/, (manifestId: string, groupId: string) =>
+    // What a group's write does inside its transaction: lock the manifest, then store the row.
+    hold(async (tx) => {
+      expect(await lockGameManifestIn(tx, manifestId)).toBe(true);
+      await tx.insert(groupManifestsTable).values({ groupId, langCode: 'fr', manifestId, givenAt: at, givenBy: BY });
+    }),
+  );
+
+  when(/^the manifest "(.*)" is deleted unless a group lists it$/, (id: string) => {
+    deleting = captureError(() =>
+      repos.gameManifests.remove(id, (_manifest, groups) => {
+        if (groups.length > 0) throw new Error(groups.map(({ code }) => code).join(', '));
+      }),
+    );
+  });
+
+  and('the held write commits', async () => {
+    release();
+    await held;
+  });
+
+  then(/^the delete should have been told of the groups "(.*)" and deleted nothing$/, async (codes: string) => {
+    expect(await deleting).toMatchObject({ message: codes });
+    expect(await repos.gameManifests.findById('m-1')).toBeDefined();
+  });
 
   given(/^the manifest "(.*)" is deleted$/, async (id: string) => {
     expect(await repos.gameManifests.remove(id, () => undefined)).toBe(true);

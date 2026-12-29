@@ -7,6 +7,7 @@ import {
   type GameManifestEntryRecord,
   type GameManifestRecord,
   type GameManifestsRepository,
+  type ManifestGroup,
   type StoredGameManifest,
 } from './game-manifests.repository';
 import { GAME_MANIFEST_PURPOSES, GAME_MANIFEST_STATES } from './game-manifests.types';
@@ -16,12 +17,18 @@ interface Row {
   seq: number;
 }
 
+export interface MockGameManifestsOptions {
+  /** The groups that list a manifest (Git Issue #65), wired in repositories.ts. Not wired: none does. */
+  groupsListing?: (manifestId: string) => Promise<ManifestGroup[]>;
+}
+
 /**
  * In-memory manifests over a private copy of the seed. Writes and removals of one manifest run one after the other
  * (a keyed lock, the mock's stand-in for `select … for update`).
  */
 export function createMockGameManifestsRepository(
   seed: { manifests: GameManifestRecord[]; entries: GameManifestEntryRecord[] } = gameManifestsFixtures(),
+  { groupsListing = () => Promise.resolve([]) }: MockGameManifestsOptions = {},
 ): GameManifestsRepository {
   const manifests = new Map<string, Row>();
   const entries = new Map<string, GameManifestEntryRecord[]>();
@@ -95,13 +102,14 @@ export function createMockGameManifestsRepository(
       }),
 
     remove: (id, check) =>
-      lock(id, () => {
+      lock(id, async () => {
+        const groups = await groupsListing(id);
         const current = stored(id);
-        if (!current) return Promise.resolve(false);
-        check(current);
+        if (!current) return false;
+        check(current, groups);
         manifests.delete(id);
         entries.delete(id);
-        return Promise.resolve(true);
+        return true;
       }),
 
     deleteByLanguage: (langCode) => {
