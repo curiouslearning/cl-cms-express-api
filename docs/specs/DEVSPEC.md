@@ -348,6 +348,7 @@ write a token can make, and how it is closed:
 | Library text assets, snapshots, UI text import and translations, UI text recordings | CMS rows and UI text files | Never through Publish (UI text never reaches published files); a syllable's or sentence's text reaches a document only when it is saved or re-resolved | Not served |
 | Gameplay documents (`/api/apps/:id/contents…` writes, `app_contents_*` tools) | Pending drafts (in `app_content_drafts`, never a version); a rename | When a person signed in with a session accepts the draft (section 19, Git Issue #120); a rename is a CMS row | **Draft** |
 | Letter pictures, grapheme sound, word, syllable and sentence recordings (REST `PUT …/image`, `PUT …/audio`; `library_set_image`, `library_set_audio`) | Pending media drafts (in `library_media_drafts`); the asset's file is unchanged | When an editor signed in with a session accepts the draft (section 14, Git Issue #83) | **Draft** |
+| Review states and comments of assets and recordings (REST `POST /api/library/…/reviews`; `library_add_review`) | Entries in `library_reviews`: `aiChecked` and comments only, never over a person's `nativeReviewed` or `problemFound` (section 14, Git Issue #40) | Never: nothing served or published reads them | Not served; any other state is **Refused** (403 `FORBIDDEN`) |
 | Removing a served picture or recording, deleting a grapheme, sound, word, syllable or sentence that holds one | Nothing | Never | **Refused** (403 `FORBIDDEN`); a removal with no served file, and a delete of an asset with none, are allowed (they change nothing the apps get) |
 | Schema apps and schema versions (`apps_*` admin tools, an admin's `edit` token only) | Apps and inactive schema versions | Never: no tool activates a version, and saving an app's first version (active at once) is refused | **Refused** (Git Issue #83): activation is session-only (19) |
 | Requirement lists (`requirements_*` admin tools, an admin's `edit` token only) | Requirement versions and activations | Not served to the apps; the checks and each language's asset set use the list in force from then on | Not served |
@@ -583,6 +584,7 @@ variable.
 | `library_media_drafts` | `id`, `asset_id`, `asset_type`, `field` (`image`/`audio`), `sound_id?`, `slot`, `language_code`, `object_key`, `content_type`, `fingerprint`, `bytes`, `status` (`pending`/`superseded`/`discarded`/`accepted`), `created_at`, `created_by`, `reviewed_by?`, `reviewed_at?`, `note?` (0045), `seq` | Media drafts (0043, Git Issue #83): unique partial index `library_media_drafts_one_pending`, one `pending` per `slot`; only `status` and the review change. The previous image does not know the table |
 | `library_audio_versions` | `id`, `asset_id`, `asset_type`, `sound_id?`, `slot` (`<asset>:audio` or `<asset>:audio:<sound>`), `language_code`, `version`, `object_key`, `content_type`, `fingerprint`, `bytes?`, `note?`, `uploaded_at?`, `uploaded_by?`, `created_at` | Every recording that was served (0045, Git Issue #39): unique (`slot`, `version`) and (`slot`, `fingerprint`), index (`asset_id`). Rows are only added. The asset's own `audio_*` columns say which file is served |
 | `library_grapheme_audio` | `fingerprint` (a letter's `library_assets.audio_fingerprint`), `grapheme_id`, `language_code`, `sounds` (json, `[{ soundId, fingerprint }]`) | PK `fingerprint`: what a letter's audio fingerprint, a hash, was made of (0045, Git Issue #39), so a snapshot's leads to the recordings. Written with the registry row; rows are only added |
+| `library_reviews` | `id`, `asset_id`, `language_code`, `audio_version_id?` (null: the asset itself), `state?` (`notReviewed`/`aiChecked`/`nativeReviewed`/`problemFound`; null: a comment only), `comment?`, `content_fingerprint?` (the asset's when it was reviewed; null for a recording), `via` (`session`/`bearer`), `created_at`, `created_by`, `seq` | The review history of assets and recordings (0046, Git Issue #40): rows are only added, and the newest with a state is the current one; indexes on `asset_id` and `language_code`. The previous image does not know the table |
 | `app_content_references` | `content_version_id`, `content_id`, `schema_id`, `path`, `ref_type`, `target_id`, `fingerprint` | PK (`content_version_id`, `path`); index (`ref_type`, `target_id`) answers "where is this asset used" |
 
 **Requirements and app lists**
@@ -936,7 +938,7 @@ All list routes need `?language=`. "Editor" routes refuse contributors with 403.
   `countForLanguage`, `librarySource`, `templateWords`, `services.batch` (bulk import writer).
 - Phonics has no MCP tools of its own; its services back the library tools.
 
-## 14. Library (R-10, R-11, R-12, R-13, R-14, R-15, R-47, R-48, R-49, R-57, R-58)
+## 14. Library (R-10, R-11, R-12, R-13, R-14, R-15, R-47, R-48, R-49, R-57, R-58, R-60, R-61)
 
 Folder `src/features/library`. Mounts `/api/library`, `/api/syllables`, `/api/sentences`, `/api/ui-texts` (signed-in;
 UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (public, Git Issue #114).
@@ -954,6 +956,9 @@ UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (publ
 | GET | `/api/library/assets/:id/audio-versions` | any | 200 `AudioVersion[]`, a letter's in its sounds' order (removed sounds last), newest first; a deleted asset's too | 400; 404 an id the library never had |
 | GET | `/api/library/audio-versions/:versionId/file` | any signed-in | 200 bytes, `Cache-Control: private, no-cache` | 400; 404 unknown, or its file is gone or was written over |
 | GET | `/api/library/snapshots/:id/assets/:assetId/audio-versions` | any | 200 `{ versions, notKept }`: what the snapshot pointed at, and the sounds whose recording was not kept; both empty for an item without audio | 400; 404 unknown snapshot, an asset it does not hold, none of its recordings was kept |
+| GET | `/api/library/assets/:id/reviews` | any | 200 `AssetReview[]`, the asset's and its recordings', newest first; a deleted asset's too | 400; 404 an id the library never had |
+| POST | `/api/library/assets/:id/reviews` `{state?, comment? <=500}` | editor | 201 `AssetReview` | 400 also neither a state nor a comment, `problemFound` without a comment, a UI text; 403 a bearer's state other than `aiChecked`, or over a person's; 404 unknown or deleted |
+| POST | `/api/library/audio-versions/:versionId/reviews` (same body) | editor | 201 `AssetReview` | as above; 404 also an unknown recording |
 | GET | `/api/library/assets/:id/usages` | any | 200 | 404 unknown or retired |
 | POST | `/api/library/snapshots` `{languageCode}` | editor | 201 with `Location` when new; 200 with `unchanged: true` otherwise | 400 unknown language |
 | GET | `/api/library/snapshots?language&limit&offset` | any | 200 page, newest first | none |
@@ -968,7 +973,8 @@ UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (publ
 | GET | `/api/public/{syllables,sentences}/:id/audio` | public | 200 bytes, strong ETag, 304 (as `/api/public/words/:wordId/audio`) | 400 non-UUID; 404 unknown or no recording |
 
 Assets query: `language` and `type` (`grapheme|phoneme|syllable|word|sentence|ui_text`) required; `q` (max 100,
-case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`missing|linked`); `usedBy`
+case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`missing|linked`); `review`
+(a review state; Review states, below); `usedBy`
 (`any|none|<app id>`); `sort` (`text`, the shared collation then id, default; or `updatedAt` descending); `limit` 1 to
 200 (default 50); `offset` >= 0.
 
@@ -1091,6 +1097,23 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
     a row to a language does, so a delete and an upload at once never leave a recording without its language. The delete counts the recordings before it
     takes the language from reviewers (Git Issue #61), so a refused one changes no reviewer; the order of locks is the
     language row, then the allowlist.
+- **Review states** (Git Issue #40, R-61; `library.reviews.*`): an asset and each of its recording versions is
+  `notReviewed`, `aiChecked`, `nativeReviewed` or `problemFound`. `library_reviews` holds the history, one row per entry
+  (a state, a comment or both, who, when, and whether by a session or a token); the current state is the newest entry's
+  with a state, and `notReviewed` when there is none, so a new recording version starts there.
+  - Editors set any state from any state. `problemFound` needs a comment (400). An entry needs a state or a comment.
+  - A token, on REST or MCP, sets `aiChecked` only and may comment; another state, or `aiChecked` over a person's
+    `nativeReviewed` or `problemFound`, is a 403. That check and the insert run under an advisory lock per asset or recording,
+    so a person's state set at the same moment is never replaced.
+  - An asset's state stays when its content changes; `changedSince` is then true: the entry's `content_fingerprint` is not
+    the registry row's. The asset's fingerprint does not cover its recordings, which have states of their own.
+  - The list items and the detail carry the asset's own state as `review: { state, reviewedAt, changedSince }`, read once per
+    list, and `review` filters on it; an audio version carries `review: { state, reviewedAt }`. A UI text has its own
+    approval (14.3): its `review` is null, setting one is a 400, and a list of UI text filtered by a state is empty.
+  - `createdBy` is shown to editors only, null to others, as a version's `uploadedBy`.
+  - Information only: requirement checks, snapshots, language manifests and Publish do not read it.
+  - The service does not decide roles; the routes do (`requireRole(EDITOR_ROLES)`), so the reviewer routes (section 41, Git
+    Issue #61) can call it for a reviewer's languages later. Nothing does today: `/api/library` refuses reviewers.
 - **Bulk import** (`library_upsert_assets`, MCP only, R-15): see section 28.5. One type per call, 1 to 500 items. A dry
   run (default) returns `{ created, changed, unchanged, conflicts, planHash }` and takes no locks. Apply needs
   `dryRun: false` and `expectedPlanHash`; it waits for the process gate (`MCP_UPSERT_CONCURRENCY` slots, FIFO, 15 s,
@@ -1973,7 +1996,7 @@ with HTTP 200; each message ends with a next-step hint. The admin tools fit a `N
 `latestSchemaRevision`; an unknown engine or book names `engines_list` and `engines_list_cores`, an unknown language
 `languages_list`, and an unknown requirements version gets no hint, as no tool lists a list's versions. Success returns `structuredContent` plus the same JSON as text.
 
-### 28.5 Tools (69)
+### 28.5 Tools (71)
 
 Registered in this order: library, apps (then its admin tools), languages, engines, requirements (then its admin
 tools), language-apps, game-manifests, content-items, developer-spec, revisions. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
@@ -1987,6 +2010,8 @@ tools), language-apps, game-manifests, content-items, developer-spec, revisions.
 | `library_list_ui_text_to_translate` | library | read | What a language still needs of the UI text (missing and out-of-date strings by default), with the English and the rules for a translation |
 | `library_list_snapshots` | library | read | A language's snapshots, newest first |
 | `library_get_snapshot` | library | read | One snapshot by id, or the latest |
+| `library_list_reviews` | library | read | The review states of an asset and its recordings, with the history (section 14.2) |
+| `library_add_review` | library | edit | Adds `aiChecked`, a comment or both to an asset or a recording; any other state is FORBIDDEN |
 | `library_create_snapshot` | library | edit | Takes a snapshot, or reports unchanged |
 | `library_create_asset` | library | edit | Creates a phoneme, grapheme, word, syllable, sentence or UI text (a translation is a draft) |
 | `library_update_asset` | library | edit | Changes an asset's fields (id and key fixed) |
@@ -2189,12 +2214,15 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44, R-50)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 46 migrations exist, `0000_engines` to
-  `0045_audio-versions`. `npm test` refuses a journal out of order: a gap in `idx`, a number in the file name that is not the `idx`, a `when` not later than the one
+  <change>`; never edited once applied; never `drizzle-kit push`). 47 migrations exist, `0000_engines` to
+  `0046_asset-reviews`. `npm test` refuses a journal out of order: a gap in `idx`, a number in the file name that is not the `idx`, a `when` not later than the one
   before it, or a snapshot that does not follow it (`checkMigrations`). `0044_user-review-languages` (Git Issue #61:
   the nullable column `users.review_languages`; its down is guarded by `-- guard: column users.review_languages`, so a
   rollback needs `--allow-data-loss` while any reviewer is stored). An image from before it does not know the reviewer
   roles: remove every reviewer before going back to one (`docs/migrations.md`).
+  `0046_asset-reviews` (Git Issue #40: the new table `library_reviews`; nothing else changes; its down is guarded by
+  `-- guard: table library_reviews`, so a rollback is refused once any review was written, and with `--allow-data-loss`
+  the states, comments and who set them are lost).
   `0045_audio-versions` (Git Issue #39: the new tables `library_audio_versions` and `library_grapheme_audio`, and
   `library_media_drafts.note`; the only migration that also fills its tables: it gives a recording stored without a
   fingerprint the one the code derived for it, makes every served recording version 1, with its uploader where an
@@ -2264,7 +2292,7 @@ cutover steps `docs/prod-cutover-runbook.md`. **Not yet cleared to run against p
 the review findings (a) to (h) of Git Issue #84, each marked fixed by Git Issue #105; the notice stays until the fixes
 pass a trial into throwaway databases and buckets and that review accepts them.
 
-- **Plan** (`copy-plan.ts`): 31 moved tables in load order, each with how a row belongs to a language (its column, or
+- **Plan** (`copy-plan.ts`): 32 moved tables in load order, each with how a row belongs to a language (its column, or
   its parent row: `grapheme_sounds`, `word_segments`, `library_snapshot_items`, `app_content_versions`,
   `app_content_references`, `game_manifest_entries`) and its uploads-store key columns; 15 tables left behind with
   their reasons (users, sessions, MCP tokens and OAuth, upload claims, pending pack deletions, schema proposals (Git
@@ -2273,7 +2301,7 @@ pass a trial into throwaway databases and buckets and that review accepts them.
   and `game_manifest_entries` (through their manifest) move last, after the content items they pin and the overrides
   (Git Issue #121); on the target the start-up step finds each copied language's manifest and makes none. The requirement lists (`engine_requirement_versions`, `requirement_activations`) move after the engines
   and books with no language and no files; their copied `seq` keeps the active version (Git Issue #105). `library_audio_versions`, with every version's file, and
-  `library_grapheme_audio` move after the snapshots (Git Issue #39), so a moved snapshot still leads to its recordings; the export leaves behind and reports (`skipped:`) their rows of a language that no longer exists, and an earlier recording's missing file is a warning of the export and the verify, while a served file's is refused. A test fails
+  `library_grapheme_audio` move after the snapshots (Git Issue #39), so a moved snapshot still leads to its recordings; the export leaves behind and reports (`skipped:`) their rows of a language that no longer exists, and an earlier recording's missing file is a warning of the export and the verify, while a served file's is refused. `library_reviews` moves after them (Git Issue #40), with the same rule for a language that no longer exists. A test fails
   when a schema table is in neither list.
 - **Files**: uploads-store keys of moved rows; per moved content item `static/packs/<id>/` and
   `static/icons/<id>.png` in the content store. Never `static/v2/`.
