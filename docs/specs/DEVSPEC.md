@@ -84,7 +84,7 @@ anything but its `index.ts`; `src/features/__tests__/architecture.feature` enfor
 Feature folders at `934e6fe`: `activity-library`, `apps`, `content-items`, `developer-spec`, `engines`, `health`,
 `language-apps`, `language-assets`, `languages`, `library`, `manifests`, `mcp`, `mcp-oauth`, `mcp-tokens`, `phonics`,
 `previews`, `publishing`, `requirements`, `revisions`, `session`, `users`, `v2-format`, `v2-publish`. Added since:
-`home` (Git Issue #111, section 38), `game-manifests` (Git Issue #121, section 39), `review` (Git Issue #61, section 41).
+`home` (Git Issue #111, section 38), `game-manifests` (Git Issue #121, section 39), `review` (Git Issue #61, section 41), `groups` (Git Issue #65, section 42).
 
 ### 3.3 Composition root and ports
 
@@ -260,6 +260,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/core-slugs` | signed-in | `engines` | |
 | `/api/languages` | signed-in | `languages` | Three routers share this path, in order: languages, language assets, language apps |
 | `/api/game-manifests` | signed-in | `game-manifests` | Writes for editors (section 39) |
+| `/api/groups` | signed-in | `groups` | Writes for editors with a session (section 42) |
 | `/api/content-items` | signed-in | `content-items` | |
 | `/api/activity-library` | signed-in | `activity-library` | |
 | `/api/home` | signed-in | `home` | Read only, every role (section 38) |
@@ -351,6 +352,8 @@ write a token can make, and how it is closed:
 | Removing a served picture or recording, deleting a grapheme, sound, word, syllable or sentence that holds one | Nothing | Never | **Refused** (403 `FORBIDDEN`); a removal with no served file, and a delete of an asset with none, are allowed (they change nothing the apps get) |
 | Schema apps and schema versions (`apps_*` admin tools, an admin's `edit` token only) | Apps and inactive schema versions | Never: no tool activates a version, and saving an app's first version (active at once) is refused | **Refused** (Git Issue #83): activation is session-only (19) |
 | Requirement lists (`requirements_*` admin tools, an admin's `edit` token only) | Requirement versions and activations | Not served to the apps; the checks and each language's asset set use the list in force from then on | Not served |
+
+Groups (section 42) are not in the table: every group write is session-only, so a token gets 403.
 
 Gameplay documents are closed by Git Issue #120 (section 19, "Drafts"): a token's create, data change and re-resolve
 store a pending draft that only a person signed in with a session accepts, and adopt nothing; a token may not move a
@@ -505,7 +508,7 @@ holding U+0000 is reported. Other control characters are not refused there (some
 fields: app definitions, pack entries, v2 file paths).
 
 The `Error` schema's `code` enum in `docs/openapi.yaml` lists every code in this table and the paragraph above, and
-every feature code: 56 codes
+every feature code: 66 codes
 (Git Issue #110; the 12 manifest codes of Git Issue #121). The contract test reads the codes the API sends from its source (every file under `src/` outside the
 `__tests__` folders: the first string an error's constructor or the error handler's `envelope` gets, and every code the
 error handler writes) and fails when a code sent is not listed or a code listed is not sent. MCP tool error codes,
@@ -596,6 +599,13 @@ variable.
 | `game_manifest_entries` | `manifest_id`, `app_key`, `engine_slug`, `book_slug` default `''`, `position`, `engine_item_id?`, `core_item_id?`, `lang_item_id`, `title?`, `enabled` default true, `updated_at`, `updated_by` | PK (`manifest_id`, `app_key`); indexes on the three item columns (which manifests pin a version) |
 | `game_manifest_steps` | `name`, `done_at` | PK `name`. One row per one-time start-up step of the manifests that is done (39.4) |
 | `audit_entries` | `id` (PK), `kind` (`publish`/`rollback`/`promote`/`demote`/`change`), `outcome` (`succeeded`/`failed`/`refused`), `at`, `actor_user_id`, `actor_email`, `revision?`, `rollback_of?`, `languages` (json `string[]`), `manifests` (json `[{langCode, manifestId, version}]`), `reason?` (json `{code, message}`), `via?` (`session`/`bearer`/`mcp`), `operation?`, `path?`, `status?`, `records` (`text[]`, default `'{}'`), `token_id?`, `seq` | Append-only: no update, no delete; index on `at`, GIN index `audit_entries_records` on `records`; the `change` columns are null (records empty) for the other kinds (section 40, Git Issues #63 and #118) |
+
+**Groups**
+
+| Table | Columns | Keys and meaning |
+|---|---|---|
+| `groups` | `id`, `code`, `name`, `description` default `''`, `status` (check `open`/`closed`, default `open`), `version` default 1, `created_at`, `created_by`, `updated_at`, `updated_by`, `seq` | Unique `code`. No row is ever deleted, so a code is never given to a second group (0046, Git Issue #65, section 42) |
+| `group_manifests` | `group_id`, `lang_code`, `manifest_id`, `given_at`, `given_by` | PK (`group_id`, `lang_code`): at most one manifest per language; index on `manifest_id`. No foreign keys (Git Issue #65) |
 
 **Publishing**
 
@@ -839,7 +849,7 @@ Folder `src/features/languages`, plus `src/workflows/seed-language-from-template
 - Delete is refused (409) when the language has language packs (counts by channel given), graphemes, phonemes or
   words, gameplay documents, or syllables, sentences, UI text or snapshots, or recordings, which are kept after their item
   is deleted ("This language has recordings that are kept; it cannot be deleted; retire it instead", Git Issue #39). The Postgres delete locks the row, re-checks
-  references and deletes dependents (overrides, the language's manifests and their games, and similar) in one
+  references and deletes dependents (overrides, the language's manifests and their games, their places in groups, and similar) in one
   transaction. Creating a language makes its empty language manifest (port `onCreated`, section 39.4) before the
   rebuild is asked.
 - Seed from template (`SeedLanguageFromTemplate.run('en', code)`): the target must be `draft` (checked before and
@@ -2189,8 +2199,8 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44, R-50)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 46 migrations exist, `0000_engines` to
-  `0045_audio-versions`. `npm test` refuses a journal out of order: a gap in `idx`, a number in the file name that is not the `idx`, a `when` not later than the one
+  <change>`; never edited once applied; never `drizzle-kit push`). 47 migrations exist, `0000_engines` to
+  `0046_groups`. `npm test` refuses a journal out of order: a gap in `idx`, a number in the file name that is not the `idx`, a `when` not later than the one
   before it, or a snapshot that does not follow it (`checkMigrations`). `0044_user-review-languages` (Git Issue #61:
   the nullable column `users.review_languages`; its down is guarded by `-- guard: column users.review_languages`, so a
   rollback needs `--allow-data-loss` while any reviewer is stored). An image from before it does not know the reviewer
@@ -2200,6 +2210,8 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
   fingerprint the one the code derived for it, makes every served recording version 1, with its uploader where an
   accepted draft names one, and keeps what each letter's audio fingerprint is made of; its down is guarded on both tables
   and the column, so with any recording a rollback needs `--allow-data-loss`; files stay).
+  `0046_groups` (Git Issue #65: the new tables `groups` and `group_manifests`; nothing else changes; its down is guarded
+  on both, so with any group a rollback needs `--allow-data-loss` and loses the groups and their codes).
   `0043_library-media-drafts` (Git Issue #83: the new table `library_media_drafts`; the asset tables are unchanged; its
   down is guarded by `-- guard: table library_media_drafts`, so a rollback is refused once any media draft was written,
   and with `--allow-data-loss` the drafts and their review history are lost, a pending draft's file staying behind
@@ -2264,14 +2276,14 @@ cutover steps `docs/prod-cutover-runbook.md`. **Not yet cleared to run against p
 the review findings (a) to (h) of Git Issue #84, each marked fixed by Git Issue #105; the notice stays until the fixes
 pass a trial into throwaway databases and buckets and that review accepts them.
 
-- **Plan** (`copy-plan.ts`): 31 moved tables in load order, each with how a row belongs to a language (its column, or
+- **Plan** (`copy-plan.ts`): 33 moved tables in load order, each with how a row belongs to a language (its column, or
   its parent row: `grapheme_sounds`, `word_segments`, `library_snapshot_items`, `app_content_versions`,
-  `app_content_references`, `game_manifest_entries`) and its uploads-store key columns; 15 tables left behind with
+  `app_content_references`, `game_manifest_entries`, `group_manifests` by its own language) and its uploads-store key columns; 17 tables left behind with
   their reasons (users, sessions, MCP tokens and OAuth, upload claims, pending pack deletions, schema proposals (Git
   Issue #119), previews, revisions,
   publishing state, manifests (old model), `game_manifest_steps`, `audit_entries`). `game_manifests` (every purpose, by `lang_code`)
   and `game_manifest_entries` (through their manifest) move last, after the content items they pin and the overrides
-  (Git Issue #121); on the target the start-up step finds each copied language's manifest and makes none. The requirement lists (`engine_requirement_versions`, `requirement_activations`) move after the engines
+  (Git Issue #121); on the target the start-up step finds each copied language's manifest and makes none. `groups`, which have no language, and `group_manifests` (by `lang_code`) move after them (Git Issue #65). The requirement lists (`engine_requirement_versions`, `requirement_activations`) move after the engines
   and books with no language and no files; their copied `seq` keeps the active version (Git Issue #105). `library_audio_versions`, with every version's file, and
   `library_grapheme_audio` move after the snapshots (Git Issue #39), so a moved snapshot still leads to its recordings; the export leaves behind and reports (`skipped:`) their rows of a language that no longer exists, and an earlier recording's missing file is a warning of the export and the verify, while a served file's is refused. A test fails
   when a schema table is in neither list.
@@ -2563,7 +2575,7 @@ Since Git Issue #122 each manifest has a state (39.6): only language manifests i
 | GET | `/:id`, `/language/:code` | any | One manifest (by UUID, or a language's language manifest): summary, `entries`, `available`; `include=checks` adds each game's asset check |
 | POST | `/` | editor | Creates a `study`, `pilot` or `other` manifest, empty, at version 1; 201 with `Location` |
 | PATCH | `/:id` | editor | Renames or describes |
-| DELETE | `/:id` | editor | Deletes a manifest that is not a language manifest; 204 |
+| DELETE | `/:id` | editor | Deletes a manifest that is not a language manifest and that no group lists; 204 |
 | POST | `/:id/entries` | editor | Adds a game; 201 with `Location: …/entries/<appKey>` |
 | PATCH | `/:id/entries/:appKey` | editor | `enabled` and/or `title` |
 | PUT | `/:id/entries/:appKey/pins/:kind` | editor | Moves the pin of one part (`engine`, `core`, `lang`) |
@@ -2614,6 +2626,11 @@ session-only is an open question for the product owner (review of pull request #
   version already gone is 422 `UNKNOWN_VERSION` and nothing is stored. This covers adding a game, moving a pin, the
   Apps tab, the start-up step and its refresh. The content copy loads into an empty database with its content items
   in one transaction, so it locks nothing. The mock checks nothing (its writes never interleave with a delete).
+- Groups and deletes (Git Issue #65, section 42): the repository's `remove` gives its check the groups that list the
+  manifest, read in the delete's transaction once the manifest's row is locked (option `groupsListing`: on Postgres the
+  groups' `groupsListingIn`, wired in `src/shared/data/repositories.ts`). A group's write locks the manifest it newly
+  lists with `lockGameManifestIn` (`select … for key share`), so a delete and a give wait for each other. The refusal
+  comes after the language manifest, QA and version checks.
 - Ports: `repository`, `language(code)`, `slots(langCodes)` (the language apps inputs, `loadLanguageAppsInputs`),
   `findItem(id)` (`contentItems.findById`), `checkApps(apps, code)` (`languageAssets.checkMany`), `qa`, `onStateChange`,
   `logger` (39.6), `now`, `newId`.
@@ -2630,6 +2647,7 @@ session-only is an open question for the product owner (review of pull request #
 | 409 | `MANIFEST_CHANGED` | `expectedVersion` is not the current version (`details.version`) |
 | 409 | `LANGUAGE_RETIRED` | Creating a manifest for a retired language |
 | 409 | `LANGUAGE_MANIFEST` | Deleting a language manifest |
+| 409 | `MANIFEST_IN_GROUPS` | Deleting a manifest a group lists, open or closed (`details.groups [{ id, code, name }]`, section 42) |
 | 409 | `ENTRY_EXISTS` | Adding a game the manifest lists |
 | 409 | `MANIFEST_FULL` | Adding a 501st game |
 | 422 | `LANGUAGE_PURPOSE` | Creating a manifest with the purpose `language` |
@@ -2777,6 +2795,7 @@ table; Postgres applies the same rules in SQL (`split_part` for the mount, `star
 | `engine` | | `engines`, `engine-slugs`, `core-slugs` | `engines_*`, `engine_slugs_*`, `core_slugs_*` |
 | `content-item` | | `content-items` | `content_items_*` |
 | `manifest` | `promote`, `demote` | `game-manifests`, `manifests` | |
+| `group` | | `groups` | |
 | `requirements` | | `requirements` | `requirements_*` |
 | `publish` | `publish`, `rollback` | `publishing` | |
 | `user` | | `users` | |
@@ -2842,7 +2861,8 @@ so a new route or tool is recorded without feature code.
   (`res.locals`), so a request is one entry. While the answer is held, a second answer (a handler that answered and
   then threw, and the error handler's 500) is dropped and nothing changes the held status or headers.
 - **Stored only sometimes** (merge-up with #55): a write listed in `RECORDED_WHEN_STORED` (`POST
-  /api/apps/{id}/contents/{contentId}/language-version`) or `RECORDED_WHEN_STORED_TOOLS` (`app_contents_copy_to_language`)
+  /api/apps/{id}/contents/{contentId}/language-version`, and since Git Issue #65 a group's `PATCH /api/groups/{id}` and
+  `PUT` and `DELETE /api/groups/{id}/manifests/{manifestId}`, which may change nothing) or `RECORDED_WHEN_STORED_TOOLS` (`app_contents_copy_to_language`)
   is not recorded when its handler marks that nothing was stored (`markNothingStored(res)` from
   `src/shared/http/stored.ts`, or the tool context's `nothingStored()`, which reaches `onWrite` as `nothingStored`): a
   dry run, or references missing or needing a choice (200). A stored draft (201) is one entry whose records also hold
@@ -2898,6 +2918,49 @@ Folder `src/features/review` (Git Issue #61, `specs/061-reviewer-roles`). Mount 
   address sent by a staff member needs no sign-in), review states (Git Issue #40), assignments and checklists (#62).
 - Ports (wired in `src/app.ts`): `languagesOf`, `languages`, `assetPage` (the library's list), `project`
   (`referenceProjector`), `isActive`, `liveLanguageFile` (the revisions service, as Home reads it), `packVersion`.
+
+## 42. Groups (R-64)
+
+Folder `src/features/groups` (Git Issue #65, `specs/065-group-access`, slice 1). Mount `/api/groups` (signed-in). A
+group is a named audience with a permanent code, and for each language at most one manifest (section 39). **Nothing
+published reads groups**: a Publish writes the same files with groups as without them. The files of a group
+(`static/v2/groups/…`) and a lock on a study's manifest are slice 2.
+
+| Method | Path | Roles | Does |
+|---|---|---|---|
+| GET | `/?status=&manifestId=` | any | `{ items: Group[] }`: open groups first, then by name, then the first made; `manifestId` keeps the groups that list that manifest |
+| GET | `/:id` | any | One group |
+| POST | `/` | editor, session only | Creates an open group `{ code, name, description? }` at version 1; 201 with `Location` |
+| PATCH | `/:id` | editor, session only | `{ name?, description?, status?, expectedVersion? }`: renames, describes, closes or reopens; the code is refused as an unknown field |
+| PUT | `/:id/manifests/:manifestId` | editor, session only | Gives the group the manifest for the manifest's language, in place of the one it had; body none, `{}` or `{ expectedVersion }` |
+| DELETE | `/:id/manifests/:manifestId?expectedVersion=` | editor, session only | Takes it away; 200 with the group (the editor needs the new version) |
+
+- `Group` is `{ id, code, name, description, status, version, manifests, createdAt, createdBy, updatedAt, updatedBy }`;
+  each of `manifests`, by language, is `{ langCode, manifestId, name, purpose, state, version, givenAt, givenBy }`, with
+  the manifest's name, purpose, state and version read as they are now.
+- `code`: 3 to 32 lower-case letters, digits and single hyphens between them. `name`: trimmed, 1 to 200 characters; two
+  groups may share one. `description`: at most 2000. Groups hold no member, device or phone number (R-43); the screen
+  asks editors not to write people's names.
+- A write that changes something raises the version by one and stamps who and when. One that changes nothing (the same
+  name, a manifest the group already has) answers 200 at the same version and is no audit entry (`markNothingStored`,
+  section 40.3). An entry's records are the group and the manifest given or taken away, and the one it replaced
+  (`addStoredRecords`).
+- `expectedVersion` is checked before anything else, then that the group is open: a closed group takes only a reopen (a
+  rename in the same request is applied with it).
+- Any state of a manifest may be given (the state decides what ships), and any status of its language.
+- Repository: `GroupsRepository` (`findAll`, `findById`, `insert`, `write`, `deleteByLanguage`), a mock and Postgres. On
+  Postgres `write` locks the group's row, and then the manifest it newly lists; one already gone is 404 and nothing is
+  stored. Deleting a language takes its rows out of every group in the delete's transaction (section 12.2), which raises
+  no group's version.
+- No MCP tool and no fixtures. The content copy moves both tables (section 33.1).
+
+| Status | Code | When |
+|---|---|---|
+| 409 | `GROUP_CODE_TAKEN` | Creating with a code any group has, open or closed |
+| 409 | `GROUP_CHANGED` | `expectedVersion` is not the current version (`details.version`) |
+| 409 | `GROUP_CLOSED` | Any change of a closed group but reopening it |
+| 422 | `LANGUAGE_PURPOSE` | Giving a language manifest: a group gets normal content by listing nothing |
+| 404 | `NOT_FOUND` | An unknown group or manifest, or taking away a manifest the group does not list |
 
 ## 37. Change log
 
