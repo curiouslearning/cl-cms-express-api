@@ -22,9 +22,16 @@ export interface RecordingWorklistService {
   get: (languageCode: string, query: WorklistQuery) => Promise<RecordingWorklist>;
 }
 
-/** The keys of the items a check names as failing for their recording, in the rules it is short of: a rule already met needs none. */
+/** A recording can make the item pass, unless its text is too long too: that takes another text, not a recording. */
+const recordingHelps = ({ failed }: AppAssetCheck['rules'][number]['failing'][number]): boolean =>
+  failed.some(({ type }) => type === 'audioRequired') && !failed.some(({ type, severity }) => type === 'maxTextLength' && severity === 'blocking');
+
+/**
+ * The keys of the items a game needs recorded: those that fail a rule it is short of for their recording. A rule already
+ * met needs none. A word with no or too many stones still counts, as splitting it (again) can fix that.
+ */
 const unrecordedKeys = (check: AppAssetCheck): Set<string> =>
-  new Set(check.rules.filter((rule) => rule.short > 0).flatMap((rule) => rule.failing.filter((item) => item.failed.some(({ type }) => type === 'audioRequired')).map((item) => item.key)));
+  new Set(check.rules.filter((rule) => rule.short > 0).flatMap((rule) => rule.failing.filter(recordingHelps).map((item) => item.key)));
 
 /** A phoneme has no recording of its own: a game that needs one needs the letters' unrecorded sounds that use it. */
 const isNamedBy = (item: AssetToRecord, keys: ReadonlySet<string>): boolean =>

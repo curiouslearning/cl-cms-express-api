@@ -41,7 +41,7 @@ export const recordingWorklistOutput = z.object({
       text: z.string().describe(TYPED_TEXT),
       gloss: z.string().nullable().describe(TYPED_TEXT),
       pronunciation: z.string().nullable(),
-      neededBy: z.array(z.object({ appId: z.string(), title: z.string().describe(TYPED_TEXT) })).describe('The games that need this item recorded: a rule of theirs is short of items and fails this one for its recording. A rule already met needs none.'),
+      neededBy: z.array(z.object({ appId: z.string(), title: z.string().describe(TYPED_TEXT) })).describe('The games that need this item recorded: a rule of theirs is short of items and fails this one for its recording. A rule already met needs none, nor does an item whose text is too long for the rule.'),
       pendingMediaDrafts: z.number().describe("Pictures or recordings a token sent for it that wait for a person's review: do not send another."),
       sounds: z
         .array(z.object({ id: z.string(), phoneme: z.object({ id: z.string(), label: z.string(), ipa: z.string().nullable() }) }))

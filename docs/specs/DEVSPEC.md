@@ -2926,7 +2926,9 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
   over its rules, how many more items a rule asks for than match it (an upper bound when rules overlap). A check that
   cannot run is `check-failed` with its `message`, and the rest is answered.
 - **`neededBy`** of an item: the games with a rule that is short (`short > 0`) and names it as failing `audioRequired`. A
-  rule already met needs no more recordings, whatever items still fail it (its status is `warnings`). A phoneme has no recording of its
+  rule already met needs no more recordings, whatever items still fail it (its status is `warnings`). An item that
+  also fails that rule's `maxTextLength` as `blocking` is left out, as no recording can make it pass; one that also fails
+  `maxStones` is kept, as splitting the word can still fix it. A phoneme has no recording of its
   own, so a game that fails one needs the letters whose unrecorded sounds use it.
 - **Order**: items some game needs, then the others; in each, letters, syllables, words, sentences; then text (the shared
   collation), then id. `counts` and `games` describe the whole worklist; `total` counts the items that match the filter.

@@ -55,6 +55,18 @@ Feature: The recording worklist of a language (Git Issue #41, F5)
     When the worklist is read
     Then the item "w1" should be needed by ""
 
+  Scenario: An item that a recording alone cannot make pass is not needed; one that can still be split into stones is
+    Given "w1" has no recording and is too long for "ftm"
+    And "w2" has no recording and is not split into stones for "ftm"
+    When the worklist is read
+    Then the item "w1" should be needed by ""
+    And the item "w2" should be needed by "ftm::en"
+
+  Scenario: A text that is too long only by a warning does not stop a recording from helping
+    Given "w1" has no recording and is a little too long for "ftm"
+    When the worklist is read
+    Then the item "w1" should be needed by "ftm::en"
+
   Scenario: The games are those switched on, publishable or not, with what each still needs
     Given "ftm" needs the recordings of "w2, s1"
     And "ftm" asks for 10 words and the library has 3

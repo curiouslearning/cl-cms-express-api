@@ -42,7 +42,7 @@ None: no dependency, no schema change.
 ## Phase 6: The review's findings (2026-12-29)
 
 - [X] T011 M1: a game needs an item only while the rule it fails is short; `short` per game.
-- [ ] T012 M2: an item that a recording alone cannot make pass (its text is too long) is not needed; `maxStones` still is.
+- [X] T012 M2: an item that a recording alone cannot make pass (its text is too long) is not needed; `maxStones` still is.
 - [ ] T013 M3: only recordings waiting for review count, per sound for a letter: `pendingDraft` for `pendingMediaDrafts`.
 - [ ] T014 M4: an opened library filters and sorts each list once, not once a page.
 - [ ] T015 L1: `notInLibrary` described as what it is, an upper bound.

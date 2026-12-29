@@ -109,6 +109,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^"([^"]*)" is too long for "([^"]*)"$/, (id: string, app: string) => {
     addRule(app, { short: 1, failing: [failing(keyOf(id), 'maxTextLength')] });
   });
+  given(/^"([^"]*)" has no recording and is (too long|a little too long|not split into stones) for "([^"]*)"$/, (id: string, other: string, app: string) => {
+    const { key, text, failed } = failing(keyOf(id), other === 'not split into stones' ? 'maxStones' : 'maxTextLength');
+    const both = [...failing(keyOf(id), 'audioRequired').failed, ...failed.map((failure) => ({ ...failure, severity: other === 'a little too long' ? ('warning' as const) : failure.severity }))];
+    addRule(app, { short: 1, failing: [{ key, text, failed: both }] });
+  });
   given(/^"([^"]*)" asks for (\d+) words and the library has (\d+)$/, (app: string, needed: string, matching: string) => {
     addRule(app, { needed: Number(needed), matching: Number(matching), short: Number(needed) });
   });

@@ -118,7 +118,8 @@ An AI client asks what still needs a recording in a language and gets what the C
 - A language without a game switched on: only the library's gaps are listed, and no game.
 - An empty library, or everything recorded: an empty list, not an error.
 - A game switched on that cannot be published yet (no icon, a pack not ready) still counts: its recordings are needed.
-- An item that fails a check for another reason than its recording (too long, too many stones) is not listed for it.
+- An item that fails a check for another reason than its recording (too long, too many stones) is not listed for it. One
+  that fails for both: too long is not needed (a recording cannot fix it); too many stones, or none, still is (M2).
 - A filter naming a game that is not switched on in the language: 400.
 
 ## Requirements *(mandatory)*
