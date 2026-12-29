@@ -43,7 +43,7 @@ From `package.json` (`"type": "module"`, `engines.node >= 22`) and `.specify/mem
 | Uploads | `busboy` `^1.6.0` (multipart), `yauzl` `3.4.0` (ZIP read to the content store), `fflate` `^0.8.3` (in-memory ZIP for previews) |
 | Auth | `jsonwebtoken` `9.0.3` (Firebase ID token verification) |
 | MCP | `@modelcontextprotocol/sdk` `1.32.2` |
-| Build | Vite `^8.3.1` SSR build to `dist/server.js` (and `dist/db.js`); `tsx` `^4.23.15` for dev and scripts |
+| Build | Vite `^8.3.8` SSR build to `dist/server.js` (and `dist/db.js`); `tsx` `^4.23.15` for dev and scripts |
 | Tests | Jest `^30.5.2`, ts-jest, jest-cucumber `^4.5.0` (Gherkin), supertest `^7.3.0`, jest-junit |
 
 Path aliases `@/*` (src) and `@test/*` (test) are declared in `tsconfig.json` and `jest.config.ts`; `vite.config.ts` defines only `@`.
