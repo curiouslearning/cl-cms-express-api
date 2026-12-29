@@ -79,6 +79,8 @@ sender saw.
 - Q: And after a web rollback? → A: to `2443c9e` or later: works. The web release before it (`9d0b3b1`, 23 December) does
   not send the field, so there every change of a role would answer 400 and change nothing. That matters only while
   `2443c9e` is the newest web release. Releasing the web once more before this API puts `9d0b3b1` two rollbacks away.
+- Q: And a Users page that was open before `2443c9e` was deployed? → A: it still runs the older code, so it sends only the
+  new role: 400, and nothing changes, until the page is loaded again.
 - Q: Can MCP change users? → A: no tool does, and `/api/users` takes a session only, so a token gets 403
   (`mcp-tokens.api.feature`, "Tokens cannot manage tokens or users"). Nothing to change.
 
