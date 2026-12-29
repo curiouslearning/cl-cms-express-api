@@ -7,7 +7,7 @@ import type { StateReview } from './library.reviews.repository';
 import { contentMarkerOf } from './library.reviews.marker';
 import { assetReviewState, type AssetReviewState } from './library.reviews.service';
 import type { AssetSource, SourceItem, SourceTarget } from './library.source';
-import type { LibraryAssetDetail, LibraryAssetSummary, LibraryCounts, LibraryItem, LibraryItemsPage, LibraryPage, LibrarySummary, PendingMediaDraft, UsedByApp } from './library.types';
+import type { LibraryAssetDetail, LibraryCounts, LibraryItem, LibraryItemsPage, LibraryPage, LibrarySummary, PendingMediaDraft, UsedByApp } from './library.types';
 import type { ListQuery } from './library.validation';
 
 /** One live content version that references an asset (the fields the library groups; apps' `Usage` has more). */
