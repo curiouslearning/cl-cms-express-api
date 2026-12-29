@@ -416,8 +416,10 @@ Feature: Users API
       """
       { "email": "reviewer@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr", "de"] }
       """
+    And I remember the response field "id" as "reviewer"
     And I DELETE "/api/languages/de"
     Then the response status should be 204
+    And the audit log should hold one change "DELETE /api/languages/{code}" whose records include "de", "{{reviewer}}"
     When I GET "/api/users/reviewer@example.org"
     Then the response should match:
       """

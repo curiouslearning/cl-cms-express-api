@@ -2,10 +2,11 @@ import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber'
 import { captureError, expectErrorNamed } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import { ROLES, type Role } from '@/shared/auth/auth';
+import type { AccessChange } from '@/shared/http/stored';
 import { MOCK_USER_IDS, MOCK_USERS } from '../users.fixtures';
 import type { UsersRepository } from '../users.repository';
 import { createMockUsersRepository } from '../users.repository.mock';
-import { createUsersService, type UsersService } from '../users.service';
+import { createUsersService, type SavedUser, type UsersService } from '../users.service';
 import type { User } from '../users.types';
 import { createUserSchema, listUsersQuerySchema, updateUserSchema } from '../users.validation';
 
@@ -23,7 +24,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let service: UsersService;
   let created: User | undefined;
   let error: unknown;
-  let outcomes: PromiseSettledResult<User>[] = [];
+  let outcomes: PromiseSettledResult<SavedUser>[] = [];
+  /** What the last add or change said about the person's access. */
+  let access: AccessChange | null | undefined;
   let cleanupFails: boolean;
   let reported: string[];
   /** For each email, whether it was active at each onRemoved call. */
@@ -40,6 +43,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     clock = new Date();
     created = undefined;
     error = undefined;
+    access = undefined;
     removals = new Map();
     cleanupFails = false;
     reported = [];
@@ -102,18 +106,38 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   when(/^"(.*)" adds "(.*)" as a "(.*)"$/, async (by: string, email: string, role: string) => {
     error = await captureError(async () => {
-      created = await service.create({ email, role: asRole(role), note: null, autoAddManifest: null }, { ...ADMIN, email: by });
+      created = (await service.create({ email, role: asRole(role), note: null, autoAddManifest: null }, { ...ADMIN, email: by })).user;
     });
   });
 
   const parsedLanguages = (json: string | undefined) => (json === undefined ? {} : { reviewLanguages: JSON.parse(json) as string[] });
 
   when(/^the admin adds "(.*)" as an? "(.*)" (?:reviewing (\[.*\])|with no review languages)$/, async (email: string, role: string, json?: string) => {
-    error = await captureError(() => service.create(createUserSchema.parse({ email, role, ...parsedLanguages(json) }), ADMIN));
+    error = await captureError(async () => {
+      ({ access } = await service.create(createUserSchema.parse({ email, role, ...parsedLanguages(json) }), ADMIN));
+    });
   });
 
   when(/^the admin changes "([^"]*)"(?: to "([^"]*)")?(?: reviewing (\[.*\]))?$/, async (email: string, role?: string, json?: string) => {
-    error = await captureError(() => service.update(email, updateUserSchema.parse({ ...(role === undefined ? {} : { role }), ...parsedLanguages(json) }), ADMIN));
+    error = await captureError(async () => {
+      ({ access } = await service.update(email, updateUserSchema.parse({ ...(role === undefined ? {} : { role }), ...parsedLanguages(json) }), ADMIN));
+    });
+  });
+
+  when(/^the admin notes "(.*)" on "(.*)"$/, async (note: string, email: string) => {
+    error = await captureError(async () => {
+      ({ access } = await service.update(email, updateUserSchema.parse({ note }), ADMIN));
+    });
+  });
+
+  then(/^the access should have changed from (null|\{.*\}) to (null|\{.*\})$/, (before: string, after: string) => {
+    expect(error).toBeUndefined();
+    expect(access).toEqual({ before: JSON.parse(before) as unknown, after: JSON.parse(after) as unknown });
+  });
+
+  then('no access should have changed', () => {
+    expect(error).toBeUndefined();
+    expect(access).toBeNull();
   });
 
   when(/^the admin, who saw "([^"]*)" as an? "([^"]*)", changes them to "([^"]*)"$/, async (email: string, expectedRole: string, role: string) => {
@@ -214,7 +238,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   when(/^the admin removes "(.*)"$/, async (email: string) => {
-    error = await captureError(() => service.remove(email, ADMIN));
+    error = await captureError(async () => {
+      ({ access } = await service.remove(email, ADMIN));
+    });
   });
 
   when(/^the admin reads "(.*)"$/, async (email: string) => {

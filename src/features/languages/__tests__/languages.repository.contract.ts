@@ -151,6 +151,6 @@ export const languagesRepositoryContract =
     });
 
     then(/^the delete should report (true|false)$/, (expected: string) => {
-      expect(result).toBe(expected === 'true');
+      expect(result).toEqual(expected === 'true' ? { reviewerIds: [] } : false);
     });
   };

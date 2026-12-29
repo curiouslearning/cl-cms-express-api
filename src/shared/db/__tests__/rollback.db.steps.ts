@@ -477,6 +477,13 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
+  // Git Issue #178: a person given a reviewer role.
+  and("a change of a person's access is stored", async () => {
+    await db().execute(
+      sql`insert into audit_entries (id, kind, outcome, at, actor_user_id, actor_email, languages, manifests, via, operation, path, status, records, access) values ('c2', 'change', 'succeeded', now(), 'u1', 'admin@curiouslearning.org', '[]', '[]', 'session', 'PATCH /api/users/{email}', '/api/users/{email}', 200, array['u2'], '{"before":{"role":"user","reviewLanguages":[]},"after":{"role":"asset-reviewer","reviewLanguages":["fr"]}}')`,
+    );
+  });
+
   // Git Issue #119: one schema an upload proposed.
   and('a schema proposal is stored', async () => {
     await db().execute(

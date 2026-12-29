@@ -52,8 +52,9 @@ export function createMockUsersRepository(
         if (!mayWrite(by, (patch.role ?? 'admin') === 'admin' ? undefined : email.toLowerCase())) return NO_ADMIN;
         const row = rows.get(email.toLowerCase());
         if (!row || !isActive(row) || !isAsExpected(row, expected)) return undefined;
+        const before = structuredClone(row);
         Object.assign(row, patch);
-        return structuredClone(row);
+        return { before, after: structuredClone(row) };
       });
     },
 
@@ -77,10 +78,9 @@ export function createMockUsersRepository(
     },
 
     removeReviewLanguage: (code) => {
-      for (const row of rows.values()) {
-        if (row.reviewLanguages) row.reviewLanguages = row.reviewLanguages.filter((language) => language !== code);
-      }
-      return Promise.resolve();
+      const covering = [...rows.values()].filter((row) => row.reviewLanguages?.includes(code));
+      for (const row of covering) row.reviewLanguages = (row.reviewLanguages ?? []).filter((language) => language !== code);
+      return Promise.resolve(covering.filter(isActive).map((row) => row.id).sort());
     },
 
     reassignAutoAddManifest: (fromId, toId) => {

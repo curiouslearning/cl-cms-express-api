@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.52 (Git Issue #39) · **Last updated:** 2026-12-29
-**Trace targets:** PRD v0.36 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.56
+**Status:** v0.53 (Git Issue #178) · **Last updated:** 2026-12-29
+**Trace targets:** PRD v0.37 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.57
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -293,9 +293,10 @@ The contract test (`src/shared/http/__tests__/contract.feature`) fails when this
 `x-roles` differ from `docs/openapi.yaml`, when the `Error` schema's code list and the codes the API sends differ
 (section 7.2), and when a key of the document is not an OpenAPI or JSON Schema keyword: in a one-line
 `{ description: One, two }` YAML ends the text at the comma and reads the rest as a key, so such a text is quoted. It
-fails too when a key outside example data has no value (what is left when the rest is itself a keyword), and when a
-description or summary is cut at an unquoted ` #`, which starts a comment, or leaves a bracket or backtick open (Git
-Issue #171).
+fails too when a key, outside the content of example data, has no value (what is left when the rest is itself a keyword; `default: null` is one, a `default`
+alone is not, Git Issue #178), and when a description or summary is cut at an unquoted ` #`, which starts a comment, or
+leaves a bracket or backtick open (Git Issue #171). A comment meant as one looks the same, so it
+goes on a line of its own. A half-open range (`[from, to)`) counts as closed (Git Issue #178).
 
 ### 6.3 Access levels and credentials
 
@@ -595,7 +596,7 @@ variable.
 | `game_manifests` | `id`, `purpose` (check `language`/`study`/`pilot`/`other`), `lang_code`, `name`, `description` default `''`, `version` default 1, `state` (check `development`/`qa`/`production`, default `production`, Git Issue #122), `created_at`, `created_by`, `updated_at`, `updated_by`, `seq` | Partial unique index on `lang_code` where `purpose = 'language'` (one language manifest per language); index on `lang_code`. No foreign keys (Git Issue #121, section 39) |
 | `game_manifest_entries` | `manifest_id`, `app_key`, `engine_slug`, `book_slug` default `''`, `position`, `engine_item_id?`, `core_item_id?`, `lang_item_id`, `title?`, `enabled` default true, `updated_at`, `updated_by` | PK (`manifest_id`, `app_key`); indexes on the three item columns (which manifests pin a version) |
 | `game_manifest_steps` | `name`, `done_at` | PK `name`. One row per one-time start-up step of the manifests that is done (39.4) |
-| `audit_entries` | `id` (PK), `kind` (`publish`/`rollback`/`promote`/`demote`/`change`), `outcome` (`succeeded`/`failed`/`refused`), `at`, `actor_user_id`, `actor_email`, `revision?`, `rollback_of?`, `languages` (json `string[]`), `manifests` (json `[{langCode, manifestId, version}]`), `reason?` (json `{code, message}`), `via?` (`session`/`bearer`/`mcp`), `operation?`, `path?`, `status?`, `records` (`text[]`, default `'{}'`), `token_id?`, `seq` | Append-only: no update, no delete; index on `at`, GIN index `audit_entries_records` on `records`; the `change` columns are null (records empty) for the other kinds (section 40, Git Issues #63 and #118) |
+| `audit_entries` | `id` (PK), `kind` (`publish`/`rollback`/`promote`/`demote`/`change`), `outcome` (`succeeded`/`failed`/`refused`), `at`, `actor_user_id`, `actor_email`, `revision?`, `rollback_of?`, `languages` (json `string[]`), `manifests` (json `[{langCode, manifestId, version}]`), `reason?` (json `{code, message}`), `via?` (`session`/`bearer`/`mcp`), `operation?`, `path?`, `status?`, `records` (`text[]`, default `'{}'`), `token_id?`, `access?` (json `{before, after}`, Git Issue #178, section 40.3), `seq` | Append-only: no update, no delete; index on `at`, GIN index `audit_entries_records` on `records`; the `change` columns are null (records empty) for the other kinds (section 40, Git Issues #63 and #118) |
 
 **Publishing**
 
@@ -745,7 +746,9 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
   `reassignAutoAddManifest`. The order everywhere is language rows by code, then this lock, then user rows, so these
   writes run one after the other and never wait on each other (Git Issue #61). A new write of `users` takes it too.
 - Deleting a language takes its code out of every `review_languages`, in the delete's transaction
-  (`removeReviewLanguage`, `src/shared/data/repositories.ts`), so a new language with that code is nobody's.
+  (`removeReviewLanguage`, `src/shared/data/repositories.ts`), so a new language with that code is nobody's. It answers
+  the ids of the active users it took the language from; `deleteByCode` passes them on (`reviewerIds`) and the route and
+  `languages_delete` put them in the delete's audit entry (section 40.3, Git Issue #178).
 - `addedBy` is the acting admin's email; `createdAt` is now.
 - Remove = deactivate (`deactivatedAt`, `deactivatedBy` = the admin's id), then `onRemoved(email)` deletes all the
   user's MCP tokens and sessions. A cleanup failure, on remove or when a removed user is added back, is logged as a
@@ -2189,9 +2192,11 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44, R-50)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 46 migrations exist, `0000_engines` to
-  `0045_audio-versions`. `npm test` refuses a journal out of order: a gap in `idx`, a number in the file name that is not the `idx`, a `when` not later than the one
-  before it, or a snapshot that does not follow it (`checkMigrations`). `0044_user-review-languages` (Git Issue #61:
+  <change>`; never edited once applied; never `drizzle-kit push`). 47 migrations exist, `0000_engines` to
+  `0046_audit-user-access`. `npm test` refuses a journal out of order: a gap in `idx`, a number in the file name that is not the `idx`, a `when` not later than the one
+  before it, or a snapshot that does not follow it (`checkMigrations`). `0046_audit-user-access` (Git Issue #178: the nullable
+  column `audit_entries.access`; the previous image ignores it; its down is guarded by `-- guard: column
+  audit_entries.access`, so a rollback needs `--allow-data-loss` once a change of access was recorded). `0044_user-review-languages` (Git Issue #61:
   the nullable column `users.review_languages`; its down is guarded by `-- guard: column users.review_languages`, so a
   rollback needs `--allow-data-loss` while any reviewer is stored). An image from before it does not know the reviewer
   roles: remove every reviewer before going back to one (`docs/migrations.md`).
@@ -2762,7 +2767,7 @@ are append-only: no route and no repository method changes or deletes one.
 `records @> array[record]`, served by the GIN index `audit_entries_records`); `actor` (Git Issue #171) keeps one
 person's entries, by user id, a token's among them; `recordType` (Git Issue #171) one kind of record's. `AuditEntry` is `{ id, kind, outcome,
 at, actor: { userId, email }, revision, rollbackOf, languages, manifests, reason, change, recordType }`; `change` is `{ via,
-operation, path, records, status, tokenId }` for `change` entries and null for the other kinds. No spec named who reads audit data, so it is admins only; the project owner decided on 2026-12-19 that it is read by a signed-in person only, so the mount is session-only and an admin's MCP token is refused like on the other session-only routes. No other
+operation, path, records, status, tokenId, access }` for `change` entries and null for the other kinds. No spec named who reads audit data, so it is admins only; the project owner decided on 2026-12-19 that it is read by a signed-in person only, so the mount is session-only and an admin's MCP token is refused like on the other session-only routes. No other
 method is routed (404). No MCP tool.
 
 **Kind of record** (Git Issue #171, `audit-log.record-types.ts`): `recordTypeOf` works an entry's `recordType` out from
@@ -2824,7 +2829,7 @@ Every write that stores something is one `change` entry, recorded once per reque
 so a new route or tool is recorded without feature code.
 
 - **Port**: `auditLogModule` also returns `changes` (`AuditChangeRecorder`): `recordChange({ at, actor, via,
-  operation, path, records, status, tokenId })` stores kind `change`, outcome `succeeded`, `revision`/`rollbackOf` null
+  operation, path, records, status, tokenId, access })` stores kind `change`, outcome `succeeded`, `revision`/`rollbackOf` null
   and `languages`/`manifests` empty, with `record`'s three tries and error-log fallback (one `store` for both; never
   throws). Each try gives up after `RECORD_TRY_TIMEOUT_MS` (2 s) and counts as failed, so a hung store holds a write's
   answer at most 3 × 2 s plus the 0.2 s and 1 s waits, 7.2 s, before the entry goes to the error log (`append` keeps one
@@ -2851,8 +2856,16 @@ so a new route or tool is recorded without feature code.
   operation is a documented write on a recording mount and every listed tool a registered write tool, each with its
   reason.
 - **People**: for `POST /api/users`, `PATCH` and `DELETE /api/users/{email}` (`BY_EMAIL`) the entry keeps the
-  contract's path (`/api/users/{email}`) and the person's user id as the record (`Cms.userIdOf`; users keep their id,
-  spec 037), never another person's email; a failed lookup keeps no record.
+  contract's path (`/api/users/{email}`) and, as the record, the id of the row the write stored, which the route gives
+  (`addStoredRecords`; users keep their id, spec 037), never another person's email.
+- **Access** (Git Issue #178): `access` is `{ before, after }`, each `{ role, reviewLanguages }`, when the change gave or
+  took a role or review languages, else null (another write, a user's note or auto-add target, the same values, the
+  languages in another order, and entries from before). `before` is null for a person added or added back: they had no
+  access. `after` is null for a person removed. The users service builds it from the stored rows (`UsersRepository.update`
+  answers the row it replaced, read under the write's own lock, and the row it stored; `deactivate` the row it closed), never from the request, without the note or email; the route
+  hands it over with `markAccessChange(res, change)` (`src/shared/http/stored.ts`) and `recordChanges` puts it on the
+  entry. It is not in `records`, which `?record=` searches. A refused change of a user is no entry, like any other
+  refused change.
 - **MCP** (`toolChangeRecorder` in `audit-log.service.ts`, the registry's `onWrite`, section 28.3): a write tool call
   that succeeded and reported ids is an entry `via: mcp`, `operation` the tool's name, `records` the ids, `tokenId` the
   calling token's id, `path` and `status` null. A check-only tool (`NOT_RECORDED_TOOLS`) and a call that touched nothing (a dry run, an apply that
@@ -2869,7 +2882,11 @@ so a new route or tool is recorded without feature code.
 - Known limits: the entry is written after the change and before the answer, not in the change's transaction (#63's
   best effort), so in rare cases a change exists without its entry (then the error log holds it); a 2xx answer that
   stored nothing (an update to the same values) is still an entry; a slow audit store delays every write's answer, by
-  at most 7.2 s; a bulk write records only its path's ids, not each record it changed.
+  at most 7.2 s; a bulk write records only its path's ids, not each record it changed; deleting a language
+  takes it from its reviewers as part of that one change, whose entry names the language and those reviewers' user ids in
+  `records`, so it is in each one's history, but holds no `access` (Git Issue #178); an entry's `at` is
+  the time of the answer, not of the write, so two close changes to one person can list out of order, while their `before`
+  and `after` still chain (Git Issue #178).
 
 ## 41. Reviewer reads (R-59)
 
@@ -3015,3 +3032,4 @@ Folder `src/features/review` (Git Issue #61, `specs/061-reviewer-roles`). Mount 
 - 2026-12-28 — George Dzavashvili — Reviewer roles, after the second security review (Git Issue #61): a game reviewer reads the live revision (41); review languages and the active admins are locked in a user write, `expectedRole`, and connector grants are refused rather than deleted (6.4, 10); a migration's number is its journal `idx` (33).
 - 2026-12-28 — George Dzavashvili — Reviewer roles, after the third review (Git Issue #61): section 10 gives the one lock of the allowlist and its order, says an add needs a caller who is still an admin, and adds `expectedReviewLanguages`.
 - 2026-12-29 — George Dzavashvili — Audio as a managed asset (Git Issue #39, `specs/162-audio-managed-asset`): 14.2 describes the numbered recordings of letter sounds, words, syllables and sentences, which nothing overwrites or deletes, and how a snapshot leads to them; 14.1 adds the three audio version routes, 13.1 and 14.1 the `note` of an upload, 13.2 and the media drafts keep a replaced recording's file, 8.2 and 8.3 list the two new tables and the files' keys, 28.5 the `note` of `library_set_audio`, 12 the refused delete of a language with recordings, 33 the migration `0045_audio-versions` with its backfill, and 33.1 the two moved tables, the rows of a deleted language left behind and the warning for an earlier recording's missing file; 14.2 also says that an upload's or a draft's file stays when its commit is in doubt, and that a version's file route decides by the bytes it reads, with the limit for a recording without a size.
+- 2026-12-29 — George Dzavashvili — Audit log of role and language changes (Git Issue #178, `specs/178-audit-user-changes`): 40.3 adds `access`, the role and review languages before and after a change of a user, and how it reaches the entry, and a language's delete whose entry names the reviewers it was taken from; 40.1 and 8 name the field and the column `audit_entries.access`, 33 the migration `0046_audit-user-access`; 6.2 says what the contract test takes for a half-open range and a missing value.

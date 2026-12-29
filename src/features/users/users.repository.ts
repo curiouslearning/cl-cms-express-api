@@ -6,6 +6,12 @@ export type UserRecord = typeof usersTable.$inferSelect;
 
 export type UserPatch = Partial<Pick<UserRecord, 'role' | 'note' | 'autoAddManifest' | 'reviewLanguages'>>;
 
+/** A written change: the row it replaced, as the write itself found it (Git Issue #178), and the row it stored. */
+export interface UserUpdate {
+  before: UserRecord;
+  after: UserRecord;
+}
+
 /** What a removal records (spec 037-user-ids): when, and the removing admin's user id. */
 export interface Deactivation {
   at: Date;
@@ -71,11 +77,11 @@ export interface UsersRepository {
   /** Returns undefined when the email or the id is already taken. `by` is the id of the admin adding them; none at start-up. */
   insert: (row: UserRecord, by?: string) => Promise<UserRecord | typeof NO_LANGUAGE | typeof NO_ADMIN | undefined>;
   /**
-   * An empty patch returns the user unchanged; undefined when the email is unknown or deactivated, or when
+   * An empty patch returns the user unchanged (`before` and `after` alike); undefined when the email is unknown or deactivated, or when
    * the user is no longer as `expected`. `by` is the id of the admin making the change. The checks and the write are one
    * step.
    */
-  update: (email: string, patch: UserPatch, expected?: Expected, by?: string) => Promise<UserRecord | typeof NO_LANGUAGE | typeof NO_ADMIN | undefined>;
+  update: (email: string, patch: UserPatch, expected?: Expected, by?: string) => Promise<UserUpdate | typeof NO_LANGUAGE | typeof NO_ADMIN | undefined>;
   /** Deactivates an active user, atomically; undefined when the email is unknown or already deactivated. */
   deactivate: (email: string, deactivation: Deactivation) => Promise<UserRecord | typeof NO_ADMIN | undefined>;
   /**
@@ -83,8 +89,11 @@ export interface UsersRepository {
    * undefined when the email is unknown or active.
    */
   reactivate: (email: string, entry: Reactivation, by?: string) => Promise<UserRecord | typeof NO_LANGUAGE | typeof NO_ADMIN | undefined>;
-  /** Takes a language from every reviewer who covers it (Git Issue #61): it was deleted, and its code may be used again. */
-  removeReviewLanguage: (code: string) => Promise<void>;
+  /**
+   * Takes a language from every reviewer who covers it (Git Issue #61): it was deleted, and its code may be used again.
+   * Answers the ids, in order, of the active users it was taken from: a removed one had no access to lose (Git Issue #178).
+   */
+  removeReviewLanguage: (code: string) => Promise<string[]>;
   /** Points every user whose auto-add target is `fromId` at `toId`. */
   reassignAutoAddManifest: (fromId: string, toId: string | null) => Promise<void>;
 }

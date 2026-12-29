@@ -1,3 +1,4 @@
+import type { AccessChange } from '@/shared/http/stored';
 import type { AuditRecordType } from './audit-log.record-types';
 
 /**
@@ -31,6 +32,8 @@ export interface AuditChange {
   status: number | null;
   /** The id of the token that made it (a bearer change on REST, or MCP; never its value); null for a session. */
   tokenId: string | null;
+  /** The role and review languages a person had and has (#178), from the stored rows; null when the change altered neither. */
+  access: AccessChange | null;
 }
 
 /** The manifest and manifest version a language's file came from. */
