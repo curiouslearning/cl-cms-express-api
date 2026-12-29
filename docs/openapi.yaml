@@ -785,8 +785,8 @@ paths:
       summary: "#41: what still needs a recording in the language, and which of its games need it"
       description: >-
         Every live letter, syllable, word and sentence of the language's library that is not fully recorded, worked out
-        at each read; nothing is stored. An item says which games switched on in the language need it recorded (their
-        requirement check names it as failing its recording rule), and a letter names its unrecorded sounds. The items a
+        at each read; nothing is stored. An item says which games switched on in the language need it recorded (a rule
+        of their requirement check is short of items and fails this one for its recording), and a letter names its unrecorded sounds. The items a
         game needs come first, then letters, syllables, words and sentences, each by text. Upload a recording with the
         item's own audio route (a word's, a syllable's, a sentence's, or a letter's sound's); the item then leaves the
         list. A bearer token's upload is a draft, so its item stays, with `pendingMediaDrafts`, until a person accepts it.
@@ -8071,12 +8071,18 @@ components:
     WorklistGame:
       type: object
       description: '#41: one game switched on in the language, and what it still needs.'
-      required: [appId, title, status, message, toRecord, notInLibrary]
+      required: [appId, title, status, message, short, toRecord, notInLibrary]
       properties:
         appId: { type: string }
         title: { type: string }
         status: { type: string, enum: [complete, warnings, blocking, no-requirements, check-failed] }
         message: { type: [string, 'null'], description: 'Why the check could not run; null otherwise.' }
+        short:
+          type: integer
+          minimum: 0
+          description: >-
+            How many more items its rules ask for that pass their checks, recorded ones included; 0 when every rule is
+            met. An upper bound when rules overlap.
         toRecord: { type: integer, minimum: 0, description: How many items of the whole worklist this game needs recorded. }
         notInLibrary:
           type: integer
@@ -8095,7 +8101,9 @@ components:
         pronunciation: { type: [string, 'null'] }
         neededBy:
           type: array
-          description: The games whose check fails for this item's recording; for a letter, also for a phoneme its unrecorded sounds use.
+          description: >-
+            The games with a requirement rule that is short of items and fails this one for its recording; for a letter,
+            also for a phoneme its unrecorded sounds use. A rule that is already met needs no more recordings.
           items:
             type: object
             required: [appId, title]

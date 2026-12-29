@@ -14,7 +14,7 @@
   "counts": { "grapheme": 26, "syllable": 0, "word": 3, "sentence": 0 }, // the whole list, whatever the filter
   "games": [
     // each game switched on in the language, in the manifest's order
-    { "appId": "ftm::en", "title": "Feed The Monster", "status": "blocking", "message": null, "toRecord": 26, "notInLibrary": 0 }
+    { "appId": "ftm::en", "title": "Feed The Monster", "status": "blocking", "message": null, "short": 26, "toRecord": 26, "notInLibrary": 0 }
   ],
   "items": [
     {
@@ -29,6 +29,7 @@
 ```
 
 - `status`: the check's (`complete`, `warnings`, `blocking`, `no-requirements`) or `check-failed`, with `message`.
+- `short`: how many more items the game's rules ask for that pass; a game needs an item only while its rule is short.
 - Errors: 400 malformed code, query, or a `neededBy` that is no game of the language; 401; 403 a reviewer; 404 unknown language.
 
 Uploads (unchanged): `PUT /api/words/{id}/audio`, `/api/syllables/{id}/audio`, `/api/sentences/{id}/audio`,

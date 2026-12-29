@@ -39,6 +39,17 @@ Feature: The recording worklist of a language (Git Issue #41, F5)
     Then the item "g2" should be needed by "ftm::en"
     And the item "g1" should be needed by ""
 
+  Scenario: A game whose rule is already met needs none of the items that still fail it
+    Given "ftm" has enough recorded items without "w2"
+    And "crwp:cat" needs the recordings of "s1"
+    When the worklist is read
+    Then the items should be "s1, g2, g1, y1, w1, w2"
+    And the item "w2" should be needed by ""
+    And the games should be:
+      | app          | status   | message | short | toRecord | notInLibrary |
+      | ftm::en      | blocking |         | 0     | 0        | 0            |
+      | crwp:cat::en | blocking |         | 1     | 1        | 0            |
+
   Scenario: An item that fails a game's check for another reason than its recording is not needed by it
     Given "w1" is too long for "ftm"
     When the worklist is read
@@ -50,9 +61,9 @@ Feature: The recording worklist of a language (Git Issue #41, F5)
     And the check of "crwp:cat" cannot run because "Unknown game"
     When the worklist is read
     Then the games should be:
-      | app          | status       | message      | toRecord | notInLibrary |
-      | ftm::en      | blocking     |              | 2        | 7            |
-      | crwp:cat::en | check-failed | Unknown game | 0        | 0            |
+      | app          | status       | message      | short | toRecord | notInLibrary |
+      | ftm::en      | blocking     |              | 12    | 2        | 7            |
+      | crwp:cat::en | check-failed | Unknown game | 0     | 0        | 0            |
 
   Scenario Outline: The list is narrowed and paged; the counts stay those of the whole list
     Given "ftm" needs the recordings of "w2, s1"

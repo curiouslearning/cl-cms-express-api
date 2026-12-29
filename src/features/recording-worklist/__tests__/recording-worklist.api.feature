@@ -24,7 +24,7 @@ Feature: GET /api/languages/{code}/worklist (Git Issue #41, F5)
         "total": 26, "limit": 1, "offset": 0
       }
       """
-    And the response field "games.0" should equal { "appId": "ftm::en", "title": "Feed The Monster (English)", "status": "blocking", "message": null, "toRecord": 26, "notInLibrary": 186 }
+    And the response field "games.0" should equal { "appId": "ftm::en", "title": "Feed The Monster (English)", "status": "blocking", "message": null, "short": 212, "toRecord": 26, "notInLibrary": 186 }
 
   Scenario: An editor's upload takes the item off the list; a token's stays on it as a draft (R-58)
     Given I am signed in as an editor

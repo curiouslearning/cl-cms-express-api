@@ -98,13 +98,16 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     apps = [];
   });
   given(/^"([^"]*)" needs the recordings of "([^"]*)"$/, (app: string, ids: string) => {
-    addRule(app, { failing: listOf(ids).map((id) => failing(keyOf(id), 'audioRequired')) });
+    addRule(app, { short: listOf(ids).length, failing: listOf(ids).map((id) => failing(keyOf(id), 'audioRequired')) });
+  });
+  given(/^"([^"]*)" has enough recorded items without "([^"]*)"$/, (app: string, id: string) => {
+    addRule(app, { needed: 2, matching: 3, passing: 2, short: 0, status: 'warnings', failing: [failing(keyOf(id), 'audioRequired')] });
   });
   given(/^"([^"]*)" needs the recordings of the phoneme "([^"]*)"$/, (app: string, phoneme: string) => {
-    addRule(app, { assetType: 'phoneme', failing: [failing(keyOf(phoneme), 'audioRequired')] });
+    addRule(app, { assetType: 'phoneme', short: 1, failing: [failing(keyOf(phoneme), 'audioRequired')] });
   });
   given(/^"([^"]*)" is too long for "([^"]*)"$/, (id: string, app: string) => {
-    addRule(app, { failing: [failing(keyOf(id), 'maxTextLength')] });
+    addRule(app, { short: 1, failing: [failing(keyOf(id), 'maxTextLength')] });
   });
   given(/^"([^"]*)" asks for (\d+) words and the library has (\d+)$/, (app: string, needed: string, matching: string) => {
     addRule(app, { needed: Number(needed), matching: Number(matching), short: Number(needed) });
@@ -132,7 +135,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   then('the games should be:', (rows: Row[]) => {
     expect(
-      worklist.games.map((game) => ({ app: game.appId, status: game.status, message: game.message ?? '', toRecord: String(game.toRecord), notInLibrary: String(game.notInLibrary) })),
+      worklist.games.map((game) => ({ app: game.appId, status: game.status, message: game.message ?? '', short: String(game.short), toRecord: String(game.toRecord), notInLibrary: String(game.notInLibrary) })),
     ).toEqual(rows);
   });
   then(/^the total should be (\d+)$/, (total: string) => {

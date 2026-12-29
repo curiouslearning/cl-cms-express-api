@@ -779,7 +779,8 @@ Input `{ language, type? (grapheme|syllable|word|sentence), neededBy? (any|<app 
 What still needs a recording in a language (Git Issue #41), as `GET /api/languages/{code}/worklist`: `{ languageCode,
 counts, games, items, total, limit, offset }`. `items` are the library items not fully recorded, those a game switched
 on in the language needs first; each has `neededBy` (the games), `pendingMediaDrafts` and, for a letter, its unrecorded
-`sounds`. `counts` and `games` describe the whole worklist, whatever the filter; a game's `notInLibrary` is how many
+`sounds`. `counts` and `games` describe the whole worklist, whatever the filter; a game's `short` is how
+many more items its rules ask for that pass (0: every rule is met, and it needs nothing recorded); its `notInLibrary` is how many
 more items its rules ask for than the library has, which are not listed. Send a recording with `library_set_audio`: it
 is a draft, so the item stays until a person accepts it. An unknown language is `NOT_FOUND`; a `neededBy` that is no
 game switched on in the language is `VALIDATION`.

@@ -27,6 +27,7 @@ export const recordingWorklistOutput = z.object({
         title: z.string().describe(TYPED_TEXT),
         status: z.enum(['complete', 'warnings', 'blocking', 'no-requirements', 'check-failed']).describe("The game's requirements check in this language."),
         message: z.string().nullable().describe('Why the check could not run; null otherwise.'),
+        short: z.number().describe('How many more items its rules ask for that pass their checks (recorded, and right in every other way); 0 when every rule is met. An upper bound when rules overlap.'),
         toRecord: z.number().describe('Items of the whole worklist this game needs recorded.'),
         notInLibrary: z.number().describe('How many more items its rules ask for than the library has; they are not listed (requirements_list_missing names the rules).'),
       }),
@@ -40,7 +41,7 @@ export const recordingWorklistOutput = z.object({
       text: z.string().describe(TYPED_TEXT),
       gloss: z.string().nullable().describe(TYPED_TEXT),
       pronunciation: z.string().nullable(),
-      neededBy: z.array(z.object({ appId: z.string(), title: z.string().describe(TYPED_TEXT) })).describe('The games that need this item recorded.'),
+      neededBy: z.array(z.object({ appId: z.string(), title: z.string().describe(TYPED_TEXT) })).describe('The games that need this item recorded: a rule of theirs is short of items and fails this one for its recording. A rule already met needs none.'),
       pendingMediaDrafts: z.number().describe("Pictures or recordings a token sent for it that wait for a person's review: do not send another."),
       sounds: z
         .array(z.object({ id: z.string(), phoneme: z.object({ id: z.string(), label: z.string(), ipa: z.string().nullable() }) }))

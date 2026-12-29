@@ -22,9 +22,9 @@ export interface RecordingWorklistService {
   get: (languageCode: string, query: WorklistQuery) => Promise<RecordingWorklist>;
 }
 
-/** The keys of the items a check names as failing for their recording. */
+/** The keys of the items a check names as failing for their recording, in the rules it is short of: a rule already met needs none. */
 const unrecordedKeys = (check: AppAssetCheck): Set<string> =>
-  new Set(check.rules.flatMap((rule) => rule.failing.filter((item) => item.failed.some(({ type }) => type === 'audioRequired')).map((item) => item.key)));
+  new Set(check.rules.filter((rule) => rule.short > 0).flatMap((rule) => rule.failing.filter((item) => item.failed.some(({ type }) => type === 'audioRequired')).map((item) => item.key)));
 
 /** A phoneme has no recording of its own: a game that needs one needs the letters' unrecorded sounds that use it. */
 const isNamedBy = (item: AssetToRecord, keys: ReadonlySet<string>): boolean =>
@@ -77,6 +77,7 @@ export function createRecordingWorklistService<L extends Pick<OpenedLibrary, 'to
           title,
           status,
           message,
+          short: rules.reduce((sum, rule) => sum + rule.short, 0),
           toRecord: all.filter((item) => isNeededBy(item, appId)).length,
           notInLibrary: rules.reduce((sum, rule) => sum + Math.max(0, rule.needed - rule.matching), 0),
         })),

@@ -130,11 +130,13 @@ An AI client asks what still needs a recording in a language and gets what the C
 - **FR-002**: Each item MUST carry its id, key, type, text, gloss, pronunciation, the games that need it recorded, and how
   many media drafts wait for review; a letter MUST also name each of its unrecorded sounds.
 - **FR-003**: A game needs an item recorded when the requirement check of a game switched on in the language names it as
-  failing its recording rule; a failing phoneme counts for the letters whose unrecorded sounds use it.
+  failing its recording rule and that rule is short of items (the review's M1: a rule already met needs no more
+  recordings); a failing phoneme counts for the letters whose unrecorded sounds use it.
 - **FR-004**: Items a game needs MUST come first; then letters, syllables, words, sentences; then by text.
 - **FR-005**: The list MUST be readable a page at a time and be narrowed by type and to what any game, or one game, needs.
 - **FR-006**: The answer MUST give, for the whole list whatever the filter, the number of items per type.
-- **FR-007**: For each game switched on in the language it MUST give the check's status (or why it could not run), how
+- **FR-007**: For each game switched on in the language it MUST give the check's status (or why it could not run), how many more
+  items its rules ask for that pass, how
   many listed items it needs, and how many more items its rules ask for than the library has.
 - **FR-008**: The read MUST be open to admin, user and contributor, by session or token, and closed to reviewers.
 - **FR-009**: Uploading MUST use the existing upload operations unchanged, with their roles, notes, versions and draft
