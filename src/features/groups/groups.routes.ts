@@ -1,6 +1,7 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import { currentUser, EDITOR_ROLES, requireRole, requireSession } from '@/shared/auth/auth';
-import type { GroupsService } from './groups.service';
+import { addStoredRecords, markNothingStored } from '@/shared/http/stored';
+import type { GroupChange, GroupsService } from './groups.service';
 import { createGroupSchema, expectedVersionQuerySchema, giveManifestSchema, groupManifestParamsSchema, groupParamsSchema, listGroupsQuerySchema, updateGroupSchema } from './groups.validation';
 
 /**
@@ -11,6 +12,13 @@ import { createGroupSchema, expectedVersionQuerySchema, giveManifestSchema, grou
 export function createGroupsRouter(service: GroupsService): Router {
   const router = Router();
   const signedInEditor = [requireSession(), requireRole(EDITOR_ROLES)];
+
+  /** Answers a change, telling the audit log what the path does not say: nothing was stored, or a manifest was replaced. */
+  const answer = (res: Response, { group, stored, replaced }: GroupChange): void => {
+    if (!stored) markNothingStored(res);
+    if (replaced !== undefined) addStoredRecords(res, [replaced]);
+    res.json(group);
+  };
 
   router.get('/', async (req, res) => {
     res.json({ items: await service.list(listGroupsQuerySchema.parse(req.query)) });
@@ -28,23 +36,20 @@ export function createGroupsRouter(service: GroupsService): Router {
 
   router.patch('/:id', ...signedInEditor, async (req, res) => {
     const { id } = groupParamsSchema.parse(req.params);
-    const { group } = await service.update(id, updateGroupSchema.parse(req.body), currentUser(req).email);
-    res.json(group);
+    answer(res, await service.update(id, updateGroupSchema.parse(req.body), currentUser(req).email));
   });
 
   router.put('/:id/manifests/:manifestId', ...signedInEditor, async (req, res) => {
     const { id, manifestId } = groupManifestParamsSchema.parse(req.params);
     const { expectedVersion } = giveManifestSchema.parse(req.body ?? {});
-    const { group } = await service.give(id, manifestId, expectedVersion, currentUser(req).email);
-    res.json(group);
+    answer(res, await service.give(id, manifestId, expectedVersion, currentUser(req).email));
   });
 
   // 200 with the group, not 204: the screen needs the new version (contracts/rest-api.md).
   router.delete('/:id/manifests/:manifestId', ...signedInEditor, async (req, res) => {
     const { id, manifestId } = groupManifestParamsSchema.parse(req.params);
     const { expectedVersion } = expectedVersionQuerySchema.parse(req.query);
-    const { group } = await service.take(id, manifestId, expectedVersion, currentUser(req).email);
-    res.json(group);
+    answer(res, await service.take(id, manifestId, expectedVersion, currentUser(req).email));
   });
 
   return router;

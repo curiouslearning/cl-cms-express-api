@@ -42,6 +42,8 @@ export const NOT_RECORDED_TOOLS: Readonly<Record<string, string>> = {
 export const RECORDED_WHEN_STORED: Readonly<Record<string, string>> = {
   'POST /api/apps/{id}/contents/{contentId}/language-version':
     'a dry run, and a call with references missing or needing a choice, answer 200 and store nothing; a stored draft answers 201',
+  'PATCH /api/groups/{id}': 'a name and description the group already has answer 200 and store nothing',
+  'PUT /api/groups/{id}/manifests/{manifestId}': 'the manifest the group already has answers 200 and stores nothing',
 };
 
 /** The MCP write tools that store something only sometimes, as `RECORDED_WHEN_STORED`. */

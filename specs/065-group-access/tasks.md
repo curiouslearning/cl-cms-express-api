@@ -46,7 +46,7 @@ Nothing to set up: no new dependency, setting or tool.
 
 **Independent test**: try every write as a contributor and with a token; read the log for a group and for a manifest.
 
-- [ ] T005 [US2] One entry per stored change: the replaced manifest's id is a record of the entry, and a PATCH or PUT that
+- [X] T005 [US2] One entry per stored change: the replaced manifest's id is a record of the entry, and a PATCH or PUT that
   changes nothing leaves none (`groups.routes.ts`, `src/features/audit-log/audit-log.coverage.ts`, FR-009). Scenarios:
   `src/features/groups/__tests__/groups.audit.api.feature`.
 
