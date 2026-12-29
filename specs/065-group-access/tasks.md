@@ -72,7 +72,7 @@ Nothing to set up: no new dependency, setting or tool.
 - [X] T009 `docs/specs/PRD.md`: R-64, what R-05, R-50, R-52 and R-54 gain, the traceability row; `65-prd.md`.
 - [X] T010 `docs/specs/DEVSPEC.md`: mount, session-only writes, the groups section, manifests' delete, audit kinds,
   migrations, the content copy; `65-devspec.md`.
-- [ ] T011 `docs/specs/TESTSPEC.md`: the new feature files' rows and R-64's trace; `65-testspec.md`.
+- [X] T011 `docs/specs/TESTSPEC.md`: the new feature files' rows and R-64's trace; `65-testspec.md`.
 
 `docs/specs/UISPEC.md` is unchanged: the screen is the web repository's S41.
 

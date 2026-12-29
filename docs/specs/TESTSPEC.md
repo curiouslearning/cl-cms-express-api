@@ -779,7 +779,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
-| `rollback.db.feature` | 54 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-58 (the down of 0043, Git Issue #83), R-59 (the down of 0044, Git Issue #61), R-60 (0045's backfill and down, Git Issue #39) |
+| `rollback.db.feature` | 54 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-58 (the down of 0043, Git Issue #83), R-59 (the down of 0044, Git Issue #61), R-60 (0045's backfill and down, Git Issue #39), R-64 (the down of 0046, Git Issue #65) |
 | `rollback.service.feature` | 11 (3 outlines) | test, db | R-44 |
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
@@ -987,6 +987,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-60 | §13 `library.audio-versions.service` (the rules), `library.audio-versions.repository` (the table on the mock and on Postgres), `library.audio-versions.api` (the routes, each kind, a snapshot's recordings), `library.repository` (what a letter's audio fingerprint is made of), `library.media-drafts.service` (an accepted recording is a version); `copy-plan.service` (both tables move); `languages.service`, `languages.api` and `language-references.repository` (a language with recordings is not deleted); `copy-export` and `copy-verify` (rows of a deleted language, an earlier recording's missing file); `rollback.db` (0045) |
 | R-57 | §13 `library.match.service` (the match by library key), §18 `apps.language-version.service` (the rules), `apps.language-version.api` (the route), `apps.write.mcp` (the tool `app_contents_copy_to_language`) |
 | R-62 | Web only: the web repository's TESTSPEC §32 lists its specs; the public read it opens is R-25's |
+| R-64 | §49 `groups.repository` (mock and Postgres), `.service` (the rules), `.api` (who may, the codes, a Publish unchanged by groups), `.audit.api`, `.manifest-lock.db`; §46 `game-manifests.service` (a listed manifest is not deleted); `copy-plan.service`; `rollback.db` (the down of 0046). The Groups screen: web repo |
 
 ## 40. Checks done by hand [manual]
 
@@ -1326,7 +1327,7 @@ yet). Placed after section 45 because sections are never renumbered; the change 
 |---|---|---|---|
 | `src/features/game-manifests/__tests__/game-manifests.repository.feature` | 16 | test, db | R-52, R-53 |
 | `src/features/game-manifests/__tests__/game-manifests.view.service.feature` | 6 | test | R-53 |
-| `src/features/game-manifests/__tests__/game-manifests.service.feature` | 26 (2 outlines) | test | R-52, R-53 |
+| `src/features/game-manifests/__tests__/game-manifests.service.feature` | 26 (2 outlines) | test | R-52, R-53, R-64 |
 | `src/features/game-manifests/__tests__/game-manifests.adopt.service.feature` | 17 | test | R-44, R-52 |
 | `src/features/game-manifests/__tests__/game-manifests.api.feature` | 17 (2 outlines) | test, db | R-02, R-41, R-52, R-53 |
 | `src/features/game-manifests/__tests__/game-manifests.mcp.feature` | 5 | test, db | R-38, R-52 |
@@ -1489,6 +1490,27 @@ taken away refused at the next request, what an asset and a game carry (and that
 the games of the live revision only (an edit since the Publish is not seen, nor a manifest only in QA; a rollback shows the
 restored titles; nothing live, or a language retired since, is an empty list; a game with a part that no longer exists is
 left out; a stored file that cannot be read is an error), and the wiring over the seeded library and games.
+
+## 49. Groups (R-64) · 44 scenarios [auto]
+
+Git Issue #65, `specs/065-group-access`, slice 1.
+
+| File | Scenarios | Runs in | R-ids |
+|---|---|---|---|
+| `src/features/groups/__tests__/groups.repository.feature` | 10 | test, db | R-64 |
+| `src/features/groups/__tests__/groups.service.feature` | 17 (2 outlines) | test | R-64 |
+| `src/features/groups/__tests__/groups.api.feature` | 11 (3 outlines) | test, db | R-02, R-05, R-32, R-52, R-64 |
+| `src/features/groups/__tests__/groups.audit.api.feature` | 3 | test, db | R-54, R-64 |
+| `src/features/groups/__tests__/groups.manifest-lock.db.feature` | 3 | db | R-52, R-64 |
+
+Checks: the repository contract on the mock and on Postgres (list order, a code used once, open or closed, one manifest
+per language, a write that fails or changes nothing, a deleted language leaving every group); the rules with fakes
+(codes, versions, what a closed group refuses, a language manifest refused, what a group shows of a manifest); over HTTP
+who may read and who may change (contributors and every token refused), the error codes, a listed manifest that cannot be
+deleted until it is taken away, a deleted language, and that a Publish with groups writes the same files as one without;
+the audit entries of each change and none for a change that changes nothing; on Postgres a give and a delete of the same
+manifest waiting for each other. Elsewhere: `game-manifests.service` (§46, the refused delete), `copy-plan.service`,
+`rollback.db` and `scripts.db` (§34). The Groups screen: web repo.
 
 ## 44. Change log
 
