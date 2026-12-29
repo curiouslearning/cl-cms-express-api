@@ -7,13 +7,13 @@ export interface MockLanguagesOptions {
   countReferences?: (code: string) => Promise<number>;
   /** Serialises work per language with the mocks that refer to languages (the mock's stand-in for row locks). */
   lockLanguage?: <T>(code: string, run: () => Promise<T>) => Promise<T>;
-  /** Removes rows that exist only for the language once nothing refers to it (the library's registry rows). */
-  deleteDependents?: (code: string) => Promise<void>;
+  /** Removes rows that exist only for the language once nothing refers to it (the library's registry rows); answers the reviewers' ids. */
+  deleteDependents?: (code: string) => Promise<string[]>;
 }
 
 export function createMockLanguagesRepository(
   seed: LanguageRecord[] = languagesFixtures(),
-  { countReferences = () => Promise.resolve(0), lockLanguage = (_code, run) => run(), deleteDependents = () => Promise.resolve() }: MockLanguagesOptions = {},
+  { countReferences = () => Promise.resolve(0), lockLanguage = (_code, run) => run(), deleteDependents = () => Promise.resolve([]) }: MockLanguagesOptions = {},
 ): LanguagesRepository {
   const rows = new Map(structuredClone(seed).map((row) => [row.code, row]));
 
@@ -47,9 +47,8 @@ export function createMockLanguagesRepository(
       lockLanguage(code, async () => {
         if (!rows.has(code)) return false;
         if ((await countReferences(code)) > 0) return 'in-use';
-        const deleted = rows.delete(code);
-        if (deleted) await deleteDependents(code);
-        return deleted;
+        rows.delete(code);
+        return { reviewerIds: await deleteDependents(code) };
       }),
   };
 }

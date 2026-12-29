@@ -1,6 +1,6 @@
 import type { Request, RequestHandler, Response } from 'express';
 import { findCurrentUser } from '@/shared/auth/auth';
-import { nothingWasStored, storedRecords } from '@/shared/http/stored';
+import { accessChange, nothingWasStored, storedRecords } from '@/shared/http/stored';
 import { BY_EMAIL, contractOperation, NOT_RECORDED, RECORDED_WHEN_STORED } from './audit-log.coverage';
 import type { AuditChangeInput, AuditChangeRecorder } from './audit-log.service';
 
@@ -16,8 +16,6 @@ export interface RecordChangesDeps {
   mountPath: string;
   /** Defaults to the real clock. */
   now?: () => Date;
-  /** A person's user id by email, removed people included, for the `BY_EMAIL` operations; without it they keep no record. */
-  userIdOf?: (email: string) => Promise<string | undefined>;
 }
 
 /** The last path segment of a created record's `Location`, if any; none when it cannot be decoded. */
@@ -44,6 +42,8 @@ function changeOf(req: Request, res: Response, mountPath: string, now: () => Dat
   if (operation in RECORDED_WHEN_STORED && nothingWasStored(res)) return undefined;
   const user = findCurrentUser(req);
   if (user === undefined) return undefined;
+  // A change of a person names no email: the contract's path, and the user id its handler gave.
+  const byEmail = BY_EMAIL.has(operation);
   // Express 5 gives a wildcard parameter as its segments.
   const params = Object.values(req.params as Record<string, string | string[]>).map((value) => (Array.isArray(value) ? value.join('/') : value));
   return {
@@ -51,10 +51,11 @@ function changeOf(req: Request, res: Response, mountPath: string, now: () => Dat
     actor: { userId: user.id, email: user.email },
     via: user.credential,
     operation,
-    path: (req.originalUrl.split('?')[0] ?? '').slice(0, MAX_PATH),
-    records: [...new Set([...params, ...createdId(res), ...storedRecords(res)])],
+    path: byEmail ? operation.slice(operation.indexOf(' ') + 1) : (req.originalUrl.split('?')[0] ?? '').slice(0, MAX_PATH),
+    records: [...new Set([...(byEmail ? [] : [...params, ...createdId(res)]), ...storedRecords(res)])],
     status: res.statusCode,
     tokenId: user.tokenId ?? null,
+    access: accessChange(res),
   };
 }
 
@@ -65,23 +66,7 @@ function changeOf(req: Request, res: Response, mountPath: string, now: () => Dat
  * is sent: the response's end waits for the recorder, which never throws (three tries, then the error log). Nothing
  * of the request body is kept.
  */
-/** A `BY_EMAIL` change as it is kept: the contract's path, and the people's user ids for their emails. */
-async function withoutEmails(change: AuditChangeInput, userIdOf: RecordChangesDeps['userIdOf']): Promise<AuditChangeInput> {
-  if (!BY_EMAIL.has(change.operation)) return change;
-  let ids: (string | undefined)[] = [];
-  try {
-    ids = userIdOf === undefined ? [] : await Promise.all(change.records.map((email) => userIdOf(email.toLowerCase())));
-  } catch {
-    // A failed lookup keeps no record rather than the email.
-  }
-  return {
-    ...change,
-    path: change.operation.slice(change.operation.indexOf(' ') + 1),
-    records: [...new Set(ids.filter((id): id is string => id !== undefined))],
-  };
-}
-
-export function recordChanges({ changes, mountPath, now = () => new Date(), userIdOf }: RecordChangesDeps): RequestHandler {
+export function recordChanges({ changes, mountPath, now = () => new Date() }: RecordChangesDeps): RequestHandler {
   return (req, res, next) => {
     // A path mounted more than once (`/api/languages`) passes each of its mounts: only the first wraps the answer.
     if (!WRITE_METHODS.has(req.method) || res.locals[WRAPPED] === true) {
@@ -101,13 +86,11 @@ export function recordChanges({ changes, mountPath, now = () => new Date(), user
       // Nothing changes the held answer: its status and headers are sent as they were.
       const status = res.statusCode;
       res.setHeader = (() => res) as Response['setHeader'];
-      void withoutEmails(change, userIdOf)
-        .then((kept) => changes.recordChange(kept))
-        .then(() => {
-          res.setHeader = setHeader;
-          res.statusCode = status;
-          end(...args);
-        });
+      void changes.recordChange(change).then(() => {
+        res.setHeader = setHeader;
+        res.statusCode = status;
+        end(...args);
+      });
       return res;
     }) as Response['end'];
     next();

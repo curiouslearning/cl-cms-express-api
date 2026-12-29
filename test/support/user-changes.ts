@@ -24,7 +24,7 @@ async function adminOver(users: UsersRepository, email: string): Promise<string>
 
 /** Another admin gives the user this role. */
 export async function giveRole(users: UsersRepository, email: string, role: Role): Promise<void> {
-  expect(await users.update(email, { role }, undefined, await adminOver(users, email))).toMatchObject({ role });
+  expect(await users.update(email, { role }, undefined, await adminOver(users, email))).toMatchObject({ after: { role } });
 }
 
 /** Another admin removes the user from the allowlist. */

@@ -1,4 +1,5 @@
 import type { StepDefinitions } from 'jest-cucumber';
+import type { AccessChange } from '@/shared/http/stored';
 import type { AuditEntryRecord, AuditLogRepository } from '../audit-log.repository';
 import type { AuditRecordType } from '../audit-log.record-types';
 import type { AuditKind, AuditOutcome, AuditVia } from '../audit-log.types';
@@ -35,6 +36,7 @@ export const auditLogRepositoryContract =
       status: null,
       records: [],
       tokenId: null,
+      access: null,
     });
 
     when(/^the entry "(.*)" is appended: a "(.*)" that "(.*)" at "(.*)"$/, async (id: string, kind: string, outcome: string, at: string) => {
@@ -64,6 +66,21 @@ export const auditLogRepositoryContract =
         tokenId: via === 'session' ? null : `token-of-${id}`,
       };
       if (!appended.has(id)) appended.set(id, row);
+      await repo.append(row);
+    });
+
+    // Git Issue #178: a change of a person's role or review languages.
+    when(/^the change "(.*)" is appended with the access (\{.*\})$/, async (id: string, json: string) => {
+      const row: AuditEntryRecord = {
+        ...entry(id, 'change', 'succeeded', '2026-12-29T10:00:00.000Z'),
+        via: 'session',
+        operation: 'PATCH /api/users/{email}',
+        path: '/api/users/{email}',
+        status: 200,
+        records: ['u-1'],
+        access: JSON.parse(json) as AccessChange,
+      };
+      appended.set(id, row);
       await repo.append(row);
     });
 

@@ -59,11 +59,22 @@ Feature: Recording and reading the audit log (Git Issue #63)
           { "id": "c-1", "kind": "change", "outcome": "succeeded", "at": "2026-12-22T09:00:00.000Z",
             "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" },
             "revision": null, "rollbackOf": null, "languages": [], "manifests": [], "reason": null,
-            "change": { "via": "session", "operation": "PATCH /api/words/{id}", "path": "/api/words/w1", "records": ["w1"], "status": 200, "tokenId": null }, "recordType": "library" }
+            "change": { "via": "session", "operation": "PATCH /api/words/{id}", "path": "/api/words/w1", "records": ["w1"], "status": 200, "tokenId": null, "access": null }, "recordType": "library" }
         ],
         "total": 1, "limit": 50, "offset": 0 }
       """
     And the waits between tries should be "none"
+
+  Scenario: A change of a person's access is listed with what they had before and have after (#178)
+    Given an audit log service whose next id is "c-1"
+    When the editor's change of a person's access { "before": { "role": "user", "reviewLanguages": [] }, "after": { "role": "asset-reviewer", "reviewLanguages": ["fr"] } } is recorded
+    Then the access listed for "c-1" should be { "before": { "role": "user", "reviewLanguages": [] }, "after": { "role": "asset-reviewer", "reviewLanguages": ["fr"] } }
+
+  Scenario: A change of a person's access the store keeps refusing is in the error log line (#178)
+    Given an audit log service whose next id is "c-1"
+    And the store fails 3 times
+    When the editor's change of a person's access { "before": null, "after": { "role": "asset-reviewer", "reviewLanguages": ["fr"] } } is recorded
+    Then the entry in the error log should have the access { "before": null, "after": { "role": "asset-reviewer", "reviewLanguages": ["fr"] } }
 
   Scenario: A change the store keeps refusing goes whole to the error log after three tries (#118)
     Given an audit log service whose next id is "c-1"

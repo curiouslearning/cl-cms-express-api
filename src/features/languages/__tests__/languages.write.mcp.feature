@@ -133,6 +133,14 @@ Feature: Languages write tools: create (with seeding), update, seed from the tem
     Then the result is an error "NOT_FOUND"
 
   @tool:languages_delete
+  Scenario: The delete names the reviewers it took the language from in the audit log (review of #178)
+    Given an "edit" token owned by a "user"
+    And an admin sends POST "/api/users" with {"email":"reviewer@example.org","role":"asset-reviewer","reviewLanguages":["haitian-creole"]}
+    When I call the tool "languages_delete" with {"code":"haitian-creole"}
+    Then the result equals {"deleted":true,"code":"haitian-creole"}
+    And the audit log's change "languages_delete" should name "haitian-creole" and the user "reviewer@example.org"
+
+  @tool:languages_delete
   Scenario: A language in use is not deleted: the error says to retire it instead
     Given an "edit" token owned by an "admin"
     When I call the tool "languages_delete" with {"code":"en"}
