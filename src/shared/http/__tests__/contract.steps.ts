@@ -200,8 +200,8 @@ const isBalanced = (text: string): boolean => {
 
 /**
  * The descriptions and summaries that are cut short, by their path. In an unquoted `One (#63)` YAML reads ` #` as the
- * start of a comment, so the text ends there; a comment meant as one (`One # note`) has a space after its `#`. A bracket
- * or a backtick left open is what other cuts leave behind.
+ * start of a comment, so the text ends there. A comment meant as one looks the same (`Costs # of items`), so it goes on a
+ * line of its own. A bracket or a backtick left open is what other cuts leave behind.
  */
 const cutTexts = (node: unknown, at: string[] = [], named = false): string[] => {
   if (isSeq(node)) return node.items.flatMap((item, index) => cutTexts(item, [...at, String(index)]));
@@ -211,7 +211,7 @@ const cutTexts = (node: unknown, at: string[] = [], named = false): string[] => 
     const here = [...at, key];
     if (!named && DATA.has(key)) return [];
     if (!named && (key === 'description' || key === 'summary') && isScalar(value)) {
-      const commented = value.type === 'PLAIN' && value.comment != null && !/^\s/.test(value.comment);
+      const commented = value.type === 'PLAIN' && value.comment != null;
       return commented || !isBalanced(String(value.value)) ? [here.join(' > ')] : [];
     }
     return cutTexts(value, here, !named && NAME_MAPS.has(key));

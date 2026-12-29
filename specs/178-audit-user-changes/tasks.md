@@ -48,7 +48,7 @@ them back; read the log.
 - [X] T012 M2: a language's delete names the reviewers it took the language from in its entry's records, through REST and
   MCP (the users and languages repositories, the languages service, route and tool). Scenarios: the users repository
   contract, `language-references.repository.feature`, `users.api.feature`, `languages.write.mcp.feature`.
-- [ ] T013 L3: the contract test reports any comment after an unquoted one-line description or summary again
+- [X] T013 L3: the contract test reports any comment after an unquoted one-line description or summary again
   (`contract.steps.ts`, DEVSPEC 6.2). Scenario: `contract.feature`.
 - [ ] T014 L5: a language-only change and a re-add, read over HTTP (`audit-log.api.feature`).
 - [ ] T015 L2: DEVSPEC's known limits say that `at` is the time of the answer.

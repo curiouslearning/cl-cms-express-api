@@ -721,7 +721,7 @@ the search finds one, and leaves quoted texts, our own names and example data al
 (a stray key that is itself a keyword, one for data such as `default` included, though not a written `default: null`,
 Git Issue #178; or one among our own names), and a description or summary cut at an unquoted
 ` #` or with a bracket or backtick left open (Git Issue #171), each with rows for what it finds and what it leaves alone
-(a YAML comment after a text and a half-open range among the latter, Git Issue #178).
+(a half-open range among the latter, Git Issue #178).
 
 U+0000 (Git Issue #149): `nul.service.feature` proves the rule once, on the helper: it finds the character in strings
 and keys at any depth, names each place relative to the value (at most 20, in document order), lets other control

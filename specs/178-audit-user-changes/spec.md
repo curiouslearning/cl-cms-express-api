@@ -116,7 +116,7 @@ The same admin sees which role and languages a person was given when they were a
   without that language.
 - Q: Two changes at once: can "before" be older than what the write replaced? → A: not if it is the row the write itself
   read while holding it, so the storage gives both rows back; the earlier read by the service is not used.
-- Q: Which tasks have no requirement here? → A: T004 to T006, three small faults in checks that earlier reviews left
+- Q: Which tasks have no requirement here? → A: T004 to T006 (and T013, which takes back T004's part on comments), three small faults in checks that earlier reviews left
   open (contract and coverage tests). They change no behaviour of the product. FR-008 needs no task: the route's guards
   and their scenarios stay as they are. No requirement is without a task or an existing scenario.
 

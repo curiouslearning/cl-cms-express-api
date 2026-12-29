@@ -295,8 +295,8 @@ The contract test (`src/shared/http/__tests__/contract.feature`) fails when this
 `{ description: One, two }` YAML ends the text at the comma and reads the rest as a key, so such a text is quoted. It
 fails too when a key, outside the content of example data, has no value (what is left when the rest is itself a keyword; `default: null` is one, a `default`
 alone is not, Git Issue #178), and when a description or summary is cut at an unquoted ` #`, which starts a comment, or
-leaves a bracket or backtick open (Git Issue #171). A comment with a space after its `#` is taken as meant, and a
-half-open range (`[from, to)`) as closed (Git Issue #178).
+leaves a bracket or backtick open (Git Issue #171). A comment meant as one looks the same, so it
+goes on a line of its own. A half-open range (`[from, to)`) counts as closed (Git Issue #178).
 
 ### 6.3 Access levels and credentials
 

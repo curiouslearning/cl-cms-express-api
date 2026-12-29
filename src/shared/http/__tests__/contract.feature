@@ -104,6 +104,7 @@ Feature: The published contract matches the server
       | description: 'Since Git Issue #63, `[from, to]` (both)'   |               |
       | description: 'The time is in `[from, to)`, or (from, to]' |               |
       | description: 'Takes [from, to, or (nothing)'              | description   |
-      | description: Ends well. # a note to the next editor       |               |
+      | description: Costs # of items                             | description   |
+      | description: Ends well. # a note to the next editor       | description   |
       | properties: { summary: { description: Ends well. } }      |               |
       | example: { summary: 'Half (' }                            |               |
