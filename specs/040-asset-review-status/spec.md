@@ -157,7 +157,7 @@ what is wrong. Everyone on staff sees the state, and the history keeps every ear
   recording's uploader is (R-60).
 - **FR-006**: Library list items and the asset detail MUST carry the asset's state, when it was set and whether the asset
   changed since; the recordings list MUST carry each version's state and when it was set.
-- **FR-007**: The library list MUST filter by one review state, with the other filters.
+- **FR-007**: The library list MUST filter by one review state, or by what changed since its review, with the other filters.
 - **FR-008**: A bearer token MUST be refused (403) any state but `aiChecked`, and `aiChecked` over `nativeReviewed` or
   `problemFound`, checked together with the write.
 - **FR-014** (review of the branch): the asset detail, each recording version and the MCP read MUST carry an opaque marker

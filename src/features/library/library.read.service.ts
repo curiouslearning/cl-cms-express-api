@@ -266,7 +266,7 @@ export function createLibraryReadService({ registry, sources, references, latest
       const reviews = await currentReviews(query.language);
       const matches = matching(loaded, query)
         .map(({ item, summary }) => ({ ...summary, review: reviewOf(item, reviews.get(summary.id)) }))
-        .filter(({ review }) => query.review === undefined || review?.state === query.review);
+        .filter(({ review }) => query.review === undefined || (query.review === 'changed' ? review?.changedSince === true : review?.state === query.review));
       return pageOf(matches, query);
     },
 

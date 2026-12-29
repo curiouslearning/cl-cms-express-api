@@ -251,7 +251,7 @@ audio (never a UI text: its recording is optional), and
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{ language, type, q?, tag?, audio? (missing|linked), mediaDrafts? (pending|none),
-review? (notReviewed|aiChecked|nativeReviewed|problemFound), usedBy? (any|none|<app id>), sort? (text|updatedAt), limit? (1-200, default 50), offset? }`. Returns `{ items, total, limit, offset }` as
+review? (notReviewed|aiChecked|nativeReviewed|problemFound|changed: its content changed since its review), usedBy? (any|none|<app id>), sort? (text|updatedAt), limit? (1-200, default 50), offset? }`. Returns `{ items, total, limit, offset }` as
 `GET /api/library/assets`; `audioUrl` is absolute, and each item's `pendingMediaDrafts` counts the pictures and
 recordings waiting for a person's review (Git Issue #83) and `review` is its review state (Git Issue #40). A `limit` over 200 is `VALIDATION`.
 

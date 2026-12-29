@@ -151,6 +151,9 @@ Feature: Review states of assets and recordings through the API (Git Issue #40, 
     And the response field "items.0.review.changedSince" should equal true
     And the response field "items.1.text" should equal "c"
     And the response field "items.1.review.changedSince" should equal false
+    When I GET "/api/library/assets?language=en&type=grapheme&review=changed"
+    Then the response field "total" should equal 1
+    And the response field "items.0.text" should equal "a"
 
   Scenario: A sound pointed at another phoneme marks its letter and the words that use it
     Given I POST "/api/words" with:

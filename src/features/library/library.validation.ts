@@ -37,8 +37,8 @@ export const listQuerySchema = z.object({
   audio: z.enum(['missing', 'linked']).optional(),
   /** `pending`: items with a picture or recording waiting for review; `none`: items without (Git Issue #83). */
   mediaDrafts: z.enum(['pending', 'none']).optional(),
-  /** The asset's own review state (Git Issue #40); never a UI text's, which has none. */
-  review: z.enum(REVIEW_STATES).optional(),
+  /** The asset's own review state, or `changed`: its content changed since its review (Git Issue #40); never a UI text's, which has none. */
+  review: z.enum([...REVIEW_STATES, 'changed']).optional(),
   /** `any`, `none` or an app id (an id that is not an app is a 400, checked by the service). */
   usedBy: z.union([z.enum(['any', 'none']), z.uuid()]).optional(),
   sort: z.enum(['text', 'updatedAt']).default('text'),

@@ -3140,8 +3140,8 @@ paths:
           schema: { type: string, enum: [pending, none] }
         - name: review
           in: query
-          description: "#40: the asset's own review state. A UI text has none, so any value lists no UI text."
-          schema: { $ref: '#/components/schemas/ReviewState' }
+          description: "#40: the asset's own review state, or `changed`: the assets whose content changed since their review (`changedSince`), in any state. A UI text has none, so any value lists no UI text."
+          schema: { type: string, enum: [notReviewed, aiChecked, nativeReviewed, problemFound, changed] }
         - name: usedBy
           in: query
           description: '`any` (used by some app), `none`, or an app id. An id that is not an existing app is `400 VALIDATION_ERROR` on `usedBy`.'

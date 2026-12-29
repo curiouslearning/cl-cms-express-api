@@ -974,7 +974,7 @@ UI text in section 14.3), `/api/public/syllables`, `/api/public/sentences` (publ
 
 Assets query: `language` and `type` (`grapheme|phoneme|syllable|word|sentence|ui_text`) required; `q` (max 100,
 case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`missing|linked`); `review`
-(a review state; Review states, below); `usedBy`
+(a review state, or `changed` for an asset whose content changed since its review; Review states, below); `usedBy`
 (`any|none|<app id>`); `sort` (`text`, the shared collation then id, default; or `updatedAt` descending); `limit` 1 to
 200 (default 50); `offset` >= 0.
 

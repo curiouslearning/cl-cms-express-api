@@ -62,7 +62,7 @@ its recording, read back.
 - [X] T016 [US1] An entry's time is taken inside the write's lock, so times follow the order
 - [X] T017 [US1] The history is paged, on REST and MCP
 - [X] T018 [US4] What the tools answer for a deleted asset is documented
-- [ ] T019 [US3] `review=changed` lists what changed since its review
+- [X] T019 [US3] `review=changed` lists what changed since its review
 - [ ] T020 The missing scenarios: a token over Native reviewed on REST and MCP, 20 races on a recording, the history of a
   deleted asset
 - [ ] T021 `docs/migrations.md`: reviews left without a recording or an asset after a rollback
