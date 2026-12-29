@@ -7120,7 +7120,7 @@ components:
     AudioVersion:
       type: object
       description: 'Git Issue #39: one recording that was served. Its file is never overwritten or deleted.'
-      required: [id, assetId, assetType, soundId, version, current, contentType, bytes, note, uploadedAt, uploadedBy, fileUrl]
+      required: [id, assetId, assetType, soundId, version, current, contentType, bytes, note, uploadedAt, uploadedBy, fileUrl, review]
       properties:
         id: { type: string, format: uuid }
         assetId: { type: string, format: uuid }
@@ -7134,10 +7134,18 @@ components:
         uploadedAt: { type: [string, 'null'], format: date-time, description: Null for a recording from before versions. }
         uploadedBy: { type: [string, 'null'], description: "The uploader's email (for a token's recording, its owner's); null when unknown, and for a caller who is not an editor." }
         fileUrl: { type: string, description: 'The signed-in route of the file (`/api/library/audio-versions/{id}/file`); never public.' }
+        review: { $ref: '#/components/schemas/CurrentReview' }
     ReviewState:
       type: string
       enum: [notReviewed, aiChecked, nativeReviewed, problemFound]
       description: '#40: `notReviewed` until one is set. Only a person sets `nativeReviewed` and `problemFound`.'
+    CurrentReview:
+      type: object
+      description: '#40: the review state of a recording and when it was set.'
+      required: [state, reviewedAt]
+      properties:
+        state: { $ref: '#/components/schemas/ReviewState' }
+        reviewedAt: { type: [string, 'null'], format: date-time, description: Null when none was ever set. }
     ReviewInput:
       type: object
       additionalProperties: false

@@ -24,7 +24,7 @@ its recording, read back.
 - [X] T003 [US1] `POST` and `GET /api/library/assets/{id}/reviews` and `POST /api/library/audio-versions/{versionId}/reviews`
   (`library.routes.ts`, `library.validation.ts`, comment "at most 500 characters"), `docs/openapi.yaml`, the audit entry
   that names the asset (`__tests__/library.reviews.api.feature`)
-- [ ] T004 [US2] Each recording version carries `review` (`library.audio-versions.service.ts`, `docs/openapi.yaml`); a new
+- [X] T004 [US2] Each recording version carries `review` (`library.audio-versions.service.ts`, `docs/openapi.yaml`); a new
   version is `notReviewed`
 
 ## Phase 3: User Story 3 - Find what still needs a review (P2)

@@ -41,6 +41,22 @@ Feature: Review states of assets and recordings through the API (Git Issue #40, 
     And the response field "comment" should equal null
     And the audit log should hold one change "POST /api/library/audio-versions/{versionId}/reviews" whose records include "{{version}}", "10000000-0000-4000-8000-000000000001"
 
+  Scenario: A replaced recording keeps its state, and the new one starts at Not reviewed
+    When I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/audio-versions"
+    And I remember the response field "0.id" as "first"
+    And I POST "/api/library/audio-versions/{{first}}/reviews" with:
+      """
+      { "state": "nativeReviewed" }
+      """
+    And I remember the response field "createdAt" as "when"
+    And I PUT a "audio/mpeg" file of 2000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/audio-versions"
+    Then the response field "0.version" should equal 2
+    And the response field "0.review" should equal { "state": "notReviewed", "reviewedAt": null }
+    And the response field "1.review.state" should equal "nativeReviewed"
+    And the response field "1.review.reviewedAt" should equal "{{when}}"
+
   Scenario Outline: A body or an id that does not fit is refused
     When I POST "<url>" with:
       """

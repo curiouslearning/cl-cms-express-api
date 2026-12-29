@@ -9,6 +9,7 @@ import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
 import type { AudioVersionRecord, AudioVersionsRepository } from './library.audio-versions.repository';
 import { mediaDraftSlot } from './library.media-drafts.repository';
 import type { MediaDraftAssetType, MediaDraftWriteTarget } from './library.media-drafts.service';
+import { NOT_REVIEWED, type CurrentReview } from './library.reviews.service';
 
 /** The recording an asset (or one of a grapheme's sounds) serves now, as its row records it. */
 export interface ServedAudio {
@@ -55,6 +56,8 @@ export interface AudioVersion {
   uploadedBy: string | null;
   /** The signed-in route that serves the version's file (never public). */
   fileUrl: string;
+  /** This recording's review state (Git Issue #40); a new version starts at `notReviewed`. */
+  review: CurrentReview;
 }
 
 /** The recordings a snapshot's item pointed at. */
@@ -76,6 +79,8 @@ export interface AudioVersionsServiceDeps {
   soundAudioOf: (audioFingerprint: string) => Promise<SoundAudio[] | undefined>;
   /** The accepted media draft that put this file in place, if one did. */
   acceptedDraft: (objectKey: string) => Promise<{ createdBy: string; createdAt: Date; note: string | null } | undefined>;
+  /** The review states of an asset's recordings, by version id (Git Issue #40); all `notReviewed` without it. */
+  reviewsOf?: (assetId: string) => Promise<Map<string, CurrentReview>>;
   now?: () => Date;
   generateId?: () => string;
 }
@@ -105,7 +110,7 @@ export interface AudioVersionsService {
 /** The checksum kinds an object store driver reports (`PutResult`), so a fingerprint made on either is recognised. */
 const CHECKSUMS = ['sha256', 'md5'] as const;
 
-export function createAudioVersionsService({ repository, objects, unitOfWork, registry, targets, findAsset, soundAudioOf, acceptedDraft, now = () => new Date(), generateId = randomUUID }: AudioVersionsServiceDeps): AudioVersionsService {
+export function createAudioVersionsService({ repository, objects, unitOfWork, registry, targets, findAsset, soundAudioOf, acceptedDraft, reviewsOf = () => Promise.resolve(new Map()), now = () => new Date(), generateId = randomUUID }: AudioVersionsServiceDeps): AudioVersionsService {
   const targetOf = (assetType: string): MediaDraftWriteTarget | undefined => (targets as Partial<Record<string, MediaDraftWriteTarget>>)[assetType];
   const servedBy = async (assetType: string, assetId: string): Promise<ServedAudio[]> => (await targetOf(assetType)?.servedAudio(assetId)) ?? [];
 
@@ -182,6 +187,7 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
     const order = ((await targetOf(assetType)?.sounds?.(assetId)) ?? []).map((sound) => sound.soundId);
     const place = (soundId: string | null): number => (order.includes(soundId ?? '') ? order.indexOf(soundId ?? '') : order.length);
     const rows = (await settled(assetType, assetId, audio)).filter(wanted);
+    const states = await reviewsOf(assetId);
     return rows.sort((a, b) => place(a.soundId) - place(b.soundId)).map((row) => ({
       id: row.id,
       assetId: row.assetId,
@@ -195,6 +201,7 @@ export function createAudioVersionsService({ repository, objects, unitOfWork, re
       uploadedAt: row.uploadedAt?.toISOString() ?? null,
       uploadedBy: showUploader ? row.uploadedBy : null,
       fileUrl: `/api/library/audio-versions/${row.id}/file`,
+      review: states.get(row.id) ?? NOT_REVIEWED,
     }));
   };
 
