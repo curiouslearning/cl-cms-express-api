@@ -746,7 +746,9 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
   `reassignAutoAddManifest`. The order everywhere is language rows by code, then this lock, then user rows, so these
   writes run one after the other and never wait on each other (Git Issue #61). A new write of `users` takes it too.
 - Deleting a language takes its code out of every `review_languages`, in the delete's transaction
-  (`removeReviewLanguage`, `src/shared/data/repositories.ts`), so a new language with that code is nobody's.
+  (`removeReviewLanguage`, `src/shared/data/repositories.ts`), so a new language with that code is nobody's. It answers
+  the ids of the active users it took the language from; `deleteByCode` passes them on (`reviewerIds`) and the route and
+  `languages_delete` put them in the delete's audit entry (section 40.3, Git Issue #178).
 - `addedBy` is the acting admin's email; `createdAt` is now.
 - Remove = deactivate (`deactivatedAt`, `deactivatedBy` = the admin's id), then `onRemoved(email)` deletes all the
   user's MCP tokens and sessions. A cleanup failure, on remove or when a removed user is added back, is logged as a
@@ -2880,8 +2882,9 @@ so a new route or tool is recorded without feature code.
 - Known limits: the entry is written after the change and before the answer, not in the change's transaction (#63's
   best effort), so in rare cases a change exists without its entry (then the error log holds it); a 2xx answer that
   stored nothing (an update to the same values) is still an entry; a slow audit store delays every write's answer, by
-  at most 7.2 s; a bulk write records only its path's ids, not each record it changed; deleting a language takes it from its reviewers
-  as part of that one change, whose entry names the language and not the reviewers (Git Issue #178).
+  at most 7.2 s; a bulk write records only its path's ids, not each record it changed; deleting a language
+  takes it from its reviewers as part of that one change, whose entry names the language and those reviewers' user ids in
+  `records`, so it is in each one's history, but holds no `access` (Git Issue #178).
 
 ## 41. Reviewer reads (R-59)
 

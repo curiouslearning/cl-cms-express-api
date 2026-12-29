@@ -15,14 +15,19 @@ const lockAllowlist = async (tx: { execute: (query: SQL) => Promise<unknown> }):
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('users:allowlist'))`);
 };
 
-/** Takes a language from every reviewer inside the caller's transaction (the language delete's `deleteDependents`). */
-export async function removeReviewLanguage(tx: DbTx, code: string): Promise<void> {
+/**
+ * Takes a language from every reviewer inside the caller's transaction (the language delete's `deleteDependents`), and
+ * answers the ids of the active ones.
+ */
+export async function removeReviewLanguage(tx: DbTx, code: string): Promise<string[]> {
   await lockAllowlist(tx);
   const languages = usersTable.reviewLanguages;
-  await tx
+  const changed = await tx
     .update(usersTable)
     .set({ reviewLanguages: sql`(select coalesce(json_agg(kept.code order by kept.n), '[]'::json) from json_array_elements_text(${languages}) with ordinality as kept(code, n) where kept.code <> ${code})` })
-    .where(sql`exists (select 1 from json_array_elements_text(${languages}) as covered(code) where covered.code = ${code})`);
+    .where(sql`exists (select 1 from json_array_elements_text(${languages}) as covered(code) where covered.code = ${code})`)
+    .returning({ id: usersTable.id, deactivatedAt: usersTable.deactivatedAt });
+  return changed.filter(isActive).map(({ id }) => id).sort();
 }
 
 export interface PostgresUsersOptions {

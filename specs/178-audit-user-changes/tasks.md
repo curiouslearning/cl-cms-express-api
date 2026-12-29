@@ -45,7 +45,7 @@ them back; read the log.
 - [X] T011 M1: a removal holds the access it took away, `after` null (`stored.ts`, `users.service.ts`, `users.routes.ts`,
   `docs/openapi.yaml`, PRD R-54, DEVSPEC 40.3, `spec.md`). Scenarios: the users service and repository contract, the
   audit log's repository contract and API.
-- [ ] T012 M2: a language's delete names the reviewers it took the language from in its entry's records, through REST and
+- [X] T012 M2: a language's delete names the reviewers it took the language from in its entry's records, through REST and
   MCP (the users and languages repositories, the languages service, route and tool). Scenarios: the users repository
   contract, `language-references.repository.feature`, `users.api.feature`, `languages.write.mcp.feature`.
 - [ ] T013 L3: the contract test reports any comment after an unquoted one-line description or summary again

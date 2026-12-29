@@ -77,6 +77,7 @@ The same admin sees which role and languages a person was given when they were a
 - **FR-007**: The way back to the previous release MUST ask before it destroys recorded access changes, and the previous
   release MUST keep working on the new storage.
 - **FR-008**: Who reads the log MUST NOT change: admins with a signed-in session.
+- **FR-009**: The entry of deleting a language MUST name, by user id, every active reviewer it took the language from.
 
 ### Key Entities
 
@@ -86,7 +87,8 @@ The same admin sees which role and languages a person was given when they were a
 ## Success Criteria *(mandatory)*
 
 - **SC-001**: For every role or language change made by an admin from now on, one entry answers who, when, what before
-  and what after, without another source.
+  and what after, without another source. A language's delete is one change for all its reviewers: its entry names them and
+  the language they lost, without their lists.
 - **SC-002**: A role change and a language change can be told apart from the entry alone.
 - **SC-003**: No entry holds another person's email or note.
 
@@ -109,8 +111,9 @@ The same admin sees which role and languages a person was given when they were a
 ### Analysis 2026-12-29 (answered by the agent)
 
 - Q: Deleting a language takes it from its reviewers. Is that an entry per reviewer? → A: no. It is one change, the
-  language's delete, whose entry names the language. It is written down as a known limit: the next entry of such a
-  reviewer has a "before" without that language.
+  language's delete, whose entry names the language and, since the review of the branch, the reviewers it was taken
+  from, so it is in the history of each. Their lists are not in it: the next entry of such a reviewer has a "before"
+  without that language.
 - Q: Two changes at once: can "before" be older than what the write replaced? → A: not if it is the row the write itself
   read while holding it, so the storage gives both rows back; the earlier read by the service is not used.
 - Q: Which tasks have no requirement here? → A: T004 to T006, three small faults in checks that earlier reviews left

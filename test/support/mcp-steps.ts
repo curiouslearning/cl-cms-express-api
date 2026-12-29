@@ -741,6 +741,11 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(result).toMatchObject({ isError: true, code });
   });
 
+  then(/^the audit log's change "([^"]*)" should name "([^"]*)" and the user "(.*)"$/, async (operation: string, id: string, email: string) => {
+    const rows = (await ctx.repositories.auditLog.findPage({ kind: 'change', limit: 200, offset: 0 })).rows.filter((row) => row.operation === operation);
+    expect(rows.map((row) => row.records)).toEqual([[id, (await ctx.repositories.users.findByEmail(email))?.id]]);
+  });
+
   // Git Issue #118: the `change` entries of one tool; records may name remembered ids.
   then(/^the audit log should hold (no|one) change "([^"]*)"(?: whose records include (.*))?$/, async (count: string, operation: string, ids: string | undefined) => {
     const rows = (await ctx.repositories.auditLog.findPage({ kind: 'change', limit: 200, offset: 0 })).rows.filter((row) => row.operation === operation);

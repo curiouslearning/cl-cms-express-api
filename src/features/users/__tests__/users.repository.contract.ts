@@ -115,7 +115,12 @@ export const usersRepositoryContract =
     });
 
     when(/^the language "(.*)" is taken from every reviewer$/, async (code: string) => {
-      await repo.removeReviewLanguage(code);
+      result = await repo.removeReviewLanguage(code);
+    });
+
+    then(/^it should have been taken from "(.*)"$/, async (emails: string) => {
+      const people = await Promise.all(emails.split(', ').filter(Boolean).map((email) => repo.findByEmail(email)));
+      expect(result).toEqual(people.map((row) => row?.id).sort());
     });
 
     when(/^I change "(.*)" to an asset reviewer of (\[.*\]) and then add "(.*)" to my list$/, async (email: string, json: string, code: string) => {

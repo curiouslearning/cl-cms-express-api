@@ -89,8 +89,11 @@ export interface UsersRepository {
    * undefined when the email is unknown or active.
    */
   reactivate: (email: string, entry: Reactivation, by?: string) => Promise<UserRecord | typeof NO_LANGUAGE | typeof NO_ADMIN | undefined>;
-  /** Takes a language from every reviewer who covers it (Git Issue #61): it was deleted, and its code may be used again. */
-  removeReviewLanguage: (code: string) => Promise<void>;
+  /**
+   * Takes a language from every reviewer who covers it (Git Issue #61): it was deleted, and its code may be used again.
+   * Answers the ids, in order, of the active users it was taken from: a removed one had no access to lose (Git Issue #178).
+   */
+  removeReviewLanguage: (code: string) => Promise<string[]>;
   /** Points every user whose auto-add target is `fromId` at `toId`. */
   reassignAutoAddManifest: (fromId: string, toId: string | null) => Promise<void>;
 }

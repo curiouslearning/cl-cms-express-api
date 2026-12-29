@@ -245,7 +245,9 @@ row it stored, and that of two changes at once one replaces what the other wrote
 which adds and changes gave or took access, from what to what (an add, more languages, another reviewer role, back to
 staff), that a note, the same role and the languages in another order did not, that a person added back had none before,
 that a removal took away what the person had when it was stored, and that "before" is what the change replaced, not what
-was read earlier. The way into the log is in section 47.
+was read earlier. The repository contract also shows whom a deleted language was taken from, removed people left out;
+`language-references` (section 33) that the language's delete passes it on, and `users.api` and `languages.write.mcp` that
+the delete's audit entry names them. The way into the log is in section 47.
 
 ## 9. MCP tokens (R-04, R-05) · 41 scenarios [auto]
 

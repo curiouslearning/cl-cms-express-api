@@ -92,9 +92,19 @@ Feature: Users (allowlist) repository contract
     Given I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr", "es", "de"]
     And I change "contributor@curiouslearning.org" to the role "game-reviewer" with the review languages ["es"]
     When the language "es" is taken from every reviewer
+    Then it should have been taken from "contributor@curiouslearning.org, editor@curiouslearning.org"
     Then the stored review languages of "editor@curiouslearning.org" should be ["fr", "de"]
     And the stored review languages of "contributor@curiouslearning.org" should be []
     And the stored review languages of "admin@curiouslearning.org" should be null
+
+  Scenario: A language is taken from nobody when no active reviewer covers it (review of #178)
+    Given I change "editor@curiouslearning.org" to the role "asset-reviewer" with the review languages ["fr", "es"]
+    When the language "de" is taken from every reviewer
+    Then it should have been taken from ""
+    When I deactivate "editor@curiouslearning.org" at "2026-12-02T10:00:00.000Z" by "b1000000-0000-4000-8000-000000000001"
+    And the language "es" is taken from every reviewer
+    Then it should have been taken from ""
+    And the stored review languages of "editor@curiouslearning.org" should be ["fr"]
 
   Scenario: What is stored does not follow the caller's own list (Git Issue #61)
     When I change "editor@curiouslearning.org" to an asset reviewer of ["fr"] and then add "es" to my list
