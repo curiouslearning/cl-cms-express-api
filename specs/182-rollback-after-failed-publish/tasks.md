@@ -53,7 +53,7 @@ No setup or foundational phase: no dependency, table or shared code is added.
 - [X] T007 (API-1) What a rollback leaves behind: a scenario in `revisions.service.feature` where the failed publish adds a
   language, whose file stays in the bucket while the restored index does not list it; DEVSPEC 25.4, PRD R-34 and
   TESTSPEC section 24 say so. The behaviour does not change, so the scenario passes as soon as it is written.
-- [ ] T008 (API-3) `docs/openapi.yaml`: the summary of `rollbackRevision` no longer says "earlier".
+- [X] T008 (API-3) `docs/openapi.yaml`: the summary of `rollbackRevision` no longer says "earlier".
 - [ ] T009 The full gates' results after T008: `docs/specs/changes/182-testspec-42.md`.
 
 API-2 (an attempt that was taken over can still write after the rollback) is left for its own issue.

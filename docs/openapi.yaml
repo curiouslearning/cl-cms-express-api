@@ -2179,7 +2179,7 @@ paths:
     post:
       tags: [revisions]
       operationId: rollbackRevision
-      summary: Put an earlier published revision's files back as a new revision (spec 036)
+      summary: Put a published revision's files back as a new revision (spec 036)
       description: |
         Session only, like publish (spec 036 AC8, AC13): a bearer token gets 403 `FORBIDDEN` ("This action requires a
         signed-in session"), checked before the role. Refused with no revision created: an unknown number (404), a
