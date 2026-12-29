@@ -79,7 +79,7 @@ its recording, read back.
 - [X] T029 [US4] The tools say where the marker to send comes from
 - [X] T030 The review page's lists read no review states (`src/app.ts`)
 - [X] T031 DEVSPEC 14.2: a phoneme's label edit marks the phoneme only while it has an IPA
-- [ ] T032 TESTSPEC counts and the fragments
+- [X] T032 TESTSPEC counts and the fragments
 - [ ] T033 The full gates, in the TESTSPEC fragment
 
 ## Dependencies
