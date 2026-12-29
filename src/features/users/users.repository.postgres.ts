@@ -77,11 +77,12 @@ export function createPostgresUsersRepository(
           if (!(await mayWrite(tx, by, (patch.role ?? 'admin') === 'admin' ? undefined : email.toLowerCase()))) return NO_ADMIN;
           const [current] = await tx.select().from(usersTable).where(activeRow(email)).for('update');
           if (!current || !isAsExpected(current, expected)) return undefined;
-          return (await tx.update(usersTable).set(patch).where(eq(usersTable.id, current.id)).returning())[0];
+          const [after] = await tx.update(usersTable).set(patch).where(eq(usersTable.id, current.id)).returning();
+          return after && { before: current, after };
         });
       }
       const row = await findByEmail(email);
-      return row && isActive(row) && isAsExpected(row, expected) ? row : undefined;
+      return row && isActive(row) && isAsExpected(row, expected) ? { before: row, after: row } : undefined;
     },
 
     // One conditional UPDATE each: of two concurrent calls exactly one matches the row (research R6).

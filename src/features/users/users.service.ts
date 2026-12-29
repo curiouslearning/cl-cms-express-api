@@ -207,12 +207,12 @@ export function createUsersService({
       // Back to staff: what a failed clean-up left would work again, so it goes first, and a failure stops the change.
       if (wasReviewer && !becomes) await deleteTokens(email);
       const onRole = patch.role !== undefined || patch.reviewLanguages !== undefined || input.expectedRole !== undefined;
-      const row = assertLanguagesStayed(
+      const written = assertLanguagesStayed(
         assertAdminsStayed(
           await repository.update(email, patch, { role: onRole ? current.role : undefined, reviewLanguages: input.expectedReviewLanguages }, by.id),
         ),
       );
-      if (!row) {
+      if (!written) {
         assertAsSeen(await requireUser(email), input);
         throw roleChanged(email);
       }
@@ -221,7 +221,7 @@ export function createUsersService({
           onCleanupFailed(email, error);
         });
       }
-      return toUser(row);
+      return toUser(written.after);
     },
 
     remove: async (email, by) => {

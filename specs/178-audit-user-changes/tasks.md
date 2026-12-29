@@ -11,7 +11,7 @@ then implements. One commit per task (constitution VIII), fast mode. In order; n
   `change.access` in `src/features/audit-log/`, null when the handler gave none; `AuditChange.access` in
   `docs/openapi.yaml`. Scenarios: the audit log's repository contract, service (the answer and the error-log line,
   FR-006) and `src/shared/db/__tests__/rollback.db.feature` (FR-007).
-- [ ] T002 The users repository's `update` answers the row it replaced and the row it stored
+- [X] T002 The users repository's `update` answers the row it replaced and the row it stored
   (`src/features/users/users.repository{,.mock,.postgres}.ts`). Scenario: the repository contract, on the mock and on
   Postgres.
 
