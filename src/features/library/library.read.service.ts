@@ -44,6 +44,8 @@ export interface LibraryReadDeps {
   pendingMediaDraftCounts?: (languageCode: string) => Promise<Map<string, number>>;
   /** The entry that set each asset's review state in a language, by asset id, in one read (Git Issue #40); none without it. */
   currentReviews?: (languageCode: string) => Promise<Map<string, StateReview>>;
+  /** The entry that set one asset's own review state; none without it. */
+  currentReview?: (assetId: string) => Promise<StateReview | undefined>;
 }
 
 /** A list's query without the review filter. */
@@ -115,7 +117,7 @@ function groupUsages(usages: readonly UsageLike[]): UsedByApp[] {
     }));
 }
 
-export function createLibraryReadService({ registry, sources, references, latestSnapshotId = () => Promise.resolve(null), pendingMediaDrafts = () => Promise.resolve([]), pendingMediaDraftCounts = () => Promise.resolve(new Map<string, number>()), currentReviews = () => Promise.resolve(new Map<string, StateReview>()) }: LibraryReadDeps): LibraryReadService {
+export function createLibraryReadService({ registry, sources, references, latestSnapshotId = () => Promise.resolve(null), pendingMediaDrafts = () => Promise.resolve([]), pendingMediaDraftCounts = () => Promise.resolve(new Map<string, number>()), currentReviews = () => Promise.resolve(new Map<string, StateReview>()), currentReview = () => Promise.resolve(undefined) }: LibraryReadDeps): LibraryReadService {
   /** Every asset of one type, as the sources report it, in no particular order. */
   const itemsOf = async (languageCode: string, type: AssetType): Promise<SourceItem[]> => {
     const lists = await Promise.all(sources.filter((source) => source.types.includes(type)).map((source) => source.list(languageCode)));
@@ -295,7 +297,7 @@ export function createLibraryReadService({ registry, sources, references, latest
       const mediaDrafts = await pendingMediaDrafts([id]);
       return {
         ...summaryOf(item, new Map([[id, row]]), appsUsing(await appIndex(), item.asset.targets), mediaDrafts.length),
-        review: reviewOf(item, (await currentReviews(row.languageCode)).get(id)),
+        review: reviewOf(item, await currentReview(id)),
         contentMarker: markerOf(item),
         detail: item.detail,
         usedBy: groupUsages(usages),

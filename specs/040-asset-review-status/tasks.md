@@ -56,7 +56,7 @@ its recording, read back.
 - [X] T011 [US1] The marker on the asset detail, each recording version and `library_list_reviews`; accepted by both POST
   routes and `library_add_review`; 409 `REVIEW_CONTENT_CHANGED` when the content is another one
 - [X] T012 [US3] Requirement checks and Publish's asset set read no reviews (`open()` of `library.read.service.ts`)
-- [ ] T013 [US3] The detail and the recordings read the current states of one asset, not a language's or a whole history
+- [X] T013 [US3] The detail and the recordings read the current states of one asset, not a language's or a whole history
 - [ ] T014 [US3] The states of a language are read with the columns a list needs
 - [ ] T015 [US1] A deleted asset is refused inside the write's transaction
 - [ ] T016 [US1] An entry's time is taken inside the write's lock, so times follow the order

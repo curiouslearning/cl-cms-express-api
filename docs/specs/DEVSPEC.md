@@ -1117,7 +1117,7 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
     409 `REVIEW_CONTENT_CHANGED` and nothing is stored. An edit that lands between that check and the insert leaves the
     marker that was checked on the entry, so the state shows as changed since.
   - The list items and the detail carry the asset's own state as `review: { state, reviewedAt, changedSince }`, read once per
-    list, and `review` filters on it; an audio version carries `review: { state, reviewedAt }`. A UI text has its own
+    language for a list and by the asset's own rows (`library_reviews_asset_idx`) for a detail and its recordings, and `review` filters on it; an audio version carries `review: { state, reviewedAt }`. A UI text has its own
     approval (14.3): its `review` is null, setting one is a 400, and a list of UI text filtered by a state is empty.
   - `createdBy` is shown to editors only, null to others, as a version's `uploadedBy`.
   - Information only: requirement checks, snapshots, language manifests and Publish do not read it; the library lists the

@@ -61,6 +61,10 @@ Feature: Library read service (spec 019)
     Then its list of "word" assets should equal the plain list without the reviews
     And the reviews should have been read once, by the plain list
 
+  Scenario: An asset's detail reads the reviews of that asset, not of its language (Git Issue #40)
+    When I read the detail of "w1"
+    Then the reviews read should be those of "w1" only
+
   Scenario: A language opened once answers its sizes and word segments too (CLT-130)
     When I open the "en" library
     Then its sizes should cover "en.word.apple, en.word.apple-2, en.word.banana, en.sentence.i-eat"

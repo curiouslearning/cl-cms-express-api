@@ -1,4 +1,4 @@
-import { newestState, type ReviewRecord, type ReviewsRepository, type StateReview } from './library.reviews.repository';
+import type { ReviewRecord, ReviewsRepository, StateReview } from './library.reviews.repository';
 
 export interface MockReviewsOptions {
   languageExists?: (code: string) => Promise<boolean>;
@@ -13,19 +13,26 @@ export function createMockReviewsRepository({ languageExists = () => Promise.res
 } {
   let rows: ReviewRecord[] = [];
   let seq = 0;
+  /** Each target's newest entry with a state, by the recording's id or null, among an asset's rows. */
+  const currentOf = (assetId: string): StateReview[] => {
+    const current = new Map<string | null, StateReview>();
+    for (const row of rows) if (row.assetId === assetId && row.state !== null) current.set(row.audioVersionId, { ...row, state: row.state });
+    return [...current.values()];
+  };
   const newestFirst = (of: (row: ReviewRecord) => boolean): ReviewRecord[] => rows.filter(of).reverse().map((row) => ({ ...row }));
 
   return {
     add: (review, unlessState = []) =>
       lockLanguage(review.languageCode, async () => {
         if (!(await languageExists(review.languageCode))) return { outcome: 'no-language' };
-        const state = newestState(newestFirst((row) => row.assetId === review.assetId), review.audioVersionId)?.state;
+        const state = currentOf(review.assetId).find((row) => row.audioVersionId === review.audioVersionId)?.state;
         if (state && unlessState.includes(state)) return { outcome: 'refused', state };
         const row: ReviewRecord = { ...review, seq: ++seq };
         rows.push(row);
         return { outcome: 'added', review: { ...row } };
       }),
     listFor: (assetId) => Promise.resolve(newestFirst((row) => row.assetId === assetId)),
+    currentOf: (assetId) => Promise.resolve(currentOf(assetId)),
     currentByLanguage: (languageCode) => {
       const current = new Map<string, StateReview>();
       for (const row of rows) if (row.languageCode === languageCode && row.audioVersionId === null && row.state !== null) current.set(row.assetId, { ...row, state: row.state });

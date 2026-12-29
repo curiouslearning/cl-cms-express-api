@@ -3,7 +3,7 @@ import { CodedConflictError, ForbiddenError, NotFoundError, ValidationError } fr
 import type { AudioVersionRecord } from './library.audio-versions.repository';
 import { isDraftWriter, type MediaWriter } from './library.media-drafts.service';
 import type { LibraryAssetRecord } from './library.repository';
-import { newestState, type ReviewCredential, type ReviewRecord, type ReviewsRepository, type ReviewState } from './library.reviews.repository';
+import type { ReviewCredential, ReviewRecord, ReviewsRepository, ReviewState } from './library.reviews.repository';
 
 /** The state an asset or a recording is in, and when it was set (null: never). */
 export interface CurrentReview {
@@ -142,14 +142,11 @@ export function createReviewsService({ repository, findAsset, contentMarker, fin
       return (await repository.listFor(assetId)).map((row) => view(row, showAuthor));
     },
 
-    ofRecordings: async (assetId) => {
-      const rows = await repository.listFor(assetId);
-      const states = new Map<string, CurrentReview>();
-      for (const id of new Set(rows.flatMap((row) => row.audioVersionId ?? []))) {
-        const newest = newestState(rows, id);
-        if (newest) states.set(id, { state: newest.state, reviewedAt: newest.createdAt.toISOString() });
-      }
-      return states;
-    },
+    ofRecordings: async (assetId) =>
+      new Map(
+        (await repository.currentOf(assetId)).flatMap(({ audioVersionId, state, createdAt }) =>
+          audioVersionId === null ? [] : [[audioVersionId, { state, reviewedAt: createdAt.toISOString() }] as const],
+        ),
+      ),
   };
 }

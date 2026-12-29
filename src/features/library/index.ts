@@ -243,6 +243,7 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     pendingMediaDrafts: (ids) => mediaDrafts.pending(ids),
     pendingMediaDraftCounts: (languageCode) => mediaDrafts.pendingCounts(languageCode),
     currentReviews: (languageCode) => reviewsRepository.currentByLanguage(languageCode),
+    currentReview: async (assetId) => (await reviewsRepository.currentOf(assetId)).find((review) => review.audioVersionId === null),
   });
   return {
     services: { read, snapshots, syllables, sentences, syllableMedia, sentenceMedia, uiTexts, uiTextMedia, mediaDrafts, audioVersions, reviews },

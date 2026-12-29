@@ -1,7 +1,7 @@
 import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
-import { newestState, type ReviewsRepository, type StateReview } from './library.reviews.repository';
+import type { ReviewsRepository, StateReview } from './library.reviews.repository';
 import { libraryReviewsTable } from './library.schema';
 
 export interface PostgresReviewsOptions {
@@ -18,14 +18,21 @@ export function createPostgresReviewsRepository(db: Database, { lockLanguage = (
       db.transaction(async (tx) => {
         if (!(await lockLanguage(tx, review.languageCode))) return { outcome: 'no-language' };
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`library-review:${review.audioVersionId ?? review.assetId}`}))`);
-        const rows = await tx.select().from(t).where(eq(t.assetId, review.assetId)).orderBy(desc(t.seq));
-        const state = newestState(rows, review.audioVersionId)?.state;
+        const target = review.audioVersionId === null ? isNull(t.audioVersionId) : eq(t.audioVersionId, review.audioVersionId);
+        const [current] = await tx.select({ state: t.state }).from(t).where(and(eq(t.assetId, review.assetId), target, isNotNull(t.state))).orderBy(desc(t.seq)).limit(1);
+        const state = current?.state;
         if (state && unlessState.includes(state)) return { outcome: 'refused', state };
         const [row] = await tx.insert(t).values(review).returning();
         if (!row) throw new Error('The review was not stored');
         return { outcome: 'added', review: row };
       }),
     listFor: (assetId) => db.select().from(t).where(eq(t.assetId, assetId)).orderBy(desc(t.seq)),
+    currentOf: async (assetId) =>
+      (await db
+        .selectDistinctOn([t.audioVersionId])
+        .from(t)
+        .where(and(eq(t.assetId, assetId), isNotNull(t.state)))
+        .orderBy(t.audioVersionId, desc(t.seq))) as StateReview[],
     currentByLanguage: async (languageCode) => {
       const rows = await db
         .selectDistinctOn([t.assetId])

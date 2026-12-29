@@ -19,6 +19,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let reads = 0;
   let openedListReads = 0;
   let reviewReads = 0;
+  let reviewsOf: string[] = [];
   let registry: ReturnType<typeof createMockRegistry>;
   const idOf = new Map<string, string>();
 
@@ -28,6 +29,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^a library with these registered assets in "(.*)":$/, async (language: string, rows: Record<string, string>[]) => {
     registry = createMockRegistry();
     reviewReads = 0;
+    reviewsOf = [];
     const items: SourceItem[] = [];
     const unit = { undo: [] };
     for (const row of rows) {
@@ -86,6 +88,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       currentReviews: () => {
         reviewReads += 1;
         return Promise.resolve(new Map());
+      },
+      currentReview: (id) => {
+        reviewsOf.push(id);
+        return Promise.resolve(undefined);
       },
     });
   });
@@ -161,6 +167,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then(/^its list of "(.*)" assets should equal the plain list without the reviews$/, async (type: string) => {
     const plain = await service.list(queryOf(type));
     expect(await openedList(queryOf(type))).toEqual({ ...plain, items: plain.items.map(({ review: _review, ...item }) => item) });
+  });
+  when(/^I read the detail of "(.*)"$/, async (id: string) => {
+    await service.detail(id);
+  });
+  then(/^the reviews read should be those of "(.*)" only$/, (id: string) => {
+    expect(reviewsOf).toEqual([id]);
+    expect(reviewReads).toBe(0);
   });
   then('the reviews should have been read once, by the plain list', () => {
     expect(reviewReads).toBe(1);

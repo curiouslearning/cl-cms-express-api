@@ -14,10 +14,6 @@ export type StateReview = ReviewRecord & { state: ReviewState };
 
 export type AddReviewResult = { outcome: 'added'; review: ReviewRecord } | { outcome: 'no-language' } | { outcome: 'refused'; state: ReviewState };
 
-/** The newest entry that set the state of one target (the asset itself, or a recording version), among an asset's `listFor` rows. */
-export const newestState = (rows: readonly ReviewRecord[], audioVersionId: string | null): StateReview | undefined =>
-  rows.find((row): row is StateReview => row.audioVersionId === audioVersionId && row.state !== null);
-
 /**
  * Data-access port for `library_reviews`; rows are only added. Implementations: `library.reviews.repository.mock.ts` and
  * `library.reviews.repository.postgres.ts`; both pass `__tests__/library.reviews.repository.feature`.
@@ -31,6 +27,8 @@ export interface ReviewsRepository {
   add: (review: NewReview, unlessState?: readonly ReviewState[]) => Promise<AddReviewResult>;
   /** An asset's entries and its recordings', newest first, a deleted asset's too. */
   listFor: (assetId: string) => Promise<ReviewRecord[]>;
+  /** The entry that set the state of the asset itself and of each of its recordings, in no order; none for one never set. */
+  currentOf: (assetId: string) => Promise<StateReview[]>;
   /** By asset id, the entry that set each asset's own state in a language (one read, for lists); assets without one are absent. */
   currentByLanguage: (languageCode: string) => Promise<Map<string, StateReview>>;
 }

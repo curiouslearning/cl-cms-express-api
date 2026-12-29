@@ -25,6 +25,17 @@ Feature: Review repository (Git Issue #40)
     Then the current states of "en" should be "w1 nativeReviewed"
     And the current states of "fr" should be "f1 aiChecked"
 
+  Scenario: The current states of one asset are its own and each of its recordings' newest one
+    When "w1" is set to "aiChecked"
+    And "w1" is set to "nativeReviewed"
+    And the recording "v1" of "w1" is set to "problemFound"
+    And the recording "v1" of "w1" is set to "aiChecked"
+    And the recording "v2" of "w1" is set to "nativeReviewed"
+    And "w1" is only commented on
+    And "w2" is set to "problemFound"
+    Then the current states of the asset "w1" should be "v1 aiChecked, v2 nativeReviewed, w1 nativeReviewed"
+    And the current states of the asset "w3" should be ""
+
   Scenario: An entry is refused over a state it may not replace, of its own target only
     Given "w1" is set to "nativeReviewed"
     Then setting "w1" to "aiChecked" unless it is "nativeReviewed, problemFound" should report "refused nativeReviewed"
