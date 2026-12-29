@@ -1491,7 +1491,8 @@ A change of access (Git Issue #178, `specs/178-audit-user-changes`): the reposit
 without a "before" and without an "after" (mock and Postgres); the service lists it and puts it in the error line of a lost entry; over HTTP
 a reviewer added, made staff, given another note and removed leave four entries, all but the note's with the access they
 had and have (none before the add, none after the removal), and no note or email of theirs in the log; a change to a
-person whose row cannot be read again still names them. `audit-log.coverage` also fails when a kind of
+person whose row cannot be read again still names them. A change of languages alone keeps the role on both sides, and an add
+after a removal has nothing before, over HTTP too. `audit-log.coverage` also fails when a kind of
 entry belongs to two kinds of record.
 
 ## 48. Reviewer reads (R-59) · 16 scenarios [auto]

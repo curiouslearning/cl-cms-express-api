@@ -134,6 +134,23 @@ Feature: Reading the audit log through the API (Git Issue #63)
     And the response body should not contain "private note"
     And the response body should not contain "new.person"
 
+  Scenario: A change of languages alone, and an add after a removal, read as what they are (review of #178)
+    Given I am signed in as an admin
+    When I send POST "/api/users" with the body { "email": "new.person@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr"] }
+    Then the response status should be 201
+    When I send PATCH "/api/users/new.person@example.org" with the body { "reviewLanguages": ["fr", "es"] }
+    Then the response status should be 200
+    When I send DELETE "/api/users/new.person@example.org" with the body {}
+    Then the response status should be 204
+    When I send POST "/api/users" with the body { "email": "new.person@example.org", "role": "game-reviewer", "reviewLanguages": ["es"] }
+    Then the response status should be 201
+    And every change entry should name "new.person@example.org" by their user id
+    When I GET "/api/audit-log?recordType=user"
+    Then the response field "total" should equal 4
+    And the response field "items.0.change.access" should equal { "before": null, "after": { "role": "game-reviewer", "reviewLanguages": ["es"] } }
+    And the response field "items.1.change.access" should equal { "before": { "role": "asset-reviewer", "reviewLanguages": ["fr", "es"] }, "after": null }
+    And the response field "items.2.change.access" should equal { "before": { "role": "asset-reviewer", "reviewLanguages": ["fr"] }, "after": { "role": "asset-reviewer", "reviewLanguages": ["fr", "es"] } }
+
   Scenario: A change to a person names them though their row cannot be read again after it (review of #178)
     Given I am signed in as an admin
     And no user can be read by email any more once "contributor@curiouslearning.org" was changed
