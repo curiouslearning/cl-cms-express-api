@@ -212,11 +212,11 @@ Sections 7 to 38 list every feature file. Where a table gives a bare file name, 
 Firebase tokens use the test key and fake key server (`test/support/firebase-tokens.ts`); other scenarios sign in with
 the mock strategy (`x-mock-user`).
 
-## 8. Users and the allowlist (R-01, R-02, R-03, R-05) · 113 scenarios [auto]
+## 8. Users and the allowlist (R-01, R-02, R-03, R-05) · 114 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `users.api.feature` | 38 | test, db | R-02, R-03, R-05 |
+| `users.api.feature` | 39 (1 outline) | test, db | R-02, R-03, R-05 |
 | `users.directory.service.feature` | 2 | test | R-03 |
 | `users.repository.feature` | 30 (1 outline) | test, db | R-03 |
 | `users.service.feature` | 40 (1 outline) | test | R-03, R-42 |
