@@ -28,7 +28,7 @@ export function createPostgresReviewsRepository(db: Database, { lockLanguage = (
         const [current] = await tx.select({ state: t.state }).from(t).where(and(eq(t.assetId, review.assetId), target, isNotNull(t.state))).orderBy(desc(t.seq)).limit(1);
         const state = current?.state;
         if (state && unlessState.includes(state)) return { outcome: 'refused', state };
-        const [row] = await tx.insert(t).values(review).returning();
+        const [row] = await tx.insert(t).values({ ...review, createdAt: review.createdAt() }).returning();
         if (!row) throw new Error('The review was not stored');
         return { outcome: 'added', review: row };
       }),

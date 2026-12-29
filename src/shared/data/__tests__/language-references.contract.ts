@@ -96,7 +96,7 @@ export const languageReferencesContract =
     // Git Issue #40: a review outlives its asset, not its language.
     let reviewed = '';
     const review = (languageCode: string) =>
-      repos.reviews.add({ id: randomUUID(), assetId: reviewed, languageCode, audioVersionId: null, state: 'aiChecked', comment: null, contentFingerprint: null, via: 'session', createdAt: at, createdBy: 'editor@curiouslearning.org' });
+      repos.reviews.add({ id: randomUUID(), assetId: reviewed, languageCode, audioVersionId: null, state: 'aiChecked', comment: null, contentFingerprint: null, via: 'session', createdAt: () => at, createdBy: 'editor@curiouslearning.org' });
     when(/^an asset of "(.*)" is reviewed and deleted$/, async (code: string) => {
       const asset = phoneme(code, 'r');
       reviewed = asset.id;

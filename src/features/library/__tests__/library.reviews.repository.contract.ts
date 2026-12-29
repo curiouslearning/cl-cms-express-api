@@ -23,7 +23,7 @@ export const reviewsContract =
       comment: `comment ${String(n)}`,
       contentFingerprint: `fp-${assetId}`,
       via: 'session',
-      createdAt: AT,
+      createdAt: () => AT,
       createdBy: 'ed@example.org',
       ...more,
     });
@@ -48,6 +48,11 @@ export const reviewsContract =
     when(/^"([^"]*)" is only commented on$/, async (asset: string) => {
       await repo.add(entry(asset, null));
     });
+    when(/^"([^"]*)" is set to "([^"]*)" (\d+) times at once, by a clock that moves on at each reading$/, async (asset: string, state: string, times: string) => {
+      let readings = 0;
+      const createdAt = (): Date => new Date(AT.getTime() + readings++);
+      await Promise.all(Array.from({ length: Number(times) }, () => repo.add(entry(asset, state, { createdAt }))));
+    });
     when(/^(\d+) assets are set to "([^"]*)" while each is set to "([^"]*)" unless it is "([^"]*)"$/, async (count: string, state: string, other: string, unless: string) => {
       for (let i = 0; i < Number(count); i += 1) await Promise.all([repo.add(entry(`a${String(i)}`, state)), repo.add(entry(`a${String(i)}`, other), states(unless))]);
     });
@@ -59,7 +64,7 @@ export const reviewsContract =
     then(/^the first entry of "([^"]*)" should be found as it was stored$/, async (asset: string) => {
       const [row] = await repo.listFor(asset);
       n = 3;
-      expect(row).toEqual({ ...entry(asset, 'nativeReviewed'), seq: expect.any(Number) as number });
+      expect(row).toEqual({ ...entry(asset, 'nativeReviewed'), createdAt: AT, seq: expect.any(Number) as number });
     });
     then(/^the current states of "([^"]*)" should be "([^"]*)"$/, async (languageCode: string, expected: string) => {
       const current = await repo.currentByLanguage(languageCode);
@@ -69,6 +74,12 @@ export const reviewsContract =
       const expected = { assetId: asset, audioVersionId: null, state: 'nativeReviewed', contentFingerprint: `fp-${asset}`, createdAt: AT };
       expect((await repo.currentByLanguage(languageCode)).get(asset)).toEqual(expected);
       expect((await repo.currentOf(asset)).find((review) => review.audioVersionId === null)).toEqual(expected);
+    });
+    then(/^the times of the entries of "([^"]*)" should follow their order$/, async (asset: string) => {
+      const times = (await repo.listFor(asset)).map((row) => row.createdAt.getTime());
+      expect(times).toHaveLength(20);
+      expect(times).toEqual([...times].sort((x, y) => y - x));
+      expect(new Set(times).size).toBe(20);
     });
     then(/^the current states of the asset "([^"]*)" should be "([^"]*)"$/, async (asset: string, expected: string) => {
       const current = await repo.currentOf(asset);

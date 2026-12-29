@@ -6,8 +6,8 @@ export type { ReviewCredential, ReviewState };
 /** A stored entry. */
 export type ReviewRecord = typeof libraryReviewsTable.$inferSelect;
 
-/** What an insert takes: the store assigns the order. */
-export type NewReview = Omit<ReviewRecord, 'seq'>;
+/** What an insert takes: the store assigns the order, and reads the time when the entry's turn comes, so times follow the order. */
+export type NewReview = Omit<ReviewRecord, 'seq' | 'createdAt'> & { createdAt: () => Date };
 
 /** The entry that set a state, with what a current state needs of it: no comment or author. */
 export type StateReview = Pick<ReviewRecord, 'assetId' | 'audioVersionId' | 'contentFingerprint' | 'createdAt'> & { state: ReviewState };

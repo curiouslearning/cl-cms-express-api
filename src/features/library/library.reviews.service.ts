@@ -127,7 +127,7 @@ export function createReviewsService({ repository, findAsset, contentMarker, fin
           comment,
           contentFingerprint: version ? null : marker,
           via: byToken ? 'bearer' : 'session',
-          createdAt: now(),
+          createdAt: now,
           createdBy: by.email,
         },
         byToken && state !== undefined ? FOUND_BY_A_PERSON : [],

@@ -32,7 +32,7 @@ export function createMockReviewsRepository({ languageExists = () => Promise.res
         if (!(await assetLive(review.assetId))) return { outcome: 'no-asset' };
         const state = currentOf(review.assetId).find((row) => row.audioVersionId === review.audioVersionId)?.state;
         if (state && unlessState.includes(state)) return { outcome: 'refused', state };
-        const row: ReviewRecord = { ...review, seq: ++seq };
+        const row: ReviewRecord = { ...review, createdAt: review.createdAt(), seq: ++seq };
         rows.push(row);
         return { outcome: 'added', review: { ...row } };
       }),

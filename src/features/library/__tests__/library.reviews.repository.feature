@@ -50,6 +50,10 @@ Feature: Review repository (Git Issue #40)
     And setting the recording "v1" of "w1" to "aiChecked" unless it is "problemFound" should report "no-asset"
     And the entries of "w1" should be "aiChecked"
 
+  Scenario: An entry's time is taken when its turn comes, so the times follow the order
+    When "w1" is set to "aiChecked" 20 times at once, by a clock that moves on at each reading
+    Then the times of the entries of "w1" should follow their order
+
   Scenario: An entry that may not replace a state never lands above it, written at the same time, 20 times
     When 20 assets are set to "nativeReviewed" while each is set to "aiChecked" unless it is "nativeReviewed"
     Then the current state of each should be "nativeReviewed"
