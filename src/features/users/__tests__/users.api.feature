@@ -105,22 +105,31 @@ Feature: Users API
 
   Scenario Outline: A change that does not say which role the admin saw is refused, whatever it changes (Git Issue #183)
     Given I am signed in as an admin
-    When I PATCH "/api/users/contributor@curiouslearning.org" with:
+    When I POST "/api/users" with:
+      """
+      { "email": "reviewer@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr"], "note": "Partner", "autoAddManifest": "a0000000-0000-4000-8000-000000000002" }
+      """
+    Then the response status should be 201
+    When I PATCH "/api/users/reviewer@example.org" with:
       """
       <body>
       """
     Then the response status should be 400
     And the error code should be "VALIDATION_ERROR"
     And the response field "error.details.0.path.0" should equal "expectedRole"
-    When I GET "/api/users/contributor@curiouslearning.org"
-    Then the response field "role" should equal "contributor"
-    And the response field "note" should equal "French translation partner"
+    When I GET "/api/users/reviewer@example.org"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "role": "asset-reviewer", "reviewLanguages": ["fr"], "note": "Partner", "autoAddManifest": "a0000000-0000-4000-8000-000000000002" }
+      """
 
     Examples:
-      | body                                                      |
-      | { "role": "admin" }                                       |
-      | { "note": "x" }                                           |
-      | { "reviewLanguages": [], "expectedReviewLanguages": [] }  |
+      | body                                                                 |
+      | { "role": "game-reviewer" }                                          |
+      | { "note": "x" }                                                      |
+      | { "reviewLanguages": ["es"], "expectedReviewLanguages": ["fr"] }     |
+      | { "autoAddManifest": "a0000000-0000-4000-8000-000000000001" }        |
 
   Scenario: A change of languages says which ones the admin saw, and is refused once they are others (Git Issue #61)
     Given I am signed in as an admin
