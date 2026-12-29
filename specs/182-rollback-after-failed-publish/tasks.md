@@ -30,7 +30,7 @@ No setup or foundational phase: no dependency, table or shared code is added.
 
 ## Phase 2: The contract's wording (FR-006)
 
-- [ ] T002 `docs/openapi.yaml` (`rollbackRevision`: the description and the 409), the `revisions_get_status` description
+- [X] T002 `docs/openapi.yaml` (`rollbackRevision`: the description and the 409), the `revisions_get_status` description
   in `src/features/revisions/mcp/revisions.tools.ts`, and `docs/mcp-tools.md`: the live revision can be rolled back to
   when a later attempt exists.
 
