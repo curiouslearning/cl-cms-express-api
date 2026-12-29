@@ -36,7 +36,7 @@ them back; read the log.
 
 - [X] T007 PRD: R-54; fragment `178-prd.md`.
 - [X] T008 DEVSPEC: the table and migration lists, 40.1, 40.3, 6.2; fragment `178-devspec.md`.
-- [ ] T009 TESTSPEC: sections 47, 34, 31 and the users section; fragment `178-testspec.md`.
+- [X] T009 TESTSPEC: sections 47, 34, 31 and the users section; fragment `178-testspec.md`.
 
 ## Dependencies
 

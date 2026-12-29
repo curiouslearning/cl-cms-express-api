@@ -240,6 +240,12 @@ and brings back nobody (an admin removed while their add is in flight included).
 user no longer has is a 409, also when the languages are taken away at the same moment. A manifest's users moved to
 another while some of them are changed (201 users, 20 times): every write succeeds, where Postgres refused one before.
 
+A change of access for the audit log (Git Issue #178): the repository contract shows the row a change replaced and the
+row it stored, and that of two changes at once one replaces what the other wrote (mock and Postgres); the service shows
+which adds and changes gave or took access, from what to what (an add, more languages, another reviewer role, back to
+staff), that a note, the same role and the languages in another order did not, that a person added back had none before,
+and that "before" is what the change replaced, not what was read earlier. The way into the log is in section 47.
+
 ## 9. MCP tokens (R-04, R-05) · 41 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
@@ -709,8 +715,10 @@ an outline checks that the search finds a code in any quotes, after a status num
 in the handler's `envelope`, and finds nothing where no code is written. Every key of the document must be an OpenAPI or
 JSON Schema keyword (Git Issue #172): a description cut at an unquoted comma leaves a stray key; an outline checks that
 the search finds one, and leaves quoted texts, our own names and example data alone. A key without a value is found too
-(a stray key that is itself a keyword, or sits among our own names), and a description or summary cut at an unquoted
-` #` or with a bracket or backtick left open (Git Issue #171), each with rows for what it finds and what it leaves alone.
+(a stray key that is itself a keyword, one for data such as `default` included, though not a written `default: null`,
+Git Issue #178; or one among our own names), and a description or summary cut at an unquoted
+` #` or with a bracket or backtick left open (Git Issue #171), each with rows for what it finds and what it leaves alone
+(a YAML comment after a text and a half-open range among the latter, Git Issue #178).
 
 U+0000 (Git Issue #149): `nul.service.feature` proves the rule once, on the helper: it finds the character in strings
 and keys at any depth, names each place relative to the value (at most 20, in document order), lets other control
@@ -794,7 +802,8 @@ empties the schema, and that guarded downs need `--allow-data-loss` once their o
 tokens store an end, so scenarios that roll a seeded database back past `0034_session-token-expiry` without the flag
 clear those ends first). A written draft makes `0041_content-drafts` need the flag (Git Issue #120).
 Any recording makes `0045_audio-versions` need it; another scenario stores recordings as the previous image does and shows
-what the migration makes of them (Git Issue #39).
+what the migration makes of them (Git Issue #39). A recorded change of access makes `0046_audit-user-access` need it, an
+entry without one does not (Git Issue #178).
 `scripts.db.feature` covers `db:migrate`, `db:seed`, `db:reset`, `db:status`, `db:rollback`, the deployment marker and
 the local-only refusals.
 How a command's failure reads (Git Issue #152): `startup.service` shows which failures are the database's own and get
@@ -980,7 +989,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-51 | §45 `home.api` (through HTTP, on mocks and on Postgres: access, the seeded summary, after a publish, UI text, a running publish, a retired language), `home.service` (every count, row and table rule with fakes, the preview's error). The Home page itself: web repo |
 | R-52 | §46 `game-manifests.repository` (mock and Postgres), `.service`, `.adopt.service`, `.api`, `.mcp`; §11 `languages.api` and `languages.service` (a new language's manifest, a deleted language's manifests); §34 `startup.db`, `rollback.db` (the down of 0036) |
 | R-53 | §46 `game-manifests.view.service`, `.service`, `.api`; §21 `language-apps.assemble.service` (`assembleManifestApps`) |
-| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `audit-log.states.api` (promote and demote, #122; a bearer token refused on them, #172), `game-manifests.states.service` (§46: the refused token told, an unknown manifest not); `audit-log.changes.api` and `audit-log.coverage` (change entries, #118); `rollback.db` (0038, 0042) |
+| R-54 | §47 `audit-log.publish.api` (each Publish and rollback leaves one entry, whatever its outcome; a failing audit store changes no answer and the entry reaches the error log), `audit-log.api` (signed-in admins only, a bearer token refused, paging, filters, no write route), `audit-log.service` (three tries, then the error log), `audit-log.repository` (mock and Postgres), `revisions.service` (an unexpected error is logged without its text); `audit-log.states.api` (promote and demote, #122; a bearer token refused on them, #172), `game-manifests.states.service` (§46: the refused token told, an unknown manifest not); `audit-log.changes.api` and `audit-log.coverage` (change entries, #118); `users.service` and `users.repository` (§8: a change of access, #178); `rollback.db` (0038, 0042, 0046) |
 | R-56 | §18 `apps.drafts.service` (the rules), `apps.drafts.api` (the routes, session only), `apps.repository` (the drafts table and proposed documents on the mock and on Postgres), `apps.write.mcp` (the tools' writes are drafts); `rollback.db` (0040) |
 | R-58 | §13 `library.media-drafts.service` (the rules), `library.media-drafts.repository` (the table on the mock and on Postgres), `library.media-drafts.api` (the routes, session only), `library.audio.mcp` and `library.image.mcp` (the tools' writes are drafts); `rollback.db` (0042) |
 | R-59 | §10 `auth.service` (`requireStaff`), `reviewer-access.api` (every route and MCP tool); §8 `users.service`, `users.api` (an admin lets a reviewer in and out), `users.repository`; §9 `mcp-tokens.principal.service`, `mcp-tokens.service`; §7 `session.service`; §48 `review.service`, `review.api` |
@@ -1474,6 +1483,12 @@ each, an empty `actor` and an unknown `recordType` 400, and `recordType` on the 
 it. `audit-log.coverage` fails when a recorded write or write tool has no kind of record, or a mount or tool prefix
 belongs to two, whichever is listed first. The error line of a lost entry keeps its scenarios (`audit-log.service`,
 `audit-log.publish.api`): `docs/deploy.md` now points operators at it.
+
+A change of access (Git Issue #178, `specs/178-audit-user-changes`): the repository contract reads both sides back, with
+and without a "before" (mock and Postgres); the service lists it and puts it in the error line of a lost entry; over HTTP
+a reviewer added, made staff, given another note and removed leave four entries, the first two with the access they had
+and have, the others with none, and no note or email of theirs in the log. `audit-log.coverage` also fails when a kind of
+entry belongs to two kinds of record.
 
 ## 48. Reviewer reads (R-59) · 16 scenarios [auto]
 
