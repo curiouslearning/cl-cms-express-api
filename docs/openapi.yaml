@@ -2757,6 +2757,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
+              required: [expectedRole]
               properties:
                 role: { $ref: '#/components/schemas/Role' }
                 note: { type: [string, 'null'], maxLength: 500 }
@@ -2771,8 +2772,8 @@ paths:
                 expectedRole:
                   allOf: [{ $ref: '#/components/schemas/Role' }]
                   description: >-
-                    The user's role as the admin saw it (Git Issue #61). Not stored. 409, and nothing changed, when it is
-                    another now. Send it with a role change.
+                    The user's role as the admin saw it (Git Issue #61). Not stored. Required in every change, a note's too
+                    (Git Issue #183): 400 without it. 409, and nothing changed, when it is another now.
                 expectedReviewLanguages:
                   type: array
                   maxItems: 200

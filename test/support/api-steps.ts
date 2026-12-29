@@ -227,7 +227,8 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   /** Through the API, leaving the scenario's own identity as it is (Git Issue #61). */
   when(/^an admin changes the role of "(.*)" to "(.*)" and then to "(.*)"$/, async (email: string, first: string, second: string) => {
     for (const role of [first, second]) {
-      const { status } = await request(ctx.app).patch(`/api/users/${email}`).set(MOCK_USER_HEADER, MOCK_USERS.admin).send({ role });
+      const expectedRole = (await ctx.repositories.users.findByEmail(email))?.role;
+      const { status } = await request(ctx.app).patch(`/api/users/${email}`).set(MOCK_USER_HEADER, MOCK_USERS.admin).send({ role, expectedRole });
       expect(status).toBe(200);
     }
   });

@@ -7,7 +7,7 @@
 
 **Independent test**: over HTTP, change a user without the role seen, with a wrong one and with the right one.
 
-- [ ] T001 [US1] `expectedRole` is required (FR-001, FR-002, FR-004): `src/features/users/users.validation.ts`,
+- [X] T001 [US1] `expectedRole` is required (FR-001, FR-002, FR-004): `src/features/users/users.validation.ts`,
   `users.service.ts`, `docs/openapi.yaml`. New scenario in `users.api.feature`: without it, 400 naming the field and the
   user unchanged, for a role and for a note. Every test that sends the request sends it, so that those expecting 404, 409 or a specific 400
   still reach that case: `users.api.feature`, `users.service.steps.ts`, `content-items.uploads.api.feature`,

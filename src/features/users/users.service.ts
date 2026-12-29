@@ -145,7 +145,7 @@ export function createUsersService({
 
   /** Refuses a change made on a page that showed another role, or other languages, than the user has now. */
   const assertAsSeen = (row: UserRecord, { expectedRole, expectedReviewLanguages }: UpdateUserInput): void => {
-    if (expectedRole !== undefined && expectedRole !== row.role) throw roleChanged(row.email);
+    if (expectedRole !== row.role) throw roleChanged(row.email);
     if (expectedReviewLanguages !== undefined && !sameLanguages(expectedReviewLanguages, row.reviewLanguages ?? [])) {
       throw new ConflictError(`The languages of ${row.email} were changed by someone else; reload and try again`);
     }
@@ -219,15 +219,14 @@ export function createUsersService({
           isReviewer(current.role) && isReviewer(role) && input.reviewLanguages === undefined && current.reviewLanguages !== null;
         if (!keeps) patch.reviewLanguages = await reviewLanguagesFor(role, input.reviewLanguages);
       }
-      // The role and the languages were decided on the role read above, so they are written only on that role.
+      // Decided on the role read above, which is the one the admin saw, so it is written only on that role.
       const wasReviewer = isReviewer(current.role);
       const becomes = isReviewer(role);
       // Back to staff: what a failed clean-up left would work again, so it goes first, and a failure stops the change.
       if (wasReviewer && !becomes) await deleteTokens(email);
-      const onRole = patch.role !== undefined || patch.reviewLanguages !== undefined || input.expectedRole !== undefined;
       const written = assertLanguagesStayed(
         assertAdminsStayed(
-          await repository.update(email, patch, { role: onRole ? current.role : undefined, reviewLanguages: input.expectedReviewLanguages }, by.id),
+          await repository.update(email, patch, { role: current.role, reviewLanguages: input.expectedReviewLanguages }, by.id),
         ),
       );
       if (!written) {
