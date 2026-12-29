@@ -158,6 +158,7 @@ Feature: Users API
       { "role": "user", "expectedRole": "admin" }
       """
     Then the response status should be 400
+    And the error code should be "BAD_REQUEST"
 
   Scenario: Updating a user who does not exist
     Given I am signed in as an admin

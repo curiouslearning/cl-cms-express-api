@@ -26,7 +26,7 @@
 
 - [X] T005 L1: the outline's changes would each show if they were made: a reviewer with a language, a note and a manifest,
   a row for a manifest alone, and all four read again (`users.api.feature`, TESTSPEC section 8).
-- [ ] T006 L2: the scenario of an admin's own demotion checks the error code, so that a missing field cannot pass for it.
+- [X] T006 L2: the scenario of an admin's own demotion checks the error code, so that a missing field cannot pass for it.
 - [ ] T007 L3: `spec.md` says what a Users page loaded before web `2443c9e` was deployed gets.
 - [ ] T008 The full gates once more, after `develop` is merged in; numbers in `183-testspec-42.md`, section 8's counts.
 
