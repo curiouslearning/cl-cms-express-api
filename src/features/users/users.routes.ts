@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { ADMIN_ROLES, currentUser, requireRole } from '@/shared/auth/auth';
-import { markAccessChange } from '@/shared/http/stored';
+import { addStoredRecords, markAccessChange } from '@/shared/http/stored';
 import type { UsersService } from './users.service';
 import { createUserSchema, listUsersQuerySchema, updateUserSchema, userEmailParamsSchema } from './users.validation';
 
@@ -21,6 +21,7 @@ export function createUsersRouter(service: UsersService): Router {
 
   router.post('/', async (req, res) => {
     const { user, access } = await service.create(createUserSchema.parse(req.body), currentUser(req));
+    addStoredRecords(res, [user.id]);
     markAccessChange(res, access);
     res.status(201).location(`${req.baseUrl}/${encodeURIComponent(user.email)}`).json(user);
   });
@@ -28,13 +29,15 @@ export function createUsersRouter(service: UsersService): Router {
   router.patch('/:email', async (req, res) => {
     const { email } = userEmailParamsSchema.parse(req.params);
     const { user, access } = await service.update(email, updateUserSchema.parse(req.body), currentUser(req));
+    addStoredRecords(res, [user.id]);
     markAccessChange(res, access);
     res.json(user);
   });
 
   router.delete('/:email', async (req, res) => {
     const { email } = userEmailParamsSchema.parse(req.params);
-    await service.remove(email, currentUser(req));
+    const { id } = await service.remove(email, currentUser(req));
+    addStoredRecords(res, [id]);
     res.status(204).end();
   });
 

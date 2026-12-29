@@ -134,6 +134,13 @@ Feature: Reading the audit log through the API (Git Issue #63)
     And the response body should not contain "private note"
     And the response body should not contain "new.person"
 
+  Scenario: A change to a person names them though their row cannot be read again after it (review of #178)
+    Given I am signed in as an admin
+    And no user can be read by email any more once "contributor@curiouslearning.org" was changed
+    When I send PATCH "/api/users/contributor@curiouslearning.org" with the body { "role": "user" }
+    Then the response status should be 200
+    And the audit log should hold one change "PATCH /api/users/{email}" whose records include "b1000000-0000-4000-8000-000000000003"
+
   Scenario Outline: Only admins read the log (<role>)
     Given I am signed in as <role>
     When I GET "/api/audit-log"

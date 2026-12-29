@@ -26,7 +26,8 @@ export interface UsersService {
   get: (email: string) => Promise<User>;
   create: (input: CreateUserInput, by: Actor) => Promise<SavedUser>;
   update: (email: string, input: UpdateUserInput, by: Actor) => Promise<SavedUser>;
-  remove: (email: string, by: Actor) => Promise<void>;
+  /** The id of the user removed. */
+  remove: (email: string, by: Actor) => Promise<Pick<User, 'id'>>;
 }
 
 export interface UsersServiceDeps {
@@ -247,9 +248,11 @@ export function createUsersService({
       // The row stays, deactivated, so the user's id keeps resolving (spec 037-user-ids). Deactivating first refuses
       // every credential at once and stops new sign-ins and tokens; what is left is then deleted. Should that fail, the
       // leftovers stay refused (and older than any later re-add's entry), and a re-add tidies them after reactivating.
-      if (!assertAdminsStayed(await repository.deactivate(email, { at: now(), by: by.id }))) throw new NotFoundError(`User ${email} not found`);
+      const removed = assertAdminsStayed(await repository.deactivate(email, { at: now(), by: by.id }));
+      if (!removed) throw new NotFoundError(`User ${email} not found`);
       // Only tidying, as on a re-add: a 500 here would hide that the user is removed, and turn the retry into a 404.
       await tidy(email);
+      return { id: removed.id };
     },
   };
 }

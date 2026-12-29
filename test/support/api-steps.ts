@@ -524,6 +524,17 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     }
   });
 
+  // Review of #178: the entry's record comes from the write itself, not from a second read.
+  given(/^no user can be read by email any more once "(.*)" was changed$/, (email: string) => {
+    const { users } = ctx.repositories;
+    const update = users.update.bind(users);
+    users.update = async (...args) => {
+      const written = await update(...args);
+      if (args[0] === email) users.findByEmail = () => Promise.reject(new Error('the users store failed on purpose'));
+      return written;
+    };
+  });
+
   // Git Issue #118 review: a change to a person names them by user id; their email is not kept.
   then(/^every change entry should name "(.*)" by their user id$/, async (email: string) => {
     const user = await ctx.repositories.users.findByEmail(email);

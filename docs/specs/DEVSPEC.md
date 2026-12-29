@@ -2854,8 +2854,8 @@ so a new route or tool is recorded without feature code.
   operation is a documented write on a recording mount and every listed tool a registered write tool, each with its
   reason.
 - **People**: for `POST /api/users`, `PATCH` and `DELETE /api/users/{email}` (`BY_EMAIL`) the entry keeps the
-  contract's path (`/api/users/{email}`) and the person's user id as the record (`Cms.userIdOf`; users keep their id,
-  spec 037), never another person's email; a failed lookup keeps no record.
+  contract's path (`/api/users/{email}`) and, as the record, the id of the row the write stored, which the route gives
+  (`addStoredRecords`; users keep their id, spec 037), never another person's email.
 - **Access** (Git Issue #178): `access` is `{ before, after }`, each `{ role, reviewLanguages }`, when the change gave or
   took a role or review languages, else null (another write, a user's note or auto-add target, the same values, the
   languages in another order, a removal, and entries from before). `before` is null for a person added or added back: they
