@@ -12,7 +12,7 @@ the migration also runs its Postgres suites. Nothing here is `[P]`: the tasks to
   under one contract (`__tests__/library.reviews.repository.feature`); registered in `src/shared/data/repositories.ts`,
   deleted with its language, moved by the content copy (`src/shared/db/copy/copy-plan.ts`, `docs/content-copy.md`); the
   rollback and script scenarios name the new head
-- [ ] T002 The rules (`src/features/library/library.reviews.service.ts`): one of state and comment, a comment for
+- [X] T002 The rules (`src/features/library/library.reviews.service.ts`): one of state and comment, a comment for
   `problemFound`, UI text refused, a deleted asset 404, a token's states, the author for editors only
   (`__tests__/library.reviews.service.feature`)
 

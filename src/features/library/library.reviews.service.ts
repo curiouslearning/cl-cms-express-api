@@ -1,0 +1,140 @@
+import { randomUUID } from 'node:crypto';
+import { ForbiddenError, NotFoundError, ValidationError } from '@/shared/http/errors';
+import type { AudioVersionRecord } from './library.audio-versions.repository';
+import { isDraftWriter, type MediaWriter } from './library.media-drafts.service';
+import type { LibraryAssetRecord } from './library.repository';
+import { newestState, type ReviewCredential, type ReviewRecord, type ReviewsRepository, type ReviewState } from './library.reviews.repository';
+
+/** The state an asset or a recording is in, and when it was set (null: never). */
+export interface CurrentReview {
+  state: ReviewState;
+  reviewedAt: string | null;
+}
+
+/** An asset's own state. */
+export interface AssetReviewState extends CurrentReview {
+  /** Whether the asset's content changed after a review found something about it; its state stays until someone sets another. */
+  changedSince: boolean;
+}
+
+/** One entry in an asset's review history, as the API and the tools show it. */
+export interface AssetReview {
+  id: string;
+  assetId: string;
+  /** The recording the entry is about; null for the asset itself. */
+  audioVersionId: string | null;
+  /** Null for a comment that changed no state. */
+  state: ReviewState | null;
+  comment: string | null;
+  /** session: a signed-in person. bearer: a token, in its owner's name. */
+  via: ReviewCredential;
+  createdAt: string;
+  /** Email, for editors only, as a recording's uploader. */
+  createdBy: string | null;
+}
+
+export interface ReviewInput {
+  state?: ReviewState | undefined;
+  /** Trimmed by the input schema; null when blank. */
+  comment?: string | null | undefined;
+}
+
+export type ReviewTarget = { assetId: string } | { audioVersionId: string };
+
+export interface ReviewsServiceDeps {
+  repository: ReviewsRepository;
+  /** The registry's row of an asset, a deleted one's too. */
+  findAsset: (id: string) => Promise<LibraryAssetRecord | undefined>;
+  findAudioVersion: (id: string) => Promise<Pick<AudioVersionRecord, 'id' | 'assetId'> | undefined>;
+  now?: () => Date;
+  generateId?: () => string;
+}
+
+/**
+ * Review states and comments of assets and recordings (Git Issue #40, R-61): information for people, read by nothing that
+ * is served or published. The caller's role is the route's business, so another entry point can use these rules.
+ */
+export interface ReviewsService {
+  /** Adds an entry. A token may set `aiChecked` only, and not over what a person found; it may always comment. */
+  add: (target: ReviewTarget, input: ReviewInput, by: MediaWriter) => Promise<AssetReview>;
+  /** The entries of an asset and its recordings, newest first; a deleted asset's too. 404 for an id the library never had. */
+  list: (assetId: string, showAuthor: boolean) => Promise<AssetReview[]>;
+  /** The state of each of an asset's recordings that has one, by version id. */
+  ofRecordings: (assetId: string) => Promise<Map<string, CurrentReview>>;
+}
+
+export const NOT_REVIEWED: CurrentReview = { state: 'notReviewed', reviewedAt: null };
+
+/** What only a person sets, so a token neither sets nor replaces it. */
+const FOUND_BY_A_PERSON: readonly ReviewState[] = ['nativeReviewed', 'problemFound'];
+
+const view = (row: ReviewRecord, showAuthor: boolean): AssetReview => ({
+  id: row.id,
+  assetId: row.assetId,
+  audioVersionId: row.audioVersionId,
+  state: row.state,
+  comment: row.comment,
+  via: row.via,
+  createdAt: row.createdAt.toISOString(),
+  createdBy: showAuthor ? row.createdBy : null,
+});
+
+/** An asset's own state from the entry that set it, against its content now. */
+export const assetReviewState = (review: ReviewRecord & { state: ReviewState } | undefined, contentFingerprint: string): AssetReviewState =>
+  review
+    ? { state: review.state, reviewedAt: review.createdAt.toISOString(), changedSince: review.state !== 'notReviewed' && review.contentFingerprint !== contentFingerprint }
+    : { ...NOT_REVIEWED, changedSince: false };
+
+export function createReviewsService({ repository, findAsset, findAudioVersion, now = () => new Date(), generateId = randomUUID }: ReviewsServiceDeps): ReviewsService {
+  return {
+    add: async (target, { state, comment = null }, by) => {
+      if (state === undefined && comment === null) throw new ValidationError('Set a state, write a comment, or both', [{ path: ['state'], message: 'A state or a comment is required' }]);
+      if (state === 'problemFound' && comment === null) throw new ValidationError('Say what the problem is', [{ path: ['comment'], message: 'A comment is required for problemFound' }]);
+
+      const version = 'audioVersionId' in target ? await findAudioVersion(target.audioVersionId) : undefined;
+      if ('audioVersionId' in target && !version) throw new NotFoundError(`Recording "${target.audioVersionId}" not found`);
+      const assetId = 'assetId' in target ? target.assetId : (version?.assetId ?? '');
+      const asset = await findAsset(assetId);
+      if (!asset || asset.retiredAt !== null) throw new NotFoundError(`Library asset "${assetId}" not found`);
+      if (asset.assetType === 'ui_text') throw new ValidationError('A UI text has its own approval, not a review state', [{ path: ['id'], message: 'The asset is a UI text' }]);
+
+      const byToken = isDraftWriter(by);
+      if (byToken && state !== undefined && state !== 'aiChecked') {
+        throw new ForbiddenError(`A token cannot set "${state}": a person signed in to the CMS sets it. A token may set "aiChecked" and comment`);
+      }
+      const result = await repository.add(
+        {
+          id: generateId(),
+          assetId,
+          languageCode: asset.languageCode,
+          audioVersionId: version?.id ?? null,
+          state: state ?? null,
+          comment,
+          contentFingerprint: version ? null : asset.contentFingerprint,
+          via: byToken ? 'bearer' : 'session',
+          createdAt: now(),
+          createdBy: by.email,
+        },
+        byToken && state !== undefined ? FOUND_BY_A_PERSON : [],
+      );
+      if (result.outcome === 'no-language') throw new NotFoundError(`Library asset "${assetId}" not found`);
+      if (result.outcome === 'refused') throw new ForbiddenError(`A person set "${result.state}", and a token cannot replace it. A token may still comment`);
+      return view(result.review, true);
+    },
+
+    list: async (assetId, showAuthor) => {
+      if (!(await findAsset(assetId))) throw new NotFoundError(`Library asset "${assetId}" not found`);
+      return (await repository.listFor(assetId)).map((row) => view(row, showAuthor));
+    },
+
+    ofRecordings: async (assetId) => {
+      const rows = await repository.listFor(assetId);
+      const states = new Map<string, CurrentReview>();
+      for (const id of new Set(rows.flatMap((row) => row.audioVersionId ?? []))) {
+        const newest = newestState(rows, id);
+        if (newest) states.set(id, { state: newest.state, reviewedAt: newest.createdAt.toISOString() });
+      }
+      return states;
+    },
+  };
+}
