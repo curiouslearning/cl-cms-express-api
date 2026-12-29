@@ -1,1 +1,2 @@
 - George Dzavashvili — Rolling back to the live revision after a later attempt (Git Issue #182): section 24 says what the 8 new scenarios check (7 in `revisions.service.feature`, 1 in `revisions.rollback.api.feature`); none removed.
+- George Dzavashvili — Section 42 has the gates' results for rolling back to the live revision after a later attempt (Git Issue #182).

@@ -46,7 +46,7 @@ No setup or foundational phase: no dependency, table or shared code is added.
 
 ## Phase 4: The end
 
-- [ ] T006 The full gates' results: fragment `docs/specs/changes/182-testspec-42.md`.
+- [X] T006 The full gates' results: fragment `docs/specs/changes/182-testspec-42.md`.
 
 ## Dependencies
 
