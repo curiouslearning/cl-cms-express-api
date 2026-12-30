@@ -30,10 +30,21 @@ export const recordingWorklistOutput = z.object({
         message: z.string().nullable().describe('Why the check could not run; null otherwise.'),
         short: z.number().describe('How many more items its rules ask for that pass their checks (recorded, and right in every other way); 0 when every rule is met. An upper bound when rules overlap.'),
         toRecord: z.number().describe('Items of the whole worklist this game needs recorded. An upper bound when letters share a sound: one recording can be enough for a rule about phonemes.'),
-        notInLibrary: z.number().describe('How many items its rules ask for beyond the library items that match them (type and filter), summed over the rules. An upper bound: one new item can count for several rules. They are not listed (requirements_list_missing names the rules).'),
+        notInLibrary: z.number().describe('How many items its rules ask for beyond the library items that match them (type and filter), summed over the rules. An upper bound: one new item can count for several rules. toCreate says what they are (requirements_list_missing names the rules).'),
       }),
     )
     .describe('The games switched on in the language.'),
+  toCreate: z
+    .array(
+      z.object({
+        type: z.enum(RECORDED_TYPES),
+        upTo: z.number().describe('How many new items at most; one can count for several lines.'),
+        tag: z.string().nullable().describe(`The tag a word needs to count; null when any item of the type does. ${TYPED_TEXT}`),
+        maxTextLength: z.number().nullable().describe('The longest text, in characters as a reader sees them; null without a limit.'),
+        neededBy: z.array(z.object({ appId: z.string(), title: z.string().describe(TYPED_TEXT) })).describe('The games that ask for them.'),
+      }),
+    )
+    .describe('Items games ask for that the library does not have, narrowed by type and neededBy, whatever the page. Not library items: no id, no text, and nothing stored; which ones to add is for a person to say. A rule about phonemes, or about items an app already uses, is only counted (notInLibrary).'),
   items: z.array(
     z.object({
       id: z.string(),

@@ -795,7 +795,8 @@ paths:
         The list is worked out
         at each read: after an upload read it again from `offset` 0, as the next page would skip the items that moved up.
         Phonemes (recorded as their letters' sounds) and UI text (its recording is optional) are never listed. An
-        unknown language is 404.
+        unknown language is 404. `toCreate` says what the games ask for that the library does not have: create the items
+        with their own routes, and they are listed here to be recorded.
       x-roles: [admin, user, contributor]
       parameters:
         - name: type
@@ -8454,7 +8455,7 @@ components:
     RecordingWorklist:
       type: object
       description: '#41: what still needs a recording in one language.'
-      required: [languageCode, counts, games, items, total, limit, offset]
+      required: [languageCode, counts, games, toCreate, items, total, limit, offset]
       properties:
         languageCode: { $ref: '#/components/schemas/LanguageCode' }
         counts:
@@ -8470,6 +8471,12 @@ components:
           type: array
           description: The games switched on in the language (publishable or not), in the app list's order.
           items: { $ref: '#/components/schemas/WorklistGame' }
+        toCreate:
+          type: array
+          description: >-
+            What the games ask for that the library does not have, by type, tag and longest text; narrowed by `type`
+            and `neededBy`, whatever the page, and not counted in `counts` or `total`.
+          items: { $ref: '#/components/schemas/WorklistToCreate' }
         items:
           type: array
           items: { $ref: '#/components/schemas/WorklistItem' }
@@ -8502,7 +8509,29 @@ components:
           minimum: 0
           description: >-
             How many items its rules ask for beyond the library items that match them (type and filter), summed over the
-            rules. An upper bound: one new item can count for several rules. They are not listed.
+            rules. An upper bound: one new item can count for several rules. The worklist's `toCreate` says what they are.
+    WorklistToCreate:
+      type: object
+      description: >-
+        #41: so many new items of one kind that games switched on in the language ask for beyond the library items that
+        match. Worked out at each read: it is no library item, nothing is stored, and it is never published. A rule about
+        phonemes, or one that counts only items an app uses (`usedBy`), has none, as creating an item would not meet it;
+        `notInLibrary` still counts it.
+      required: [type, upTo, tag, maxTextLength, neededBy]
+      properties:
+        type: { $ref: '#/components/schemas/RecordedAssetType' }
+        upTo: { type: integer, minimum: 1, description: How many at most; one new item can count for several lines. }
+        tag: { type: [string, 'null'], description: The tag a word needs to count; null when any item of the type does. }
+        maxTextLength: { type: [integer, 'null'], minimum: 1, description: 'The longest text, in characters as a reader sees them; null without a limit.' }
+        neededBy:
+          type: array
+          description: The games that ask for them; the same need of several games is one line with the largest number.
+          items:
+            type: object
+            required: [appId, title]
+            properties:
+              appId: { type: string }
+              title: { type: string }
     WorklistItem:
       type: object
       description: '#41: a library item that is not fully recorded.'

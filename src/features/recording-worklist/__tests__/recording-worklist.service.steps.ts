@@ -1,6 +1,6 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import type { LanguageApp, LanguageAppList } from '@/features/language-apps';
-import type { AppAssetCheck } from '@/features/language-assets';
+import type { DetailedAppCheck } from '@/features/language-assets';
 import type { AssetToRecord } from '@/features/library';
 import { AppError } from '@/shared/http/errors';
 import { captureError } from '@test/support/service-steps';
@@ -9,7 +9,7 @@ import { createRecordingWorklistService } from '../recording-worklist.service';
 import type { RecordingWorklist, WorklistItem } from '../recording-worklist.types';
 import { worklistQuerySchema } from '../recording-worklist.validation';
 
-type RuleCheck = AppAssetCheck['rules'][number];
+type RuleCheck = DetailedAppCheck['rules'][number];
 type Row = Record<string, string>;
 
 const listOf = (text: string): string[] => (text === '' ? [] : text.split(', '));
@@ -26,7 +26,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let thrown: unknown;
 
   const addRule = (app: string, rule: Partial<RuleCheck>): void => {
-    const base: RuleCheck = { key: 'k', label: 'k', assetType: 'word', needed: 0, matching: 0, passing: 0, short: 0, status: 'blocking', note: null, failing: [] };
+    const base: RuleCheck = { key: 'k', label: 'k', assetType: 'word', needed: 0, matching: 0, passing: 0, short: 0, status: 'blocking', note: null, failing: [], filter: {}, validations: [] };
     rules.set(app, [...(rules.get(app) ?? []), { ...base, ...rule }]);
   };
   const failing = (key: string, type: RuleCheck['failing'][number]['failed'][number]['type']): RuleCheck['failing'][number] => ({
@@ -48,7 +48,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     checkMany: (list, _code, library) => {
       checkedWith.push(library);
       return Promise.resolve(
-        list.map(({ appId, appKey, engineSlug, bookSlug, title }): AppAssetCheck => {
+        list.map(({ appId, appKey, engineSlug, bookSlug, title }): DetailedAppCheck => {
           const message = failures.get(appKey) ?? null;
           const own = rules.get(appKey) ?? [];
           return { appId, engine: engineSlug, book: bookSlug, title, status: message !== null ? 'check-failed' : own.length > 0 ? 'blocking' : 'complete', message, rules: own };
@@ -121,6 +121,22 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^"([^"]*)" asks for (\d+) words and the library has (\d+)$/, (app: string, needed: string, matching: string) => {
     addRule(app, { needed: Number(needed), matching: Number(matching), short: Number(needed) });
   });
+  given('the games ask for, with so many in the library:', (rows: Row[]) => {
+    const filters: Record<string, RuleCheck['filter']> = { 'used none': { usedBy: 'none' }, 'used any': { usedBy: 'any' }, 'used app': { usedBy: '40000000-0000-4000-8000-000000000001' } };
+    for (const row of rows) {
+      const [needed, matching] = [Number(row['needed']), Number(row['matching'])];
+      const [max, warns] = (row['longest text'] ?? '').split(' (');
+      const tag = /^tag "(.+)"$/.exec(row['counts'] ?? '')?.[1];
+      addRule(row['app'] ?? '', {
+        assetType: row['type'] as RuleCheck['assetType'],
+        needed,
+        matching,
+        short: needed,
+        filter: tag === undefined ? (filters[row['counts'] ?? ''] ?? {}) : { tag },
+        validations: max ? [{ type: 'maxTextLength', severity: warns === undefined ? 'blocking' : 'warning', max: Number(max) }] : [],
+      });
+    }
+  });
   given(/^the check of "([^"]*)" cannot run because "([^"]*)"$/, (app: string, message: string) => {
     failures.set(app, message);
   });
@@ -146,6 +162,20 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(
       worklist.games.map((game) => ({ app: game.appId, status: game.status, message: game.message ?? '', short: String(game.short), toRecord: String(game.toRecord), notInLibrary: String(game.notInLibrary) })),
     ).toEqual(rows);
+  });
+  then('what is to be created should be:', (rows: Row[]) => {
+    expect(
+      worklist.toCreate.map((line) => ({
+        type: line.type,
+        upTo: String(line.upTo),
+        tag: line.tag ?? '',
+        'longest text': line.maxTextLength === null ? '' : String(line.maxTextLength),
+        'needed by': line.neededBy.map((game) => game.appId).join(', '),
+      })),
+    ).toEqual(rows);
+  });
+  then(/^the kinds to be created should be "([^"]*)"$/, (types: string) => {
+    expect(worklist.toCreate.map((line) => line.type)).toEqual(listOf(types));
   });
   then(/^the total should be (\d+)$/, (total: string) => {
     expect(worklist.total).toBe(Number(total));

@@ -21,12 +21,30 @@ export interface WorklistItem extends Omit<AssetToRecord, 'sounds'> {
   sounds: Omit<NonNullable<AssetToRecord['sounds']>[number], 'phonemeKey'>[] | null;
 }
 
+/**
+ * What games ask for that the library does not have, worked out at each read and never stored: so many new items of one
+ * kind. Not an item: which ones is for the person who creates them. It leaves the list once the library has as many.
+ */
+export interface WorklistToCreate {
+  type: RecordedType;
+  /** How many at most (never 0): one new item can count for several lines. */
+  upTo: number;
+  /** The tag an item needs to count (words only); null when any item of the type does. */
+  tag: string | null;
+  /** The longest text, in characters as a reader sees them; null without a limit. */
+  maxTextLength: number | null;
+  /** The games switched on in the language that ask for them. */
+  neededBy: Pick<AppAssetCheck, 'appId' | 'title'>[];
+}
+
 export interface RecordingWorklist {
   languageCode: string;
   /** Items per type in the whole worklist, whatever the filter. */
   counts: Record<RecordedType, number>;
   /** The games switched on in the language, in the app list's order. */
   games: WorklistGame[];
+  /** What matches the filter of what is still to be created, whatever the page; not counted in `counts` or `total`. */
+  toCreate: WorklistToCreate[];
   /** The page: what a game needs first, then letters, syllables, words, sentences, each by text. */
   items: WorklistItem[];
   /** Items that match the filter. */

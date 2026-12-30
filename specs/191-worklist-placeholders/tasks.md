@@ -16,7 +16,7 @@ scenarios first and sees them fail. One commit per task, `<type>(191-worklist-pl
 
 **Independent test**: `npx jest src/features/recording-worklist`.
 
-- [ ] T002 [US1] [US2] [US3] `toCreate` in `recording-worklist.service.ts`, `.types.ts`, the MCP output, `docs/openapi.yaml` and
+- [X] T002 [US1] [US2] [US3] `toCreate` in `recording-worklist.service.ts`, `.types.ts`, the MCP output, `docs/openapi.yaml` and
   `docs/mcp-tools.md`. Scenarios in the service, API (the lines, and a created word that takes one's place) and MCP features.
 
 ## Phase 3: The documents (fragments in `docs/specs/changes/`)

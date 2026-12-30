@@ -119,6 +119,66 @@ Feature: The recording worklist of a language (Git Issue #41, F5)
       | {"neededBy":"any","type":"sentence"}        | s1     | 1     |
       | {"limit":2,"offset":1}                      | s1, g2 | 6     |
 
+  Scenario: What a game asks for beyond the library is a line to create, with the rule's words
+    Given the games ask for, with so many in the library:
+      | app      | type     | needed | matching | counts    | longest text  |
+      | ftm      | word     | 10     | 3        | tag "ftm" | 8 (a warning) |
+      | ftm      | sentence | 2      | 2        |           |               |
+      | crwp:cat | grapheme | 4      | 0        | used none |               |
+    When the worklist is read
+    Then what is to be created should be:
+      | type     | upTo | tag | longest text | needed by    |
+      | grapheme | 4    |     |              | crwp:cat::en |
+      | word     | 7    | ftm | 8            | ftm::en      |
+    And the total should be 6
+
+  Scenario: The same need of several games, or of two rules of one, is one line with the largest number; another longest text or tag is another line
+    Given the games ask for, with so many in the library:
+      | app      | type | needed | matching | counts    | longest text |
+      | ftm      | word | 5      | 0        | tag "ftm" |              |
+      | ftm      | word | 7      | 0        | tag "ftm" |              |
+      | crwp:cat | word | 9      | 0        | tag "ftm" |              |
+      | ftm      | word | 4      | 0        | tag "ftm" | 8            |
+      | crwp:cat | word | 3      | 1        | tag "cat" |              |
+      | crwp:cat | word | 6      | 1        |           |              |
+    When the worklist is read
+    Then what is to be created should be:
+      | type | upTo | tag | longest text | needed by             |
+      | word | 5    |     |              | crwp:cat::en          |
+      | word | 2    | cat |              | crwp:cat::en          |
+      | word | 4    | ftm | 8            | ftm::en               |
+      | word | 9    | ftm |              | ftm::en, crwp:cat::en |
+
+  Scenario: No line where creating an item cannot help: a rule that counts what an app uses, or phonemes; the game still counts them
+    Given the games ask for, with so many in the library:
+      | app | type    | needed | matching | counts   | longest text |
+      | ftm | word    | 5      | 0        | used any |              |
+      | ftm | word    | 3      | 0        | used app |              |
+      | ftm | phoneme | 2      | 0        |          |              |
+    When the worklist is read
+    Then what is to be created should be:
+      | type | upTo | tag | longest text | needed by |
+    And the games should be:
+      | app          | status   | message | short | toRecord | notInLibrary |
+      | ftm::en      | blocking |         | 10    | 0        | 10           |
+      | crwp:cat::en | complete |         | 0     | 0        | 0            |
+
+  Scenario Outline: What is to be created follows the filters, not the page
+    Given the games ask for, with so many in the library:
+      | app      | type     | needed | matching | counts | longest text |
+      | ftm      | word     | 5      | 0        |        |              |
+      | crwp:cat | sentence | 3      | 0        |        |              |
+    When the worklist is read with <query>
+    Then the kinds to be created should be "<types>"
+
+    Examples:
+      | query                                          | types          |
+      | {"limit":1,"offset":3}                         | word, sentence |
+      | {"type":"word"}                                | word           |
+      | {"neededBy":"any"}                             | word, sentence |
+      | {"neededBy":"crwp:cat::en"}                    | sentence       |
+      | {"neededBy":"crwp:cat::en","type":"word"}      |                |
+
   Scenario: The library is opened once, and the checks read it
     When the worklist is read
     Then the library should have been opened once and handed to the checks
