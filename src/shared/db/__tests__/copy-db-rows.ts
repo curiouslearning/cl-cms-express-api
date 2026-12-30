@@ -176,6 +176,8 @@ export async function insertEveryMovedTable(db: Database): Promise<void> {
       packFileCount: 1,
       iconBytes: 7,
       iconSha256: 'icon-sha',
+      sha256: 'zip-sha',
+      uploadedRole: 'user',
     },
   ]);
   await db.insert(schema.contentItemVersionsTable).values({ kind: 'lang', engineSlug: 'ftm', bookSlug: '', langCode: 'fr', lastVersion: 1 });

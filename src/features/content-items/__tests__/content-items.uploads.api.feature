@@ -29,12 +29,13 @@ Feature: Content uploads API
       | icon         | @png      |
     Then the response status should be 201
     And the response field "item.uploadedBy" should equal "<owner>"
+    And the uploaded item should record the checksum of "@zip" and the role "<role>"
 
     Examples:
-      | permission | owner                           |
-      | upload     | contributor@curiouslearning.org |
-      | upload     | editor@curiouslearning.org      |
-      | edit       | admin@curiouslearning.org       |
+      | permission | owner                           | role        |
+      | upload     | contributor@curiouslearning.org | contributor |
+      | upload     | editor@curiouslearning.org      | contributor |
+      | edit       | admin@curiouslearning.org       | user        |
 
   Scenario: Uploading a language pack creates the next development version
     Given I am signed in as an editor
@@ -677,6 +678,7 @@ Feature: Content uploads API
     And the content store should hold no ZIP
     And the uploads store should still hold the uploaded item's ZIP and icon
     And the uploaded item should record its pack and the icon "@png"
+    And the uploaded item should record the checksum of "@zip" and the role "user"
     And the response item should not show the pack statistics
 
   Scenario: An engine upload records its pack and no icon

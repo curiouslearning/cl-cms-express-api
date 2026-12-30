@@ -37,6 +37,8 @@ const item = (id: string, createdAt: string, overrides: Partial<ContentItemRecor
   packFileCount: null,
   iconBytes: null,
   iconSha256: null,
+  sha256: null,
+  uploadedRole: null,
   ...overrides,
 });
 
@@ -97,6 +99,8 @@ export const contentItemsRepositoryContract =
           packFileCount: Number(files),
           iconBytes: Number(iconBytes),
           iconSha256,
+          sha256: 'b'.repeat(64),
+          uploadedRole: 'contributor',
         });
         inserted.set(id, row);
         expect(await repo.insert(row)).toEqual(row);

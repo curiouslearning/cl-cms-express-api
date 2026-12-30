@@ -1,5 +1,6 @@
 import type { AuditKind, AuditRecorder } from '@/features/audit-log';
 import type { LanguageRecord } from '@/features/languages';
+import type { LibraryProvenanceDraft } from '@/features/library';
 import {
   createV2Validator,
   indexPath,
@@ -13,6 +14,7 @@ import {
 import { generateV2Files, V2GenerateError, type V2Snapshot, type V2SnapshotLanguage } from '@/features/v2-publish';
 import { SESSION_ONLY_MESSAGE, type CurrentUser } from '@/shared/auth/auth';
 import type { CdnPurger } from '@/shared/cdn/cdn-purger';
+import type { UnitHandle, UnitOfWork } from '@/shared/data/unit-of-work';
 import { AppError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
 import { errorFields, type Logger } from '@/shared/http/logging';
 import type { ObjectStore } from '@/shared/storage/object-store';
@@ -27,9 +29,9 @@ import {
   RollbackTargetNotPublishedError,
   StorageUnavailableError,
 } from './revisions.errors';
-import type { RevisionHead, RevisionsRepository } from './revisions.repository';
+import type { RevisionHead, RevisionRecord, RevisionsRepository } from './revisions.repository';
 import { diffRevisionFiles } from './revisions.diff';
-import type { V2SnapshotLoader } from './revisions.snapshot';
+import type { LoadedSnapshot, V2SnapshotLoader } from './revisions.snapshot';
 import type {
   InvalidFileIssue,
   LiveRevision,
@@ -47,6 +49,7 @@ import type {
   PreviewProblem,
   RevisionFile,
   RevisionManifestRef,
+  RevisionProvenance,
   RevisionSummary,
   RevisionWarning,
 } from './revisions.types';
@@ -114,6 +117,14 @@ export interface RevisionsServiceDeps {
    * they move to Production. Its failure is logged; the publish stands (the next one moves them).
    */
   onPublished?: (published: { manifests: readonly RevisionManifestRef[]; by: string; at: Date }) => Promise<void>;
+  /**
+   * Git Issue #58: the library snapshot of a language (kept in `by`'s name when anything changed since its latest, and
+   * only with the published revision) and the review states of the assets with these keys. Whatever fails here never stops a publish. Without it, nothing is
+   * recorded.
+   */
+  recordProvenance?: (languageCode: string, keys: readonly string[], by: string) => Promise<LibraryProvenanceDraft>;
+  /** The transaction that records a published revision and keeps its snapshots (Git Issue #58). */
+  unitOfWork: UnitOfWork;
   /** Git Issue #63: the audit log's port; every Publish and rollback records one entry through it. */
   audit: AuditRecorder;
 }
@@ -171,7 +182,21 @@ interface Produced {
   warnings: RevisionWarning[];
   /** #121: the manifest each language file was made from, in file order (null when not known). */
   manifests: RevisionManifestRef[] | null;
+  /** #58: works out what the files were made from; asked only once every file they need was found. Never throws. */
+  provenance: () => Promise<ProducedProvenance>;
 }
+
+/** What one language file was made from: `snapshotId` is known already (a rollback), or once `keepSnapshot` has run. */
+type ProvenanceDraft = RevisionProvenance & Partial<Pick<LibraryProvenanceDraft, 'keepSnapshot'>>;
+
+/** What each language file was made from (null: not recorded), and a warning for each that is not known. */
+interface ProducedProvenance {
+  provenance: ProvenanceDraft[] | null;
+  warnings: RevisionWarning[];
+}
+
+/** What an attempt answers: everything the finished revision records. */
+type Attempted = Omit<Produced, 'provenance'> & Pick<ProducedProvenance, 'provenance'>;
 
 /**
  * Makes the files of revision `number` (spec 036 R1): publish generates them from the CMS, rollback restamps a stored
@@ -220,7 +245,7 @@ const byLanguageAppPath = (a: MissingFile, b: MissingFile): number =>
   a.langCode.localeCompare(b.langCode) || a.appId.localeCompare(b.appId) || a.path.localeCompare(b.path);
 
 export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsService {
-  const { repository, contentObjects, bucket, purger, loadSnapshot, now, shutdownSignal, logger, packVersion, languages, onPublished, audit } = deps;
+  const { repository, contentObjects, bucket, purger, loadSnapshot, now, shutdownSignal, logger, packVersion, languages, onPublished, recordProvenance, unitOfWork, audit } = deps;
   const validator = deps.validator ?? createV2Validator();
   const encoder = new TextEncoder();
 
@@ -338,8 +363,63 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     });
   };
 
+  const notRecordedWarning = (langCode: string, what: string): RevisionWarning => ({
+    code: 'PROVENANCE_NOT_RECORDED',
+    langCode,
+    message: `${what} published, but what it was made from could not be recorded.`,
+  });
+  const languageNotRecorded = (langCode: string, error: unknown): RevisionWarning => {
+    logger.warn('the provenance of a published language could not be recorded', { langCode, error: messageOf(error) });
+    return notRecordedWarning(langCode, `The language "${langCode}" was`);
+  };
+
+  /**
+   * #58: what each written language file was made from, one language at a time. A language it cannot be worked out for,
+   * and a game whose asset check could not run, is left out and named in a warning; the publish goes on.
+   */
+  const provenanceOf = async (files: readonly GeneratedFile[], snapshot: LoadedSnapshot, by: string): Promise<ProducedProvenance> => {
+    if (recordProvenance === undefined) return { provenance: null, warnings: [] };
+    const byCode = new Map(snapshot.languages.map((entry) => [entry.language.code, entry]));
+    const provenance: RevisionProvenance[] = [];
+    const warnings: RevisionWarning[] = [];
+    for (const file of files) {
+      const langCode = LANGUAGE_FILE.exec(file.path)?.[1];
+      if (langCode === undefined) continue;
+      const uses = byCode.get(langCode)?.uses;
+      try {
+        if (uses === undefined) throw new Error('its asset set could not be worked out');
+        const keys = [...new Set(uses.flatMap((use) => use.keys))].sort();
+        provenance.push({ langCode, apps: [...uses], snapshotId: null, ...(await recordProvenance(langCode, keys, by)) });
+      } catch (error: unknown) {
+        warnings.push(languageNotRecorded(langCode, error));
+        continue;
+      }
+      const unknown = (file.json as V2LanguageFile).apps.filter((app) => !uses.some((use) => use.appId === app.id));
+      for (const app of unknown) warnings.push(notRecordedWarning(langCode, `The game "${app.id}" was`));
+    }
+    return { provenance, warnings };
+  };
+
+  /**
+   * #58: stores the snapshots in the unit that records the revision, so a publish that fails leaves none. A language whose
+   * snapshot cannot be stored is left out and named in a warning.
+   */
+  const keepSnapshots = async (drafts: ProvenanceDraft[] | null, unit: UnitHandle): Promise<{ provenance: RevisionProvenance[] | null; warnings: RevisionWarning[] }> => {
+    if (drafts === null) return { provenance: null, warnings: [] };
+    const provenance: RevisionProvenance[] = [];
+    const warnings: RevisionWarning[] = [];
+    for (const { keepSnapshot, ...known } of drafts) {
+      try {
+        provenance.push(keepSnapshot ? { ...known, snapshotId: await keepSnapshot(unit) } : known);
+      } catch (error: unknown) {
+        warnings.push(languageNotRecorded(known.langCode, error));
+      }
+    }
+    return { provenance, warnings };
+  };
+
   /** Publish's producer: the current CMS data through the generator; an empty index is refused (AC10). */
-  const fromCms: Producer = async (number, startedAt, record) => {
+  const fromCms = (by: string): Producer => async (number, startedAt, record) => {
     const snapshot = await loadSnapshot({ revision: number, publishedAt: iso(startedAt) });
     const files = generate(number, snapshot);
     record.files = files.map(({ path, json }) => ({ path, json }));
@@ -353,7 +433,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
         { revision: number },
       );
     }
-    return { files, summary, warnings: [], manifests: manifestsOf(files, snapshot) };
+    return { files, summary, warnings: [], manifests: manifestsOf(files, snapshot), provenance: () => provenanceOf(files, snapshot, by) };
   };
 
   /** One stored file with `revision` (and the index's `publishedAt`) set to the new revision's, keys kept in place (R2). */
@@ -407,7 +487,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
 
   /** Rollback's producer: the target's stored files, restamped with the new number and time, index last (R2). */
   const fromRevision =
-    (stored: readonly RevisionFile[], manifests: RevisionManifestRef[] | null): Producer =>
+    (stored: readonly RevisionFile[], { manifests, provenance }: Pick<RevisionRecord, 'manifests' | 'provenance'>): Producer =>
     async (number, startedAt, record) => {
       checkStoredSet(stored, number);
       const ordered = [...stored.filter((file) => file.path !== indexPath()), ...stored.filter((file) => file.path === indexPath())];
@@ -416,15 +496,15 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       const index = files[files.length - 1]?.json as V2Index;
       const summary = summaryOf(index);
       record.summary = summary;
-      return { files, summary, warnings: await inactiveLanguages(index), manifests };
+      return { files, summary, warnings: await inactiveLanguages(index), manifests, provenance: () => Promise.resolve({ provenance, warnings: [] }) };
     };
 
   /**
    * Everything between taking the slot and recording the outcome, shared by publish and rollback (spec 036 FR-008):
-   * produce the files, check every referenced file exists, write them under the fence, ask the CDN to clear them.
+   * produce the files, check every referenced file exists, work out what they were made from (#58), write them under the fence, ask the CDN to clear them.
    * A refusal fails the revision on its way out.
    */
-  const attempt = async (number: number, startedAt: Date, record: Recorded, produce: Producer): Promise<Produced> => {
+  const attempt = async (number: number, startedAt: Date, record: Recorded, produce: Producer): Promise<Attempted> => {
     const produced = await produce(number, startedAt, record);
     const { files } = produced;
     record.files = files.map(({ path, json }) => ({ path, json }));
@@ -446,8 +526,9 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
         { revision: number, missing },
       );
     }
+    const { provenance, warnings: notRecorded } = await produced.provenance();
     const written = await writeFiles(number, files);
-    const warnings: RevisionWarning[] = [...produced.warnings];
+    const warnings: RevisionWarning[] = [...produced.warnings, ...notRecorded];
     try {
       await purger.purge([indexPath(), ...written]);
     } catch (error: unknown) {
@@ -455,7 +536,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       logger.warn('the CDN cache could not be cleared', { revision: number, error: messageOf(error) });
       warnings.push({ code: 'CDN_PURGE_FAILED', message: CDN_PURGE_FAILED_MESSAGE });
     }
-    return { files, summary: produced.summary, warnings, manifests: produced.manifests };
+    return { files, summary: produced.summary, warnings, manifests: produced.manifests, provenance };
   };
 
   /** Why a language would leave the index, from the current data (spec 036 I6). */
@@ -559,7 +640,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     const { number } = started.revision;
     trail.revision = number;
     const { record } = trail;
-    let outcome: Produced;
+    let outcome: Attempted;
     try {
       outcome = await attempt(number, startedAt, record, produce);
     } catch (error: unknown) {
@@ -576,20 +657,31 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     }
     const files = outcome.files.map(({ path, json }) => ({ path, json }));
     const written = outcome.files.slice(0, -1).map((file) => file.path);
-    let head: RevisionHead | undefined;
+    let head: RevisionHead;
     try {
-      head = await repository.finish(number, {
-        finishedAt: now(),
-        files,
-        summary: outcome.summary,
-        warnings: outcome.warnings,
-        manifests: outcome.manifests,
+      head = await unitOfWork.run(async (unit) => {
+        const kept = await keepSnapshots(outcome.provenance, unit);
+        const finished = await repository.finish(
+          number,
+          {
+            finishedAt: now(),
+            files,
+            summary: outcome.summary,
+            warnings: [...outcome.warnings, ...kept.warnings],
+            manifests: outcome.manifests,
+            provenance: kept.provenance,
+          },
+          unit,
+        );
+        // Thrown inside, so that the snapshots go with the unit.
+        if (finished === undefined) throw new PublishTakenOverError(number, written, true);
+        return finished;
       });
     } catch (error: unknown) {
+      if (error instanceof PublishTakenOverError) throw error;
       logger.error('a publish wrote its files but its revision could not be recorded', { revision: number, ...errorFields(error, false) });
       return notRecorded(number, written, record, rollbackOf);
     }
-    if (head === undefined) throw new PublishTakenOverError(number, written, true);
     // #122: the live files now hold these manifests. A rollback puts old files back and moves no manifest.
     if (onPublished !== undefined && rollbackOf === null && outcome.manifests !== null && outcome.manifests.length > 0) {
       try {
@@ -647,7 +739,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
         reason: { code: 'TOKEN_NOT_ALLOWED', message: SESSION_ONLY_MESSAGE },
       }),
 
-    publish: (by) => audited('publish', by, null, (trail) => run(by.email, null, fromCms, trail)),
+    publish: (by) => audited('publish', by, null, (trail) => run(by.email, null, fromCms(by.email), trail)),
 
     status: async () => {
       const [live, running] = await Promise.all([
@@ -671,7 +763,7 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
         // so the live revision can then be put back. Numbers only grow: a later attempt found here cannot go away.
         const [newest] = (await repository.findPage({ limit: 1, offset: 0 })).rows;
         if (newest?.number === number) throw new RollbackTargetLiveError(number);
-        return run(by.email, number, fromRevision(target.files, target.manifests), trail);
+        return run(by.email, number, fromRevision(target.files, target), trail);
       }),
 
     preview: async () => {

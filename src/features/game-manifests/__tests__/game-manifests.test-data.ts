@@ -48,6 +48,8 @@ export const packRecord = (row: Row): ContentItemRecord => {
     packFileCount: ready ? 1 : null,
     iconBytes: icon ? 10 : null,
     iconSha256: icon ? 'abc' : null,
+    sha256: null,
+    uploadedRole: null,
   };
 };
 

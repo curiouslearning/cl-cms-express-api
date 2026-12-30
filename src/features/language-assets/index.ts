@@ -23,4 +23,4 @@ export function languageAssetsModule(deps: LanguageAssetsDeps): LanguageAssetsMo
 }
 
 export type { LanguageAssetsDeps } from './language-assets.service';
-export type { AppAssetCheck, DetailedAppCheck, LanguageAsset, LanguageAssetSet, LanguageAssets, SizeEstimate } from './language-assets.types';
+export type { AppAssetCheck, AppAssetUse, DetailedAppCheck, LanguageAsset, LanguageAssetSet, LanguageAssets, SizeEstimate } from './language-assets.types';

@@ -217,10 +217,10 @@ the read tool `developer_spec_get` (below); MCP resources are not built yet (a r
 
 ## Tools
 
-There are 75 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
-34 of them (32 `read`, 2 `upload`); an `edit` token of a user adds the 31 `edit` tools (65); an admin's `edit` token
-adds the 10 `admin` tools (all 75). There are 72 tools while `REVIEWERS_ENABLED` is off, the default: the three review
-assignment tools (one `edit`, two `read`) are then neither listed nor callable, so the numbers are 32, 62 and 72. How
+There are 76 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
+35 of them (33 `read`, 2 `upload`); an `edit` token of a user adds the 31 `edit` tools (66); an admin's `edit` token
+adds the 10 `admin` tools (all 76). There are 73 tools while `REVIEWERS_ENABLED` is off, the default: the three review
+assignment tools (one `edit`, two `read`) are then neither listed nor callable, so the numbers are 33, 63 and 73. How
 a game reaches learners since #121: an upload stores a version; a language's **language manifest** pins one version of
 each part of each of its games; the next Publish, which a person starts in the CMS, ships what the language manifests
 pin. So an upload ships only once a pin moves to it (see "Manifests").
@@ -577,8 +577,10 @@ this call created. A language that is not a draft is `CONFLICT` (`is not in setu
 - **Annotations**: readOnly=false, destructive=true, idempotent=false
 
 Input `{ code }`. Permanently deletes a language with no content. Returns `{ deleted: true, code }`. A language in use
-(games, graphemes, phonemes, words, library assets or app contents) is `CONFLICT` with a message ending `; retire it
-instead` (use `languages_change_status`); an unknown one is `NOT_FOUND`.
+(games, graphemes, phonemes, words, library assets, library snapshots, kept recordings or app contents) is `CONFLICT` with
+a message ending `; retire it instead` (use `languages_change_status`); an unknown one is `NOT_FOUND`. A Publish takes a
+snapshot of each language whose games use its library, so such a language can only be retired, even emptied; the message
+says when snapshots are the only reason.
 
 ### Engines and slugs
 
@@ -694,6 +696,20 @@ matched exactly, as on REST: `"FTM"` answers an empty list, not `VALIDATION`.
 
 Input `{ id }`. One version, as `GET /api/content-items/:id` returns it (with `pinnedBy`), with `newest` and `inLiveRevision` (read against
 every version of its slot). An unknown id is `NOT_FOUND`; one that is not a UUID is `VALIDATION`.
+
+### `content_items_get_provenance`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ id, revision?, language?, maxItems? }` (`maxItems` 1 to 200, default 50). Where a version came from and what its
+Publish was made from (Git Issue #58): what `GET /api/content-items/:id/provenance` answers, with its lists capped at
+`maxItems` and counted (`languagesTotal`, `appsTotal`, `assetsTotal`, each with a `...Truncated` flag). `origin` is the
+upload: user id, role, time and the ZIP's SHA-256. `published` is the Publish or rollback that shipped it last, or
+`revision`: per language, the library snapshot, `reviewStates` (counts over every asset) and `assets`, with fingerprints
+and review states as they were then. `assets` is null while several languages are answered: name one with `language`. A
+part that was not recorded is null. People are ids and roles, never emails. An unknown id, or a `revision` that did not
+ship the version, is `NOT_FOUND`.
 
 ### `content_items_update_notes`
 

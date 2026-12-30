@@ -15,7 +15,7 @@ import {
   startUpSync,
   type SchemaFetcher,
 } from '@/features/apps';
-import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
+import { contentItemsModule, createContentItemProvenance, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
 import { DEVELOPER_SPEC_PATH, developerSpecModule, developerSpecTools, loadDeveloperSpec } from '@/features/developer-spec';
 import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features/engines';
 import { requirementsModule, requirementsTools, requirementsWriteTools } from '@/features/requirements';
@@ -72,6 +72,7 @@ import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
 import {
   createRevisionPackReferences,
+  createShippedVersionReader,
   createRevisionsService,
   createV2SnapshotLoader,
   revisionsModule,
@@ -644,6 +645,7 @@ export function buildCms({
     countPhonics: phonics.countForLanguage,
     countLibrary: library.countForLanguage,
     countRecordings: library.countRecordings,
+    countSnapshots: (code) => repos.library.snapshots.count(code),
     liveCounts: library.liveCounts,
     seedFromTemplate: (code) => seedLanguage.run(TEMPLATE_LANGUAGE, code),
     countAppContents: (code) => repos.apps.countByLanguage(code),
@@ -709,6 +711,7 @@ export function buildCms({
     apps: languageApps,
     // Each app's check reads the library the asset set opened for the language (review #3).
     checkApp: (scope, code, opened) => requirements.checkAssets(scope, code, opened),
+    gameplayApp: async (engineSlug) => (await repos.apps.findAppByEngine(engineSlug))?.id,
     library: { open: (code) => library.services.read.open(code) },
   });
   // Git Issue #41 (F5): what still needs a recording in a language, for the route and the MCP tool. Read only.
@@ -738,6 +741,13 @@ export function buildCms({
     languages: repos.languages,
     // Spec 035 (CLT-213): deletes keep what the live and the last 10 revisions use.
     packReferences: createRevisionPackReferences(repos.revisions, revisionsDeps?.now ?? (() => new Date())),
+    // Git Issue #58: which Publish shipped a version, and what the library was then. People as user ids.
+    provenance: createContentItemProvenance({
+      repository: repos.contentItems,
+      shippedIn: createShippedVersionReader(repos.revisions),
+      audioFingerprints: async (snapshotId) => new Map((await library.services.snapshots.get(snapshotId, false)).items.map((item) => [item.key, item.audioFingerprint])),
+      userIdOf: async (email) => (await repos.users.findByEmail(email))?.id,
+    }),
     // #121: a version a manifest pins is never deleted, forced or not, nor superseded.
     pinnedBy: (ids) => gameManifests.pinnedBy(ids),
     pendingDeletions: repos.pendingPackDeletions,
@@ -805,6 +815,9 @@ export function buildCms({
       assets: { forList: languageAssets.forList, logger },
     }),
     validator: createV2Validator(),
+    // Git Issue #58: which snapshot of the library a published language was made from, and its review states then.
+    recordProvenance: (code, keys, by) => library.services.provenance.record(code, keys, by),
+    unitOfWork: repos.unitOfWork,
     audit: auditLog.recorder,
   };
   // One service on the routes' deps for the reads outside the routes: the publish status tool and the Home summary.

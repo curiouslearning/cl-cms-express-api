@@ -1,4 +1,5 @@
 import type { LanguageAppList, LanguageAppsBuilder } from '@/features/language-apps';
+import type { AppAssetUse } from '@/features/language-assets';
 import type { LanguagesRepository } from '@/features/languages';
 import type { V2LanguageAsset } from '@/features/v2-format';
 import { isPublishableLanguage, type V2Snapshot, type V2SnapshotLanguage } from '@/features/v2-publish';
@@ -8,6 +9,8 @@ import type { Logger } from '@/shared/http/logging';
 export interface LanguageAssetsAnswer {
   assets: readonly V2LanguageAsset[];
   apps: readonly { appId: string; status: string; message: string | null }[];
+  /** What each app uses (Git Issue #58), without the apps whose check could not run. */
+  uses: readonly AppAssetUse[];
 }
 
 export interface V2SnapshotLoaderDeps {
@@ -27,8 +30,16 @@ export interface V2SnapshotLoaderDeps {
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+/** One language of a loaded snapshot, with what each app uses (Git Issue #58): for the revision's record, not for a file. */
+export interface LoadedLanguage extends V2SnapshotLanguage {
+  uses?: readonly AppAssetUse[];
+}
+export interface LoadedSnapshot extends V2Snapshot {
+  languages: readonly LoadedLanguage[];
+}
+
 /** What one publish is generated from: the revision, its publish time, and every language with its app list. */
-export type V2SnapshotLoader = (meta: { revision: number; publishedAt: string }) => Promise<V2Snapshot>;
+export type V2SnapshotLoader = (meta: { revision: number; publishedAt: string }) => Promise<LoadedSnapshot>;
 
 /**
  * Reads the current CMS data for the generator (spec 032 research R4). The reads are not one transaction: an edit made
@@ -43,7 +54,7 @@ async function withAssets(
   entry: V2SnapshotLanguage,
   list: LanguageAppList,
   { forList, logger }: NonNullable<V2SnapshotLoaderDeps['assets']>,
-): Promise<V2SnapshotLanguage> {
+): Promise<LoadedLanguage> {
   const langCode = entry.language.code;
   let answer: LanguageAssetsAnswer;
   try {
@@ -61,14 +72,14 @@ async function withAssets(
       });
     }
   }
-  return { ...entry, assets: answer.assets };
+  return { ...entry, assets: answer.assets, uses: answer.uses };
 }
 
 export function createV2SnapshotLoader({ languages, apps, assets }: V2SnapshotLoaderDeps): V2SnapshotLoader {
   return async ({ revision, publishedAt }) => {
     const rows = await languages.findAll();
     const lists = await apps.buildAll(rows.map((row) => row.code));
-    const entries: V2SnapshotLanguage[] = [];
+    const entries: LoadedLanguage[] = [];
     // One language at a time, so the asset checks don't all read the library at once.
     for (const [i, language] of rows.entries()) {
       const list = lists[i];

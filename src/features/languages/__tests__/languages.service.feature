@@ -112,6 +112,18 @@ Feature: Languages service
     When I try to delete the language "fr"
     Then nothing should be refused
 
+  Scenario: A language whose only trace is a library snapshot cannot be deleted, and the refusal says so (Git Issue #58)
+    Given the language "sw" has 1 library snapshots
+    When I try to delete the language "sw"
+    Then the refusal should be the conflict "Language "sw" has library snapshots, which are never deleted (a Publish takes one), so it can only be retired, not deleted; retire it instead"
+    When I try to delete the language "fr"
+    Then nothing should be refused
+
+  Scenario: Something that refers to the language meanwhile wins, and the refusal names every kind (Git Issue #58)
+    Given something refers to the language "sw" just before it is deleted
+    When I try to delete the language "sw"
+    Then the refusal should be the conflict "Language "sw" has graphemes, phonemes, words, library assets, library snapshots, recordings or app contents and cannot be deleted; retire it instead"
+
   Scenario Outline: A change that leaves nothing to change answers the language as it is and asks for no rebuild (Git Issue #71)
     When I change the language "fr" with <body>
     Then the language should be answered as it is

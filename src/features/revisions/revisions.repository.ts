@@ -1,11 +1,12 @@
+import type { UnitHandle } from '@/shared/data/unit-of-work';
 import type { revisionsTable } from './revisions.schema';
-import type { RevisionError, RevisionFile, RevisionManifestRef, RevisionSummary, RevisionWarning } from './revisions.types';
+import type { RevisionError, RevisionFile, RevisionManifestRef, RevisionProvenance, RevisionSummary, RevisionWarning } from './revisions.types';
 
 /** A stored revision (the table row). */
 export type RevisionRecord = typeof revisionsTable.$inferSelect;
 
-/** A revision without its files: what status reads load (research R2). */
-export type RevisionHead = Omit<RevisionRecord, 'files'>;
+/** A revision without its files and provenance: what status reads load (research R2). */
+export type RevisionHead = Omit<RevisionRecord, 'files' | 'provenance'>;
 
 /** One page of the history (spec 036): heads, highest number first, and how many revisions there are. */
 export interface RevisionPage {
@@ -32,6 +33,8 @@ export interface FinishOutcome {
   warnings: RevisionWarning[];
   /** #121: the manifest each language file was made from; null when not known (a rollback to an older revision). */
   manifests: RevisionManifestRef[] | null;
+  /** #58: what each language file was made from; null when not known (a rollback to an older revision). */
+  provenance: RevisionProvenance[] | null;
 }
 
 export interface FailOutcome {
@@ -49,8 +52,8 @@ export interface RevisionsRepository {
   start: (input: StartInput) => Promise<StartResult>;
   /** True while revision `number` is `running` (the write fence, FR-017). */
   holds: (number: number) => Promise<boolean>;
-  /** Marks a running revision `published`; undefined when it is no longer running (never overwrites it). */
-  finish: (number: number, outcome: FinishOutcome) => Promise<RevisionHead | undefined>;
+  /** Marks a running revision `published`, inside the caller's unit; undefined when it is no longer running (never overwrites it). */
+  finish: (number: number, outcome: FinishOutcome, unit: UnitHandle) => Promise<RevisionHead | undefined>;
   /** Marks a running revision `failed`; undefined when it is no longer running (never overwrites it). */
   fail: (number: number, outcome: FailOutcome) => Promise<RevisionHead | undefined>;
   /** The published revision with the highest number. */
@@ -63,7 +66,12 @@ export interface RevisionsRepository {
   findPage: (page: { limit: number; offset: number }) => Promise<RevisionPage>;
   /** A revision with its files. */
   findByNumber: (number: number) => Promise<RevisionRecord | undefined>;
+  /**
+   * The published revision with the highest number whose language files list this pack version (a content item id);
+   * with `number`, that revision when it is published and lists it (Git Issue #58).
+   */
+  findShipping: (itemId: string, number?: number) => Promise<RevisionRecord | undefined>;
 }
 
-/** The head of a record (drops `files`). */
-export const headOf = ({ files: _files, ...head }: RevisionRecord): RevisionHead => head;
+/** The head of a record (drops `files` and `provenance`). */
+export const headOf = ({ files: _files, provenance: _provenance, ...head }: RevisionRecord): RevisionHead => head;

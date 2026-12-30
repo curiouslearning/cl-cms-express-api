@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.49 (Git Issue #57) · **Last updated:** 2026-12-31
-**Trace targets:** DEVSPEC v0.67 · UISPEC v0.2 · TESTSPEC v0.71
+**Status:** v0.49 (Git Issue #58) · **Last updated:** 2026-12-30
+**Trace targets:** DEVSPEC v0.67 · UISPEC v0.1 · TESTSPEC v0.71
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -84,7 +84,7 @@ allowlist; there is no self sign-up.
 |---|---|---|
 | REST API | `cl-cms-express-api`, contract `docs/openapi.yaml` | Mount table and access levels in `src/app.ts` (`public`, `signed-in`, `session`, `token`) |
 | Web app | `cl-cms-react-app`, routes in `src/app/routes.tsx` | Menu groups: Language library (Languages, Library, UI text), Games (Game library, Content versions, Upload content), Release (Publish), Advanced (MCP & developer tools, Users) |
-| MCP server | `POST /api/mcp`, tools in `docs/mcp-tools.md` (75 tools; 72 while `REVIEWERS_ENABLED` is off, R-65) | Token only; Claude connects through the OAuth connector (`docs/claude-connector.md`) |
+| MCP server | `POST /api/mcp`, tools in `docs/mcp-tools.md` (76 tools; 73 while `REVIEWERS_ENABLED` is off, R-65) | Token only; Claude connects through the OAuth connector (`docs/claude-connector.md`) |
 | Published files | public content bucket | `static/v2/index.json`, `static/v2/languages/<code>.json`, `static/packs/<id>/…`, `static/icons/<id>.png` |
 | Public reads | `/api/public/*` | Gameplay documents, letter pictures, sound and word audio, the developer spec |
 | Operator tools | `npm run db:*`, `node dist/db.js …` | Migrate, seed, status, rollback, one-off backfills |
@@ -113,7 +113,7 @@ hidden or read-only in the web app).
 | R-06 | Editors must be able to create, list, read and edit languages (immutable code, tag id, names in English and native, description, script, direction), and see each language's library counts and game counts. | API `languages`; web `languages`; MCP |
 | R-07 | Each language must have a status (`draft` "In setup", `active`, `retired`) that moves only along the allowed transitions served by the API; retired languages are hidden from pickers but keep their content. | API `languages`; web `languages`, `current-language`; MCP |
 | R-08 | Editors must be able to seed a `draft` language with the template language's (English) words and sentences, and running it again must not duplicate rows. | API `languages` (workflow `src/workflows/seed-language-from-template.ts`); web `languages`; MCP |
-| R-09 | A language must be deletable only when it has no content packs, library assets (UI text included), kept recordings (R-60) or gameplay documents; otherwise the answer is 409 and suggests retiring it. | API `languages`; web `languages`; MCP |
+| R-09 | A language must be deletable only when it has no content packs, library assets (UI text and snapshots included), kept recordings (R-60) or gameplay documents; a Publish takes a snapshot of a language whose games use its library (R-66), so from then on it can only be retired; otherwise the answer is 409 and suggests retiring it. | API `languages`; web `languages`; MCP |
 
 ### 6.3 Language library
 
@@ -184,6 +184,7 @@ hidden or read-only in the web app).
 | R-32 | An editor with a session must be able to publish: the CMS generates the files from current data (only `active` languages with at least one visible app whose language manifest is in QA or Production, never Development; each language's file from its language manifest, with the versions it pins; other manifests are not published), records which manifest and manifest version each language file came from, checks that every pack and icon they point to exists, writes the language files then the index, asks the CDN to purge, and records a numbered revision with its files, after which every manifest it wrote that is still in QA at the version it wrote is in Production (R-55); one publish runs at a time. The purge is for Cloudflare and is switched off until its settings exist (Git Issue #49); a failed purge leaves the publish done, with one fixed warning. **Partly built:** no CDN is applied yet (Git Issue #48); files carry a 60-second cache time. | API `revisions`; web `publish` |
 | R-33 | Staff must be able to preview what a publish would change against the live revision, language by language and app by app, with the problems that keep apps out and why a language would leave (deleted, not active, no visible app, or its language manifest is in Development), without writing anything. When the live revision is a rollback, the preview warns that publishing sends the manifests' current pins again and names each app whose pins differ from the live files; it never stops a Publish. An AI client can read the same, with the live revision, through a read-only MCP tool. | API `revisions`; web `publish`; MCP |
 | R-34 | Staff must be able to see the live revision and the revision history, and an editor with a session must be able to roll back to an earlier published revision, or to the live revision itself once a later Publish or rollback was attempted, since that attempt may have left other files live (Git Issue #182). A rollback puts that revision's files back and removes none: a language file only the failed attempt wrote stays in the bucket, and the restored index does not list it. Each Publish and each rollback is recorded in the audit log (R-54). | API `revisions`, `audit-log`; web `publish` |
+| R-66 | Every Publish must record, for each language it sends, what each game was made from: the library snapshot (taken by the Publish, or the latest one when nothing changed), the audio fingerprint of each asset the game uses, and the review state (R-61) of each of those assets and of their recordings at that moment. A rollback keeps the record of the revision it puts back. A Publish that cannot record it still goes through, with a warning that names the language. Every uploaded version must record who uploaded it (user id and role), when, and the checksum of its ZIP, and is marked as not built from a snapshot. Staff must be able to read, for one version, its upload and the newest Publish that sent it, or the one they name; people are shown by id and role, never by name or email. What was uploaded or published before this is not filled in and reads as not recorded. **Partly built:** a version built by the CMS from a snapshot waits for the one-step build (Git Issue #56), and developers outside the staff cannot read it yet (Git Issue #59). | API `content-items`, `revisions`, `library`; web `inventory`; MCP |
 
 ### 6.9 Old publishing model (kept, being retired)
 
@@ -332,6 +333,7 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 | R-63 | `recording-worklist` (and its `mcp/` module), `library` (`toRecord`), `language-assets` (`checkMany`) | `worklist` (the web half of Git Issue #41) |
 | R-64 | `groups`; `game-manifests` (a listed manifest is not deleted), `languages` (a deleted language leaves the groups), `audit-log` (the record kind `group`), `src/shared/db/copy` | `groups` (S41) |
 | R-65 | `review-assignments` (and its `mcp/` module); `src/app.ts` and `session` (off until `REVIEWERS_ENABLED`, `canUseReviewAssignments`); `library` (`library.reviews.*`: a review stored in another write's unit), `languages` (a deleted language takes its assignments), `audit-log` (the record kind `review-assignment`) | `review-assignments` (S42, S43) |
+| R-66 | `content-items` (`content-items.provenance.ts` and its `mcp/` module), `revisions` (`revisions.provenance.ts`), `library` (`library.provenance.service.ts`), `language-assets` (`uses`) | `inventory` (the web half of Git Issue #58) |
 
 ## 11. Change log
 
@@ -402,8 +404,8 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-30 — George Dzavashvili — R-63: what a game asks for and the library does not have is shown as a computed line "to be created", from which the real item is created, and nothing is stored or published (Git Issue #41, slice 3, `specs/191-worklist-placeholders`, option A chosen by the product owner).
 - 2026-12-30 — George Dzavashvili — Review assignments, slice 1 (Git Issue #62, roadmap F17, `specs/062-review-assignments`): new R-65 (an editor asks a person to review a range of the library by a date, and the answers set the review states of R-61; games, an AI first pass and outside reviewers follow) with its traceability row; R-05 names what needs a session, and section 5 counts 75 MCP tools.
 - 2026-12-30 — George Dzavashvili — R-65 is off until `REVIEWERS_ENABLED` is switched on (Git Issue #62, `specs/196-review-assignments-gate`, decided by the product owner on 30 Dec 2026): the page, the routes and the three MCP tools, for every role; section 5 gives the 72 MCP tools of that state.
+- 2026-12-30 — George Dzavashvili — Build provenance, first part (Git Issue #58, roadmap F21, `specs/058-build-provenance`): new R-66 (what every Publish was made from and where every upload came from) with its traceability row; R-09 says a published language that uses its library can only be retired, and section 5 counts 76 MCP tools.
 - 2026-12-30 — George Dzavashvili — R-54 (Git Issue #200): an admin reading the audit log sees the email of each person an entry names, looked up as it is read; the stored entry still holds their user id alone.
 - 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): R-32 and the risk say the Cloudflare purge is built and switched off until its settings exist, and that a failed purge leaves the publish done with one fixed warning.
 - 2026-12-30 — George Dzavashvili — R-65 after the product owner's decisions of 30 Dec 2026 (Git Issue #62, `specs/197-review-assignments-slice2`): a finished assignment cannot be cancelled, what changed since its review can be assigned and says so, and an item can be left half answered.
-- 2026-12-31 — George Dzavashvili — A game can be played with the library as it is now, before Publish (Git Issue #57, the library half): R-20 adds the draft preview, its 30-minute link and its limits.
-- 2026-12-31 — George Dzavashvili — R-20 says that a draft preview holds recordings and assets that are not yet reviewed, and says so (Git Issue #57, after the security review).
+- 2026-12-30 — George Dzavashvili — Merge of `develop` (Git Issues #200, #49 and #62, slice 2) into build provenance (Git Issue #58): both sides kept.

@@ -1,0 +1,2 @@
+- George Dzavashvili — A game can be played with the library as it is now, before Publish (Git Issue #57, the library half): R-20 adds the draft preview, its 30-minute link and its limits.
+- George Dzavashvili — R-20 says that a draft preview holds recordings and assets that are not yet reviewed, and says so (Git Issue #57, after the security review).

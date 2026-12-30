@@ -373,6 +373,10 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   // CLT-131: a text (not JSON) REST answer, read without credentials, against a result field.
+  then('the result should name no email', () => {
+    expect(JSON.stringify(result)).not.toContain('@');
+  });
+
   then(/^the result "(.*)" is the text of GET "(.*)"$/, async (dotted: string, url: string) => {
     const response = await request(ctx.server).get(fill(url));
     expect(response.status).toBe(200);

@@ -31,5 +31,6 @@ export function createPostgresAudioVersionsRepository(db: Database, { lockLangua
     find: async (id) => (await db.select().from(t).where(eq(t.id, id)))[0],
     countByLanguage: (languageCode) => db.select({ n: count() }).from(t).where(eq(t.languageCode, languageCode)).then(([row]) => row?.n ?? 0),
     listFor: async (assetId) => (await db.select().from(t).where(eq(t.assetId, assetId))).sort(bySoundThenNewest),
+    listByLanguage: (languageCode) => db.select().from(t).where(eq(t.languageCode, languageCode)),
   };
 }

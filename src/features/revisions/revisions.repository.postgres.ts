@@ -1,11 +1,12 @@
 import { and, count, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import { asTransaction } from '@/shared/data/unit-of-work';
 import type { Database } from '@/shared/db/client';
 import { isUniqueViolation } from '@/shared/db/rows';
 import { TIMED_OUT_ERROR, type RevisionHead, type RevisionsRepository, type StartInput, type StartResult } from './revisions.repository';
 import { revisionsTable as revisions } from './revisions.schema';
 import { startWithRetry } from './revisions.start';
 
-/** Every column but `files`: status reads never load the files (research R2). */
+/** Every column but `files` and `provenance`: status reads never load them (research R2). */
 const headColumns = {
   number: revisions.number,
   state: revisions.state,
@@ -44,9 +45,9 @@ export function createPostgresRevisionsRepository(db: Database): RevisionsReposi
       return { started: true, revision: row };
     });
 
-  const update = async (number: number, patch: Partial<typeof revisions.$inferInsert>): Promise<RevisionHead | undefined> =>
+  const update = async (number: number, patch: Partial<typeof revisions.$inferInsert>, on: Pick<Database, 'update'> = db): Promise<RevisionHead | undefined> =>
     (
-      await db
+      await on
         .update(revisions)
         .set(patch)
         .where(and(eq(revisions.number, number), isRunning))
@@ -60,8 +61,8 @@ export function createPostgresRevisionsRepository(db: Database): RevisionsReposi
     holds: async (number) =>
       (await db.select({ number: revisions.number }).from(revisions).where(and(eq(revisions.number, number), isRunning))).length > 0,
 
-    finish: (number, { finishedAt, files, summary, warnings, manifests }) =>
-      update(number, { state: 'published', finishedAt, files, summary, warnings, manifests }),
+    finish: (number, { finishedAt, files, summary, warnings, manifests, provenance }, unit) =>
+      update(number, { state: 'published', finishedAt, files, summary, warnings, manifests, provenance }, asTransaction(unit)),
 
     fail: (number, { finishedAt, error, files, summary }) => update(number, { state: 'failed', finishedAt, error, files, summary }),
 
@@ -88,5 +89,22 @@ export function createPostgresRevisionsRepository(db: Database): RevisionsReposi
     },
 
     findByNumber: async (number) => (await db.select().from(revisions).where(eq(revisions.number, number)))[0],
+
+    findShipping: async (itemId, number) => {
+      const listsIt = JSON.stringify([{ json: { apps: [{ packs: [{ id: itemId }] }] } }]);
+      const [row] = await db
+        .select()
+        .from(revisions)
+        .where(
+          and(
+            eq(revisions.state, 'published'),
+            number === undefined ? undefined : eq(revisions.number, number),
+            sql`${revisions.files}::jsonb @> ${listsIt}::jsonb`,
+          ),
+        )
+        .orderBy(desc(revisions.number))
+        .limit(1);
+      return row;
+    },
   };
 }
