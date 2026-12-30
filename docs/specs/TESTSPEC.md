@@ -1,6 +1,6 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.68 (Git Issue #200, merged with #199) · **Last updated:** 2026-12-30
+**Status:** v0.67 (Git Issue #199) · **Last updated:** 2026-12-30
 **Trace targets:** PRD v0.46 · DEVSPEC v0.64 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
