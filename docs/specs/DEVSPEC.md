@@ -178,7 +178,9 @@ checks it stays in step with `env.ts` and `.env.example`.
 ### 4.4 Other variables
 
 - `CLOUDFLARE_ZONE_ID` and `CLOUDFLARE_CACHE_PURGE_TOKEN` (secret), with `CONTENT_PUBLIC_BASE_URL`, switch on the CDN
-  purge (section on Publish, step 6; Git Issue #49). Trimmed, empty means unset, never required.
+  purge (section on Publish, step 6; Git Issue #49). Trimmed, empty means unset, never required. A zone id that is not
+  letters and digits stops start-up (the message does not repeat it). With only one of the two `CLOUDFLARE_` settings
+  set, start-up logs one warning, `the CDN purge is off: a Cloudflare setting is missing`, naming the missing one.
 - `FTM_SOURCE_DIR` is read only by `db:seed:ftm` (`src/features/phonics/phonics.seed-ftm.ts`); default
   `../Curious-Learning-Deploy/bundled-content/engines/ftm/lang/english`.
 - `env.README.md` section 2 lists variables planned for backends that do not exist (R2, session
