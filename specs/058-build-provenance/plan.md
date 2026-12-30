@@ -42,7 +42,7 @@ per task; no new abstraction beyond one service function per feature. Pass, befo
 
 `GET /api/content-items/{id}/provenance?revision=n` → 200 `ContentItemProvenance`, 400, 401, 404 (unknown version, or a
 revision that does not ship it):
-`{ itemId, origin: { kind: 'upload', snapshotId: null, uploadedAt, uploadedBy: { userId, role } | null, sha256 | null },
+`{ itemId, origin: { kind: 'upload', snapshotId: null, uploadedAt, uploadedBy: { userId | null, role | null } | null, sha256 | null },
 published: null | { revision, publishedAt, rollbackOf, live, languages: [{ langCode, apps, record: null | { snapshotId,
 assets: [{ key, audioFingerprint, review, recordings }] } }] } }`.
 `RevisionWarning.code` gains `PROVENANCE_NOT_RECORDED`, with `langCode`.

@@ -5,7 +5,7 @@ import { TIMED_OUT_ERROR, type RevisionHead, type RevisionsRepository, type Star
 import { revisionsTable as revisions } from './revisions.schema';
 import { startWithRetry } from './revisions.start';
 
-/** Every column but `files`: status reads never load the files (research R2). */
+/** Every column but `files` and `provenance`: status reads never load them (research R2). */
 const headColumns = {
   number: revisions.number,
   state: revisions.state,

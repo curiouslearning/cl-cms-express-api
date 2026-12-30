@@ -5,7 +5,7 @@
 - [X] T001 [US1] Which assets each game uses (FR-001): `language-assets` answers `uses`; scenarios in `language-assets.service.feature`.
 - [X] T002 [US1] The library's record of a language (FR-001 to FR-003): the two repository reads with their contracts, and
   `library.provenance.service`.
-- [ ] T003 [US1] [US2] Migration `0051_build-provenance` with its down; the columns in the records and mocks (FR-008).
+- [X] T003 [US1] [US2] Migration `0051_build-provenance` with its down; the columns in the records and mocks (FR-008).
 - [ ] T004 [US1] A Publish records its provenance, a rollback copies it, a failure warns (FR-001, FR-002, FR-004); `findShipping`.
 - [ ] T005 [US2] An upload records its checksum and role (FR-005).
 - [ ] T006 [US3] `GET /api/content-items/{id}/provenance` with `docs/openapi.yaml` (FR-006, FR-007).

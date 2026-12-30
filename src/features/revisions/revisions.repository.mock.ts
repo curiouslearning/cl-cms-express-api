@@ -48,6 +48,7 @@ export function createMockRevisionsRepository(seed: RevisionRecord[] = revisions
         error: null,
         rollbackOf: rollbackOf ?? null,
         manifests: null,
+        provenance: null,
       };
       rows.set(row.number, structuredClone(row));
       return Promise.resolve({ started: true, revision: head(row) });

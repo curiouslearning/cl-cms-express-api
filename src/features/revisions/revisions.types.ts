@@ -1,5 +1,7 @@
 // Public types of the revisions feature (spec 032, CLT-209): what the routes send back and what a revision stores.
 import type { AppProblem } from '@/features/language-apps';
+import type { AppAssetUse } from '@/features/language-assets';
+import type { LibraryProvenance } from '@/features/library';
 import type { PackKind } from '@/features/v2-format';
 
 /** A publish attempt's state. Only `running → published | failed` happens, by conditional updates (research R2). */
@@ -17,6 +19,15 @@ export interface RevisionManifestRef {
   langCode: string;
   manifestId: string;
   version: number;
+}
+
+/**
+ * What one written language file was made from (Git Issue #58, R-66): the library snapshot, the assets each of its games
+ * uses, and the review states of that moment. The audio fingerprints are in the snapshot, which never changes.
+ */
+export interface RevisionProvenance extends LibraryProvenance {
+  langCode: string;
+  apps: AppAssetUse[];
 }
 
 export interface RevisionSummary {

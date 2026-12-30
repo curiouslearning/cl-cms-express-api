@@ -166,6 +166,8 @@ const pack = (kind: ContentKind, engineSlug: string, bookSlug: string, langCode:
     packFileCount: 1,
     iconBytes: kind === 'lang' ? 1000 : null,
     iconSha256: kind === 'lang' ? SHA : null,
+    sha256: null,
+    uploadedRole: null,
   };
 };
 

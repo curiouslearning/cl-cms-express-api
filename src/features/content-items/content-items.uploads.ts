@@ -415,6 +415,8 @@ export function createUploadService({
         packFileCount: pack.manifest.files.length,
         iconBytes: icon?.size ?? null,
         iconSha256: icon?.sha256 ?? null,
+        sha256: null,
+        uploadedRole: null,
       });
     } catch (error: unknown) {
       await Promise.all([

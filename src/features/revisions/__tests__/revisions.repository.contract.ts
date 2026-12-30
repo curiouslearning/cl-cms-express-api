@@ -32,6 +32,7 @@ const seedRow = (row: Record<string, string>): RevisionRecord => {
     error: state === 'failed' ? { code: 'NOTHING_TO_PUBLISH', message: 'seeded' } : null,
     rollbackOf: row['rollbackOf'] === undefined ? null : Number(row['rollbackOf']),
     manifests: null,
+    provenance: null,
   };
 };
 

@@ -4,8 +4,8 @@ import type { RevisionError, RevisionFile, RevisionManifestRef, RevisionSummary,
 /** A stored revision (the table row). */
 export type RevisionRecord = typeof revisionsTable.$inferSelect;
 
-/** A revision without its files: what status reads load (research R2). */
-export type RevisionHead = Omit<RevisionRecord, 'files'>;
+/** A revision without its files and provenance: what status reads load (research R2). */
+export type RevisionHead = Omit<RevisionRecord, 'files' | 'provenance'>;
 
 /** One page of the history (spec 036): heads, highest number first, and how many revisions there are. */
 export interface RevisionPage {
@@ -65,5 +65,5 @@ export interface RevisionsRepository {
   findByNumber: (number: number) => Promise<RevisionRecord | undefined>;
 }
 
-/** The head of a record (drops `files`). */
-export const headOf = ({ files: _files, ...head }: RevisionRecord): RevisionHead => head;
+/** The head of a record (drops `files` and `provenance`). */
+export const headOf = ({ files: _files, provenance: _provenance, ...head }: RevisionRecord): RevisionHead => head;
