@@ -50,7 +50,7 @@ export interface SnapshotRepository {
    * commits. A failure here undoes this snapshot alone, so the caller may go on with its unit.
    */
   keep: (draft: SnapshotDraft, unit: UnitHandle) => Promise<SnapshotCreated | NoLanguage>;
-  /** The newest snapshot of a language (highest day, then number). */
+  /** The snapshot of a language's newest library (`newestFirst`). */
   latest: (languageCode: string) => Promise<SnapshotRecord | undefined>;
   /** Newest first. */
   list: (languageCode: string, limit: number, offset: number) => Promise<{ items: SnapshotRecord[]; total: number }>;
@@ -162,5 +162,11 @@ export const byPositionThenKey = (a: UiTextRecord, b: UiTextRecord): number =>
 export const byTypeThenKey = (a: { assetType: string; key: string }, b: { assetType: string; key: string }): number =>
   byCodeUnits(a.assetType, b.assetType) || byCodeUnits(a.key, b.key);
 
-/** Newest first: highest day, then highest number. */
-export const newestFirst = (a: { day: string; n: number }, b: { day: string; n: number }): number => byCodeUnits(b.day, a.day) || b.n - a.n;
+/** Highest number first: the order snapshots were stored in. */
+export const highestFirst = (a: SnapshotRecord, b: SnapshotRecord): number => byCodeUnits(b.day, a.day) || b.n - a.n;
+
+/**
+ * Newest library first: when it was read, then the highest number. A Publish stores what it read earlier (`keep`), so its
+ * snapshot may have a higher number than one of a newer library (Git Issue #58).
+ */
+export const newestFirst = (a: SnapshotRecord, b: SnapshotRecord): number => b.createdAt.getTime() - a.createdAt.getTime() || highestFirst(a, b);

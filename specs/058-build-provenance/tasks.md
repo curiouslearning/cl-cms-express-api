@@ -24,3 +24,10 @@
 - [X] T015 A Publish keeps its snapshot in the transaction that records it as published, so a failed one leaves none.
 - [X] T016 DEVSPEC 12.2, 14.2, 25.2 and `spec.md`; fragment `58-devspec.md`.
 - [X] T017 TESTSPEC: the new scenarios; fragment `58-testspec.md`.
+
+## After the second review (each its own commit, fast mode)
+
+- [X] T018 The latest snapshot is the one of the newest library, whatever its number; `spec.md` and DEVSPEC 14.2.
+- [ ] T019 A snapshot that fails in SQL undoes itself alone, and the mock refuses the same draft.
+- [ ] T020 `docs/mcp-tools.md`: `languages_delete` rewrapped.
+- [ ] T021 Fragments and TESTSPEC; then the stamp.

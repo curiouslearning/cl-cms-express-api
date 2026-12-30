@@ -44,6 +44,13 @@ Feature: Snapshot repository (spec 019, research R8)
     Then the snapshot id should be "sw-2026-11-07.2" and it should be new
     And the latest snapshot of "sw" should be "sw-2026-11-07.2"
 
+  Scenario: A clock that steps back within a day still sorts the new snapshot as the latest
+    When I create a snapshot of "sw" at "2026-11-06T09:00:00Z" by "ed@example.org"
+    And I rename the syllable "ba" to "be"
+    And I create a snapshot of "sw" at "2026-11-06T08:59:00Z" by "ed@example.org"
+    Then the snapshot id should be "sw-2026-11-06.2" and it should be new
+    And the latest snapshot of "sw" should be "sw-2026-11-06.2"
+
   Scenario: A deleted asset is left out of later snapshots and stays in earlier ones
     When I create a snapshot of "sw" at "2026-11-06T09:00:00Z" by "ed@example.org"
     And I delete the syllable "bu"
@@ -101,6 +108,22 @@ Feature: Snapshot repository (spec 019, research R8)
     And I keep what was captured
     Then the snapshot id should be "sw-2026-11-06.1" and it should be unchanged
     And "sw" should have 1 snapshot
+
+  # The day and number say when a snapshot was stored; which one is the latest is when its library was read.
+  Scenario: A newer library stored by hand meanwhile stays the latest
+    When I capture the library of "sw" at "2026-11-06T09:00:00Z" by "ed@example.org"
+    And I rename the syllable "ba" to "be"
+    And I create a snapshot of "sw" at "2026-11-06T09:01:00Z" by "other@example.org"
+    And I keep what was captured
+    Then the snapshot id should be "sw-2026-11-06.2" and it should be new
+    And the latest snapshot of "sw" should be "sw-2026-11-06.1"
+    And the snapshots of "sw" newest first should be "sw-2026-11-06.1, sw-2026-11-06.2" with a total of 2
+    When I create a snapshot of "sw" at "2026-11-06T09:02:00Z" by "ed@example.org"
+    Then the snapshot id should be "sw-2026-11-06.1" and it should be unchanged
+    When I rename the syllable "bu" to "bo"
+    And I create a snapshot of "sw" at "2026-11-06T09:03:00Z" by "ed@example.org"
+    Then the snapshot id should be "sw-2026-11-06.3" and it should be new
+    And the latest snapshot of "sw" should be "sw-2026-11-06.3"
 
   Scenario: A unit that fails after keeping a snapshot leaves none
     When I capture the library of "sw" at "2026-11-06T09:00:00Z" by "ed@example.org"

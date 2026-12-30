@@ -1044,7 +1044,11 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
 - Reads list only live registry rows. An asset without a registry row (or the reverse) is a server error (500).
 - **Snapshots**: one transaction with a per-language advisory lock. The digest covers the live rows' ids and
   fingerprints; if it equals the latest snapshot's, that snapshot is returned with `unchanged: true` and nothing is
-  stored. Id `<lang>-<YYYY-MM-DD>.<n>` (UTC day, never before the latest snapshot's day; `n` counts within the day).
+  stored. Id `<lang>-<YYYY-MM-DD>.<n>` (UTC day, never before the last stored snapshot's day; `n` counts within the day), in
+  the order they are stored. The latest, and "newest first", go by `created_at`, when the library was read, then day and `n`:
+  a Publish stores what it read before it wrote its files, so its snapshot can have a higher number than one of a newer
+  library taken by hand meanwhile, which stays the latest (Git Issue #58). A snapshot taken by hand is never dated before the
+  latest, so a clock that steps back does not change the order.
   Items are copies of the registry rows sorted by type and key. Snapshots are immutable. A Publish does the same in two steps
   (Git Issue #58): `capture` reads the rows and stores nothing; `keep` stores them inside the caller's unit of work, under the
   same locks and rules, with `created_at` the moment they were read and the id given when stored. `createdBy` is shown only to

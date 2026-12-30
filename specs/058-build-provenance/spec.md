@@ -91,6 +91,9 @@ review state they were then, whatever changed since.
   says it when snapshots are the only reason.
 - The snapshot holds the library as it was read before the files were written, and is stored when the revision is recorded.
   Two Publishes never overlap; a snapshot taken by hand in between gets the lower number, and is reused when identical.
+- The latest snapshot is the one whose library was read last (`created_at`, then day and number), not the one with the highest
+  number: otherwise a snapshot by hand of a newer library, taken during a Publish, would give way to the Publish's older one.
+  Numbers keep the order of storing, as taking one when the library is read would leave gaps after a failed Publish.
 - A snapshot that cannot be stored leaves its language out of the record with the usual warning; the Publish stands.
 - A language whose games use no library asset records no snapshot (null) and no assets: it used none.
 - A failed revision keeps no provenance.
