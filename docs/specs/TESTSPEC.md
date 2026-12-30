@@ -145,7 +145,7 @@ bucket or a real CDN; the isolation rules are in the constitution, Principle III
 
 Details that matter:
 
-- Limits per step: `jest.config.ts` sets `testTimeout: 20000`, `jest.db.config.ts` 60000. The test pool waits 30 s for a
+- Limits for each scenario and for each hook (not each step): `jest.config.ts` sets `testTimeout: 20000`, `jest.db.config.ts` 60000. The test pool waits 30 s for a
   connection (`TEST_CONNECT_TIMEOUT_MS` in `test/support/database.ts`), so a Postgres that stalls for some seconds
   slows a scenario instead of failing it, and does not fail the cleanup after it (Git Issue #192). A step file that
   sets its own limit sets 60 s or more (`test-limits.service.feature`, section 38).

@@ -42,3 +42,5 @@ Finding 8 was accepted as it is. T006 to T013 are one commit per finding (T013: 
 - [X] T007 Finding 2. The clients those five files open on the scratch database wait `TEST_CONNECT_TIMEOUT_MS` (30 s)
   for a connection, not 5 s. The 1 s and 2 s waits in `client.db`, `startup.db` and `client.service` stay: they test
   a connection that fails.
+- [X] T008 Finding 3. The 60 s limit is Jest's, for each scenario and for each hook, not for each step: FR-005, the
+  `test-limits` feature, TESTSPEC section 4 and the change-log fragment say so.

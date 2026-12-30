@@ -86,8 +86,8 @@ cleanup does not add a second error that hides the first.
   listen without naming 127.0.0.1; a test MUST enforce both.
 - **FR-004**: No file under `src/` other than test files MAY change; Jest's workers and the npm scripts stay as they
   are.
-- **FR-005**: `npm run test:db` MUST allow 60 s per step and the test pool MUST wait 30 s for a connection. No test
-  file may set a lower limit of its own.
+- **FR-005**: `npm run test:db` MUST allow 60 s for each scenario and for each hook, and the test pool MUST wait 30 s
+  for a connection. No test file may set a lower limit of its own for either.
 
 ## Success Criteria *(mandatory)*
 

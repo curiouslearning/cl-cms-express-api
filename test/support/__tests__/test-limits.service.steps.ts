@@ -8,7 +8,7 @@ import { featurePath } from '../test-app';
 const root = path.resolve(__dirname, '../../..');
 
 const steps: StepDefinitions = ({ then, and }) => {
-  then(/^a step of "npm run test:db" may take (\d+) seconds$/, (seconds: string) => {
+  then(/^a scenario, and each hook, of "npm run test:db" may take (\d+) seconds$/, (seconds: string) => {
     expect(dbConfig.testTimeout).toBe(Number(seconds) * 1000);
   });
 
@@ -16,7 +16,7 @@ const steps: StepDefinitions = ({ then, and }) => {
     expect(TEST_CONNECT_TIMEOUT_MS).toBe(Number(seconds) * 1000);
   });
 
-  and('no test file should set a shorter limit for its steps', () => {
+  and('no test file should set a shorter limit for its scenarios or hooks', () => {
     const limits = readdirSync(path.join(root, 'src'), { recursive: true, encoding: 'utf8' })
       .filter((file) => file.endsWith('.steps.ts'))
       .flatMap((file) =>
