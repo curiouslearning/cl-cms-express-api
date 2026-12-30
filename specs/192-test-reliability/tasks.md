@@ -1,0 +1,29 @@
+# Tasks: The one-off test failures stop
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md)
+
+**Tests**: required by the constitution (Principle III); scenarios first, seen red. One commit per task: its code, its
+tests and its `[X]`.
+
+**Gates**: fast mode per commit; the full gates once at the end (T004).
+
+## Phase 1: User Story 1
+
+- [ ] T001 [US1] `test/support/test-server.ts` (an HTTP server on 127.0.0.1, the supertest entry, `withTestServer`)
+  with `test/support/__tests__/test-server.service.feature`; `test/support/test-app.ts` gives each context one such
+  server, started in `ready` and closed by an awaited `dispose()`; every test file that called supertest or
+  `createServer(ctx.app)` itself uses the helper; a scenario refuses a new one. Red first. The move and the guard are
+  one task: the guard is red until the last file has moved.
+
+## Phase 2: User Story 2
+
+- [ ] T002 [US2] `jest.db.config.ts` `testTimeout` 60 s; `test/support/database.ts` `connectTimeoutMs` 30 s, also for a
+  context's own pool; the eight step files with `jest.setTimeout(30_000)` go to 60 s; a scenario checks the limits.
+  The 27 s pause of the issue is repeated by hand.
+
+## Phase 3: Living documents and full gates
+
+- [ ] T003 `docs/specs/TESTSPEC.md` sections 1, 3, 4 and 38: how the test server is started, the limits, the new
+  feature file; fragment `docs/specs/changes/192-testspec.md`. PRD, DEVSPEC and UISPEC are unchanged.
+- [ ] T004 The full gates once in Docker and the mock suite once on the macOS host; numbers in
+  `docs/specs/changes/192-testspec-42.md`.
