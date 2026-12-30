@@ -5,7 +5,7 @@ mode, in order.
 
 - [X] T001 [US1] `playableContents` and `currentDocument` in `src/features/apps/apps.service.ts`; scenarios in
   `apps.current-document.service.feature` (FR-003, FR-004, FR-006).
-- [ ] T002 [US1] A preview can hold a draft: `previews.schema.ts` and the repository contract (D6).
+- [X] T002 [US1] A preview can hold a draft: `previews.schema.ts` and the repository contract (D6).
 - [ ] T003 [US1] `createDraft`, `draftDocument` and the storage stand-in in `src/features/previews`; scenarios in
   `previews.draft.service.feature` (FR-002 to FR-005, D7).
 - [ ] T004 [US1] The route, its mount, the served document and `docs/openapi.yaml`; scenarios in

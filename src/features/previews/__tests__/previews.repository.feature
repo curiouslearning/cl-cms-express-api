@@ -22,3 +22,8 @@ Feature: Previews repository contract
     When the preview "tok-1" is stored again for item "c0000000-0000-4000-8000-000000000012" expiring at "2026-10-13T02:00:00.000Z"
     When I look up "tok-1" at "2026-10-13T01:30:00.000Z"
     Then I should get the preview exactly as stored
+
+  Scenario: A draft preview (Git Issue #57) keeps its document's id and its kind
+    When the draft preview "tok-3" for the document "50000000-0000-4000-8000-000000000001" expiring at "2026-10-13T01:00:00.000Z" is stored
+    When I look up "tok-3" at "2026-10-13T00:30:00.000Z"
+    Then I should get the preview exactly as stored
