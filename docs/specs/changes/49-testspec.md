@@ -1,0 +1,1 @@
+- George Dzavashvili — CDN purge (Git Issue #49): section 24 lists the Cloudflare purger scenarios and what the recording purger still covers; sections 39 and 41 say the purge was never tried on a real zone.

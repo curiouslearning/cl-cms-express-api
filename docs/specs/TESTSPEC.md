@@ -623,8 +623,12 @@ The v2 (current) publish model.
 | `revisions.snapshot.service.feature` | 4 | test | R-32 |
 | `revisions.start.service.feature` | 5 | test | R-32 |
 | `revisions.tools.service.feature` | 7 | test | R-32, R-33, R-38 |
+| `src/shared/cdn/__tests__/cloudflare-cdn-purger.service.feature` | 0 | test | R-32 |
 
-The CDN purge is checked only against the recording purger in `test-app.ts` (what was asked, and a failure switch).
+The publish and rollback scenarios use the recording purger in `test-app.ts` (what was asked, and a failure switch). The
+Cloudflare purger (Git Issue #49) is checked in `src/shared/cdn/__tests__/` with a fake HTTP function: a missing
+setting, the request, batches of 100, a refused request, an answer that is not a success, no answer in time, and the
+token in no error. Nothing calls Cloudflare.
 
 A publish or rollback whose files are written but whose revision cannot be recorded (Git Issue #71) is checked in
 `revisions.service.feature` only, where the repository's record can be made to fail; the API harness cannot. The
@@ -1015,7 +1019,7 @@ app without a context is served for one exchange, a 401 sent before a 9 MB body 
 | R-29 | §21 `language-apps.api`, `.assemble`, `.live-version`, `.load`, `.mcp` |
 | R-30 | §21 `language-apps.api`, `.overrides.*`, `.repository`, `.write.mcp` |
 | R-31 | §22 `v2-format.*`; §23 `v2-publish.*`; `content-store.service` |
-| R-32 | §24 `revisions.api`, `.service`, `.snapshot`, `.start`, `.access.api`; `v2-publish.*`. The real CDN purge: not automated (it does nothing yet, CLT-216) |
+| R-32 | §24 `revisions.api`, `.service`, `.snapshot`, `.start`, `.access.api`; `v2-publish.*`. The purge against a real Cloudflare zone: not automated (Git Issues #48, #49) |
 | R-33 | `revisions.preview.api`, `revisions.diff` |
 | R-34 | `revisions.history.api`, `revisions.rollback.api`, `revisions.access.api`, `revisions.repository`, `revisions.service` (a rollback that cannot be recorded, and its advice to roll back again, Git Issue #71); §47 `audit-log.publish.api` (each rollback is logged) |
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
@@ -1075,7 +1079,7 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 | Gap | Detail |
 |---|---|
 | No learner data (R-43) | No test asserts that no table, field or upload holds learner data. It rests on review |
-| CDN purge (R-32) | Only a recording fake is tested; the real purge does nothing yet (CLT-216) |
+| CDN purge (R-32) | The Cloudflare purger is tested against a fake only; never tried on a real zone (no CDN is applied, Git Issue #48) |
 | Real external services | Firebase, GCS, Cloud SQL and app schema URLs are all fakes or stubs (section 3); no test calls the real services |
 | Preview sandbox (R-20) | Headers and rewritten pages are checked; behaviour in a real browser is not |
 | Previous image on the new schema (R-44) | Only the schema mirror and start-up sync scenarios (`apps.mirror.api`, `apps.startup.api`) check it; expand/contract in general rests on review and `docs/migrations.md` |

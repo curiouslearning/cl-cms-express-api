@@ -16,4 +16,4 @@
 
 - [X] T005 PRD R-32 and section 9; fragment `49-prd.md`.
 - [X] T006 DEVSPEC; fragment `49-devspec.md`.
-- [ ] T007 TESTSPEC; fragment `49-testspec.md`.
+- [X] T007 TESTSPEC; fragment `49-testspec.md`.
