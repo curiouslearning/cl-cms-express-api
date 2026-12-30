@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.71 (Git Issue #58) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.49 · DEVSPEC v0.67 · UISPEC v0.1
+**Status:** v0.72 (Git Issue #58) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.49 · DEVSPEC v0.68 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-66, defined in the PRD) each test group checks, which checks are done by
@@ -43,7 +43,7 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`), served on 127.0.0.1 only (section 3) |
 | Feature files | 341 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 4021, of which 547 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 4024, of which 547 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 375 `*.steps.ts`: 321 run in `npm test`, 184 run in `npm run test:db` (some run in both) |
 | MCP tools | 76 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
@@ -324,7 +324,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `phonics.template.service.feature` | 3 | test | R-08 |
 | `phonics.usages.api.feature` | 7 | test, db | R-12, R-24 |
 
-## 13. Language library (R-10 to R-15, R-47 to R-49, R-57, R-58) · 522 scenarios [auto]
+## 13. Language library (R-10 to R-15, R-47 to R-49, R-57, R-58) · 525 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -362,7 +362,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `library.snapshots.api.feature` | 11 (1 outline) | test, db | R-14, R-42 |
 | `library.snapshots.immutable.db.feature` | 1 (1 outline) | db | R-14 |
 | `library.snapshots.mcp.feature` | 6 | test, db | R-14, R-38 |
-| `library.snapshots.repository.feature` | 16 | test, db | R-14 |
+| `library.snapshots.repository.feature` | 19 | test, db | R-14 |
 | `library.snapshots.service.feature` | 7 | test | R-14 |
 | `library.snapshots.write.mcp.feature` | 5 | test, db | R-14, R-38 |
 | `library.sounds.mcp.feature` | 11 (1 outline) | test, db | R-10, R-38 |
@@ -1842,3 +1842,4 @@ in both states. The test app has the setting on, the server's default is off. Th
 - 2026-12-31 — George Dzavashvili — Merge of `develop` (Git Issues #199 and #200) into the CDN purge (Git Issue #49): the counts recounted on the merged tree.
 - 2026-12-30 — George Dzavashvili — Section 51 (Git Issue #62, `specs/197-review-assignments-slice2`): 10 scenarios added and none removed: a done assignment is not cancelled, what changed since its review is assigned and says so, an item answered in part, and the same answer twice at once, on the mock and on Postgres; the lock scenario of a cancel after the last answer now expects the refusal.
 - 2026-12-30 — George Dzavashvili — Merge of `develop` (Git Issues #200, #49 and #62, slice 2) into build provenance (Git Issue #58): the counts recounted on the merged tree, and the requirement range reads R-01 to R-66.
+- 2026-12-30 — George Dzavashvili — Build provenance, after the second review (Git Issue #58): 3 scenarios added to `library.snapshots.repository.feature`, none removed: the newest library stays the latest, a clock that steps back within a day, and a snapshot the database refuses.

@@ -1,1 +1,0 @@
-- George Dzavashvili — Build provenance, after the second review (Git Issue #58): the latest library snapshot is the one whose library was read last, whatever its number (14.2).

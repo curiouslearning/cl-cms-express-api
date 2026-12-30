@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.67 (Git Issue #58) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.49 (R-01…R-66) · UISPEC v0.1 · TESTSPEC v0.71
+**Status:** v0.68 (Git Issue #58) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.49 (R-01…R-66) · UISPEC v0.1 · TESTSPEC v0.72
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -3398,3 +3398,4 @@ tests' app has the setting on, so every other scenario of this section runs agai
 - 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): a zone id that is not letters and digits stops start-up, and one warning says when only one of the two Cloudflare settings is set.
 - 2026-12-30 — George Dzavashvili — Section 44, review assignments (Git Issue #62, `specs/197-review-assignments-slice2`): a done one is not cancelled (409), the selection takes `changed`, an item and its recordings carry `changedSince`, progress of a half-answered item, and the same answer twice at once adds one review.
 - 2026-12-30 — George Dzavashvili — Merge of `develop` (Git Issues #200, #49 and #62, slice 2) into build provenance (Git Issue #58): the CDN purge stays after every file is written and before the transaction that records the revision with its library snapshots (25.2), and the requirement range reads R-01 to R-66.
+- 2026-12-30 — George Dzavashvili — Build provenance, after the second review (Git Issue #58): the latest library snapshot is the one whose library was read last, whatever its number (14.2).
