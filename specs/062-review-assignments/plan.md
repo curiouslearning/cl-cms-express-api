@@ -75,7 +75,7 @@ screens sit on one service.
 ```text
 src/features/review-assignments/
   index.ts, review-assignments.{routes,service,repository,repository.mock,repository.postgres}.ts
-  review-assignments.{schema,types,validation,fixtures}.ts
+  review-assignments.{schema,types,validation}.ts
   mcp/review-assignments.{tools,tool-schemas}.ts
   __tests__/review-assignments.{service,repository,api,mcp}.*
 src/features/library/library.reviews.{repository,repository.mock,repository.postgres,service}.ts   # add() in a unit
@@ -83,6 +83,8 @@ src/features/audit-log/audit-log.record-types.ts                 # the record ki
 src/shared/data/repositories.ts, src/shared/db/{schema,copy/copy-plan}.ts, src/app.ts
 drizzle/0049_review-assignments.sql, drizzle/down/, docs/{openapi.yaml,migrations.md,content-copy.md,mcp-tools.md}
 ```
+
+No fixtures: the mock starts empty and `db:seed` adds no assignments, as with #40's reviews.
 
 Web (cl-cms-react-app): `src/features/review-assignments/` (list S42, checklist S43), `src/shared/api/{http,mock}`,
 `src/app/{routes.tsx,layout/SideNav.tsx}`, the audit log's kinds of record. `/review` stays the outside reviewer's page.
