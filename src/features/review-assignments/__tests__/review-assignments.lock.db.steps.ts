@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { createPostgresRepositories, type Repositories } from '@/shared/data/repositories';
@@ -45,7 +46,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   const assignment = (id: string): NewAssignment => ({ id, kind: 'asset', languageCode: 'fr', title: id, checklist: 'text', reviewerId: 'ann', dueOn: '2027-01-15', createdAt: at, createdBy: BY });
   const check = (id: string): NewCheck => ({ id: `${id}-c1`, position: 1, place: 0, assetId: 'w1', assetType: 'word', subject: 'text', soundId: null });
-  const answer: CheckAnswer = { assignmentId: 'a1', checkId: 'a1-c1', reviewerId: 'ann', verdict: 'ok', comment: null, audioVersionId: null, answeredAt: at, answeredBy: 'ann@example.org' };
+  const answer: CheckAnswer = { assignmentId: 'a1', checkId: 'a1-c1', reviewerId: 'ann', verdict: 'ok', comment: null, audioVersionId: null, answeredAt: at, answeredBy: 'ann@example.org', seenAt: null };
 
   /** What an answer does: the review's insert and the answer in one unit, undone when the answer is refused. */
   const answerInUnit = async (beforeCommit: () => Promise<void> = () => Promise.resolve()): Promise<AnswerOutcome> => {
@@ -53,7 +54,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     let outcome: AnswerOutcome = 'not-found';
     try {
       await repos.unitOfWork.run(async (unit) => {
-        const review = { id: 'r1', assetId: 'w1', languageCode: 'fr', audioVersionId: null, state: 'nativeReviewed' as const, comment: null, contentFingerprint: 'c', via: 'session' as const, createdAt: () => at, createdBy: BY };
+        const review = { id: randomUUID(), assetId: 'w1', languageCode: 'fr', audioVersionId: null, state: 'nativeReviewed' as const, comment: null, contentFingerprint: 'c', via: 'session' as const, createdAt: () => at, createdBy: BY };
         expect((await repos.reviews.add(review, [], unit)).outcome).toBe('added');
         outcome = await repos.reviewAssignments.answer(answer, unit);
         if (outcome !== 'answered') throw refused;

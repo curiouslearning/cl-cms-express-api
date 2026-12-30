@@ -26,7 +26,7 @@ export interface SelectedAsset {
 }
 
 /** A live asset as a reviewer looks at it. */
-export type LiveItem = Pick<AssignmentItemDetail, 'text' | 'gloss' | 'imageUrl' | 'recordings'> & { contentMarker: string };
+export type LiveItem = Pick<AssignmentItemDetail, 'text' | 'gloss' | 'imageUrl' | 'changedSince' | 'recordings'> & { contentMarker: string };
 
 /** What the feature asks of the library (wired in src/app.ts). */
 export interface AssignmentLibrary {
@@ -69,7 +69,7 @@ export interface AnsweredCheck {
 
 export interface ReviewAssignmentsService {
   create: (input: CreateAssignmentInput, by: { email: string }) => Promise<CreatedAssignment>;
-  /** Title, due date and reviewer, and cancelling; the answers so far stay. */
+  /** Title, due date and reviewer, and cancelling one that is not done (409); the answers so far stay. */
   update: (id: string, input: UpdateAssignmentInput, by: { email: string }) => Promise<Assignment>;
   /** A viewer without names filters by no reviewer but `me` (403). */
   list: (query: ListAssignmentsQuery, viewer: Viewer) => Promise<AssignmentPage>;
@@ -88,6 +88,7 @@ const STATE_NAMES: Record<NonNullable<AssignmentSelection['review']>, string> = 
   aiChecked: 'AI checked',
   nativeReviewed: 'native reviewed',
   problemFound: 'problem found',
+  changed: 'changed since review',
 };
 
 const invalid = (field: string, message: string): ValidationError => new ValidationError(message, [{ path: field.split('.'), message }]);
@@ -142,7 +143,7 @@ const serves = (live: LiveItem | undefined, soundId: string | null, audioVersion
   live?.recordings.some((recording) => recording.soundId === soundId && recording.audioVersionId === audioVersionId) ?? false;
 
 /** What an answer that was not stored is refused with. */
-const refusal = (outcome: Exclude<AnswerOutcome, 'answered'>, assignmentId: string): Error => {
+const refusal = (outcome: Exclude<AnswerOutcome, 'answered' | 'repeated'>, assignmentId: string): Error => {
   switch (outcome) {
     case 'not-found':
       return missing(assignmentId);
@@ -240,6 +241,42 @@ export function createReviewAssignmentsService({
     );
   };
 
+  const answer: ReviewAssignmentsService['answer'] = async (id, checkId, input, by) => {
+    const { assignment } = await find(id);
+    if (assignment.reviewerId !== by.id) throw refusal('not-reviewer', id);
+    if (assignment.cancelledAt !== null) throw cancelled();
+    const check = (await repository.checksOf(id)).find((row) => row.id === checkId);
+    if (!check) throw new NotFoundError(`Check "${checkId}" is not in this review assignment`);
+    if (input.verdict === 'skipped' && check.verdict !== null && check.verdict !== 'skipped') throw refusal('state-set', id);
+    const audioVersionId = (check.subject === 'recording' ? input.audioVersionId : undefined) ?? null;
+    const comment = input.comment ?? null;
+    const about = [check.assetId, ...(audioVersionId === null ? [] : [audioVersionId])];
+    let outcome: AnswerOutcome | undefined;
+    try {
+      // Every read before the unit opens: inside it only its own connection is used (plan.md, "One unit of work").
+      const review = await reviewOf(check, input, by.email);
+      const same = check.verdict === input.verdict && check.comment === comment && check.audioVersionId === audioVersionId && check.answeredBy === by.email;
+      // Sent twice by one person: the answer and the state it set are there, so the history gets no second entry.
+      if (same && (review === undefined || (await library.stands(check.assetId, audioVersionId, review.review.state)))) return { assignment: await view(id), about };
+      await unitOfWork.run(async (unit) => {
+        if (review) await library.reviews.store(review, unit);
+        outcome = await repository.answer(
+          { assignmentId: id, checkId, reviewerId: by.id, verdict: input.verdict, comment, audioVersionId, answeredAt: now(), answeredBy: by.email, seenAt: check.answeredAt },
+          unit,
+        );
+        if (outcome === 'repeated') throw new Error('This answer was stored since its check was read');
+        if (outcome !== 'answered') throw refusal(outcome, id);
+      });
+    } catch (error: unknown) {
+      // Its other copy won, and this unit is undone: look at it again as an answer sent twice.
+      if (outcome === 'repeated') return answer(id, checkId, input, by);
+      // The asset or its recording went between the reads and the write, or both with their language.
+      if (error instanceof NotFoundError && (await repository.findById(id))) throw contentChanged((await library.item(check.assetId)) ? OTHER_RECORDING : DELETED);
+      throw error;
+    }
+    return { assignment: await view(id), about };
+  };
+
   return {
     create: async ({ language: code, selection, checklist, reviewer, dueOn, title }, by) => {
       const known = await language(code);
@@ -275,6 +312,7 @@ export function createReviewAssignmentsService({
       });
       if (outcome === 'not-found') throw missing(id);
       if (outcome === 'cancelled') throw cancelled();
+      if (outcome === 'done') throw new ConflictError('This review assignment is done, so it cannot be cancelled');
       return view(id);
     },
 
@@ -302,40 +340,10 @@ export function createReviewAssignmentsService({
       const texts = live ? new Map([[assetId, { text: live.text, deleted: false }]]) : await library.texts(assignment.languageCode);
       const [item] = itemsOf(checks, texts, viewer.names);
       if (!item) throw new NotFoundError(`"${assetId}" is not in this review assignment`);
-      return live ? { ...item, ...live } : { ...item, deleted: true, gloss: null, imageUrl: null, contentMarker: null, recordings: [] };
+      return live ? { ...item, ...live } : { ...item, deleted: true, gloss: null, imageUrl: null, contentMarker: null, changedSince: false, recordings: [] };
     },
 
-    answer: async (id, checkId, input, by) => {
-      const { assignment } = await find(id);
-      if (assignment.reviewerId !== by.id) throw refusal('not-reviewer', id);
-      if (assignment.cancelledAt !== null) throw cancelled();
-      const check = (await repository.checksOf(id)).find((row) => row.id === checkId);
-      if (!check) throw new NotFoundError(`Check "${checkId}" is not in this review assignment`);
-      if (input.verdict === 'skipped' && check.verdict !== null && check.verdict !== 'skipped') throw refusal('state-set', id);
-      const audioVersionId = (check.subject === 'recording' ? input.audioVersionId : undefined) ?? null;
-      const comment = input.comment ?? null;
-      const about = [check.assetId, ...(audioVersionId === null ? [] : [audioVersionId])];
-      try {
-        // Every read before the unit opens: inside it only its own connection is used (plan.md, "One unit of work").
-        const review = await reviewOf(check, input, by.email);
-        const same = check.verdict === input.verdict && check.comment === comment && check.audioVersionId === audioVersionId && check.answeredBy === by.email;
-        // Sent twice by one person: the answer and the state it set are there, so the history gets no second entry.
-        if (same && (review === undefined || (await library.stands(check.assetId, audioVersionId, review.review.state)))) return { assignment: await view(id), about };
-        await unitOfWork.run(async (unit) => {
-          if (review) await library.reviews.store(review, unit);
-          const outcome = await repository.answer(
-            { assignmentId: id, checkId, reviewerId: by.id, verdict: input.verdict, comment, audioVersionId, answeredAt: now(), answeredBy: by.email },
-            unit,
-          );
-          if (outcome !== 'answered') throw refusal(outcome, id);
-        });
-      } catch (error: unknown) {
-        // The asset or its recording went between the reads and the write, or both with their language.
-        if (error instanceof NotFoundError && (await repository.findById(id))) throw contentChanged((await library.item(check.assetId)) ? OTHER_RECORDING : DELETED);
-        throw error;
-      }
-      return { assignment: await view(id), about };
-    },
+    answer,
 
     reviewers: assignable,
   };

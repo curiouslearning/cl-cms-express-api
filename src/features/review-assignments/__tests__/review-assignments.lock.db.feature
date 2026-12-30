@@ -6,12 +6,20 @@ Feature: Answering, cancelling and reassigning wait for each other (Git Issue #6
   Background:
     Given a fresh database with the assignment "a1" of "ann" in "fr" over the word "w1"
 
-  Scenario: A cancel while an answer is not yet committed waits, and the answer stays
+  Scenario: A cancel while the last answer is not yet committed waits, then is refused, as the assignment is done
     Given an answer of "ann" is stored and not yet committed
     When "a1" is cancelled
     Then it should be waiting for the held transaction's lock
     When the held transaction commits
-    Then the change should report "updated"
+    Then the change should report "done"
+    And the word "w1" should be answered, its review stored
+
+  Scenario: The same answer while its first copy is not yet committed waits, then adds no second review
+    Given an answer of "ann" is stored and not yet committed
+    When "ann" answers
+    Then it should be waiting for the held transaction's lock
+    When the held transaction commits
+    Then the answer should report "repeated"
     And the word "w1" should be answered, its review stored
 
   Scenario: An answer while a cancel is not yet committed waits, then leaves neither an answer nor a review

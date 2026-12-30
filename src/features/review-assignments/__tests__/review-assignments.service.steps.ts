@@ -1,6 +1,6 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { ZodError } from 'zod';
-import { createMockUnitOfWork } from '@/shared/data/unit-of-work';
+import { asMockUnit, createMockUnitOfWork } from '@/shared/data/unit-of-work';
 import { AppError, NotFoundError, type ValidationIssue } from '@/shared/http/errors';
 import { captureError } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
@@ -19,6 +19,7 @@ interface FakeAsset {
   marker: number;
   /** By sound id, or '-' for a word's one: the version it serves. */
   recordings: Map<string, string>;
+  /** What the library lists it by: a review state, or `changed`. */
   state?: string;
 }
 interface FakeReview {
@@ -65,7 +66,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       gloss: `gloss of ${id}`,
       imageUrl: one.type === 'grapheme' ? `/image/${id}` : null,
       contentMarker: markerOf(one),
-      recordings: [...one.recordings].map(([sound, version]) => ({ soundId: sound === '-' ? null : sound, label: sound === '-' ? null : `/${sound}/`, audioVersionId: version, fileUrl: `/file/${version}` })),
+      changedSince: false,
+      recordings: [...one.recordings].map(([sound, version]) => ({ soundId: sound === '-' ? null : sound, label: sound === '-' ? null : `/${sound}/`, audioVersionId: version, fileUrl: `/file/${version}`, changedSince: false })),
     };
   };
   const person = (id: string) => ({ id, email: `${id}@example.org` });
@@ -89,22 +91,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     leftOut = -1;
     raised = undefined;
     opened = undefined;
-    const unitOfWork = createMockUnitOfWork();
     repository = createMockReviewAssignmentsRepository({ languageExists: () => Promise.resolve(!languageGone) });
     service = createReviewAssignmentsService({
       repository,
-      // A unit undoes the fake's reviews too.
-      unitOfWork: {
-        run: async (fn, options) => {
-          const before = [...reviews];
-          try {
-            return await unitOfWork.run(fn, options);
-          } catch (error: unknown) {
-            reviews = before;
-            throw error;
-          }
-        },
-      },
+      unitOfWork: createMockUnitOfWork(),
       library: {
         select: (_language, { type, review, from, to }) =>
           Promise.resolve(
@@ -133,13 +123,17 @@ const steps: StepDefinitions = ({ given, when, then }) => {
             });
           },
           store: async ({ review }, unit) => {
-            expect(unit).toBeDefined();
+            if (!unit) throw new Error('a review stored outside its answer\'s unit');
             if (goneOnStore !== undefined) {
               if (goneOnStore === 'asset') asset(review.assetId).deleted = true;
               else asset(review.assetId).recordings.clear();
               throw new NotFoundError(`no ${goneOnStore}`);
             }
-            reviews.push({ target: review.audioVersionId === null ? review.assetId : `${review.assetId}/${review.audioVersionId}`, state: review.state ?? '', comment: review.comment, by: review.createdBy, marker: review.contentFingerprint });
+            const entry = { target: review.audioVersionId === null ? review.assetId : `${review.assetId}/${review.audioVersionId}`, state: review.state ?? '', comment: review.comment, by: review.createdBy, marker: review.contentFingerprint };
+            reviews.push(entry);
+            asMockUnit(unit).undo.push(() => {
+              reviews = reviews.filter((one) => one !== entry);
+            });
             await onReviewStored?.();
             return { ...review, createdAt: clock.toISOString() };
           },
@@ -190,8 +184,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   when(/^the word "(.*)" is added after "(.*)"$/, (id: string, after: string) => {
     assets.splice(assets.findIndex((one) => one.id === after) + 1, 0, { id, type: 'word', text: id, deleted: false, marker: 1, recordings: new Map() });
   });
-  given(/^"(.*)" and "(.*)" are the words with a problem$/, (...both: string[]) => {
-    for (const id of both.slice(0, 2)) asset(id).state = 'problemFound';
+  given(/^"(.*)" and "(.*)" are the words (with a problem|that changed since their review)$/, (first: string, second: string, what: string) => {
+    for (const id of [first, second]) asset(id).state = what === 'with a problem' ? 'problemFound' : 'changed';
   });
   when(/^a review is assigned with (.*)$/, async (change: string) => {
     const [, from, to] = /^words (\d+) to (\d+)/u.exec(change) ?? [];
@@ -263,7 +257,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   const store = async (names: string): Promise<void> => {
     const { reviewer } = await get();
     for (const name of names.split(', ')) {
-      const answer = { assignmentId: current, checkId: await checkId(name), reviewerId: reviewer?.id ?? '', verdict: 'ok' as const, comment: null, audioVersionId: null, answeredAt: clock, answeredBy: '' };
+      const answer = { assignmentId: current, checkId: await checkId(name), reviewerId: reviewer?.id ?? '', verdict: 'ok' as const, comment: null, audioVersionId: null, answeredAt: clock, answeredBy: '', seenAt: null };
       expect(await createMockUnitOfWork().run((unit) => repository.answer(answer, unit))).toBe('answered');
     }
   };
@@ -336,7 +330,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   then(/^the item "(.*)" should be deleted, with no content, no recordings and the checks "(.*)"$/, async (id: string, checks: string) => {
     const item = await service.item(current, id, EDITOR);
-    expect(item).toMatchObject({ text: id, deleted: true, gloss: null, imageUrl: null, contentMarker: null, recordings: [] });
+    expect(item).toMatchObject({ text: id, deleted: true, changedSince: false, gloss: null, imageUrl: null, contentMarker: null, recordings: [] });
     expect(namesOf([item])).toBe(checks);
   });
   when(/^the item "(.*)" is read$/, (id: string) => attempt(() => service.item(current, id, EDITOR)));
@@ -364,6 +358,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     });
   when(/^"(.*)" answers "(.*)" with (Yes|Problem|Skip)$/, (who: string, name: string, answered: string) => answer(who, name, answered));
   when(/^"(.*)" answers "(.*)" with (Yes|Problem|Skip) and the comment "(.*)"$/, (who: string, name: string, answered: string, comment: string) => answer(who, name, answered, comment));
+  when(/^"(.*)" answers "(.*)" with Yes, twice at once$/, (who: string, name: string) =>
+    attempt(async () => {
+      const { contentMarker } = await service.item(current, name, EDITOR);
+      const [id, input] = [await checkId(name), answerSchema.parse({ verdict: 'ok', contentMarker })];
+      const both = await Promise.all([service.answer(current, id, input, person(who)), service.answer(current, id, input, person(who))]);
+      expect(both.map(({ assignment }) => assignment.progress.done)).toEqual([1, 1]);
+    }),
+  );
   when(/^"(.*)" answers "(.*)" with Yes, naming no (content|recording)$/, (who: string, name: string, leave: string) => answer(who, name, 'Yes', undefined, leave));
   when(/^"(.*)" answers "(.*)" with Skip, naming no recording, and the comment "(.*)"$/, (who: string, name: string, comment: string) => answer(who, name, 'Skip', comment, 'recording'));
   when(/^"(.*)" answers "(.*)" with Skip, naming the recording of "(.*)"$/, (who: string, name: string, other: string) =>

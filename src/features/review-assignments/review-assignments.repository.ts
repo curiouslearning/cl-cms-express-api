@@ -33,18 +33,26 @@ export interface CheckAnswer {
   audioVersionId: string | null;
   answeredAt: Date;
   answeredBy: string;
+  /** The check's `answeredAt` when it was read; the check holds an answer the caller has not seen when it has another one. */
+  seenAt: Date | null;
 }
 
-/** `state-set`: a Skip on a check answered Yes or Problem, whose state would stay. */
-export type AnswerOutcome = 'answered' | 'not-found' | 'not-reviewer' | 'cancelled' | 'state-set';
+/**
+ * `state-set`: a Skip on a check answered Yes or Problem, whose state would stay. `repeated`: this very answer was stored
+ * since the check was read, so a second copy would double the review history.
+ */
+export type AnswerOutcome = 'answered' | 'not-found' | 'not-reviewer' | 'cancelled' | 'state-set' | 'repeated';
 
 /** Whether a check takes an answer; the rule both implementations decide on, holding the assignment. */
-export const answerOutcome = (assignment: AssignmentRecord | undefined, check: Pick<CheckRecord, 'verdict'> | undefined, { reviewerId, verdict }: Pick<CheckAnswer, 'reviewerId' | 'verdict'>): AnswerOutcome => {
+export const answerOutcome = (assignment: AssignmentRecord | undefined, check: CheckRecord | undefined, { reviewerId, verdict, comment, audioVersionId, answeredBy, seenAt }: CheckAnswer): AnswerOutcome => {
   if (!assignment) return 'not-found';
   if (assignment.reviewerId !== reviewerId) return 'not-reviewer';
   if (assignment.cancelledAt !== null) return 'cancelled';
   if (!check) return 'not-found';
-  return verdict === 'skipped' && (check.verdict === 'ok' || check.verdict === 'problem') ? 'state-set' : 'answered';
+  if (verdict === 'skipped' && (check.verdict === 'ok' || check.verdict === 'problem')) return 'state-set';
+  const unseen = check.answeredAt?.getTime() !== seenAt?.getTime();
+  const same = check.verdict === verdict && check.comment === comment && check.audioVersionId === audioVersionId && check.answeredBy === answeredBy;
+  return unseen && same ? 'repeated' : 'answered';
 };
 
 /**
@@ -60,8 +68,8 @@ export interface ReviewAssignmentsRepository {
   findById: (id: string) => Promise<StoredAssignment | undefined>;
   /** An assignment's checks by position, then place. */
   checksOf: (id: string) => Promise<CheckRecord[]>;
-  /** Changes an assignment that is not cancelled, holding its row. */
-  update: (id: string, change: AssignmentChange) => Promise<'updated' | 'not-found' | 'cancelled'>;
+  /** Changes an assignment that is not cancelled, holding its row; `done`: it was to be cancelled, and every check is answered. */
+  update: (id: string, change: AssignmentChange) => Promise<'updated' | 'not-found' | 'cancelled' | 'done'>;
   /**
    * Stores an answer in the caller's unit, over an earlier one. It decides (`answerOutcome`) holding the assignment, to the
    * end of the unit, so cancelling, reassigning and answering run one after the other. Anything but `answered` stored

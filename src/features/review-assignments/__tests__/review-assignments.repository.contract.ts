@@ -70,7 +70,8 @@ export const reviewAssignmentsContract =
       outcome = await repo.insert(assignmentOf(id, reviewer, language), checksOf(id, Array.from({ length: Number(count) }, (_, i) => `w${String(i)}`).join(', ')));
     });
 
-    const answer = async (assignmentId: string, checkId: string, reviewerId: string, verdict: string, fails = false): Promise<void> => {
+    const answer = async (assignmentId: string, checkId: string, reviewerId: string, verdict: string, { fails = false, readOpen = false } = {}): Promise<void> => {
+      const seen = readOpen ? undefined : (await repo.checksOf(assignmentId)).find(({ id }) => id === checkId);
       const given: CheckAnswer = {
         assignmentId,
         checkId,
@@ -80,6 +81,7 @@ export const reviewAssignmentsContract =
         audioVersionId: checkId.includes('/') ? 'v1' : null,
         answeredAt: LATER,
         answeredBy: `${reviewerId}@example.org`,
+        seenAt: seen?.answeredAt ?? null,
       };
       lastAnswer = given;
       const run = unitOfWork.run(async (unit) => {
@@ -91,7 +93,10 @@ export const reviewAssignmentsContract =
     };
     when(/^"([^"]*)" answers "([^"]*)" of "([^"]*)" with "([^"]*)"$/, (reviewer: string, check: string, id: string, verdict: string) => answer(id, `${id}:${check}`, reviewer, verdict));
     when(/^"([^"]*)" answers "([^"]*)" of "([^"]*)" with "([^"]*)" in a unit that fails$/, (reviewer: string, check: string, id: string, verdict: string) =>
-      answer(id, `${id}:${check}`, reviewer, verdict, true),
+      answer(id, `${id}:${check}`, reviewer, verdict, { fails: true }),
+    );
+    when(/^"([^"]*)" answers "([^"]*)" of "([^"]*)" with "([^"]*)", having read it while it was open$/, (reviewer: string, check: string, id: string, verdict: string) =>
+      answer(id, `${id}:${check}`, reviewer, verdict, { readOpen: true }),
     );
     when(/^"([^"]*)" answers the check "([^"]*)" of "([^"]*)" as one of "([^"]*)"$/, (reviewer: string, check: string, owner: string, id: string) => answer(id, `${owner}:${check}`, reviewer, 'ok'));
 
