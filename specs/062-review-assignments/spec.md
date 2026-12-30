@@ -383,6 +383,15 @@ Smallest reasonable choices where this spec was silent; none is a product decisi
   standing, there is no second entry in the history. Two copies that arrive at the same moment can still add two.
 - **A Skip that names a recording is checked too** (409 when the check does not serve it); a Skip can leave it out.
 
+## For George, not decided in slice 1
+
+Found by the review; the behaviour is as built until he answers.
+
+- **Assets that changed since their review cannot be picked.** An assignment's selection takes one of the four states, and
+  "changed since review" is a mark on a state, not a state. An editor can find them in the library, not assign them alone.
+- **Cancelling cannot be undone, and a Done assignment can be cancelled.** It then shows as Cancelled, which hides that it
+  was finished; its answers and the states they set stay.
+
 ## Assumptions
 
 - "Text" covers what #40's marker covers for that kind: the text, the meaning, a letter's picture and sounds. The question
