@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.67 (Git Issue #199) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.45 · DEVSPEC v0.63 · UISPEC v0.1
+**Status:** v0.68 (Git Issue #62) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.46 · DEVSPEC v0.64 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
@@ -43,7 +43,7 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`), served on 127.0.0.1 only (section 3) |
 | Feature files | 337 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3951, of which 538 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 3961, of which 538 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 371 `*.steps.ts`: 317 run in `npm test`, 183 run in `npm run test:db` (some run in both) |
 | MCP tools | 75 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
@@ -1618,18 +1618,18 @@ the audit entries of each change and none for a change that changes nothing; on 
 manifest waiting for each other. Elsewhere: `game-manifests.service` (§46, the refused delete), `copy-plan.service`,
 `rollback.db` and `scripts.db` (§34). The Groups screen: web repo.
 
-## 51. Review assignments (R-65) · 76 scenarios [auto]
+## 51. Review assignments (R-65) · 86 scenarios [auto]
 
 Git Issue #62, `specs/062-review-assignments` and `specs/197-review-assignments-slice2`.
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `src/features/review-assignments/__tests__/review-assignments.repository.feature` | 11 | test, db | R-65 |
-| `src/features/review-assignments/__tests__/review-assignments.service.feature` | 34 (7 outlines) | test | R-61, R-65 |
-| `src/features/review-assignments/__tests__/review-assignments.api.feature` | 17 (1 outline) | test, db | R-02, R-05, R-54, R-61, R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.repository.feature` | 13 | test, db | R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.service.feature` | 39 (7 outlines) | test | R-61, R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.api.feature` | 19 (1 outline) | test, db | R-02, R-05, R-54, R-61, R-65 |
 | `src/features/review-assignments/__tests__/review-assignments.switch.api.feature` | 5 (2 outlines) | test, db | R-02, R-65 |
 | `src/features/review-assignments/__tests__/review-assignments.mcp.feature` | 5 (3 outlines) | test, db | R-05, R-38, R-65 |
-| `src/features/review-assignments/__tests__/review-assignments.lock.db.feature` | 4 | db | R-61, R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.lock.db.feature` | 5 | db | R-61, R-65 |
 
 Checks: the repository contract on the mock and on Postgres (the checks in their order, progress, who may still answer,
 an answer that is undone with its unit, one that was stored since its check was read, a done assignment that is not cancelled, a language that is gone); the rules with fakes (what a range, a state and a
@@ -1816,3 +1816,4 @@ in both states. The test app has the setting on, the server's default is off. Th
 - 2026-12-30 — George Dzavashvili — Section 51 after the review of Git Issue #62 (70 scenarios, 13 added): what a range selects against the library's list, the same answer twice and from the next reviewer, a skip that names a recording, who may filter by reviewer, who answered, and which 409 it is; `review-assignments.lock.db` holds the repository's own insert open.
 - 2026-12-30 — George Dzavashvili — Review assignments while `REVIEWERS_ENABLED` is off (Git Issue #62, `specs/196-review-assignments-gate`): the new `review-assignments.switch.api.feature` and an outline of the MCP file (section 51), the permission (section 7), and the contract and the tool catalogue in both states (sections 27 and 31).
 - 2026-12-30 — George Dzavashvili — Test support guards: only connection waits are left out of the time-limit check, a typed jest.requireActual of supertest is caught, dispose() removes the local store when its pool fails to close, and eventually() waits 30 s under test:db (Git Issue #199).
+- 2026-12-30 — George Dzavashvili — Section 51 (Git Issue #62, `specs/197-review-assignments-slice2`): 10 scenarios added and none removed: a done assignment is not cancelled, what changed since its review is assigned and says so, an item answered in part, and the same answer twice at once, on the mock and on Postgres; the lock scenario of a cancel after the last answer now expects the refusal.
