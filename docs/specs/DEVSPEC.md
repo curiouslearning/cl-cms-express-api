@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.63 (Git Issue #62) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.45 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.66
+**Status:** v0.64 (Git Issue #58) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.46 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.68
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -3343,3 +3343,4 @@ tests' app has the setting on, so every other scenario of this section runs agai
 - 2026-12-30 — George Dzavashvili — Review assignments in the API, slice 1 (Git Issue #62, roadmap F17, `specs/062-review-assignments`): new section 44 (the routes, what an assignment holds, its state, and answers that set the review states of section 14.2 in one unit of work), with its mount (6.2), what a token may do (6.3.1), its two tables (8.2, migration `0049_review-assignments` in 33, left behind by the content copy in 33.1), three MCP tools (28.5, now 75), the audit log's kind `review-assignment` (40.1), what is not built (35), and a deleted language that takes its assignments with it (12.2).
 - 2026-12-30 — George Dzavashvili — Section 44 after the review of Git Issue #62: who may filter by another reviewer, `answeredBy`, a skip that names a recording, the same answer sent twice, and what the 409 says.
 - 2026-12-30 — George Dzavashvili — Review assignments are off until `REVIEWERS_ENABLED` (Git Issue #62, `specs/196-review-assignments-gate`): section 44 says what that means for the mount, the MCP tools, the contract and the tool count, 9.2 adds `canUseReviewAssignments`, and sections 4, 6.2 and 28.5 name the setting.
+- 2026-12-30 — George Dzavashvili — Build provenance, first part (Git Issue #58, `specs/058-build-provenance`): what a Publish records and copies on a rollback (25.2, 14.2, 22) with the warning `PROVENANCE_NOT_RECORDED`, what an upload records and `GET /api/content-items/:id/provenance` (16), three columns (8.2, migration `0050_build-provenance` in 33), the tool `content_items_get_provenance` (28.5, 76 tools), a published language that uses its library can only be retired (12.2), and what waits (35).

@@ -1,1 +1,0 @@
-- George Dzavashvili — Build provenance, first part (Git Issue #58, roadmap F21, `specs/058-build-provenance`): new R-66 (what every Publish was made from and where every upload came from) with its traceability row; R-09 says a published language that uses its library can only be retired, and section 5 counts 76 MCP tools.
