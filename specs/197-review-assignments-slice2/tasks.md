@@ -8,7 +8,7 @@
   `docs/openapi.yaml`, `docs/mcp-tools.md`. Scenarios in `.service.feature` and `.api.feature`.
 - [X] T003 [US2] The item says what changed since its review (FR-003): `.library.ts`, types, `docs/openapi.yaml`. Scenarios in
   `.service.feature` and `.api.feature`.
-- [ ] T004 [US3] A half-answered item is not done and can be finished later (FR-004): a scenario in `.service.feature`.
+- [X] T004 [US3] A half-answered item is not done and can be finished later (FR-004): a scenario in `.service.feature`.
 - [ ] T005 [US4] The same answer twice at once adds one entry (FR-005): both repositories, the service. Scenarios in the
   repository contract, `.service.feature` and `.lock.db.feature`.
 

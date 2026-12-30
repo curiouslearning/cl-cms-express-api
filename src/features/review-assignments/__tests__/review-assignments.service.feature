@@ -205,6 +205,17 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
     Then the review states should be "w1 nativeReviewed by ann@example.org, w1/- nativeReviewed (clear) by ann@example.org"
     And 1 of 2 items should be done
 
+  Scenario: An item answered in part is not done, and its open check is answered another day
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text-audio"
+    When "ann" answers "w1" with Yes
+    Then it should be "open"
+    When it is "2027-01-16T09:00:00Z"
+    Then it should be "overdue"
+    And 0 of 1 items should be done
+    When "ann" answers "w1/-" with Skip and the comment "noisy"
+    Then it should be "done"
+    And the review states should be "w1 nativeReviewed by ann@example.org"
+
   Scenario: Problem needs a comment, and marks the asset or its recording
     Given words 1 to 2 of "sw" are assigned to "ann" with the checklist "text-audio"
     When "ann" answers "w1/-" with Problem
