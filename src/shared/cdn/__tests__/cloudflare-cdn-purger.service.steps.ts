@@ -1,5 +1,6 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
+import type { CdnPurger } from '../cdn-purger';
 import { createCdnPurger, type CloudflarePurgeSettings } from '../cloudflare-cdn-purger';
 
 const TOKEN = 'test-purge-token-not-real';
@@ -22,6 +23,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let timeoutMs: number | undefined;
   let paths: string[];
   let failure: Error | undefined;
+  let warnings: { msg: string; fields: unknown }[];
+  let purger: CdnPurger | undefined;
 
   const reset = (next: CloudflarePurgeSettings): void => {
     calls = [];
@@ -29,6 +32,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     settings = next;
     timeoutMs = undefined;
     failure = undefined;
+    warnings = [];
+    purger = undefined;
   };
 
   const fakeFetch = ((url: string, init: RequestInit) => {
@@ -38,7 +43,12 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   const purge = async (files: string[]): Promise<void> => {
     paths = files;
-    const purger = createCdnPurger(settings, { fetch: fakeFetch, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
+    // Built once, as at start-up, however often it purges.
+    purger ??= createCdnPurger(settings, {
+      fetch: fakeFetch,
+      logger: { warn: (msg, fields) => warnings.push({ msg, fields }) },
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    });
     try {
       await purger.purge(files);
     } catch (error: unknown) {
@@ -48,6 +58,22 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   given(/^a purger without the setting "(.*)"$/, (setting: keyof CloudflarePurgeSettings) => {
     reset({ ...SETTINGS, [setting]: undefined });
+  });
+
+  given('a purger with neither Cloudflare setting', () => {
+    reset({ ...SETTINGS, zoneId: undefined, token: undefined });
+  });
+
+  then(/^one warning should say that the purge is off because "(.*)" is not set$/, (name: string) => {
+    expect(warnings).toEqual([{ msg: 'the CDN purge is off: a Cloudflare setting is missing', fields: { missing: name } }]);
+  });
+
+  then('no warning should contain the token', () => {
+    expect(JSON.stringify(warnings)).not.toContain(TOKEN);
+  });
+
+  then('there should be no warning', () => {
+    expect(warnings).toEqual([]);
   });
 
   given('a configured purger', () => {

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Logger } from '@/shared/http/logging';
 import { createNoopCdnPurger, type CdnPurger } from './cdn-purger';
 
 /**
@@ -23,11 +24,20 @@ const answerSchema = z.object({
   errors: z.array(z.object({ code: z.number() })).optional(),
 });
 
-/** The no-op until all three settings exist. */
+/**
+ * The no-op until all three settings exist. Built once at start-up, where it warns when only one of the two Cloudflare
+ * settings is there (most likely a forgotten one).
+ */
 export const createCdnPurger = (
   { zoneId, token, publicBaseUrl }: CloudflarePurgeSettings,
-  { fetch: send = fetch, timeoutMs = TIMEOUT_MS }: { fetch?: typeof fetch; timeoutMs?: number } = {},
+  { fetch: send = fetch, timeoutMs = TIMEOUT_MS, logger }: { fetch?: typeof fetch; timeoutMs?: number; logger?: Pick<Logger, 'warn'> } = {},
 ): CdnPurger => {
+  if ((zoneId === undefined) !== (token === undefined)) {
+    // Names only: the values, the token among them, are never logged.
+    logger?.warn('the CDN purge is off: a Cloudflare setting is missing', {
+      missing: zoneId === undefined ? 'CLOUDFLARE_ZONE_ID' : 'CLOUDFLARE_CACHE_PURGE_TOKEN',
+    });
+  }
   if (zoneId === undefined || token === undefined || publicBaseUrl === undefined) return createNoopCdnPurger();
   const endpoint = `https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(zoneId)}/purge_cache`;
 

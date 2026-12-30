@@ -60,11 +60,14 @@ try {
     revisions: {
       contentTarget: contentTargetOf(contentConfigOf(env).storeConfig),
       // Git Issue #49: does nothing until the three settings are set.
-      purger: createCdnPurger({
-        zoneId: env.CLOUDFLARE_ZONE_ID,
-        token: env.CLOUDFLARE_CACHE_PURGE_TOKEN,
-        publicBaseUrl: env.CONTENT_PUBLIC_BASE_URL,
-      }),
+      purger: createCdnPurger(
+        {
+          zoneId: env.CLOUDFLARE_ZONE_ID,
+          token: env.CLOUDFLARE_CACHE_PURGE_TOKEN,
+          publicBaseUrl: env.CONTENT_PUBLIC_BASE_URL,
+        },
+        { logger },
+      ),
     },
     // Postgres mode: readiness also runs `select 1` (within the 2 s readiness timeout).
     readiness: { isDraining: () => draining, checks: database ? { database: database.ping } : {} },

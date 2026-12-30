@@ -15,6 +15,30 @@ Feature: Cloudflare CDN purger
       | token         |
       | publicBaseUrl |
 
+  Scenario Outline: One warning at start-up when only "<set>" of the two Cloudflare settings is set
+    Given a purger without the setting "<missing>"
+    When it purges 2 files
+    And it purges 2 files
+    Then the purge should succeed
+    And Cloudflare should not have been called
+    And one warning should say that the purge is off because "<name>" is not set
+    And no warning should contain the token
+
+    Examples:
+      | set    | missing | name                         |
+      | token  | zoneId  | CLOUDFLARE_ZONE_ID           |
+      | zoneId | token   | CLOUDFLARE_CACHE_PURGE_TOKEN |
+
+  Scenario Outline: No warning with <case>
+    Given <case>
+    When it purges 2 files
+    Then there should be no warning
+
+    Examples:
+      | case                                              |
+      | a configured purger                               |
+      | a purger with neither Cloudflare setting          |
+
   Scenario: The written files are purged by their public URLs
     Given a configured purger
     When it purges the files:

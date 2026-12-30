@@ -21,7 +21,7 @@
 ## Phase 3: Review findings
 
 - [X] T008 The zone id is letters and digits only, or start-up stops: `src/config/env.ts`, env docs.
-- [ ] T009 One start-up warning when only one of the two `CLOUDFLARE_` settings is set: `src/shared/cdn`,
+- [X] T009 One start-up warning when only one of the two `CLOUDFLARE_` settings is set: `src/shared/cdn`,
   `src/server.ts`.
 - [ ] T010 `docs/deploy.md`: how to purge again.
 - [ ] T011 `docs/deploy.md`: the cache rule respects the origin's `max-age=60`.
