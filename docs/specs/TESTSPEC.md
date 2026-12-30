@@ -1616,7 +1616,7 @@ manifest waiting for each other. Elsewhere: `game-manifests.service` (§46, the 
 
 ## 51. Review assignments (R-65) · 76 scenarios [auto]
 
-Git Issue #62, `specs/062-review-assignments`, slice 1.
+Git Issue #62, `specs/062-review-assignments` and `specs/197-review-assignments-slice2`.
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -1628,16 +1628,16 @@ Git Issue #62, `specs/062-review-assignments`, slice 1.
 | `src/features/review-assignments/__tests__/review-assignments.lock.db.feature` | 4 | db | R-61, R-65 |
 
 Checks: the repository contract on the mock and on Postgres (the checks in their order, progress, who may still answer,
-an answer that is undone with its unit, a language that is gone); the rules with fakes (what a range, a state and a
+an answer that is undone with its unit, one that was stored since its check was read, a done assignment that is not cancelled, a language that is gone); the rules with fakes (what a range, a state and a
 checklist leave in, what cannot be assigned or changed, the state at a day in UTC, the list's order, names for editors
-only, the three verdicts and their comments, an answer about content that changed, a cancel or a new reviewer while an
-answer is on its way, the same answer twice and from the next reviewer, a skip that names a recording); over HTTP who may read, assign, change and answer
+only, the three verdicts and their comments, an item answered in part, a done assignment that is to be cancelled, an answer about content that changed, a cancel or a new reviewer while an
+answer is on its way, the same answer twice, twice at once and from the next reviewer, a skip that names a recording); over HTTP who may read, assign, change and answer
 (contributors, tokens), who may filter by which reviewer, what a range selects against the library's own list (from a later
-place, by review state, words with and without a recording), an answer that shows as
+place, by review state, those that changed since their review, words with and without a recording), what an item says changed until it is answered again, an answer that shows as
 the asset's and the recording's review state in the library, and its audit entry found by the assignment, the asset and
 the recording version; the three tools; with `REVIEWERS_ENABLED` off (`review-assignments.switch.api`, and one outline of
 the MCP file) a 404 on every route for an admin, an editor, a contributor, a token and nobody, no tools, and the review
-states still working; on Postgres an answer against a cancel and against a new reviewer, and a new
+states still working; on Postgres an answer against a cancel (and a cancel against the last answer), against its own copy and against a new reviewer, and a new
 assignment against the delete of its language, each waiting for the other. Elsewhere: `library.reviews.unit.db` (§13, a
 review stored in another write's unit), `language-references.repository` (§33), `copy-plan.service`, `rollback.db` and
 `scripts.db` (§34), `session.service` (§7, who gets `canUseReviewAssignments`), `contract` (§31) and `mcp.contract` (§27)
