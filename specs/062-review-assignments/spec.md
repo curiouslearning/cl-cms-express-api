@@ -118,6 +118,28 @@ Neither the issue nor the board says what a reviewer does with a deleted item, a
 they do not know. Recommended: a third answer, Skip, with a comment. It finishes the item and sets no state. Without
 it such an assignment can never reach 100%.
 
+### Q11. A range, or also hand-picked assets (slice 1 relies on it)
+
+The issue says "a set of assets". The board only shows ranges ("Words · 201–400", "Letters (all)").
+
+| Option | What it is | Cost |
+|---|---|---|
+| **A (recommended for slice 1)** | One kind, an optional review state, and a range | None beyond the form. Ten scattered words cannot be one assignment |
+| B | Also single assets, picked in the library | The request takes ids too; checkboxes and "Assign" in the library table: about 1 API and 1 web task more |
+
+B can follow later without changing what is stored.
+
+### Q12. Who sees the list of people to assign (slice 1 relies on it)
+
+Today only a signed-in admin can list users. Editors already see the email of whoever made a review or a recording, but
+not everyone's. To assign, an editor has to pick a person.
+
+| Option | What it is | Cost |
+|---|---|---|
+| A | Every editor and every `edit` token gets the emails of all admins and editors | None. An AI client can read the staff list |
+| **B (recommended)** | Signed-in editors get the list. An AI client does not: the person tells it the reviewer's email | None: the MCP tool takes an email |
+| C | Only admins assign | None, but editors depend on an admin for each assignment |
+
 ### Which tasks change if George picks differently
 
 | Question | Another answer | Tasks of slice 1 that change |
@@ -134,6 +156,9 @@ it such an assignment can never reach 100%.
 | Q8 | UI text included | T002, T003, T005: decide before starting |
 | Q9 | Home count or email | None; new tasks |
 | Q10 | No skip | T002, T005, T014: the third answer goes, and a deleted item is left out of the count |
+| Q11 | Hand-picked too | T003, T006, T008, T013 take ids; one new web task in the library table |
+| Q12 | A | T006 (`GET /reviewers` open to an `edit` token), T008 (the list in a tool) |
+| Q12 | C | T006, T008, T012, T013: creating is for admins; User Story 1 and FR-001 change |
 
 ## Slices
 
@@ -270,8 +295,8 @@ An editor picks Swahili, Words, items 1 to 200, "Text and audio", a colleague an
   1 to 500 assets, fixed at creation.
 - **FR-002**: It MUST have a checklist (text and audio, audio only, text only), a reviewer, a due date that is not past,
   and a title (at most 200 characters; one is made from the selection when none is given).
-- **FR-003**: The reviewer MUST be an active admin or editor. Editors MUST be able to list who can be assigned (the user
-  list is for admins only).
+- **FR-003**: The reviewer MUST be an active admin or editor. A signed-in editor MUST be able to list who can be
+  assigned; a token MUST NOT, and names the reviewer by email (Q12).
 - **FR-004**: Each item MUST hold one text check and one check per recording it had, as its checklist asks.
 - **FR-005**: A check MUST be answered Yes, Problem (comment required) or Skip (comment required); comments follow #40's
   (trimmed, at most 500 characters).
@@ -316,7 +341,7 @@ Slices 2 to 4 get their requirements when George has answered Q4, Q6 and Q7; sto
 - Phonemes are left out, as in the reviewer view (#61): there is nothing of theirs to listen to.
 - Items already reviewed are included unless the selection names a state.
 - People are shown by email: the CMS keeps no display name for other users.
-- Hand-picking single assets is not in slice 1; a range and a state are.
+- Slice 1 assigns a range and a state, not hand-picked assets (Q11).
 
 ## Clarifications
 

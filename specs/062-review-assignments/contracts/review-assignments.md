@@ -6,7 +6,7 @@ for a contributor and for an `upload` token.
 | Method | Path | Who | Success | Errors |
 |---|---|---|---|---|
 | GET | `/?language=&reviewer=&state=&limit=&offset=` | staff | 200 `{ items: Assignment[], total, limit, offset }` | 400 |
-| GET | `/reviewers` | editors | 200 `[{ id, email }]`, who can be assigned | 403 |
+| GET | `/reviewers` | editors, session only | 200 `[{ id, email }]`, who can be assigned | 403 |
 | POST | `/` | editors | 201 `{ assignment, leftOut }`, `Location` | 400, 403, 404 language |
 | GET | `/{id}` | staff | 200 `Assignment` with `items` | 404 |
 | PATCH | `/{id}` | editors | 200 `Assignment`; body `{ title?, dueOn?, reviewerId?, cancelled?: true }` | 400, 403, 404, 409 cancelled |
@@ -61,9 +61,9 @@ for a contributor and for an `upload` token.
 
 | Tool | Requires | Answers |
 |---|---|---|
-| `review_assignments_create` | `edit` | as `POST /` |
-| `review_assignments_list` | `read` | as `GET /`, at most 100 a page; for editors also `reviewers`, as `GET /reviewers` |
+| `review_assignments_create` | `edit` | as `POST /`, with `reviewerEmail` in place of `reviewerId` |
+| `review_assignments_list` | `read` | as `GET /`, at most 100 a page |
 | `review_assignments_get` | `read` | as `GET /{id}`: progress, verdicts and comments |
 
-`reviewers` in the list's answer is where a client finds a `reviewerId`, so there is no fourth tool. Changing, cancelling
-and answering have no tool in slice 1.
+No tool lists who can be assigned (Q12): the person names the reviewer by email, and an email that is not an active admin
+or editor is refused like any other bad reviewer. Changing, cancelling and answering have no tool in slice 1.
