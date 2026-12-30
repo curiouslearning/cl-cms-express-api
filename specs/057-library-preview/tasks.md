@@ -13,7 +13,7 @@ mode, in order.
 - [X] T005 [US1] One run in a real browser, and `npm run test:db`; findings in `spec.md`.
 - [X] T010 [US1] Fix T003: without a chosen document, the first whose references resolve plays, so one broken document
   does not hide the others.
-- [ ] T006 PRD: R-20. Fragment `57-prd.md`.
+- [X] T006 PRD: R-20. Fragment `57-prd.md`.
 - [ ] T007 DEVSPEC: sections 6.2, 17, 19. Fragment `57-devspec.md`.
 - [ ] T008 TESTSPEC: sections 16, 18, 41. Fragment `57-testspec.md`.
 - [ ] T009 UISPEC: the pack preview row. Fragment `57-uispec.md`.

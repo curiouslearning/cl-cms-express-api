@@ -1,0 +1,1 @@
+- George Dzavashvili — A game can be played with the library as it is now, before Publish (Git Issue #57, the library half): R-20 adds the draft preview, its 30-minute link and its limits.
