@@ -74,6 +74,8 @@ Feature: Review assignments through the API (Git Issue #62, R-65)
     And the response field "createdBy" should equal null
     When I GET "/api/review-assignments"
     Then the response field "items.0.reviewer" should equal null
+    When I GET "/api/review-assignments/{{id}}/items/10000000-0000-4000-8000-000000000001"
+    Then the response status should be 200
     When I GET "/api/review-assignments/reviewers"
     Then the response status should be 403
     When I send POST "/api/review-assignments" with the body {}
@@ -81,7 +83,7 @@ Feature: Review assignments through the API (Git Issue #62, R-65)
     When I send PATCH "/api/review-assignments/{{id}}" with the body {}
     Then the response status should be 403
 
-  Scenario: An editor's token assigns, but neither lists people nor changes
+  Scenario: An editor's token assigns, but neither lists people, changes, nor answers
     Given I use a bearer "edit" token owned by "editor@curiouslearning.org"
     When I GET "/api/review-assignments/{{id}}"
     Then the response field "reviewer.email" should equal "editor@curiouslearning.org"
@@ -94,6 +96,8 @@ Feature: Review assignments through the API (Git Issue #62, R-65)
     When I GET "/api/review-assignments/reviewers"
     Then the response status should be 403
     When I send PATCH "/api/review-assignments/{{id}}" with the body {"title":"New"}
+    Then the response status should be 403
+    When I send PUT "/api/review-assignments/{{id}}/checks/{{id}}/answer" with the body {"verdict":"skipped","comment":"c"}
     Then the response status should be 403
 
   Scenario: An upload token reads without names and assigns nothing
@@ -115,3 +119,74 @@ Feature: Review assignments through the API (Git Issue #62, R-65)
       | offset=-1  |
       | state=late |
       | person=me  |
+
+  # T007
+
+  Scenario: An answer shows as the state of the asset and of the recording, and is found on record by both
+    When I GET "/api/review-assignments/{{id}}"
+    And I remember the response field "items.0.checks.0.id" as "text"
+    And I remember the response field "items.0.checks.1.id" as "sound"
+    And I GET "/api/review-assignments/{{id}}/items/10000000-0000-4000-8000-000000000001"
+    Then the response status should be 200
+    And the response field "text" should equal "a"
+    And the response field "imageUrl" should equal null
+    And the response field "recordings" should be a list of 1 item
+    And I remember the response field "contentMarker" as "marker"
+    And I remember the response field "recordings.0.audioVersionId" as "version"
+    And the response field "recordings.0.fileUrl" should equal "/api/library/audio-versions/{{version}}/file"
+    When I send PUT "/api/review-assignments/{{id}}/checks/{{text}}/answer" with the body {"verdict":"ok","contentMarker":"{{marker}}"}
+    Then the response status should be 200
+    And the response field "progress.done" should equal 0
+    When I send PUT "/api/review-assignments/{{id}}/checks/{{sound}}/answer" with the body {"verdict":"problem","comment":" noisy ","contentMarker":"{{marker}}","audioVersionId":"{{version}}"}
+    Then the response status should be 200
+    And the response field "state" should equal "done"
+    And the response field "progress" should equal { "items": 1, "done": 1, "problems": 1 }
+    When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001"
+    Then the response field "review.state" should equal "nativeReviewed"
+    When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/audio-versions"
+    Then the response field "0.review.state" should equal "problemFound"
+    When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews"
+    Then the response field "items.0.comment" should equal "noisy"
+    And the response field "items.0.createdBy" should equal "editor@curiouslearning.org"
+    And the response field "items.0.via" should equal "session"
+    Given I am signed in as an admin
+    When I GET "/api/audit-log?record={{version}}&recordType=review-assignment"
+    Then the response field "total" should equal 1
+    When I GET "/api/audit-log?record=10000000-0000-4000-8000-000000000001&recordType=review-assignment"
+    Then the response field "total" should equal 2
+
+  Scenario: An answer about content that changed is refused, and nothing is stored
+    When I GET "/api/review-assignments/{{id}}/items/10000000-0000-4000-8000-000000000001"
+    And I remember the response field "contentMarker" as "marker"
+    And I remember the response field "checks.0.id" as "text"
+    And I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000001" with:
+      """
+      { "text": "á" }
+      """
+    And I send PUT "/api/review-assignments/{{id}}/checks/{{text}}/answer" with the body {"verdict":"ok","contentMarker":"{{marker}}"}
+    Then the response status should be 409
+    And the error code should be "REVIEW_CONTENT_CHANGED"
+    When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews"
+    Then the response field "total" should equal 0
+    When I GET "/api/review-assignments/{{id}}"
+    Then the response field "items.0.checks.0.verdict" should equal null
+    And the response field "items.0.text" should equal "á"
+
+  Scenario: Another editor cannot answer for the reviewer
+    When I GET "/api/review-assignments/{{id}}"
+    And I remember the response field "items.0.checks.0.id" as "text"
+    Given I am signed in as an admin
+    When I send PUT "/api/review-assignments/{{id}}/checks/{{text}}/answer" with the body {"verdict":"skipped","comment":"c"}
+    Then the response status should be 403
+
+  Scenario: A deleted letter stays in the assignment and can only be skipped
+    When I GET "/api/review-assignments/{{id}}"
+    And I remember the response field "items.0.checks.0.id" as "text"
+    And I DELETE "/api/graphemes/10000000-0000-4000-8000-000000000001"
+    And I GET "/api/review-assignments/{{id}}/items/10000000-0000-4000-8000-000000000001"
+    Then the response status should be 200
+    And the response field "deleted" should equal true
+    And the response field "text" should equal "a"
+    And the response field "contentMarker" should equal null
+    When I send PUT "/api/review-assignments/{{id}}/checks/{{text}}/answer" with the body {"verdict":"skipped","comment":"deleted"}
+    Then the response status should be 200

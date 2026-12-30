@@ -1812,6 +1812,68 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /api/review-assignments/{id}/items/{assetId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: assetId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [review-assignments]
+      operationId: getReviewAssignmentItem
+      summary: "#62: one asset of an assignment as it is now, with its checks"
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewAssignmentItemDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/review-assignments/{id}/checks/{checkId}/answer:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: checkId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [review-assignments]
+      operationId: answerReviewCheck
+      summary: "#62: answer one check of an assignment"
+      description: >-
+        Only the person it is assigned to, signed in, may answer (403). `ok` sets the review state of the asset, or of the
+        recording, to `nativeReviewed`, `problem` to `problemFound` (#40), and both are in its history; `skipped` sets
+        none. `problem` and `skipped` need a comment. `contentMarker`, and `audioVersionId` for a recording, name what was
+        checked and are required unless the check is skipped. An answer may be given again; one that set a state cannot
+        become `skipped`.
+      x-roles: [admin, user]
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [verdict]
+              properties:
+                verdict: { type: string, enum: [ok, problem, skipped] }
+                comment: { type: [string, 'null'], maxLength: 500 }
+                contentMarker: { type: string, minLength: 1, maxLength: 200 }
+                audioVersionId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewAssignment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`REVIEW_CONTENT_CHANGED`: the content or the recording is another one now, or the asset was deleted; nothing is stored, load the item again. `CONFLICT`: the assignment was cancelled, or `skipped` on a check that set a state.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/content-items:
     get:
       tags: [content]
@@ -8501,6 +8563,27 @@ components:
       properties:
         assignment: { $ref: '#/components/schemas/ReviewAssignment' }
         leftOut: { type: integer, minimum: 0, description: 'Assets of the selection with nothing to ask about: `audio` only, no recording.' }
+    ReviewAssignmentItemDetail:
+      description: '#62: one asset of an assignment as it is now, with its checks.'
+      allOf:
+        - $ref: '#/components/schemas/ReviewAssignmentItem'
+        - type: object
+          required: [gloss, imageUrl, contentMarker, recordings]
+          properties:
+            gloss: { type: [string, 'null'] }
+            imageUrl: { type: [string, 'null'] }
+            contentMarker: { type: [string, 'null'], description: 'Opaque: names the content an answer is about; null for a deleted asset.' }
+            recordings:
+              type: array
+              description: What it serves now, a letter's in the order of its sounds.
+              items:
+                type: object
+                required: [soundId, label, audioVersionId, fileUrl]
+                properties:
+                  soundId: { type: [string, 'null'] }
+                  label: { type: [string, 'null'], description: The phoneme of a letter's sound. }
+                  audioVersionId: { type: string, format: uuid }
+                  fileUrl: { type: string }
     GroupStatus:
       type: string
       enum: [open, closed]

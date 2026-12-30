@@ -41,7 +41,7 @@ mode; T001 and T002 also run their Postgres suites. No task is `[P]`: each needs
 - [X] T006 [US1] [US3] [US4] `GET /`, `GET /reviewers` (session only), `POST /`, `GET /{id}`, `PATCH /{id}` (session only):
   `review-assignments.routes.ts`, `index.ts`, the mount in `src/app.ts`, `docs/openapi.yaml`, the audit log's kind
   `review-assignment` (`audit-log.record-types.ts`); `review-assignments.api.feature`
-- [ ] T007 [US2] `GET /{id}/items/{assetId}` and `PUT /{id}/checks/{checkId}/answer` (session only), `docs/openapi.yaml`;
+- [X] T007 [US2] `GET /{id}/items/{assetId}` and `PUT /{id}/checks/{checkId}/answer` (session only), `docs/openapi.yaml`;
   the answer's audit entry also names the asset and the recording version (`addStoredRecords`), as #40's routes do;
   API scenarios: an answer shows as the asset's and the recording's state in the library, and its entry is found by the
   asset's id and by the version's
