@@ -120,6 +120,22 @@ export const languageReferencesContract =
       expect(await repos.reviews.listFor(reviewed, { limit: 1, offset: 0 })).toEqual({ items: [], total: 0 });
     });
 
+    // Git Issue #62: a review assignment goes with its language.
+    const assignReview = (languageCode: string) => {
+      const assignment = { id: `a-${languageCode}`, kind: 'asset' as const, languageCode, title: 'Words', checklist: 'text' as const, reviewerId: 'u1', dueOn: '2027-01-15', createdAt: at, createdBy: 'editor@curiouslearning.org' };
+      return repos.reviewAssignments.insert(assignment, [{ id: `c-${languageCode}`, position: 1, place: 0, assetId: 'w1', assetType: 'word', subject: 'text', soundId: null }]);
+    };
+    when(/^a review is assigned in "(.*)" and in "(.*)"$/, async (first: string, second: string) => {
+      expect([await assignReview(first), await assignReview(second)]).toEqual(['stored', 'stored']);
+    });
+    then(/^the review assignment in "(.*)" should be gone with its checks, and the one in "(.*)" kept$/, async (gone: string, kept: string) => {
+      expect((await repos.reviewAssignments.findAll()).map(({ assignment }) => assignment.languageCode)).toEqual([kept]);
+      expect([(await repos.reviewAssignments.checksOf(`a-${gone}`)).length, (await repos.reviewAssignments.checksOf(`a-${kept}`)).length]).toEqual([0, 1]);
+    });
+    then(/^assigning a review in "(.*)" should report "(.*)"$/, async (code: string, outcome: string) => {
+      expect(await assignReview(code)).toBe(outcome);
+    });
+
     when(/^a phoneme is created in "(.*)"$/, async (code: string) => {
       expect(typeof (await repos.phonics.insertPhoneme(phoneme(code, 'ng')))).toBe('object');
     });

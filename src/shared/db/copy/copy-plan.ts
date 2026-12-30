@@ -91,6 +91,8 @@ export const LEFT_BEHIND: Readonly<Record<string, string>> = {
   audit_entries: 'the audit log (Git Issue #63): who published on the source; each environment keeps its own',
   app_content_drafts:
     'drafts of gameplay documents written with a token (Git Issue #120): never live, waiting for review on the source; each environment reviews its own',
+  review_assignments: 'who is asked to review what by when (Git Issue #62): they name people, who are not copied; the states they set move with the reviews',
+  review_assignment_checks: 'what was answered in a review assignment (Git Issue #62): stays with its assignment',
   library_media_drafts:
     'pictures and recordings written with a token (Git Issue #83): never served, waiting for review on the source; each environment reviews its own',
 };

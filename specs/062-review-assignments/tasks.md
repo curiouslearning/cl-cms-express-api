@@ -18,7 +18,7 @@ mode; T001 and T002 also run their Postgres suites. No task is `[P]`: each needs
   (`src/features/library/library.reviews.*`), so another write can commit with a review. Scenarios: a unit that fails
   leaves no entry (`library.reviews.repository.feature`); more units at once than the pool has connections all finish (a
   Postgres-only `library.reviews.unit.db.feature`). `add` stays for today's callers, unchanged
-- [ ] T002 The two tables (`src/features/review-assignments/review-assignments.schema.ts`), migration
+- [X] T002 The two tables (`src/features/review-assignments/review-assignments.schema.ts`), migration
   `drizzle/0049_review-assignments.sql` with its guarded down and `docs/migrations.md` row; the repository, mock and
   Postgres under one contract (`review-assignments.repository.feature`: create with checks under the language's lock,
   `no-language` when it is gone, list with counts, filters and order, answer in a unit, refuse under the row's lock when

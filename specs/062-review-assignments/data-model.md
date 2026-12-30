@@ -26,6 +26,7 @@ Indexes: `language_code`; `reviewer_id`.
 | `id` | text, primary key | UUID |
 | `assignment_id` | text | |
 | `position` | integer | the item's place, 1 to 500; the same for all checks of one asset |
+| `place` | integer | the check's place among its asset's: the text (0), then the recordings in the order of the letter's sounds |
 | `asset_id`, `asset_type` | text | |
 | `subject` | text | `text` or `recording` |
 | `sound_id` | text, null | the letter's sound of a `recording` check |
@@ -50,7 +51,7 @@ Skipped while the state it set stands.
 
 - Rows are never deleted, except with their language (`deleteDependents` in `src/shared/data/repositories.ts`).
 - Content copy: both tables are `LEFT_BEHIND` (they name people, who are not copied).
-- Down: guards on `review_assignments`, then drops both. The states already set stay in `library_reviews`.
+- Down: guards on both tables, then drops both. The states already set stay in `library_reviews`.
 
 ## What an answer writes to `library_reviews` (#40)
 

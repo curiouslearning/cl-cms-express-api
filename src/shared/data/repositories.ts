@@ -111,6 +111,7 @@ import {
   createPostgresRevisionsRepository,
   type RevisionsRepository,
 } from '@/features/revisions';
+import { createMockReviewAssignmentsRepository, createPostgresReviewAssignmentsRepository, deleteReviewAssignmentsOfLanguage, type ReviewAssignmentsRepository } from '@/features/review-assignments';
 import { createMockGroupsRepository, createPostgresGroupsRepository, deleteGroupManifestsOfLanguage, groupsListingIn, type GroupsRepository } from '@/features/groups';
 import { assertContentKey } from '@/features/v2-format';
 import type { Database } from '@/shared/db/client';
@@ -161,6 +162,8 @@ export interface Repositories {
   audioVersions: AudioVersionsRepository;
   /** The review history of assets and recordings (Git Issue #40); append-only. */
   reviews: ReviewsRepository;
+  /** Who reviews which assets by when, and their checks (Git Issue #62). */
+  reviewAssignments: ReviewAssignmentsRepository;
   /** Saved game asset requirement lists (CLT-129 POC). */
   requirements: RequirementsRepository;
   /** v2 publish attempts (spec 032): the publish lock and the live revision. */
@@ -217,7 +220,7 @@ export const createMockRepositories = (): Repositories => {
     // code starts with free keys.
     // ... and its app overrides (spec 029: no foreign key; they go with their language), and its manifests (#121),
     // its place in groups (Git Issue #65) and in reviewers' lists (Git Issue #61), and the reviews of its deleted
-    // assets (Git Issue #40).
+    // assets (Git Issue #40), and its review assignments (Git Issue #62).
     deleteDependents: async (code) => {
       await registry.atomically((unit) => registry.writer.deleteByLanguage(unit, code));
       await languageAppOverrides.deleteByLanguage(code);
@@ -225,6 +228,7 @@ export const createMockRepositories = (): Repositories => {
       const groupIds = await groups.deleteByLanguage(code);
       const reviewerIds = await users.removeReviewLanguage(code);
       await reviews.deleteByLanguage(code);
+      await reviewAssignments.deleteByLanguage(code);
       return { reviewerIds, groupIds };
     },
     lockLanguage,
@@ -240,6 +244,7 @@ export const createMockRepositories = (): Repositories => {
     assetLive: async (id) => (await registry.repository.findAsset(id))?.retiredAt === null,
     lockLanguage,
   });
+  const reviewAssignments = createMockReviewAssignmentsRepository({ languageExists: async (code) => (await languages.findByCode(code)) !== undefined, lockLanguage });
   const phonics = createMockPhonicsRepository(undefined, {
     registry: registry.writer,
     // Deletes count references inside their own unit (spec 019 R6a); apps is built next and only called later.
@@ -277,6 +282,7 @@ export const createMockRepositories = (): Repositories => {
     mediaDrafts: createMockMediaDraftsRepository(),
     audioVersions,
     reviews,
+    reviewAssignments,
     requirements: createMockRequirementsRepository(),
     revisions: createMockRevisionsRepository(),
     auditLog: createMockAuditLogRepository(),
@@ -297,8 +303,8 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
     countReferences: async (tx, code) =>
       (await countPhonicsRows(tx, code)) + (await countAppContentRows(tx, code)) + (await countLibraryRows(tx, code)),
     // The library's registry rows, the language's app overrides (spec 029), its manifests (#121) and its place in
-    // groups (#65) and in reviewers' lists (Git Issue #61), and the reviews of its deleted assets (Git Issue #40),
-    // inside the delete's transaction.
+    // groups (#65) and in reviewers' lists (Git Issue #61), the reviews of its deleted assets (Git Issue #40) and its
+    // review assignments (Git Issue #62), inside the delete's transaction.
     deleteDependents: async (tx, code) => {
       await createPostgresRegistryWriter().deleteByLanguage(tx, code);
       await deleteLanguageAppOverrides(tx, code);
@@ -306,6 +312,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
       const groupIds = await deleteGroupManifestsOfLanguage(tx, code);
       const reviewerIds = await removeReviewLanguage(tx, code);
       await deleteReviewsOfLanguage(tx, code);
+      await deleteReviewAssignmentsOfLanguage(tx, code);
       return { reviewerIds, groupIds };
     },
   }),
@@ -347,6 +354,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   mediaDrafts: createPostgresMediaDraftsRepository(db),
   audioVersions: createPostgresAudioVersionsRepository(db, { lockLanguage: lockLanguageForShare }),
   reviews: createPostgresReviewsRepository(db, { lockLanguage: lockLanguageForShare }),
+  reviewAssignments: createPostgresReviewAssignmentsRepository(db, { lockLanguage: lockLanguageForShare }),
   requirements: createPostgresRequirementsRepository(db),
   revisions: createPostgresRevisionsRepository(db),
   auditLog: createPostgresAuditLogRepository(db),

@@ -58,6 +58,13 @@ Feature: Languages and the phonics rows and app contents that refer to them stay
     And the reviews should be gone
     And reviewing an asset of "zu" should report "no-language"
 
+  Scenario: Deleting a language deletes its review assignments, and only its own; none is made once it is gone (Git Issue #62)
+    Given a language "xh" with no content
+    When a review is assigned in "zu" and in "xh"
+    And the language "zu" is deleted
+    Then the review assignment in "zu" should be gone with its checks, and the one in "xh" kept
+    And assigning a review in "zu" should report "no-language"
+
   Scenario: A language kept for its recordings stays with its reviewers (Git Issues #39 and #61)
     Given a reviewer of "zu, en"
     When a recording is kept in "zu"
