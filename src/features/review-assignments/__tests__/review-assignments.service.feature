@@ -105,3 +105,61 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
     Then it should be refused with 409
     When an assignment that does not exist is changed
     Then it should be refused with 404
+
+  # Reading (T004)
+
+  Scenario Outline: An assignment's state follows its checks and the day in UTC
+    Given words 1 to 2 of "sw" are assigned to "ann" with the checklist "text"
+    And the checks "<answered>" were answered
+    When it is "<now>"
+    Then it should be "<state>"
+
+    Examples:
+      | answered | now                      | state   |
+      | w1       | 2027-01-15T23:59:59Z     | open    |
+      | w1       | 2027-01-16T00:00:00Z     | overdue |
+      | w1, w2   | 2027-01-16T00:00:00Z     | done    |
+
+  Scenario: The list starts with what is late, then what is due first; done and cancelled ones come last, the newest first
+    Given these assignments of one word each:
+      | title     | reviewer | due        | then      |
+      | done-1    | ann      | 2027-01-02 | answered  |
+      | later     | bob      | 2027-03-01 |           |
+      | cancelled | ann      | 2027-01-01 | cancelled |
+      | late      | ann      | 2027-01-05 |           |
+      | sooner-1  | ann      | 2027-02-01 |           |
+      | done-2    | bob      | 2027-01-01 | answered  |
+      | later-yet | ann      | 2027-01-04 |           |
+      | sooner-2  | bob      | 2027-02-01 |           |
+    When it is "2027-01-10T10:00:00Z"
+    Then the list should be "later-yet, late, sooner-1, sooner-2, later, done-2, done-1, cancelled"
+    And the list with {"state":"overdue"} should be "later-yet, late" of 2
+    And the list with {"reviewer":"bob"} should be "sooner-2, later, done-2" of 3
+    And the list with {"reviewer":"me"} read by "bob" should be "sooner-2, later, done-2" of 3
+    And the list with {"reviewer":"me","state":"done"} read by "bob" should be "done-2" of 1
+    And the list with {"language":"ha"} should be "" of 0
+    And the list with {"limit":2,"offset":1} should be "late, sooner-1" of 8
+
+  Scenario: Only an editor sees who reviews and who assigned
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    Then an editor should read the reviewer "ann" and the author "ed@example.org", in the list and in the assignment
+    And anyone else should read neither, in the list and in the assignment
+
+  Scenario: A reviewer who was removed or is no longer an editor is said to be unable to review
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    When "ann" is no longer an editor
+    Then its reviewer should be "ann", who cannot review
+
+  Scenario: The items show each asset's text now, a deleted one its last
+    Given words 1 to 2 of "sw" are assigned to "ann" with the checklist "text"
+    When the text of "w1" becomes "samaki"
+    And "w2" is deleted
+    Then the items should read "samaki, w2 (deleted)"
+
+  Scenario: An item is read as it is now, with its checks
+    Given letters 1 to 1 of "sw" are assigned to "ann" with the checklist "text-audio"
+    Then the item "g1" should show its content, the recordings "s1 s3" and the checks "g1, g1/s1, g1/s3"
+    When "g1" is deleted
+    Then the item "g1" should be deleted, with no content, no recordings and the checks "g1, g1/s1, g1/s3"
+    When the item "w1" is read
+    Then it should be refused with 404

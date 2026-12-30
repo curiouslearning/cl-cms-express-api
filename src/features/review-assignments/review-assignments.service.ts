@@ -6,13 +6,15 @@ import type {
   Assignment,
   AssignmentCheck,
   AssignmentItem,
+  AssignmentItemDetail,
+  AssignmentPage,
   AssignmentState,
   AssignmentWithItems,
   Checklist,
   CreatedAssignment,
   ReviewerRef,
 } from './review-assignments.types';
-import type { AssignmentSelection, CreateAssignmentInput, UpdateAssignmentInput } from './review-assignments.validation';
+import type { AssignmentSelection, CreateAssignmentInput, ListAssignmentsQuery, UpdateAssignmentInput } from './review-assignments.validation';
 
 /** An asset of a selection: what an assignment needs of it. */
 export interface SelectedAsset {
@@ -22,12 +24,17 @@ export interface SelectedAsset {
   recordings: (string | null)[];
 }
 
+/** A live asset as a reviewer looks at it. */
+export type LiveItem = Pick<AssignmentItemDetail, 'text' | 'gloss' | 'imageUrl' | 'recordings'> & { contentMarker: string };
+
 /** What the feature asks of the library (wired in src/app.ts). */
 export interface AssignmentLibrary {
   /** A range of the library list, in its order. */
   select: (language: string, selection: AssignmentSelection) => Promise<SelectedAsset[]>;
   /** Every asset a language ever had, with its text now or, for a deleted one, its last. */
   texts: (language: string) => Promise<Map<string, { text: string; deleted: boolean }>>;
+  /** Undefined for a deleted asset. */
+  item: (assetId: string) => Promise<LiveItem | undefined>;
 }
 
 export interface ReviewAssignmentsDeps {
@@ -52,7 +59,10 @@ export interface ReviewAssignmentsService {
   create: (input: CreateAssignmentInput, by: { email: string }) => Promise<CreatedAssignment>;
   /** Title, due date and reviewer, and cancelling; the answers so far stay. */
   update: (id: string, input: UpdateAssignmentInput, by: { email: string }) => Promise<Assignment>;
+  list: (query: ListAssignmentsQuery, viewer: Viewer) => Promise<AssignmentPage>;
   get: (id: string, viewer: Viewer) => Promise<AssignmentWithItems>;
+  /** One asset as it is now, with its checks (404 when it is not in the assignment). */
+  item: (id: string, assetId: string) => Promise<AssignmentItemDetail>;
   /** Who can be assigned. */
   reviewers: () => Promise<ReviewerRef[]>;
 }
@@ -74,6 +84,20 @@ const stateOf = ({ assignment, progress }: StoredAssignment, today: string): Ass
   if (assignment.cancelledAt !== null) return 'cancelled';
   if (progress.done === progress.items) return 'done';
   return assignment.dueOn < today ? 'overdue' : 'open';
+};
+
+const STATE_ORDER: readonly AssignmentState[] = ['overdue', 'open', 'done', 'cancelled'];
+interface Dated {
+  stored: StoredAssignment;
+  state: AssignmentState;
+}
+/** What is late first, then what is due first; what needs nobody any more last, the newest first. */
+const byUrgency = (a: Dated, b: Dated): number => {
+  if (a.state !== b.state) return STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state);
+  const [left, right] = [a.stored.assignment, b.stored.assignment];
+  const runs = a.state === 'overdue' || a.state === 'open';
+  if (runs && left.dueOn !== right.dueOn) return left.dueOn < right.dueOn ? -1 : 1;
+  return runs ? left.seq - right.seq : right.seq - left.seq;
 };
 
 /** The checks a checklist asks about an asset; none when it has nothing to ask about. */
@@ -195,9 +219,29 @@ export function createReviewAssignmentsService({
       return view(id);
     },
 
+    list: async ({ language: languageCode, reviewer, state, limit, offset }, viewer) => {
+      const today = dayOf(now());
+      const matches = (await repository.findAll({ languageCode, reviewerId: reviewer === 'me' ? viewer.id : reviewer }))
+        .map((stored) => ({ stored, state: stateOf(stored, today) }))
+        .filter((row) => state === undefined || row.state === state)
+        .sort(byUrgency);
+      const page = matches.slice(offset, offset + limit).map(({ stored }) => stored);
+      return { items: await views(page, viewer.names), total: matches.length, limit, offset };
+    },
+
     get: async (id, viewer) => {
       const assignment = await view(id, viewer.names);
       return { ...assignment, items: itemsOf(await repository.checksOf(id), await library.texts(assignment.language)) };
+    },
+
+    item: async (id, assetId) => {
+      const { assignment } = await find(id);
+      const checks = (await repository.checksOf(id)).filter((check) => check.assetId === assetId);
+      const live = await library.item(assetId);
+      const texts = live ? new Map([[assetId, { text: live.text, deleted: false }]]) : await library.texts(assignment.languageCode);
+      const [item] = itemsOf(checks, texts);
+      if (!item) throw new NotFoundError(`"${assetId}" is not in this review assignment`);
+      return live ? { ...item, ...live } : { ...item, deleted: true, gloss: null, imageUrl: null, contentMarker: null, recordings: [] };
     },
 
     reviewers: assignable,

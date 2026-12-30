@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { languageCodeParamsSchema } from '@/features/languages';
 import { RECORDED_TYPES, REVIEW_STATES } from '@/features/library';
-import { CHECKLISTS } from './review-assignments.types';
+import { ASSIGNMENT_STATES, CHECKLISTS } from './review-assignments.types';
 
 /** The most assets one assignment holds. */
 export const MAX_ITEMS = 500;
@@ -42,6 +42,21 @@ export const updateAssignmentSchema = z
   .strict()
   .refine((change) => Object.values(change).some((value) => value !== undefined), { message: 'Nothing to change' });
 
+/** `GET /`: `reviewer` is a user id, or `me`. */
+export const listAssignmentsQuerySchema = z
+  .object({
+    language: languageCodeParamsSchema.shape.code.optional(),
+    reviewer: reviewerId.optional(),
+    state: z.enum(ASSIGNMENT_STATES).optional(),
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+    offset: z.coerce.number().int().min(0).default(0),
+  })
+  .strict();
+
+export const assignmentParamsSchema = z.object({ id: z.uuid() });
+export const itemParamsSchema = z.object({ id: z.uuid(), assetId: z.uuid() });
+
 export type AssignmentSelection = z.infer<typeof selectionSchema>;
 export type CreateAssignmentInput = Omit<z.infer<typeof createAssignmentSchema>, 'reviewerId'> & { reviewer: { id: string } | { email: string } };
 export type UpdateAssignmentInput = z.infer<typeof updateAssignmentSchema>;
+export type ListAssignmentsQuery = z.infer<typeof listAssignmentsQuerySchema>;
