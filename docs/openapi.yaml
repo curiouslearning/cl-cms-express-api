@@ -1842,8 +1842,8 @@ paths:
         Only the person it is assigned to, signed in, may answer (403). `ok` sets the review state of the asset, or of the
         recording, to `nativeReviewed`, `problem` to `problemFound` (#40), and both are in its history; `skipped` sets
         none. `problem` and `skipped` need a comment. `contentMarker`, and `audioVersionId` for a recording, name what was
-        checked and are required unless the check is skipped. An answer may be given again; one that set a state cannot
-        become `skipped`.
+        checked and are required unless the check is skipped; a skip that names a recording must name the one the check
+        serves now (409). An answer may be given again; one that set a state cannot become `skipped`.
       x-roles: [admin, user]
       security: [{ cookieAuth: [] }]
       requestBody:

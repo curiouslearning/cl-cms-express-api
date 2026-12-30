@@ -131,6 +131,11 @@ const missing = (id: string): NotFoundError => new NotFoundError(`Review assignm
 const cancelled = (): ConflictError => new ConflictError('This review assignment was cancelled: it takes no more answers or changes');
 const contentChanged = (message: string): CodedConflictError => new CodedConflictError('REVIEW_CONTENT_CHANGED', message);
 
+const OTHER_RECORDING = 'The recording was replaced or removed since it was heard. Load the item again';
+/** Whether a check's recording is this version now. */
+const serves = (live: LiveItem | undefined, soundId: string | null, audioVersionId: string | undefined): boolean =>
+  live?.recordings.some((recording) => recording.soundId === soundId && recording.audioVersionId === audioVersionId) ?? false;
+
 /** What an answer that was not stored is refused with. */
 const refusal = (outcome: Exclude<AnswerOutcome, 'answered'>, assignmentId: string): Error => {
   switch (outcome) {
@@ -213,14 +218,16 @@ export function createReviewAssignmentsService({
   /** Checks an answer against what the check asks and what the asset is now, and prepares the review it adds; none for Skip. */
   const reviewOf = async ({ subject, soundId, assetId }: CheckRecord, { verdict, comment, contentMarker, audioVersionId }: AnswerInput, email: string): Promise<PreparedReview | undefined> => {
     if (verdict !== 'ok' && !comment) throw invalid('comment', verdict === 'problem' ? 'Say what the problem is' : 'Say why it cannot be checked');
-    if (verdict === 'skipped') return undefined;
+    if (verdict === 'skipped') {
+      // It needs to name no recording; one it names is kept and put on record, so it must be the one the check serves.
+      if (subject === 'recording' && audioVersionId !== undefined && !serves(await library.item(assetId), soundId, audioVersionId)) throw contentChanged(OTHER_RECORDING);
+      return undefined;
+    }
     if (contentMarker === undefined) throw invalid('contentMarker', 'Say which content the answer is about');
     if (subject === 'recording' && audioVersionId === undefined) throw invalid('audioVersionId', 'Say which recording the answer is about');
     const live = await library.item(assetId);
     if (!live) throw contentChanged('This item was deleted from the library. It can only be skipped');
-    if (subject === 'recording' && live.recordings.find((recording) => recording.soundId === soundId)?.audioVersionId !== audioVersionId) {
-      throw contentChanged('The recording was replaced or removed since it was heard. Load the item again');
-    }
+    if (subject === 'recording' && !serves(live, soundId, audioVersionId)) throw contentChanged(OTHER_RECORDING);
     return library.reviews.prepare(
       subject === 'recording' && audioVersionId !== undefined ? { audioVersionId } : { assetId },
       { state: verdict === 'ok' ? 'nativeReviewed' : 'problemFound', comment, contentMarker },

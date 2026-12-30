@@ -336,11 +336,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         ...(leave === 'recording' || audioVersionId === undefined ? {} : { audioVersionId }),
       });
       const { about } = await service.answer(current, await checkId(name), input, person(who));
-      expect(about).toEqual([assetId, ...(audioVersionId === undefined ? [] : [audioVersionId])]);
+      expect(about).toEqual([assetId, ...(input.audioVersionId === undefined ? [] : [input.audioVersionId])]);
     });
   when(/^"(.*)" answers "(.*)" with (Yes|Problem|Skip)$/, (who: string, name: string, answered: string) => answer(who, name, answered));
   when(/^"(.*)" answers "(.*)" with (Yes|Problem|Skip) and the comment "(.*)"$/, (who: string, name: string, answered: string, comment: string) => answer(who, name, answered, comment));
   when(/^"(.*)" answers "(.*)" with Yes, naming no (content|recording)$/, (who: string, name: string, leave: string) => answer(who, name, 'Yes', undefined, leave));
+  when(/^"(.*)" answers "(.*)" with Skip, naming no recording, and the comment "(.*)"$/, (who: string, name: string, comment: string) => answer(who, name, 'Skip', comment, 'recording'));
+  when(/^"(.*)" answers "(.*)" with Skip, naming the recording of "(.*)"$/, (who: string, name: string, other: string) =>
+    attempt(async () => service.answer(current, await checkId(name), { verdict: 'skipped', comment: 'c', audioVersionId: asset(other).recordings.get('-') }, person(who))),
+  );
   when(/^the library changes: (.*)$/, (change: string) => {
     const one = asset('w1');
     if (change === 'another text') one.marker += 1;

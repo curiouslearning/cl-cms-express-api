@@ -206,7 +206,7 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
     Then it should be refused with 409 as "REVIEW_CONTENT_CHANGED"
     And the review states should be ""
     And 0 of 1 items should be done
-    When "ann" answers "<check>" with Skip and the comment "gone"
+    When "ann" answers "<check>" with Skip, naming no recording, and the comment "gone"
     Then it should be stored
 
     Examples:
@@ -218,6 +218,16 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
       | deleted                      | w1    |
       | deleted                      | w1/-  |
       | deleted as the answer stores | w1    |
+
+  Scenario: A Skip names only the recording its check serves
+    Given words 1 to 2 of "sw" are assigned to "ann" with the checklist "text-audio"
+    When "ann" answers "w1/-" with Skip, naming the recording of "w2"
+    Then it should be refused with 409 as "REVIEW_CONTENT_CHANGED"
+    When "ann" has "w1" open
+    And the library changes: another recording
+    And "ann" answers "w1/-" with Skip and the comment "noisy"
+    Then it should be refused with 409 as "REVIEW_CONTENT_CHANGED"
+    And 0 of 2 items should be done
 
   Scenario: Answering again counts the new answer, and the history keeps both
     Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"

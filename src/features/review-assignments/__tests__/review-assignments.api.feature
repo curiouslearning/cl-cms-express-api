@@ -172,6 +172,18 @@ Feature: Review assignments through the API (Git Issue #62, R-65)
     Then the response field "items.0.checks.0.verdict" should equal null
     And the response field "items.0.text" should equal "á"
 
+  Scenario: A Skip about a recording the letter does not serve is refused, and is on record under no such recording
+    When I GET "/api/review-assignments/{{id}}"
+    And I remember the response field "items.0.checks.1.id" as "sound"
+    When I send PUT "/api/review-assignments/{{id}}/checks/{{sound}}/answer" with the body {"verdict":"skipped","comment":"c","audioVersionId":"c0000000-0000-4000-8000-0000000000ff"}
+    Then the response status should be 409
+    And the error code should be "REVIEW_CONTENT_CHANGED"
+    When I GET "/api/review-assignments/{{id}}"
+    Then the response field "items.0.checks.1.verdict" should equal null
+    Given I am signed in as an admin
+    When I GET "/api/audit-log?record=c0000000-0000-4000-8000-0000000000ff"
+    Then the response field "total" should equal 0
+
   Scenario: Another editor cannot answer for the reviewer
     When I GET "/api/review-assignments/{{id}}"
     And I remember the response field "items.0.checks.0.id" as "text"
