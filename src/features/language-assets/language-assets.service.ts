@@ -4,8 +4,8 @@ import { isPublishableLanguage, type V2SnapshotLanguageFields } from '@/features
 import { isGameAssetType, type AssetType, type GameAssetType } from '@/shared/data/asset-registry';
 import type { FileBytes } from '@/shared/data/file-bytes';
 import { AppError, NotFoundError } from '@/shared/http/errors';
-import { crossCheck, resolveLanguageAssets, type AssetRef, type CheckedApp } from './language-assets.resolve';
-import type { AppAssetCheck, LanguageAssets, LanguageAssetSet } from './language-assets.types';
+import { crossCheck, detailedCheck, resolveLanguageAssets, type AssetRef, type CheckedApp } from './language-assets.resolve';
+import type { AppAssetCheck, DetailedAppCheck, LanguageAssets, LanguageAssetSet } from './language-assets.types';
 
 export type { FileBytes } from '@/shared/data/file-bytes';
 /** An item as the library's list names it: its key and its type (any library type; the set keeps the game types). */
@@ -62,8 +62,9 @@ export interface LanguageAssetsService {
    * Several apps' checks in one language, whatever their state, in the given order (#121: a manifest's games). Opens
    * the language's library once for all of them, and not at all for no apps; a check that answers an API error is
    * `check-failed`, any other error is thrown. A caller that has already opened that library passes it (#41).
+   * Each rule says what it counts and checks, which no route answers.
    */
-  checkMany: (apps: readonly LanguageApp[], langCode: string, opened?: OpenLibrary) => Promise<AppAssetCheck[]>;
+  checkMany: (apps: readonly LanguageApp[], langCode: string, opened?: OpenLibrary) => Promise<DetailedAppCheck[]>;
 }
 
 /**
@@ -119,7 +120,7 @@ export function createLanguageAssetsService({ language: findLanguage, apps, chec
     checkMany: async (list, langCode, given) => {
       if (list.length === 0) return [];
       const opened = given ?? (await library.open(langCode));
-      return (await Promise.all(list.map((app) => check(app, langCode, opened)))).map(crossCheck);
+      return (await Promise.all(list.map((app) => check(app, langCode, opened)))).map(detailedCheck);
     },
   };
 }

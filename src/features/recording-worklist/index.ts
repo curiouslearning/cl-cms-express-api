@@ -13,4 +13,4 @@ export function recordingWorklistModule(service: RecordingWorklistService): Rout
 export { recordingWorklistTools } from './mcp/recording-worklist.tools';
 export { createRecordingWorklistService } from './recording-worklist.service';
 export type { RecordingWorklistDeps, RecordingWorklistService } from './recording-worklist.service';
-export type { RecordingWorklist, WorklistGame, WorklistItem } from './recording-worklist.types';
+export type { RecordingWorklist, WorklistGame, WorklistItem, WorklistToCreate } from './recording-worklist.types';

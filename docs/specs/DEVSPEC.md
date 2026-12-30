@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.61 (Git Issue #62) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.43 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.64
+**Status:** v0.62 (Git Issue #62) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.44 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.65
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -1734,7 +1734,8 @@ Folder `src/features/language-assets`. Mount `/api/languages` (signed-in, second
   library) and `checkMany(apps, code)` (several apps, whatever their state, in the given order; the manifests of
   section 39 and the recording worklist of section 42, which passes the library it has already opened). Each opens the
   language's library once (`checkMany` not at all for no apps, or when given one); an app error is
-  `check-failed`, any other error is thrown.
+  `check-failed`, any other error is thrown. `checkMany`'s rules also carry `allMustPass`, `filter` and `validations` (Git Issue
+  #41), which no route answers.
 
 ## 23. v2 format (R-31)
 
@@ -2555,9 +2556,9 @@ them when a branch is brought up to date for merging.
 - Device-facing API beyond the public files and public routes in section 32.
 - A real CDN purge (CLT-216): the purger is a no-op; files carry a 60-second cache time.
 - Asset checks gating Publish (R-28): informational only.
-- The rest of Git Issue #41 (R-63): "to be created" placeholders for the items a new game needs and the library does not
-  have. They wait for a product decision; the options are in `specs/175-worklist-recording/spec.md`. Until then nothing stores,
-  lists or publishes one: section 42's `notInLibrary` only counts them.
+- Named requests for items the library does not have ("we need the word for sun", R-63): section 42's `toCreate` says
+  how many of which kind, worked out from the requirements, and nothing stores one (Git Issue #41, the product owner's choice
+  of option A in `specs/175-worklist-recording/spec.md`).
 - The rest of Git Issue #62 (R-65), slices 2 to 4 in `specs/062-review-assignments/plan.md`: games as something to
   review, an AI first pass (with Git Issue #42), and outside reviewers answering (with Git Issue #61). An overdue
   assignment is marked and listed first; nobody is emailed. Picking assets by hand, other checklists than the three, and
@@ -3024,7 +3025,7 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
 
 | Method | Path | Role | Success | Errors |
 |---|---|---|---|---|
-| GET | `/:code/worklist?type=&neededBy=&limit=&offset=` | any staff role | 200 `{ languageCode, counts, games, items, total, limit, offset }`; `type` is `grapheme`, `syllable`, `word` or `sentence`; `limit` 1 to 200 (default 50) | 400, 401, 403 (a reviewer), 404 'Unknown language "x"' |
+| GET | `/:code/worklist?type=&neededBy=&limit=&offset=` | any staff role | 200 `{ languageCode, counts, games, toCreate, items, total, limit, offset }`; `type` is `grapheme`, `syllable`, `word` or `sentence`; `limit` 1 to 200 (default 50) | 400, 401, 403 (a reviewer), 404 'Unknown language "x"' |
 
 - **Items**: what the language's library still lacks a recording of (`toRecord()`, section 14.2), read live at each
   request. A letter carries its unrecorded `sounds`, each one recording to upload (none for a letter with no sound yet).
@@ -3035,6 +3036,15 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
   over its rules, how many items a rule asks for beyond the library items that match its type and filter: an upper bound,
   as one new item can count for several rules. A check that
   cannot run is `check-failed` with its `message`, and the rest is answered.
+- **`toCreate`** (`specs/191-worklist-placeholders`): what those rules ask for beyond the matching items, where a new item can
+  help, as lines `{ type, upTo, tag, maxTextLength, neededBy }`. The same need (type, tag and longest text) of several rules or
+  games is one line, with the largest number and every game, as one new item serves them all; `maxTextLength` is the rule's,
+  also when it only warns. An item that fails a blocking `maxTextLength` is taken off `matching`, as a new one can stand in for it;
+  with `allMustPass` it is not, as it has to be shortened. No line for a rule about phonemes, nor for one with `usedBy` `any` or an app id, as nothing uses
+  a new item yet: `notInLibrary` still counts both. By type, tag, then longest text; `type` and `neededBy` narrow the lines, the
+  page does not, and `counts` and `total` leave them out. A line is worked out at each read: it has no id, nothing stores it, and
+  no check, asset set or published file knows it. The item is created with its own route (`POST /api/words`, …, sections 13 and
+  14, admins and users); the next read asks for one fewer and lists the item, which has no recording.
 - **`neededBy`** of an item: the games with a rule that is short (`short > 0`) and names it as failing `audioRequired` as `blocking`
   (one that only warns passes the item without a recording). A
   rule already met needs no more recordings, whatever items still fail it (its status is `warnings`). An item that
@@ -3280,5 +3290,6 @@ by a date. Its checks are fixed when it is made; an answer of Yes or Problem add
 - 2026-12-30 — George Dzavashvili — Groups in the API, slice 1 (Git Issue #65, `specs/065-group-access`): new section 43 (`groups`: routes, rules, tables, error codes, nothing published reads them); sections 3.2 and 6.2 (the mount), 6.3.1 (no token changes groups), 7.2 (the code count), 8.2 (tables `groups` and `group_manifests`), 12.2 (a deleted language leaves the groups, and its audit entry names them), 33 and 33.1 (migration `0048_groups`, the content copy moves both tables), 39 (a manifest a group lists is not deleted, 409 `MANIFEST_IN_GROUPS`) and 40 (the record kind `group`, a change that changes nothing is no entry).
 - 2026-12-30 — George Dzavashvili — Section 42 says that a recording made in the browser comes through the audio routes as WebM or Ogg, and section 35 that only the placeholders of Git Issue #41 are left, waiting for a decision (`specs/175-worklist-recording`).
 - 2026-12-30 — George Dzavashvili — Section 2 gives Vite as `^8.3.8`, raised from `^8.3.1` to take the fixes for the open advisories (Git Issue #184).
+- 2026-12-30 — George Dzavashvili — The worklist's `toCreate` (Git Issue #41, slice 3, `specs/191-worklist-placeholders`): section 42 describes the lines worked out from the games' rules, section 22 what `checkMany` tells other features, and section 35 keeps only named requests as not built.
 - 2026-12-30 — George Dzavashvili — Review assignments in the API, slice 1 (Git Issue #62, roadmap F17, `specs/062-review-assignments`): new section 44 (the routes, what an assignment holds, its state, and answers that set the review states of section 14.2 in one unit of work), with its mount (6.2), what a token may do (6.3.1), its two tables (8.2, migration `0049_review-assignments` in 33, left behind by the content copy in 33.1), three MCP tools (28.5, now 75), the audit log's kind `review-assignment` (40.1), what is not built (35), and a deleted language that takes its assignments with it (12.2).
 - 2026-12-30 — George Dzavashvili — Section 44 after the review of Git Issue #62: who may filter by another reviewer, `answeredBy`, a skip that names a recording, the same answer sent twice, and what the 409 says.

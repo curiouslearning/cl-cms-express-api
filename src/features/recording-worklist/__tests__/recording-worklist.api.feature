@@ -39,6 +39,23 @@ Feature: GET /api/languages/{code}/worklist (Git Issue #41, F5)
     And the response field "items.0.key" should equal "en.grapheme.b"
     And the response field "items.0.sounds.0.pendingDraft" should equal true
 
+  Scenario: What a game asks for beyond the library is to be created; an editor's new item takes one off and is to be recorded
+    Given I am signed in as an editor
+    And the language "en" can be published with the app "ftm"
+    When I GET "/api/languages/en/worklist?type=word"
+    Then the response should match:
+      """
+      { "toCreate": [{ "type": "word", "upTo": 180, "tag": "ftm", "maxTextLength": null, "neededBy": [{ "appId": "ftm::en" }] }] }
+      """
+    When I POST "/api/words" with:
+      """
+      { "languageCode": "en", "text": "zebra", "segments": [], "tags": ["ftm"] }
+      """
+    Then the response status should be 201
+    When I GET "/api/languages/en/worklist?type=word&neededBy=ftm::en"
+    Then the response field "toCreate.0.upTo" should equal 179
+    And the response field "items.0.text" should equal "zebra"
+
   Scenario: An unknown language is not found
     Given I am signed in as a contributor
     When I GET "/api/languages/xx/worklist"

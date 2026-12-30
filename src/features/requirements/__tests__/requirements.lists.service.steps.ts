@@ -428,16 +428,31 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(assetCheck.rules.find((checked) => checked.key === key)?.matched).toEqual([]);
   });
 
+  then(/^the rule "(\w+)" should carry the list's own rule, for (\d+) (\w+)$/, (key: string, minCount: string, assetType: string) => {
+    expect(assetCheck.rules.find((checked) => checked.key === key)?.rule).toMatchObject({
+      key,
+      assetType,
+      minCount: Number(minCount),
+      filter: {},
+    });
+  });
+
   then(/^the dry run of "(\w+)" in English should name no matched items$/, async (slug: string) => {
     const dry: CheckResult = await service.dryRun(engine(slug), 'en', rulesOf('letters:grapheme:1, words:word:0'));
     expect(dry.rules.length).toBeGreaterThan(0);
-    for (const checked of dry.rules) expect(checked).not.toHaveProperty('matched');
+    for (const checked of dry.rules) {
+      expect(checked).not.toHaveProperty('matched');
+      expect(checked).not.toHaveProperty('rule');
+    }
   });
 
   then(/^the plain check of "(\w+)" in English should name no matched items$/, async (slug: string) => {
     const plain: CheckResult = await service.check(engine(slug), 'en');
     expect(plain.rules.length).toBeGreaterThan(0);
-    for (const checked of plain.rules) expect(checked).not.toHaveProperty('matched');
+    for (const checked of plain.rules) {
+      expect(checked).not.toHaveProperty('matched');
+      expect(checked).not.toHaveProperty('rule');
+    }
   });
 };
 

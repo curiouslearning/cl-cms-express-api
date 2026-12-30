@@ -808,12 +808,15 @@ rules equal one of the list's versions (nothing saved, that version returned).
 
 Input `{ language, type? (grapheme|syllable|word|sentence), neededBy? (any|<app id>), limit? (1-100, default 50), offset? }`.
 What still needs a recording in a language (Git Issue #41), as `GET /api/languages/{code}/worklist`: `{ languageCode,
-counts, games, items, total, limit, offset }`. `items` are the library items not fully recorded, those a game switched
+counts, games, toCreate, items, total, limit, offset }`. `items` are the library items not fully recorded, those a game switched
 on in the language needs first; each has `neededBy` (the games), `pendingDraft` (a recording sent for it waits for review: do not send
 another; null for a letter) and, for a letter, its unrecorded `sounds`, each with its own `pendingDraft`. `counts` and `games` describe the whole worklist, whatever the filter; a game's `short` is how
 many more items its rules ask for that pass (0: every rule is met, and it needs nothing recorded); its `notInLibrary` is how many
 items its rules ask for beyond the library items that match them (an upper bound: one new item can count for several
-rules), which are not listed. Send a recording with `library_set_audio`: it
+rules). `toCreate` says what to create, narrowed by `type` and `neededBy`: `{ type, upTo, tag, maxTextLength, neededBy }`, so
+many new items of one kind; they are no library items and nothing is stored, and rules about phonemes or about items an app
+uses have none. An item whose text is over a rule's blocking longest text does not count as in the library there (a new one
+replaces it), unless every matching item must pass. Ask a person which items to add. Send a recording with `library_set_audio`: it
 is a draft, so the item stays until a person accepts it. An unknown language is `NOT_FOUND`; a `neededBy` that is no
 game switched on in the language is `VALIDATION`.
 

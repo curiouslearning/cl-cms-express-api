@@ -11,6 +11,15 @@ Feature: The recording worklist read tool (Git Issue #41)
     Then the listed tool "recording_worklist_get" should be annotated read-only
 
   @tool:recording_worklist_get
+  Scenario: The tool says what a game switched on asks for beyond the library, as REST does
+    Given an "upload" token owned by a "contributor"
+    And an admin publishes the language "en" with the app "ftm"
+    When I call the tool "recording_worklist_get" with {"language":"en","type":"word","limit":1}
+    Then the result equals the REST response of GET "/api/languages/en/worklist?type=word&limit=1"
+    And the result "toCreate.0.upTo" equals 180
+    And the result "toCreate.0.tag" equals "ftm"
+
+  @tool:recording_worklist_get
   Scenario: An unknown language is NOT_FOUND with a next step
     Given an "upload" token owned by a "contributor"
     When I call the tool "recording_worklist_get" with {"language":"xx"}
