@@ -5,7 +5,7 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import pg from 'pg';
-import { createScratchDatabase, eventually, type ScratchDatabase } from '@test/support/database';
+import { createScratchDatabase, eventually, TEST_CONNECT_TIMEOUT_MS, type ScratchDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import { graphemeAudioFingerprint, legacyFileFingerprint } from '@/shared/data/fingerprint';
 import { createDatabase, type Database, type DatabaseHandle } from '../client';
@@ -153,7 +153,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await inspect?.close();
     await scratch?.drop();
     scratch = await createScratchDatabase();
-    inspect = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: 5_000 });
+    inspect = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS });
     report = undefined;
     failure = undefined;
     remembered = '';
@@ -591,7 +591,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   when(/^two rollbacks to "(.*)" run at the same time$/, async (to: string) => {
-    const clients = [0, 1].map(() => createDatabase({ url: scratch?.url ?? '', poolMax: 1, idleMs: 1_000, connectTimeoutMs: 5_000 }));
+    const clients = [0, 1].map(() => createDatabase({ url: scratch?.url ?? '', poolMax: 1, idleMs: 1_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS }));
     try {
       await Promise.all(clients.map((client) => client.ping()));
       const reports = await Promise.all(clients.map((client) => rollbackMigrations(client.db, { target: { to } })));

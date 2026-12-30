@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import { createScratchDatabase, tableNames, type ScratchDatabase } from '@test/support/database';
+import { createScratchDatabase, tableNames, TEST_CONNECT_TIMEOUT_MS, type ScratchDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import { describeFailure, runDbCommand } from '../cli';
 import { createDatabase, type DatabaseHandle } from '../client';
@@ -81,7 +81,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await inspect?.close();
     await scratch?.drop();
     scratch = await createScratchDatabase();
-    inspect = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: 5_000 });
+    inspect = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS });
     remembered = '';
   });
 
@@ -110,7 +110,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   when(/^(\d+) clients mark the database as the deployment "(.*)" at the same time$/, async (count: string, name: string) => {
     // One pool each, like the migrate container and the API: separate sessions racing on the same DDL.
     const clients = Array.from({ length: Number(count) }, () =>
-      createDatabase({ url: scratch?.url ?? '', poolMax: 1, idleMs: 1_000, connectTimeoutMs: 5_000 }),
+      createDatabase({ url: scratch?.url ?? '', poolMax: 1, idleMs: 1_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS }),
     );
     try {
       await Promise.all(clients.map((client) => client.ping()));

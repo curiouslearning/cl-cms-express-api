@@ -39,3 +39,6 @@ Finding 8 was accepted as it is. T006 to T013 are one commit per finding (T013: 
 
 - [X] T006 Finding 1. The clean-up hooks of the five `src/shared/db/__tests__/` files that make a scratch database
   (`copy`, `rollback`, `register-library`, `scripts`, `backfill-packs`) may take 120 s, not 30 s.
+- [X] T007 Finding 2. The clients those five files open on the scratch database wait `TEST_CONNECT_TIMEOUT_MS` (30 s)
+  for a connection, not 5 s. The 1 s and 2 s waits in `client.db`, `startup.db` and `client.service` stay: they test
+  a connection that fails.
