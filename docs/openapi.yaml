@@ -7863,7 +7863,7 @@ components:
                 - type: 'null'
     AuditEntry:
       type: object
-      required: [id, kind, outcome, at, actor, revision, rollbackOf, languages, manifests, reason, change, recordType]
+      required: [id, kind, outcome, at, actor, revision, rollbackOf, languages, manifests, reason, change, recordType, people]
       properties:
         id: { type: string }
         kind: { type: string, enum: [publish, rollback, promote, demote, change] }
@@ -7900,6 +7900,15 @@ components:
           oneOf:
             - $ref: '#/components/schemas/AuditChange'
             - type: 'null'
+        people:
+          type: array
+          description: The people among a change's records (#200), for showing their email to the admins who read the log; worked out at read time, never stored. Empty when it names none.
+          items:
+            type: object
+            required: [userId, email]
+            properties:
+              userId: { type: string }
+              email: { type: string }
         recordType:
           description: '#171: the kind of record the entry is about, worked out from its kind and operation; null when none fits (a route or tool since removed).'
           oneOf:

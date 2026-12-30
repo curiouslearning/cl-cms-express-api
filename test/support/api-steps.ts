@@ -546,6 +546,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(rows.map((row) => row.records)).toEqual(rows.map(() => [user?.id]));
   });
 
+  // Git Issue #200: the read names the people among an entry's records; the stored entry still holds ids alone.
+  then(/^the response field "([^"]*)" should name "([^"]*)" by their user id$/, async (path: string, email: string) => {
+    const user = await ctx.repositories.users.findByEmail(email);
+    expect(user).toBeDefined();
+    expect(field(path)).toEqual([{ userId: user?.id, email }]);
+  });
+
+  then(/^no stored audit entry should contain "([^"]*)"$/, async (text: string) => {
+    const { rows } = await ctx.repositories.auditLog.findPage({ limit: 200, offset: 0 });
+    expect(rows.length).toBeGreaterThan(0);
+    expect(JSON.stringify(rows.map((row) => ({ ...row, actorEmail: '' })))).not.toContain(text);
+  });
+
   given('the audit store never answers', () => {
     ctx.repositories.auditLog.append = () => new Promise(() => undefined);
   });

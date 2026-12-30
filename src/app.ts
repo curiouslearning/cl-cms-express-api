@@ -393,7 +393,12 @@ export function buildCms({
   });
   // Git Issue #63: the audit log; its `record` port is given to the features whose actions it records, and its change
   // port (#118) to the REST mounts (`createAppWithCms`) and to the MCP registry, for every other write.
-  const auditLog = auditLogModule({ repository: repos.auditLog, logger });
+  const auditLog = auditLogModule({
+    repository: repos.auditLog,
+    logger,
+    // #200: the read names the people among an entry's records; a removed person's row stays, so their id resolves.
+    findPeople: async (ids) => (await repos.users.findByIds(ids)).map(({ id, email }) => ({ userId: id, email })),
+  });
   const mcp = createMcpRegistry({
     // A raw MCP token, or an OAuth access token of the Claude connector standing for one (spec 025). Only this
     // resolver knows the delegated tokens: the REST bearer strategy above keeps refusing them.
