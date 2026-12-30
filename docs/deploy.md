@@ -110,6 +110,29 @@ not only during requests; not worth it for test traffic.
 That leaves about 9 for the other apps on the instance. Raise `PG_POOL_MAX` only together with the instance tier
 or after checking `SELECT count(*) FROM pg_stat_activity` under load.
 
+## Switching on the CDN purge (Cloudflare, Git Issue #49)
+
+Off by default: with any of the three settings below missing, Publish and rollback call nothing. It assumes the CDN in
+front of the content bucket is Cloudflare (Git Issue #48, not decided for certain and not applied).
+
+| Setting | Value |
+|---|---|
+| `CONTENT_PUBLIC_BASE_URL` | the base the CDN serves, on a host in the zone, e.g. `https://content-test.curiouslearning.net/` |
+| `CLOUDFLARE_ZONE_ID` | the zone's ID (domain Overview page) |
+| `CLOUDFLARE_CACHE_PURGE_TOKEN` | an API token with only "Cache Purge" on that zone; from Secret Manager, never a committed file |
+
+1. With `OBJECT_STORE_DRIVER=gcs` a base on another host than `storage.googleapis.com` is accepted as it is; the host
+   must serve the content bucket (#48). Changing the base changes every public content link.
+2. The infra repo does not pass the two `CLOUDFLARE_` settings to the VM yet; that is part of switching on.
+3. Cloudflare does not cache JSON by default: the zone needs a cache rule for the content, or there is nothing to purge.
+4. Publish once, then request `static/v2/index.json` through the CDN: `CF-Cache-Status` should be `MISS`, and the
+   publish should carry no `CDN_PURGE_FAILED` warning. A warning's reason is the log line
+   `the CDN cache could not be cleared` (HTTP status and Cloudflare error codes).
+
+The purge is by URL, at most 100 per request, 10 seconds each, without retries; the first failed request ends it, and
+the publish succeeds anyway. Copies Cloudflare holds for requests sent with an `Origin` header (a browser game reading
+the files from another site) may not be matched by a purge by URL; they expire on their cache time.
+
 ## Lines to alert on
 
 The API logs JSON lines to stdout (`{ time, level, msg, … }`), read with the container's logs.
