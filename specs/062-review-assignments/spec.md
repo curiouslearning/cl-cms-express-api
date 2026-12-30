@@ -127,7 +127,7 @@ The issue says "a set of assets". The board only shows ranges ("Words · 201–4
 | **A (recommended for slice 1)** | One kind, an optional review state, and a range | None beyond the form. Ten scattered words cannot be one assignment |
 | B | Also single assets, picked in the library | The request takes ids too; checkboxes and "Assign" in the library table: about 1 API and 1 web task more |
 
-B can follow later without changing what is stored.
+Option B can follow later without changing what is stored.
 
 ### Q12. Who sees the list of people to assign (slice 1 relies on it)
 
@@ -139,6 +139,9 @@ not everyone's. To assign, an editor has to pick a person.
 | A | Every editor and every `edit` token gets the emails of all admins and editors | None. An AI client can read the staff list |
 | **B (recommended)** | Signed-in editors get the list. An AI client does not: the person tells it the reviewer's email | None: the MCP tool takes an email |
 | C | Only admins assign | None, but editors depend on an admin for each assignment |
+
+Whatever the answer, editors and their `edit` tokens see the reviewer's email on each assignment they read, as they see
+who made a review today.
 
 ### Which tasks change if George picks differently
 
@@ -303,8 +306,8 @@ An editor picks Swahili, Words, items 1 to 200, "Text and audio", a colleague an
 - **FR-003**: The reviewer MUST be an active admin or editor. A signed-in editor MUST be able to list who can be
   assigned; a token MUST NOT, and names the reviewer by email (Q12).
 - **FR-004**: Each item MUST hold one text check and one check per recording it had, as its checklist asks.
-- **FR-005**: A check MUST be answered Yes (comment optional), Problem (comment required) or Skip (comment required); comments follow #40's
-  (trimmed, at most 500 characters).
+- **FR-005**: A check MUST be answered Yes (comment optional), Problem (comment required) or Skip (comment
+  required); comments follow #40's (trimmed, at most 500 characters).
 - **FR-006**: Yes and Problem MUST add one entry to #40's history (`nativeReviewed` or `problemFound`, with the comment) on
   the asset or the recording version, under all of #40's rules, in one unit with the answer. Skip MUST add none, and be
   refused (409) on a check already answered Yes or Problem.
@@ -318,8 +321,9 @@ An editor picks Swahili, Words, items 1 to 200, "Text and audio", a colleague an
 - **FR-011**: Signed-in editors MUST be able to change title, due date and reviewer, and cancel; a token MUST NOT.
   Nothing is deleted.
 - **FR-012**: MCP MUST offer creating (`edit`), listing and reading (any token); no tool answers a check.
-- **FR-013**: Every write MUST be in the audit log as a change of its own kind of record (R-54); an answer's entry MUST name the
-  asset too, and the recording version it is about, so it is in their history as a review made in the library is.
+- **FR-013**: Every write MUST be in the audit log as a change of its own kind of record (R-54); an answer's
+  entry MUST name the asset too, and the recording version it is about, so it is in their history as a review made in the
+  library is.
 - **FR-014**: The reviewer roles MUST be refused every one of these routes.
 - **FR-015**: What the apps are served, Publish, snapshots and requirement checks MUST NOT depend on an assignment.
 - **FR-016**: The stored change MUST be expand-only with a guarded down. The content copy leaves assignments behind (their
