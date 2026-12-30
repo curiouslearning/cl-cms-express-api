@@ -1,0 +1,1 @@
+- George Dzavashvili — Build provenance, after the review (Git Issue #58): 13 new scenarios (a failed publish leaves no library snapshot, capturing and keeping one, a published language that was emptied is still not deleted, the refusal's wording) in sections 11, 14, 15 and 24; none removed.
