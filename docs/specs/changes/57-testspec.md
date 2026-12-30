@@ -1,0 +1,1 @@
+- George Dzavashvili — Draft previews (Git Issue #57): sections 16 and 18 list the two new preview files, the repository scenario and `apps.current-document.service`; section 41 says what was seen once in a real browser.

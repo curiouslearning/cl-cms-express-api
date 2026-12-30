@@ -455,7 +455,9 @@ Promote and demote are the old publish model (R-35).
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `previews.api.feature` | 13 (3 outlines) | test, db | R-20 |
-| `previews.repository.feature` | 3 | test, db | R-20 |
+| `previews.draft.api.feature` | 4 (1 outline) | test, db | R-20 (Git Issue #57: a changed letter plays, the public snapshot, the content store, the revisions and the CDN are untouched) |
+| `previews.draft.service.feature` | 8 (1 outline) | test | R-20 (Git Issue #57) |
+| `previews.repository.feature` | 4 | test, db | R-20 |
 | `previews.service.feature` | 8 (4 outlines) | test | R-20 |
 
 ## 17. Activity library (R-21) · 31 scenarios [auto]
@@ -476,6 +478,7 @@ Promote and demote are the old publish model (R-35).
 | `apps.compile.service.feature` | 14 (4 outlines) | test | R-23, R-25 |
 | `apps.content-versions.api.feature` | 27 (2 outlines) | test, db | R-24, R-25 |
 | `apps.content-versions.service.feature` | 4 (1 outline) | test | R-24, R-25 |
+| `apps.current-document.service.feature` | 5 | test | R-20 (Git Issue #57: a live document resolved again, nothing stored) |
 | `apps.definition.service.feature` | 20 (4 outlines) | test | R-23 |
 | `apps.drafts.api.feature` | 8 (2 outlines) | test, db | R-05, R-56 (accept and discard: session only, editors; `?draft=true`; a token's delete of a served document; a proposed document through REST; Git Issue #120; a draft summary's `source`, Git Issue #55) |
 | `apps.drafts.service.feature` | 20 | test | R-24, R-25, R-56 (a token's writes are pending drafts and adopt nothing; proposed documents; accept checks again; discard; the views; Git Issue #120) |
@@ -1077,7 +1080,7 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 | No learner data (R-43) | No test asserts that no table, field or upload holds learner data. It rests on review |
 | CDN purge (R-32) | Only a recording fake is tested; the real purge does nothing yet (CLT-216) |
 | Real external services | Firebase, GCS, Cloud SQL and app schema URLs are all fakes or stubs (section 3); no test calls the real services |
-| Preview sandbox (R-20) | Headers and rewritten pages are checked; behaviour in a real browser is not |
+| Preview sandbox (R-20) | Headers and rewritten pages are checked; behaviour in a real browser is not. A draft preview was played once by hand in a headless Chromium browser with a Feed The Monster build (31 December 2026, `specs/057-library-preview/spec.md`): a renamed letter and its new recording played; a phone, Safari and other games were not tried |
 | Previous image on the new schema (R-44) | Only the schema mirror and start-up sync scenarios (`apps.mirror.api`, `apps.startup.api`) check it; expand/contract in general rests on review and `docs/migrations.md` |
 | Deployed environment | No test runs against the test VM from this repo |
 | Load and performance | No load, soak or timing tests; limits (pool size, upsert concurrency, extraction concurrency) are checked functionally |

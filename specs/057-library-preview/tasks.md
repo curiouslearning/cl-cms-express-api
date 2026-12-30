@@ -15,7 +15,7 @@ mode, in order.
   does not hide the others.
 - [X] T006 PRD: R-20. Fragment `57-prd.md`.
 - [X] T007 DEVSPEC: sections 6.2, 17, 19. Fragment `57-devspec.md`.
-- [ ] T008 TESTSPEC: sections 16, 18, 41. Fragment `57-testspec.md`.
+- [X] T008 TESTSPEC: sections 16, 18, 41. Fragment `57-testspec.md`.
 - [ ] T009 UISPEC: the pack preview row. Fragment `57-uispec.md`.
 
 US2 is built in the web repo (`specs/057-library-preview` there).
