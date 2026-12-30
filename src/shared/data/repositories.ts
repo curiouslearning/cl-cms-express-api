@@ -96,11 +96,6 @@ import {
   type RequirementsRepository,
 } from '@/features/requirements';
 import {
-  createMockPublishingRepository,
-  createPostgresPublishingRepository,
-  type PublishingRepository,
-} from '@/features/publishing';
-import {
   createMockSessionsRepository,
   createPostgresSessionsRepository,
   type SessionsRepository,
@@ -147,7 +142,6 @@ export interface Repositories {
   mcpTokens: McpTokensRepository;
   /** The Claude connector's OAuth clients, codes and grants (spec 025). */
   mcpOAuth: McpOAuthRepository;
-  publishing: PublishingRepository;
   sessions: SessionsRepository;
   previews: PreviewsRepository;
   /** Graphemes, phonemes, sounds and words (spec 009). */
@@ -273,7 +267,6 @@ export const createMockRepositories = (): Repositories => {
     users,
     mcpTokens: createMockMcpTokensRepository(),
     mcpOAuth: createMockMcpOAuthRepository(),
-    publishing: createMockPublishingRepository(),
     sessions: createMockSessionsRepository(),
     previews: createMockPreviewsRepository(),
     phonics,
@@ -331,7 +324,6 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   users: createPostgresUsersRepository(db, { lockLanguage: lockLanguageForShare }),
   mcpTokens: createPostgresMcpTokensRepository(db),
   mcpOAuth: createPostgresMcpOAuthRepository(db),
-  publishing: createPostgresPublishingRepository(db),
   sessions: createPostgresSessionsRepository(db),
   previews: createPostgresPreviewsRepository(db),
   // Deletes count references in their own transaction (spec 019 R6a); content saves lock the referenced rows.

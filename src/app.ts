@@ -69,7 +69,6 @@ import {
 } from '@/features/phonics';
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
 import { previewsModule } from '@/features/previews';
-import { publishingModule } from '@/features/publishing';
 import {
   createRevisionPackReferences,
   createShippedVersionReader,
@@ -426,19 +425,11 @@ export function buildCms({
   });
   const sessionRouters = session.routers(auth);
 
-  const publishing = publishingModule({
-    repository: repos.publishing,
-    contentItems: repos.contentItems,
-    manifests: repos.manifests,
-    languages: repos.languages,
-  });
   const manifests = manifestsModule({
     repository: repos.manifests,
     engines: repos.engines,
     languages: repos.languages,
     contentItems: repos.contentItems,
-    onChange: (reason) => publishing.scheduleRebuild(reason),
-    publicBaseUrl: publishing.publicBaseUrl,
   });
   // CLT-131: the game developer spec, read once here; a missing or broken document stops start-up.
   const developerSpec = loadDeveloperSpec();
@@ -982,7 +973,6 @@ export function buildCms({
     // Git Issue #114: syllable and sentence recordings picked into gameplay data, served like a word's.
     { path: PUBLIC_SYLLABLE_AUDIO_PATH, access: 'public', router: library.publicSyllableAudio, anyOrigin: true, cacheControl: 'no-cache' },
     { path: PUBLIC_SENTENCE_AUDIO_PATH, access: 'public', router: library.publicSentenceAudio, anyOrigin: true, cacheControl: 'no-cache' },
-    { path: '/api/publishing', access: 'signed-in', router: publishing.router },
     // v2 publish (spec 032) and rollback (spec 036): session-only and editor-only on the route; the reads (live,
     // preview, history, one revision) are for anyone signed in.
     {

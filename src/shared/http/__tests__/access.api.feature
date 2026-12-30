@@ -43,3 +43,16 @@ Feature: Access levels of mounted resources
       | DELETE | /api/languages/haitian-creole                                    | none                         |
       | PATCH  | /api/manifests/a0000000-0000-4000-8000-000000000002              | {"description": "x"}         |
       | DELETE | /api/manifests/a0000000-0000-4000-8000-000000000004              | none                         |
+
+  Scenario Outline: The old publishing model's routes answer 404 at once (Git Issue #45)
+    Given I am signed in as an admin
+    When I send <method> "<path>" with the body <body>
+    Then the response status should be 404
+    And the error code should be "NOT_FOUND"
+
+    Examples:
+      | method | path                              | body |
+      | GET    | /api/publishing                   | none |
+      | GET    | /api/publishing/changes           | none |
+      | POST   | /api/publishing/rebuild-requests  | none |
+      | POST   | /api/publishing/publish-requests  | none |

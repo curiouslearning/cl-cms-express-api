@@ -11,7 +11,7 @@ mode, in order.
 - [X] T004 [US3] Uploads: `autoAddedTo` goes from the answer (FR-006).
 - [X] T005 [US1] The `onChange` port goes from `languages`, `engines` and `content-items`, with the scenarios of the
   rebuild it scheduled (FR-003).
-- [ ] T006 [US1] `/api/publishing` goes, with its service, repository, fixtures and seed; its table definition stays
+- [X] T006 [US1] `/api/publishing` goes, with its service, repository, fixtures and seed; its table definition stays
   (FR-001, FR-002).
 - [ ] T007 [US1] `/api/manifests` goes, with its service, repository, fixtures, seed and start-up step; its table
   definition stays (FR-001, FR-002). With a Postgres scenario, seen failing before T005: language, engine and content

@@ -197,16 +197,6 @@ Feature: Manifests API
     And the response field "resolved.2.problems" should equal ["Pinned language pack v2 is development, not eligible for the production channel"]
     And the response field "resolved.3.problems" should equal ["Engine has a core level but the entry has no bookSlug", "No language pack on the production channel"]
 
-  Scenario: Summaries include the public URL of the published manifest
-    Given I am signed in as a contributor
-    When I GET "/api/manifests"
-    Then the response list should contain an item matching:
-      """
-      { "name": "English", "publicUrl": "https://public-bucket.mock.invalid/static/manifests/a0000000-0000-4000-8000-000000000002.json" }
-      """
-    When I GET "/api/manifests/a0000000-0000-4000-8000-000000000003"
-    Then the response field "publicUrl" should equal "https://public-bucket.mock.invalid/static/manifests/a0000000-0000-4000-8000-000000000003.json"
-
   Scenario: Absent values are null
     Given I am signed in as a contributor
     When I GET "/api/manifests/a0000000-0000-4000-8000-000000000001"
