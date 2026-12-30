@@ -18,10 +18,13 @@ export interface RecordChangesDeps {
   now?: () => Date;
 }
 
-/** The last path segment of a created record's `Location`, if any; none when it cannot be decoded. */
+/** A preview's `Location` ends in its token, a live capability (Git Issue #57 review), so it names no record. */
+const PREVIEW_LOCATION = '/api/previews/';
+
+/** The last path segment of a created record's `Location`, if any; none for a preview or when it cannot be decoded. */
 const createdId = (res: Response): string[] => {
   const location = res.getHeader('Location');
-  if (typeof location !== 'string') return [];
+  if (typeof location !== 'string' || location.startsWith(PREVIEW_LOCATION)) return [];
   const last = location.split('?')[0]?.split('/').filter((part) => part !== '').pop();
   if (last === undefined) return [];
   try {

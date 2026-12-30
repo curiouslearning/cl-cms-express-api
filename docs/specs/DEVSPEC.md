@@ -2990,7 +2990,8 @@ so a new route or tool is recorded without feature code.
   entry holds the caller (`currentUser`: the person, or a bearer token's owner), `via` (`session` or `bearer`, from the
   credential), `operation` (`<METHOD> <mount path><route path>` with `{param}`s, the contract's name for it), `path`
   (the request path without its query, at most 2048 characters), `records` (the path parameters' values, then the last
-  segment of a 201's `Location`, left out when it cannot be decoded), `status` and `tokenId` (a bearer token's id,
+  segment of a 201's `Location`, left out when it cannot be decoded and for a preview's, `/api/previews/<token>/`, whose
+  token is a live capability; Git Issue #57), `status` and `tokenId` (a bearer token's id,
   `CurrentUser.tokenId`, never its value; null for a session). Reads, 4xx and 5xx answers and unmatched routes add
   nothing. A path mounted more than once (`/api/languages`, three mounts) is wrapped by the first mount only
   (`res.locals`), so a request is one entry. While the answer is held, a second answer (a handler that answered and

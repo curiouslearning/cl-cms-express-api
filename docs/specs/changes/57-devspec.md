@@ -1,1 +1,1 @@
-- George Dzavashvili — Sections 6.2, 6.5 and 17: a draft preview's gameplay document is limited per IP address, 60 reads a minute, and (section 14) references missing from the language are looked up together (Git Issue #57, after the security review).
+- George Dzavashvili — Sections 6.2, 6.5 and 17: a draft preview's gameplay document is limited per IP address, 60 reads a minute, and (section 14) references missing from the language are looked up together, and (section 40.3) a change entry never holds the token of a preview (Git Issue #57, after the security review).

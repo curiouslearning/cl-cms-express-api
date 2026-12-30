@@ -24,5 +24,7 @@ Fixes after the security review of 31 December 2026:
   `rate-limit.api.feature`.
 - [X] T012 [US1] References missing from the language are looked up together (`findExisting`), not one query each;
   scenarios in the phonics and sentence repository contracts and both projection features.
+- [X] T013 [US1] The audit log no longer holds a preview's token (packs' previews too); scenarios in
+  `previews.draft.api.feature`.
 
 US2 is built in the web repo (`specs/057-library-preview` there).

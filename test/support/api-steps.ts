@@ -1568,6 +1568,14 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     previewToken = (last().body as { token: string }).token;
   });
 
+  // Git Issue #57 review: the token is a live capability, so no store but the previews' own may hold it.
+  then("no stored audit entry should contain the preview's token", async () => {
+    if (!previewToken) throw new Error('No preview was created');
+    const { rows } = await ctx.repositories.auditLog.findPage({ limit: 200, offset: 0 });
+    expect(rows.length).toBeGreaterThan(0);
+    expect(JSON.stringify(rows)).not.toContain(previewToken);
+  });
+
   when('I GET the preview entry without credentials', async () => {
     await anonymousGet(`${previewBase()}/`);
   });

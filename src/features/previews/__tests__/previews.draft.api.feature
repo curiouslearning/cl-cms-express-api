@@ -62,6 +62,18 @@ Feature: Playing a language's game with the library as it is now (Git Issue #57)
     When I GET "/api/apps/{{app}}/contents/{{content}}/versions"
     Then the response should be a list of 1 item
 
+  Scenario: The audit log records the start of a preview, never its token
+    When I POST "/api/languages/en/apps/ftm/previews"
+    Then the response status should be 201
+    And I keep the created preview
+    And the audit log should hold one change "POST /api/languages/{code}/apps/{appKey}/previews" whose records include "en", "ftm"
+    And no stored audit entry should contain the preview's token
+
+  Scenario: Nor does it hold the token of an uploaded pack's preview
+    Given I created a preview of content item "c0000000-0000-4000-8000-000000000003"
+    Then the audit log should hold one change "POST /api/content-items/{id}/previews" whose records include "c0000000-0000-4000-8000-000000000003"
+    And no stored audit entry should contain the preview's token
+
   Scenario: The preview of an uploaded pack is as before: no document, no stand-in
     Given I created a preview of content item "c0000000-0000-4000-8000-000000000003"
     When I GET the preview file "cms-draft/content.json" without credentials
