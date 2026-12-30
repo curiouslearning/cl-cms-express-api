@@ -231,7 +231,7 @@ Feature: Content uploads API
     Given I am signed in as an admin
     When I PATCH "/api/users/<uploader>" with:
       """
-      { "autoAddManifest": "<manifest>" }
+      { "autoAddManifest": "<manifest>", "expectedRole": "<stored role>" }
       """
     And I GET "/api/manifests/<manifest>"
     And I remember the response field "entries" as the JSON "before"
@@ -250,10 +250,10 @@ Feature: Content uploads API
     Then the response field "entries" should be exactly the remembered JSON "before"
 
     Examples:
-      | uploader                          | role          | manifest                             | engine | book    | lang |
-      | admin@curiouslearning.org         | an admin      | a0000000-0000-4000-8000-000000000004 | ftm    |         | en   |
-      | editor@curiouslearning.org        | an editor     | a0000000-0000-4000-8000-000000000001 | crwp   | the-cat | sw   |
-      | editor@curiouslearning.org        | an editor     | a0000000-0000-4000-8000-000000000002 | ftm    |         | sw   |
+      | uploader                          | role          | stored role | manifest                             | engine | book    | lang |
+      | admin@curiouslearning.org         | an admin      | admin       | a0000000-0000-4000-8000-000000000004 | ftm    |         | en   |
+      | editor@curiouslearning.org        | an editor     | user        | a0000000-0000-4000-8000-000000000001 | crwp   | the-cat | sw   |
+      | editor@curiouslearning.org        | an editor     | user        | a0000000-0000-4000-8000-000000000002 | ftm    |         | sw   |
 
   Scenario: The first engine upload initializes a reserved slug
     Given I am signed in as an editor

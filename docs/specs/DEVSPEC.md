@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.56 (Git Issue #41) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.40 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.60
+**Status:** v0.57 (Git Issue #183) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.40 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.61
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -712,7 +712,7 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
 | GET | `/?status=active\|deactivated\|all` | 200 `User[]` by email; `active` (the default) lists the allowlist, `deactivated` the removed users, `all` both | 400 `VALIDATION_ERROR` any other `status`; 401, 403 |
 | GET | `/:email` | 200 `User` | 404 unknown or deactivated |
 | POST | `/` | 201, `Location: /api/users/<encoded email>` | 400 `BAD_REQUEST` unknown manifest, or review languages (10.2); 400 a reviewer role that is switched off (10.2); 409 already allowlisted, or the caller is no longer an admin (10.2) |
-| PATCH | `/:email` | 200 `User` | 400 `BAD_REQUEST` "You cannot change your own admin role"; 400 unknown manifest, or review languages (10.2); 400 a reviewer role that is switched off (10.2); 404; 409 the role is not `expectedRole` or was changed at the same moment, the languages are not `expectedReviewLanguages`, or the caller is no longer an admin (10.2) |
+| PATCH | `/:email` | 200 `User` | 400 `VALIDATION_ERROR` without `expectedRole` (10.2); 400 `BAD_REQUEST` "You cannot change your own admin role"; 400 unknown manifest, or review languages (10.2); 400 a reviewer role that is switched off (10.2); 404; 409 the role is not `expectedRole` or was changed at the same moment, the languages are not `expectedReviewLanguages`, or the caller is no longer an admin (10.2) |
 | DELETE | `/:email` | 204 | 400 `BAD_REQUEST` "You cannot remove yourself from the allowlist"; 404; 409 the caller is no longer an admin (10.2) |
 
 ### 10.2 Rules
@@ -733,10 +733,12 @@ Folder `src/features/users`. Mount `/api/users` (session); the router requires a
 - While `REVIEWERS_ENABLED` is off (the default), 400 "Reviewer accounts are not switched on in this environment" for a
   reviewer role (create, re-add, change) and for giving a stored reviewer a language they do not have yet. Taking some or
   all of their languages, changing them to staff and removing them stay possible. An admin's `/api/me` says which it is (`canAddReviewers`, section 9.2).
-- A change of role or languages is written only while the role is still the one it was decided on
+- A change, a note's too, is written only while the role is still the one it was decided on
   (`UsersRepository.update`'s `expected`), else 409 `CONFLICT`. Languages are kept only from reviewer to reviewer.
-  The PATCH also takes an optional `expectedRole`, the role the admin's page showed (never stored): 409 and nothing
-  changed when the user has another by now. `expectedReviewLanguages` does the same for the languages the page showed (as a
+  Every PATCH must send `expectedRole`, the role the admin's page showed (never stored; Git Issue #183):
+  400 `VALIDATION_ERROR` naming the field without it, 409 when the user has another by now, and nothing changed either way.
+  The web has sent it with every change since its release of 29 December 2026 (web `2443c9e`); an older web's role change
+  is refused. The optional `expectedReviewLanguages` does the same for the languages the page showed (as a
   set, `[]` for none), so a list chosen on an old page does not give back a language another admin took away.
 - `deleteTokens(email)` deletes the user's MCP tokens when they become a reviewer (after the change; a failure is logged)
   and when they stop being one (before it; a failure stops the change). Their connector grants are not deleted: each
@@ -3146,3 +3148,4 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
 - 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 14.2 names what an opened library answers (`list`, `files`, `wordSegments`, `toRecord`).
 - 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42, the MCP tool's page is at most 100 items.
 - 2026-12-30 — George Dzavashvili — The recording worklist after the second review (Git Issue #41): section 42, only a blocking `audioRequired` check makes an item needed.
+- 2026-12-30 — George Dzavashvili — A change of a user says which role the admin saw (Git Issue #183, `specs/183-expected-role`): section 10 requires `expectedRole` in every PATCH of a user, with its 400, and says which web releases send it.

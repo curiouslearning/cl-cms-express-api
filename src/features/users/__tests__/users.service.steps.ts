@@ -21,6 +21,8 @@ const ADMIN = { id: MOCK_USER_IDS.admin, email: MOCK_USERS.admin };
 const steps: StepDefinitions = ({ given, when, then, and }) => {
   let clock: Date;
   let repository: UsersRepository;
+  /** The same users as `repository`, never wrapped by `afterNextRead`: what an admin's page shows. */
+  let stored: UsersRepository;
   let service: UsersService;
   let created: User | undefined;
   let error: unknown;
@@ -50,7 +52,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     tokensDeleted = [];
     languages = new Set(['fr', 'es']);
     deletedAfterCheck = undefined;
-    repository = createMockUsersRepository(undefined, { languageExists: (code) => Promise.resolve(languages.has(code)) });
+    stored = createMockUsersRepository(undefined, { languageExists: (code) => Promise.resolve(languages.has(code)) });
+    repository = stored;
     service = build(true);
   });
 
@@ -118,15 +121,18 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     });
   });
 
+  /** The role an up-to-date page shows, sent with every change (Git Issue #183). */
+  const seenRole = async (email: string) => ({ expectedRole: (await stored.findByEmail(email))?.role });
+
   when(/^the admin changes "([^"]*)"(?: to "([^"]*)")?(?: reviewing (\[.*\]))?$/, async (email: string, role?: string, json?: string) => {
     error = await captureError(async () => {
-      ({ access } = await service.update(email, updateUserSchema.parse({ ...(role === undefined ? {} : { role }), ...parsedLanguages(json) }), ADMIN));
+      ({ access } = await service.update(email, updateUserSchema.parse({ ...(await seenRole(email)), ...(role === undefined ? {} : { role }), ...parsedLanguages(json) }), ADMIN));
     });
   });
 
   when(/^the admin notes "(.*)" on "(.*)"$/, async (note: string, email: string) => {
     error = await captureError(async () => {
-      ({ access } = await service.update(email, updateUserSchema.parse({ note }), ADMIN));
+      ({ access } = await service.update(email, updateUserSchema.parse({ ...(await seenRole(email)), note }), ADMIN));
     });
   });
 
@@ -145,7 +151,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   when(/^the admin, who saw "([^"]*)" reviewing (\[.*\]), has them review (\[.*\])$/, async (email: string, seen: string, json: string) => {
-    const input = updateUserSchema.parse({ reviewLanguages: JSON.parse(json) as string[], expectedReviewLanguages: JSON.parse(seen) as string[] });
+    const languagesSeen = { reviewLanguages: JSON.parse(json) as string[], expectedReviewLanguages: JSON.parse(seen) as string[] };
+    const input = updateUserSchema.parse({ ...(await seenRole(email)), ...languagesSeen });
     error = await captureError(() => service.update(email, input, ADMIN));
   });
 
