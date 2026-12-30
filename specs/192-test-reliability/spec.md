@@ -75,6 +75,7 @@ cleanup does not add a second error that hides the first.
 ### Edge Cases
 
 - A context disposed of before it was ready: its server is closed once it listens.
+- An answer sent before a large body was read: the request keeps its connection, so the answer arrives (T005).
 - A request still open when its context is disposed of: its connection is dropped, so the cleanup cannot hang.
 
 ## Requirements *(mandatory)*

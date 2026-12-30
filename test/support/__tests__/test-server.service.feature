@@ -26,6 +26,11 @@ Feature: Every test talks to its own app (Git Issue #192)
   Scenario: A server that does not listen yet is refused, so supertest never starts one
     Then a request to a server that is not listening should be refused with "not listening on 127.0.0.1"
 
+  Scenario: A refusal sent before a large body is read still reaches the test
+    Given an app of a test's own that refuses every request with 401 without reading its body
+    Then a 9 MB body posted to it 5 times should be answered 401 each time
+    And each request should have asked to keep its connection open
+
   Scenario: No test starts a server on every address
     Then no test file should reach supertest or listen except through 127.0.0.1
 

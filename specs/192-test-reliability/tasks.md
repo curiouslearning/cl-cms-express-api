@@ -25,5 +25,10 @@ tests and its `[X]`.
 
 - [X] T003 `docs/specs/TESTSPEC.md` sections 1, 3, 4 and 38: how the test server is started, the limits, the new
   feature file; fragment `docs/specs/changes/192-testspec.md`. PRD, DEVSPEC and UISPEC are unchanged.
+- [X] T005 [US1] Found by the host run of T004: "a 9 MB body without a token is 401" fails with `write ECONNRESET` on
+  macOS. The API answers without reading the body and Node closes the connection while the client still writes. In a
+  probe of 400 requests each on macOS, 86 failed the old way, 263 with one server per context, 0 with
+  `Connection: keep-alive` (Linux: 0 every way). `request` in `test/support/test-server.ts` sends that header; a
+  scenario in `test-server.service.feature` checks it; TESTSPEC sections 3 and 38.
 - [ ] T004 The full gates once in Docker and the mock suite once on the macOS host; numbers in
   `docs/specs/changes/192-testspec-42.md`.

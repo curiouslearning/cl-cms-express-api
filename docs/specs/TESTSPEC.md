@@ -123,7 +123,9 @@ Three scenarios for one rule (service, API, MCP) is what this section stops.
 and then connects to 127.0.0.1; macOS can hand out a port another program already holds there, and that program
 answers instead of the app (`socket hang up`, or a wrong status). Linux refuses such a port. `request` refuses a server
 that is not listening on 127.0.0.1, and `test-server.service.feature` (section 38) fails when a test file imports
-`supertest` other than for its types, or calls `listen` without naming 127.0.0.1.
+`supertest` other than for its types, or calls `listen` without naming 127.0.0.1. `request` also asks to keep the
+connection, as browsers do: without it, on macOS, an answer sent before a large body was read (a 401) could be lost to
+`ECONNRESET`.
 
 Feature-local fixtures live in `__tests__/fixtures/`. No scenario reaches the network, a real Google service, a real
 bucket or a real CDN; the isolation rules are in the constitution, Principle III.
@@ -961,13 +963,13 @@ image (the `gates` job does).
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `src/features/__tests__/architecture.feature` | 4 (2 outlines) | test | none (constitution Principle I; serves PRD goal G5) |
-| `test/support/__tests__/test-server.service.feature` | 7 (1 outline) | test | none (test support; Git Issue #192) |
+| `test/support/__tests__/test-server.service.feature` | 8 (1 outline) | test | none (test support; Git Issue #192) |
 | `test/support/__tests__/test-limits.service.feature` | 1 | test | none (test support; Git Issue #192) |
 
 Checks: a composition root per feature; no imports of another feature's internals, from code, shared files or tests.
 `test-server.service.feature` checks the tests' own servers: a context's server listens on 127.0.0.1 only and refuses
 connections once the context is disposed of, a port another program holds on 127.0.0.1 is refused and not shared, an
-app without a context is served for one exchange, and no test file goes around the shared server (section 3).
+app without a context is served for one exchange, a 401 sent before a 9 MB body is read arrives, and no test file goes around the shared server (section 3).
 `test-limits.service.feature` checks the Postgres suite's time limits (section 4).
 
 ## 39. Requirement coverage [auto]

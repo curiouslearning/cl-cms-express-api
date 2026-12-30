@@ -126,6 +126,29 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     for (const fail of [false, true]) expect(await connecting(await portSeen(fail))).toBe('ECONNREFUSED');
   });
 
+  let connections: (string | undefined)[] = [];
+
+  given("an app of a test's own that refuses every request with 401 without reading its body", () => {
+    connections = [];
+    app = express().use((req, res) => {
+      connections.push(req.headers.connection);
+      res.status(401).json({});
+    });
+  });
+
+  then(/^a (\d+) MB body posted to it (\d+) times should be answered (\d+) each time$/, async (mb: string, times: string, status: string) => {
+    const body = JSON.stringify({ pad: 'x'.repeat(Number(mb) * 1024 * 1024) });
+    for (let i = 0; i < Number(times); i += 1) {
+      const response = await withTestServer(app, (agent) => agent.post('/').set('Content-Type', 'application/json').send(body));
+      expect(response.status).toBe(Number(status));
+    }
+    expect(connections).toHaveLength(Number(times));
+  });
+
+  then('each request should have asked to keep its connection open', () => {
+    expect([...new Set(connections)]).toEqual(['keep-alive']);
+  });
+
   then(/^a request to a server that is not listening should be refused with "(.*)"$/, (message: string) => {
     const server: HttpServer = createHttpServer();
     expect(() => request(server)).toThrow(message);
