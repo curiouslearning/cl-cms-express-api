@@ -188,10 +188,11 @@ export interface MatchedItem {
 
 /**
  * The check with every rule's matched items: the internal port other features use (CLT-130, Miguel's review point 9).
- * The HTTP check answers without them, as the CLT-129 contract says.
+ * Each rule comes with itself as the list has it (Git Issue #41: what it counts and checks). The HTTP check answers
+ * without both, as the CLT-129 contract says.
  */
 export interface AssetCheck extends Omit<CheckResult, 'rules'> {
-  rules: (CheckedRule & { matched: MatchedItem[] })[];
+  rules: (CheckedRule & { matched: MatchedItem[]; rule: Rule })[];
 }
 
 /**

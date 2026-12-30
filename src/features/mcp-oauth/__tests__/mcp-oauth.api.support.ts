@@ -1,8 +1,9 @@
 import type { StepDefinitions } from 'jest-cucumber';
-import request, { type Response, type Test } from 'supertest';
+import type { Response, Test } from 'supertest';
 import type { TokenPermission } from '@/features/mcp';
 import { mintToken, type TokenOwner } from '@test/support/mcp-token-fixture';
 import { createTestContext, type TestContext, type TestContextOptions } from '@test/support/test-app';
+import { request } from '@test/support/test-server';
 
 export const VERIFIER = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
 export const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
@@ -56,12 +57,12 @@ export function oauthApiSteps(extend?: (world: OAuthWorld) => StepDefinitions): 
       secrets = [];
     });
 
-    afterEach(() => {
-      ctx.dispose();
+    afterEach(async () => {
+      await ctx.dispose();
     });
 
     const rebuild = async (extra: TestContextOptions): Promise<void> => {
-      ctx.dispose();
+      await ctx.dispose();
       options = { ...options, ...extra };
       ctx = createTestContext(options);
       await ctx.ready;
@@ -96,9 +97,9 @@ export function oauthApiSteps(extend?: (world: OAuthWorld) => StepDefinitions): 
     };
 
     const submit = (fields: Record<string, string>) =>
-      keep(request(ctx.app).post('/api/oauth/authorize').type('form').send({ ...authorizeQuery(), ...fields }));
+      keep(request(ctx.server).post('/api/oauth/authorize').type('form').send({ ...authorizeQuery(), ...fields }));
 
-    const tokenRequest = (form: string | Record<string, string>) => keep(request(ctx.app).post('/api/oauth/token').type('form').send(form));
+    const tokenRequest = (form: string | Record<string, string>) => keep(request(ctx.server).post('/api/oauth/token').type('form').send(form));
 
     const rememberTokens = (): void => {
       const body = last().body as { access_token?: string; refresh_token?: string };
@@ -135,7 +136,7 @@ export function oauthApiSteps(extend?: (world: OAuthWorld) => StepDefinitions): 
     );
 
     given(/^Claude is registered as "(.*)"$/, async (name: string) => {
-      await keep(request(ctx.app).post('/api/oauth/register').send({ client_name: name, redirect_uris: [CALLBACK] }));
+      await keep(request(ctx.server).post('/api/oauth/register').send({ client_name: name, redirect_uris: [CALLBACK] }));
       clientId = (last().body as { client_id: string }).client_id;
     });
 
@@ -145,26 +146,26 @@ export function oauthApiSteps(extend?: (world: OAuthWorld) => StepDefinitions): 
     });
 
     and('Claude has connected with the MCP token', async () => {
-      await keep(request(ctx.app).get('/api/oauth/authorize').query(authorizeQuery()));
+      await keep(request(ctx.server).get('/api/oauth/authorize').query(authorizeQuery()));
       await pasteAndConnect();
       await exchange();
       expect(last().status).toBe(200);
     });
 
-    when(/^I GET "(.*)"$/, (url: string) => keep(request(ctx.app).get(url)));
+    when(/^I GET "(.*)"$/, (url: string) => keep(request(ctx.server).get(url)));
 
     when('a client registers with:', (body: string) =>
-      keep(request(ctx.app).post('/api/oauth/register').set('Content-Type', 'application/json').send(body)),
+      keep(request(ctx.server).post('/api/oauth/register').set('Content-Type', 'application/json').send(body)),
     );
 
-    when('the browser opens the authorize page', () => keep(request(ctx.app).get('/api/oauth/authorize').query(authorizeQuery())));
+    when('the browser opens the authorize page', () => keep(request(ctx.server).get('/api/oauth/authorize').query(authorizeQuery())));
 
     when(/^the browser opens the authorize page for the client "(.*)"$/, (id: string) =>
-      keep(request(ctx.app).get('/api/oauth/authorize').query(authorizeQuery({ client_id: id }))),
+      keep(request(ctx.server).get('/api/oauth/authorize').query(authorizeQuery({ client_id: id }))),
     );
 
     when('the browser opens the authorize page without a code challenge', () =>
-      keep(request(ctx.app).get('/api/oauth/authorize').query(authorizeQuery({ code_challenge: undefined }))),
+      keep(request(ctx.server).get('/api/oauth/authorize').query(authorizeQuery({ code_challenge: undefined }))),
     );
 
     when('the member pastes the MCP token and clicks Connect', pasteAndConnect);
@@ -184,7 +185,7 @@ export function oauthApiSteps(extend?: (world: OAuthWorld) => StepDefinitions): 
     when('Claude refreshes with the previous refresh token', () => doRefresh(previousRefresh));
 
     when(/^Claude revokes its (refresh|access) token$/, (which: string) =>
-      keep(request(ctx.app).post('/api/oauth/revoke').type('form').send({ token: which === 'access' ? access : refresh, client_id: clientId })),
+      keep(request(ctx.server).post('/api/oauth/revoke').type('form').send({ token: which === 'access' ? access : refresh, client_id: clientId })),
     );
 
     when(/^Claude posts to the token endpoint "([^"]*)"$/, (form: string) => tokenRequest(fill(form)));
@@ -194,7 +195,7 @@ export function oauthApiSteps(extend?: (world: OAuthWorld) => StepDefinitions): 
     });
 
     when(/^Claude posts to the revocation endpoint "(.*)"$/, (form: string) =>
-      keep(request(ctx.app).post('/api/oauth/revoke').type('form').send(fill(form))),
+      keep(request(ctx.server).post('/api/oauth/revoke').type('form').send(fill(form))),
     );
 
     then(/^the response status should be (\d+)$/, (status: string) => {

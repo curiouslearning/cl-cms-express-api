@@ -13,7 +13,9 @@ import type { AssetRegistryWriter, AssetType, SoundAudio } from '@/shared/data/a
 import type { UnitHandle, UnitOfWork } from '@/shared/data/unit-of-work';
 import type { SentenceRecord, SyllableRecord, TextAssetRepository, UiTextRecord } from '../library.repository';
 
+import type { AudioVersionsService } from '../library.audio-versions.service';
 import type { LibraryReadService } from '../library.read.service';
+import type { ReviewsService } from '../library.reviews.service';
 import type { SentencesService, SyllablesService } from '../library.service';
 import type { UiTextsService } from '../library.uitexts.service';
 import type { SnapshotsService } from '../library.snapshots.service';
@@ -156,6 +158,9 @@ export interface LibraryToolServices {
   /** UI text (Git Issue #43): the service, so its rules hold, and its media (deletes the text, then its recording). */
   uiTexts: UiTextsService;
   uiTextMedia: AudioMedia;
+  /** Review states and comments, and the recordings they are about (Git Issue #40). */
+  reviews: ReviewsService;
+  audioVersions: AudioVersionsService;
 }
 
 export interface LibraryToolDeps {

@@ -14,6 +14,12 @@ export const byCode = (a: LanguageRecord, b: LanguageRecord): number => compareT
  * Data-access port for languages. Implementations: `languages.repository.mock.ts` and
  * `languages.repository.postgres.ts`; both pass `__tests__/languages.repository.feature`.
  */
+/** What a deleted language was taken from: the user ids of the reviewers who covered it (Git Issue #178) and the ids of the groups that listed a manifest of it (Git Issue #65). */
+export interface DeletedLanguage {
+  reviewerIds: string[];
+  groupIds: string[];
+}
+
 export interface LanguagesRepository {
   /** By code. */
   findAll: () => Promise<LanguageRecord[]>;
@@ -29,7 +35,7 @@ export interface LanguagesRepository {
   setStatus: (code: string, expected: LanguageStatus, next: LanguageStatus) => Promise<LanguageRecord | 'stale' | undefined>;
   /**
    * False when the code is unknown; `in-use` when rows of another feature refer to the language (counted inside the
-   * delete, atomically with it; spec 009).
+   * delete, atomically with it; spec 009). Otherwise it is deleted, and the answer says whom it was taken from.
    */
-  deleteByCode: (code: string) => Promise<boolean | 'in-use'>;
+  deleteByCode: (code: string) => Promise<DeletedLanguage | false | 'in-use'>;
 }

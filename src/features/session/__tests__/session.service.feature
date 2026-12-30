@@ -68,6 +68,19 @@ Feature: Session service
       | on    | user           | false  |
       | on    | asset-reviewer | false  |
 
+  Scenario Outline: Staff use review assignments, and only where the review flow is switched on (Git Issue #62)
+    Then with reviewer accounts switched <state>, who-am-I for the role "<role>" should say using review assignments is <answer>
+
+    Examples:
+      | state | role           | answer |
+      | on    | admin          | true   |
+      | on    | user           | true   |
+      | on    | contributor    | true   |
+      | on    | asset-reviewer | false  |
+      | on    | game-reviewer  | false  |
+      | off   | admin          | false  |
+      | off   | contributor    | false  |
+
   Scenario: Reporting an anonymous caller
     Then an anonymous caller should be reported as signed out with provider "mock"
 

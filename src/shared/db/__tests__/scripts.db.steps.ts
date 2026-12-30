@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import { createScratchDatabase, tableNames, type ScratchDatabase } from '@test/support/database';
+import { createScratchDatabase, tableNames, TEST_CONNECT_TIMEOUT_MS, type ScratchDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import { describeFailure, runDbCommand } from '../cli';
 import { createDatabase, type DatabaseHandle } from '../client';
@@ -16,7 +16,7 @@ const journalEntries = (): number =>
     .entries.length;
 
 /** How long the after-scenario clean-up (closing the pool, dropping the scratch database) may take. */
-const DROP_TIMEOUT_MS = 30_000;
+const DROP_TIMEOUT_MS = 120_000;
 
 /** A local URL on a port where nothing listens (spec 016 T020). */
 const NOBODY_LISTENS = 'postgres://cms:cms@127.0.0.1:1/cms';
@@ -81,7 +81,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await inspect?.close();
     await scratch?.drop();
     scratch = await createScratchDatabase();
-    inspect = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: 5_000 });
+    inspect = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS });
     remembered = '';
   });
 
@@ -110,7 +110,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   when(/^(\d+) clients mark the database as the deployment "(.*)" at the same time$/, async (count: string, name: string) => {
     // One pool each, like the migrate container and the API: separate sessions racing on the same DDL.
     const clients = Array.from({ length: Number(count) }, () =>
-      createDatabase({ url: scratch?.url ?? '', poolMax: 1, idleMs: 1_000, connectTimeoutMs: 5_000 }),
+      createDatabase({ url: scratch?.url ?? '', poolMax: 1, idleMs: 1_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS }),
     );
     try {
       await Promise.all(clients.map((client) => client.ping()));
@@ -202,6 +202,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       game_manifests: 0,
       game_manifest_entries: 0,
       game_manifest_steps: 0,
+      review_assignments: 0,
+      review_assignment_checks: 0,
+      groups: 0,
+      group_manifests: 0,
       audit_entries: 0,
       content_items: 13,
       content_item_versions: 0,
@@ -227,6 +231,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       library_media_drafts: 0,
       library_audio_versions: 0,
       library_grapheme_audio: 0,
+      library_reviews: 0,
       syllables: 0,
       sentences: 0,
       // Git Issue #43: no UI text until the parent app's English file is imported.

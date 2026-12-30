@@ -19,6 +19,7 @@ const MPEG = Buffer.concat([Buffer.from([0x49, 0x44, 0x33, 0x04, 0, 0, 0, 0, 0, 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]), Buffer.alloc(52, 7)]).toString('base64');
 
 export const WRITE_SAMPLES: readonly WriteSample[] = [
+  { tool: 'library_add_review', input: { key: 'en.grapheme.a', state: 'aiChecked' } },
   { tool: 'library_create_asset', input: { type: 'syllable', language: 'en', text: 'ba' }, remember: { name: 'syllable', field: 'id' } },
   { tool: 'library_update_asset', input: { id: '$syllable', text: 'bo' } },
   { tool: 'library_add_grapheme_sound', input: { key: 'en.grapheme.a', phoneme: 'b' }, remember: { name: 'sound', field: 'id' } },
@@ -31,6 +32,8 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   { tool: 'library_upsert_assets', input: { language: 'en', type: 'syllable', dryRun: false, items: [{ text: 'be' }] }, dryRunFirst: true },
   { tool: 'library_create_snapshot', input: { language: 'en' } },
   { tool: 'library_delete_asset', input: { id: '$syllable' } },
+  // Before the samples that change the library (Git Issue #62): a review of its first letter.
+  { tool: 'review_assignments_create', input: { language: 'en', selection: { type: 'grapheme', from: 1, to: 1 }, checklist: 'text', reviewerEmail: 'editor@curiouslearning.org', dueOn: '2099-01-15' } },
   // A language of its own, so the library samples above are not affected (spec 022).
   { tool: 'languages_create', input: { code: 'mcp-sample', displayName: 'MCP sample' } },
   { tool: 'languages_update', input: { code: 'mcp-sample', description: 'Created by the authorization scenario' } },

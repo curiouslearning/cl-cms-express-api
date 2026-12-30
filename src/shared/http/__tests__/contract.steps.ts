@@ -25,6 +25,9 @@ interface Contract {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
+/** What a document holds at a path of keys; undefined where there is nothing. */
+const getAt = (value: unknown, keys: string[]): unknown => keys.reduce<unknown>((at, key) => (isRecord(at) ? at[key] : undefined), value);
+
 /** `/api/x/:id` → `/api/x/{id}` and drops a trailing slash. */
 const toContractPath = (mountPath: string, routePath: string): string => {
   const joined = routePath === '/' ? mountPath : `${mountPath}${routePath}`;
@@ -167,26 +170,31 @@ const DATA = new Set(['example', 'examples', 'default', 'const', 'enum']);
  * `two` as a key of its own: the description is cut and a stray key is left. When that key is itself a keyword, or sits
  * among names of our own, its missing value gives it away.
  */
-const unknownKeys = (value: unknown, at: string[] = [], named = false): string[] => {
-  if (Array.isArray(value)) {
-    // A security requirement's keys are the names of schemes.
-    return at.at(-1) === 'security' ? [] : value.flatMap((item, index) => unknownKeys(item, [...at, String(index)]));
-  }
-  if (!isRecord(value)) return [];
-  return Object.entries(value).flatMap(([key, child]) => {
+const unknownKeys = (node: unknown, at: string[] = [], named = false): string[] => {
+  // A security requirement's keys are the names of schemes.
+  if (isSeq(node)) return at.at(-1) === 'security' ? [] : node.items.flatMap((item, index) => unknownKeys(item, [...at, String(index)]));
+  if (!isMap(node)) return [];
+  return node.items.flatMap(({ key: name, value }) => {
+    const key = String(name);
     const here = [...at, key];
-    if (!named && DATA.has(key)) return [];
-    if (child === null || (!named && !KEYWORDS.has(key))) return [here.join(' > ')];
-    return unknownKeys(child, here, !named && NAME_MAPS.has(key));
+    // A key alone (`{ a, b }`) has no value node, `b:` an empty one.
+    const missing = value == null || (isScalar(value) && value.value === null && value.source === '');
+    // Data may be a written `null` (`default: null`); a keyword or a name of ours may not.
+    if (!named && DATA.has(key)) return missing ? [here.join(' > ')] : [];
+    if (missing || (isScalar(value) && value.value === null) || (!named && !KEYWORDS.has(key))) return [here.join(' > ')];
+    return unknownKeys(value, here, !named && NAME_MAPS.has(key));
   });
 };
 
 const CLOSES: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
 
-/** Whether every bracket closes in order and the backticks come in pairs. */
+/** A half-open range, `[from, to)` or `(from, to]`: the only brackets that are meant to close with the other kind. */
+const HALF_OPEN = /\[[^[\]()]*,[^[\]()]*\)|\([^[\]()]*,[^[\]()]*\]/g;
+
+/** Whether every bracket closes in order, half-open ranges aside, and the backticks come in pairs. */
 const isBalanced = (text: string): boolean => {
   const open: string[] = [];
-  for (const char of text) {
+  for (const char of text.replace(HALF_OPEN, '')) {
     if (Object.values(CLOSES).includes(char)) open.push(char);
     else if (char in CLOSES && open.pop() !== CLOSES[char]) return false;
   }
@@ -195,7 +203,8 @@ const isBalanced = (text: string): boolean => {
 
 /**
  * The descriptions and summaries that are cut short, by their path. In an unquoted `One (#63)` YAML reads ` #` as the
- * start of a comment, so the text ends there; a bracket or a backtick left open is what other cuts leave behind.
+ * start of a comment, so the text ends there. A comment meant as one looks the same (`Costs # of items`), so it goes on a
+ * line of its own. A bracket or a backtick left open is what other cuts leave behind.
  */
 const cutTexts = (node: unknown, at: string[] = [], named = false): string[] => {
   if (isSeq(node)) return node.items.flatMap((item, index) => cutTexts(item, [...at, String(index)]));
@@ -345,6 +354,31 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(documented().has(`POST ${mountPath}`)).toBe(true);
   });
 
+  // Git Issue #62: the review flow's switch works as MCP_ENABLED does, so the contract is the same in both states.
+  then(/^the "(.*)" mount should have the same documented routes whether reviewers are on or off, served only when on$/, (mountPath: string) => {
+    const expected = [...documented().keys()].filter((key) => key.split(' ')[1]?.startsWith(mountPath)).sort();
+    expect(expected.length).toBeGreaterThan(0);
+    for (const reviewersEnabled of [true, false]) {
+      const { mounts } = buildCms({ repositories: createMockRepositories(), authProvider: 'mock', reviewersEnabled });
+      const mount = mounts.find((m) => m.path === mountPath);
+      expect(mount?.enabled).toBe(reviewersEnabled);
+      const routes = routesOf(mount?.router as Router).flatMap((route) =>
+        route.methods.map((method) => `${method.toUpperCase()} ${toContractPath(mountPath, route.path)}`),
+      );
+      expect(routes.sort()).toEqual(expected);
+    }
+  });
+  then(/^every operation under "(.*)" should say it answers 404 while "(.*)" is off$/, (mountPath: string, setting: string) => {
+    const shared = getAt(contract, ['components', 'responses']);
+    const silent = [...documented()].filter(([key, { responses }]) => {
+      if (!key.split(' ')[1]?.startsWith(mountPath)) return false;
+      const answer = getAt(responses, ['404']);
+      const name = String(getAt(answer, ['$ref'])).replace('#/components/responses/', '');
+      return !String(getAt(getAt(shared, [name]) ?? answer, ['description'])).includes(`\`${setting}\` is off`);
+    });
+    expect(silent.map(([key]) => key)).toEqual([]);
+  });
+
   // Spec 110 (spec 032's check covered the revisions folder only): the error codes the API sends, read from its
   // source. A code counts when it is the first string an error's constructor or the error handler's envelope gets,
   // in any quotes, after an optional status (a number or a variable); in the error handler every code written counts,
@@ -414,13 +448,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then('every key of the contract should be an OpenAPI or JSON Schema keyword', () => {
-    expect(unknownKeys(contract)).toEqual([]);
+    expect(unknownKeys(parseDocument(source).contents)).toEqual([]);
   });
 
   let unknown: string[] = [];
 
   when(/^the keys of the contract (.*) are checked$/, (yaml: string) => {
-    unknown = unknownKeys(parse(yaml));
+    unknown = unknownKeys(parseDocument(yaml).contents);
   });
 
   then(/^the unknown keys should be "(.*)"$/, (keys: string) => {

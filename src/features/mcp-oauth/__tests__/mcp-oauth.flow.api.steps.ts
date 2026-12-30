@@ -1,8 +1,8 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import request from 'supertest';
 import { hashToken } from '@/features/mcp-tokens';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { featurePath } from '@test/support/test-app';
+import { request } from '@test/support/test-server';
 import { removeUser } from '@test/support/user-changes';
 import { oauthApiSteps, type OAuthWorld } from './mcp-oauth.api.support';
 
@@ -12,7 +12,7 @@ const flowSteps =
   (world: OAuthWorld): StepDefinitions =>
   ({ when, then }) => {
     const mcp = async (method: string, bearer: string | undefined): Promise<void> => {
-      let req = request(world.ctx().app).post('/api/mcp').set('Accept', MCP_ACCEPT);
+      let req = request(world.ctx().server).post('/api/mcp').set('Accept', MCP_ACCEPT);
       if (bearer !== undefined) req = req.set('Authorization', `Bearer ${bearer}`);
       world.setResponse(await req.send({ jsonrpc: '2.0', id: 1, method }));
     };
@@ -24,7 +24,7 @@ const flowSteps =
 
     when(/^Claude calls "(.*)" with (its access token|the MCP token)$/, async (url: string, which: string) => {
       const bearer = which === 'its access token' ? world.tokens().access : world.mcpToken();
-      world.setResponse(await request(world.ctx().app).get(url).set('Authorization', `Bearer ${bearer}`));
+      world.setResponse(await request(world.ctx().server).get(url).set('Authorization', `Bearer ${bearer}`));
     });
 
     const toolNames = (): string[] => {
@@ -44,7 +44,7 @@ const flowSteps =
     when('the editor deletes the MCP token in the CMS', async () => {
       const token = await world.ctx().repositories.mcpTokens.findByHash(hashToken(world.mcpToken()));
       world.setResponse(
-        await request(world.ctx().app).delete(`/api/mcp-tokens/${token?.id ?? 'none'}`).set(MOCK_USER_HEADER, MOCK_USERS.editor),
+        await request(world.ctx().server).delete(`/api/mcp-tokens/${token?.id ?? 'none'}`).set(MOCK_USER_HEADER, MOCK_USERS.editor),
       );
     });
 

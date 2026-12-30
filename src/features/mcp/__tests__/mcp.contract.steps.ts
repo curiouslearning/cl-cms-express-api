@@ -6,12 +6,15 @@ import { makeTool } from './mcp.test-support';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
   let tools: RegisteredTool[];
+  /** The names registered with REVIEWERS_ENABLED off. */
+  let withoutReviewers: string[];
   let catalogue: string;
   let features: string[];
   let problems: string[];
 
   beforeEach(() => {
     tools = [];
+    withoutReviewers = [];
     catalogue = '';
     features = [];
     problems = [];
@@ -19,10 +22,25 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   const READ = 'readOnly=true, destructive=false, idempotent=true';
 
-  given('the app is built with its real tool modules', () => {
+  given('the app is built with its real tool modules', async () => {
     const ctx = createTestContext();
     tools = [...ctx.mcp.tools()];
-    ctx.dispose();
+    await ctx.dispose();
+  });
+  given('it is built again with the review flow switched off', async () => {
+    const ctx = createTestContext({ reviewersEnabled: false });
+    withoutReviewers = ctx.mcp.tools().map((tool) => tool.name);
+    await ctx.dispose();
+  });
+  then(/^only the tools "(.*)" should be missing$/, (names: string) => {
+    const missing = tools.map((tool) => tool.name).filter((name) => !withoutReviewers.includes(name));
+    expect(missing.sort().join(',')).toBe(names);
+    expect(withoutReviewers).toHaveLength(tools.length - missing.length);
+  });
+  then('the catalogue should give both numbers of tools', () => {
+    const section = sectionOf(readCatalogue(), 'Tools') ?? '';
+    expect(section).toContain(`There are ${String(tools.length)} tools`);
+    expect(section).toContain(`${String(withoutReviewers.length)} tools while \`REVIEWERS_ENABLED\` is off`);
   });
   given('no fixture tools', () => undefined);
   given(/^a fixture tool "(.*)" that requires "(read|upload|edit|admin)"$/, (name: string, requires: Requires) => {

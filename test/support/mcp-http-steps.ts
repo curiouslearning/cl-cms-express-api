@@ -1,12 +1,13 @@
 import { gzipSync } from 'node:zlib';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { Router } from 'express';
-import request, { type Response } from 'supertest';
+import type { Response } from 'supertest';
 import type { Mount } from '@/app';
 import { mcpContextOf, type TokenPermission } from '@/features/mcp';
 import { MOCK_USERS } from '@/features/users';
 import { mintToken, registerProbeTool, type TokenOwner } from './mcp-token-fixture';
 import { createTestContext, featurePath, type TestContext, type TestContextOptions } from './test-app';
+import { request } from './test-server';
 import { giveRole, removeUser } from './user-changes';
 
 const pick = (value: unknown, dotted: string): unknown =>
@@ -36,7 +37,7 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
   let response: Response | undefined;
 
   const rebuild = async (extra: TestContextOptions): Promise<void> => {
-    ctx.dispose();
+    await ctx.dispose();
     options = { ...options, ...extra };
     ctx = createTestContext(options);
     await ctx.ready;
@@ -55,8 +56,8 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
     response = undefined;
   });
 
-  afterEach(() => {
-    ctx.dispose();
+  afterEach(async () => {
+    await ctx.dispose();
   });
 
   const last = (): Response => {
@@ -65,7 +66,7 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
   };
 
   const send = async (method: 'get' | 'post' | 'delete', url: string, body?: string): Promise<void> => {
-    let req = request(ctx.app)[method](url);
+    let req = request(ctx.server)[method](url);
     if (authorization !== null) req = req.set('Authorization', authorization);
     if (cookie !== null) req = req.set('Cookie', cookie);
     if (accept !== null) req = req.set('Accept', accept);
@@ -95,7 +96,7 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^I hold only a session cookie of an? "(admin|user|contributor)"$/, async (owner: TokenOwner) => {
-    const signedIn = await request(ctx.app).post('/api/session').send({ email: MOCK_USERS[owner === 'user' ? 'editor' : owner] });
+    const signedIn = await request(ctx.server).post('/api/session').send({ email: MOCK_USERS[owner === 'user' ? 'editor' : owner] });
     const set = signedIn.headers['set-cookie'] as string[] | string | undefined;
     cookie = (Array.isArray(set) ? set[0] : set)?.split(';')[0] ?? null;
     expect(cookie).not.toBeNull();
@@ -157,7 +158,7 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when(/^I POST a gzip-encoded JSON-RPC (\{.*\}) to "(.*)"$/, async (json: string, url: string) => {
-    let req = request(ctx.app).post(url).set('Content-Type', 'application/json').set('Content-Encoding', 'gzip');
+    let req = request(ctx.server).post(url).set('Content-Type', 'application/json').set('Content-Encoding', 'gzip');
     if (authorization !== null) req = req.set('Authorization', authorization);
     if (accept !== null) req = req.set('Accept', accept);
     response = await req.send(gzipSync(Buffer.from(json)));

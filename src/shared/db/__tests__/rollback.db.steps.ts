@@ -5,7 +5,7 @@ import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import pg from 'pg';
-import { createScratchDatabase, eventually, type ScratchDatabase } from '@test/support/database';
+import { createScratchDatabase, eventually, TEST_CONNECT_TIMEOUT_MS, type ScratchDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import { graphemeAudioFingerprint, legacyFileFingerprint } from '@/shared/data/fingerprint';
 import { createDatabase, type Database, type DatabaseHandle } from '../client';
@@ -19,7 +19,7 @@ import { seedDatabase } from '../seed';
 jest.setTimeout(120_000);
 
 /** How long the after-scenario clean-up (closing the pool, dropping the scratch database) may take. */
-const DROP_TIMEOUT_MS = 30_000;
+const DROP_TIMEOUT_MS = 120_000;
 
 /**
  * The `public` schema as Postgres describes it: every relation by kind, every column (relative order, type with
@@ -153,7 +153,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await inspect?.close();
     await scratch?.drop();
     scratch = await createScratchDatabase();
-    inspect = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: 5_000 });
+    inspect = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS });
     report = undefined;
     failure = undefined;
     remembered = '';
@@ -378,6 +378,22 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
+  // Git Issue #65: a group that lists a manifest.
+  and(/^the group "(.*)" is stored with a manifest$/, async (code: string) => {
+    await db().execute(
+      sql`insert into groups (id, code, name, created_at, created_by, updated_at, updated_by) values ('g-1', ${code}, 'Pilot', now(), 'system', now(), 'system')`,
+    );
+    await db().execute(sql`insert into group_manifests (group_id, lang_code, manifest_id, given_at, given_by) values ('g-1', 'sw', 'm-1', now(), 'system')`);
+  });
+
+  // Git Issue #62: a review assignment with its check.
+  and(/^a review assignment in "(.*)" with one check is stored$/, async (languageCode: string) => {
+    await db().execute(
+      sql`insert into review_assignments (id, kind, language_code, title, checklist, reviewer_id, due_on, created_at, created_by) values ('a-1', 'asset', ${languageCode}, 'Words', 'text', 'u-1', '2027-01-15', now(), 'system')`,
+    );
+    await db().execute(sql`insert into review_assignment_checks (id, assignment_id, position, place, asset_id, asset_type, subject) values ('c-1', 'a-1', 1, 0, 'w-1', 'word', 'text')`);
+  });
+
   // #122: a manifest out of the column's default (the down of 0039 guards it).
   and(/^the game manifest "(.*)" is put in the state "(.*)"$/, async (id: string, state: string) => {
     await db().execute(sql`update game_manifests set state = ${state} where id = ${id}`);
@@ -397,6 +413,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(
       sql`insert into library_media_drafts (id, asset_id, asset_type, field, slot, language_code, object_key, content_type, fingerprint, bytes, status, created_at, created_by)
           values (gen_random_uuid()::text, ${graphemeId}, 'grapheme', 'image', ${`${graphemeId}:image`}, 'en', ${`graphemes/${graphemeId}/drafts/d.png`}, 'image/png', 'fp', 64, 'pending', now(), 'ai@curiouslearning.org')`,
+    );
+  });
+
+  // Git Issue #40: a review (the down of 0047 guards its table).
+  and(/^a review of the grapheme "(.*)" is stored$/, async (graphemeId: string) => {
+    await db().execute(
+      sql`insert into library_reviews (id, asset_id, language_code, state, via, created_at, created_by)
+          values (gen_random_uuid()::text, ${graphemeId}, 'en', 'aiChecked', 'bearer', now(), 'ai@curiouslearning.org')`,
     );
   });
 
@@ -474,6 +498,13 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   and('a change entry is stored', async () => {
     await db().execute(
       sql`insert into audit_entries (id, kind, outcome, at, actor_user_id, actor_email, languages, manifests, via, operation, path, status, records, token_id) values ('c1', 'change', 'succeeded', now(), 'u1', 'editor@curiouslearning.org', '[]', '[]', 'bearer', 'PATCH /api/words/{id}', '/api/words/w1', 200, array['w1'], 't1')`,
+    );
+  });
+
+  // Git Issue #178: a person given a reviewer role.
+  and("a change of a person's access is stored", async () => {
+    await db().execute(
+      sql`insert into audit_entries (id, kind, outcome, at, actor_user_id, actor_email, languages, manifests, via, operation, path, status, records, access) values ('c2', 'change', 'succeeded', now(), 'u1', 'admin@curiouslearning.org', '[]', '[]', 'session', 'PATCH /api/users/{email}', '/api/users/{email}', 200, array['u2'], '{"before":{"role":"user","reviewLanguages":[]},"after":{"role":"asset-reviewer","reviewLanguages":["fr"]}}')`,
     );
   });
 
@@ -568,7 +599,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   when(/^two rollbacks to "(.*)" run at the same time$/, async (to: string) => {
-    const clients = [0, 1].map(() => createDatabase({ url: scratch?.url ?? '', poolMax: 1, idleMs: 1_000, connectTimeoutMs: 5_000 }));
+    const clients = [0, 1].map(() => createDatabase({ url: scratch?.url ?? '', poolMax: 1, idleMs: 1_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS }));
     try {
       await Promise.all(clients.map((client) => client.ping()));
       const reports = await Promise.all(clients.map((client) => rollbackMigrations(client.db, { target: { to } })));

@@ -1,7 +1,8 @@
 import express, { type RequestHandler } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import request, { type Response } from 'supertest';
+import type { Response } from 'supertest';
 import { featurePath } from '@test/support/test-app';
+import { withTestServer } from '@test/support/test-server';
 import { errorHandler, type ErrorBody } from '@/shared/http/error-handler';
 import {
   createAuthProvider,
@@ -46,7 +47,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       res.json({ ok: true });
     });
     app.use(errorHandler);
-    response = await request(app).get('/protected');
+    response = await withTestServer(app, (agent) => agent.get('/protected'));
   };
 
   given('a strategy that does not recognise the request', () => {

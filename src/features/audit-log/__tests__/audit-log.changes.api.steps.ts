@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import request, { type Response } from 'supertest';
+import type { Response } from 'supertest';
 import { mintToken } from '@test/support/mcp-token-fixture';
 import { createTestContext, featurePath, roleFromPhrase, type TestContext } from '@test/support/test-app';
+import { request } from '@test/support/test-server';
 import { MOCK_USER_HEADER, MOCK_USER_IDS, MOCK_USERS } from '@/features/users';
 import { ValidationError } from '@/shared/http/errors';
 import type { AuditEntryRecord } from '../audit-log.repository';
@@ -55,6 +56,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let raw = '';
   let tokenId = '';
 
+  afterEach(async () => {
+    await ctx.dispose();
+  });
+
   given('the probe routes are mounted', async () => {
     ctx = createTestContext({
       extraMounts: [
@@ -80,7 +85,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   const send = (method: string, url: string) => {
-    const agent = request(ctx.app);
+    const agent = request(ctx.server);
     switch (method) {
       case 'GET':
         return agent.get(url);
@@ -111,7 +116,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   when(/^the contributor sends POST "(.*)" with the entries of one game$/, async (url: string) => {
-    response = await request(ctx.app)
+    response = await request(ctx.server)
       .post(url)
       .set(MOCK_USER_HEADER, MOCK_USERS.contributor)
       .send({ entries: [{ engineSlug: 'ftm', langCode: 'es' }] });

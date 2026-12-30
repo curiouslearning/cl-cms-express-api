@@ -67,6 +67,7 @@ Feature: Saving, activating and checking requirements lists (CLT-129 POC)
     When "crwp" is checked for assets in English
     Then the rule "letters" should have matched "g0 en.grapheme.g0, g1 en.grapheme.g1"
     And the rule "words" should have matched nothing
+    And the rule "letters" should carry the list's own rule, for 1 grapheme
     And the plain check of "crwp" in English should name no matched items
     And the dry run of "crwp" in English should name no matched items
 

@@ -9,6 +9,8 @@ import { createSentenceSchema, createSyllableSchema, updateSentenceSchema, updat
 import { createSentencesService, createSyllablesService, type LibraryServiceDeps, type SentencesService, type SyllablesService } from './library.service';
 import { createTextAssetMedia, textAssetDraftTarget, type TextAssetMedia } from './library.media';
 import type { AudioVersionsRepository } from './library.audio-versions.repository';
+import type { ReviewsRepository } from './library.reviews.repository';
+import { createReviewsService, type ReviewsService } from './library.reviews.service';
 import { createAudioVersionsService, type AudioVersionsService } from './library.audio-versions.service';
 import type { MediaDraftsRepository } from './library.media-drafts.repository';
 import { createMediaDraftsService, type MediaDraftsService, type MediaDraftWriteTarget } from './library.media-drafts.service';
@@ -28,7 +30,7 @@ import { libraryOwnSources } from './library.sources';
 import type { AssetSource } from './library.source';
 import { DEFAULT_MEDIA_LIMIT, type MediaLimits } from '@/shared/http/media-types';
 import type { ObjectStore } from '@/shared/storage/object-store';
-export { libraryAssetsTable, libraryAudioVersionsTable, libraryGraphemeAudioTable, libraryMediaDraftsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
+export { libraryAssetsTable, libraryAudioVersionsTable, libraryGraphemeAudioTable, libraryMediaDraftsTable, libraryReviewsTable, librarySnapshotItemsTable, librarySnapshotsTable, sentencesTable, syllablesTable, uiTextsTable } from './library.schema';
 export {
   createMockRegistry,
   createPostgresLibraryRepository,
@@ -57,6 +59,11 @@ export { lockLibraryReferenceTargets } from './library.textassets.postgres';
 export { createMockAudioVersionsRepository } from './library.audio-versions.repository.mock';
 export { createPostgresAudioVersionsRepository } from './library.audio-versions.repository.postgres';
 export type { AudioVersionsRepository } from './library.audio-versions.repository';
+export { REVIEW_STATES } from './library.reviews.repository';
+export type { PreparedReview, ReviewsService } from './library.reviews.service';
+export { createMockReviewsRepository } from './library.reviews.repository.mock';
+export { createPostgresReviewsRepository, deleteReviewsOfLanguage } from './library.reviews.repository.postgres';
+export type { ReviewsRepository } from './library.reviews.repository';
 export { createMockMediaDraftsRepository } from './library.media-drafts.repository.mock';
 export { createPostgresMediaDraftsRepository } from './library.media-drafts.repository.postgres';
 export type { MediaDraftsRepository } from './library.media-drafts.repository';
@@ -69,9 +76,11 @@ export const libraryReferenceProjector =
   (languageCode: string, refs: readonly { type: LibraryReferenceType; id: string }[], base: string): Promise<Map<string, LibraryProjected>> =>
     projectLibraryReferences(repository, languageCode, refs, base);
 export type { AssetSource, SourceItem } from './library.source';
+export type { LibraryAssetDetailPart } from './library.types';
 export type { TemplateSentence, TemplateSentences } from './library.template';
 export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library.types';
-export type { LibraryReadService, LibraryReferences, OpenedLibrary, UsageLike } from './library.read.service';
+export { RECORDED_TYPES } from './library.read.service';
+export type { AssetToRecord, LibraryReadService, LibraryReferences, OpenedLibrary, RecordedType, UsageLike } from './library.read.service';
 export type { SnapshotsService } from './library.snapshots.service';
 export type { SentencesService, SyllablesService } from './library.service';
 export type { UiTextsService } from './library.uitexts.service';
@@ -94,6 +103,8 @@ export interface LibraryModuleDeps extends LibraryServiceDeps {
   mediaDrafts: MediaDraftsRepository;
   /** Every recording that was served (Git Issue #39). */
   audioVersions: AudioVersionsRepository;
+  /** The review history of assets and recordings (Git Issue #40). */
+  reviews: ReviewsRepository;
   draftTargets: { grapheme: MediaDraftWriteTarget; word: MediaDraftWriteTarget };
 }
 
@@ -113,6 +124,8 @@ export interface LibraryServices {
   mediaDrafts: MediaDraftsService;
   /** The numbered recordings (Git Issue #39). */
   audioVersions: AudioVersionsService;
+  /** Review states and comments (Git Issue #40). */
+  reviews: ReviewsService;
 }
 
 export interface LibraryModule {
@@ -153,7 +166,7 @@ export interface LiveLibraryCounts {
 }
 
 /** Composition root for the library feature. */
-export function libraryModule({ sources, objects, mediaLimits = {}, references, unitOfWork, registryWriter, mediaDrafts: mediaDraftsRepository, audioVersions: audioVersionsRepository, draftTargets, ...deps }: LibraryModuleDeps): LibraryModule {
+export function libraryModule({ sources, objects, mediaLimits = {}, references, unitOfWork, registryWriter, mediaDrafts: mediaDraftsRepository, audioVersions: audioVersionsRepository, reviews: reviewsRepository, draftTargets, ...deps }: LibraryModuleDeps): LibraryModule {
   const syllables = createSyllablesService(deps);
   const sentences = createSentencesService(deps);
   const uiTexts = createUiTextsService({ ...deps, unitOfWork, registry: registryWriter });
@@ -191,6 +204,13 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     syllable: textAssetDraftTarget(deps.repository.syllables, syllableFacts, deps.now),
     sentence: textAssetDraftTarget(deps.repository.sentences, sentenceFacts, deps.now),
   };
+  const reviews = createReviewsService({
+    repository: reviewsRepository,
+    findAsset: (id) => deps.repository.findAsset(id),
+    contentMarker: (id) => read.contentMarker(id),
+    findAudioVersion: (id) => audioVersionsRepository.find(id),
+    ...(deps.now ? { now: deps.now } : {}),
+  });
   const audioVersions = createAudioVersionsService({
     repository: audioVersionsRepository,
     objects,
@@ -200,6 +220,8 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     findAsset: (id) => deps.repository.findAsset(id),
     soundAudioOf: (fingerprint) => deps.repository.soundAudioOf(fingerprint),
     acceptedDraft: (objectKey) => mediaDraftsRepository.findAccepted(objectKey),
+    reviewsOf: (assetId, marker) => reviews.ofRecordings(assetId, marker),
+    contentMarker: (assetId) => read.contentMarker(assetId),
     ...(deps.now ? { now: deps.now } : {}),
   });
   const mediaDrafts = createMediaDraftsService({
@@ -224,10 +246,12 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
     sources: [...sources, ...libraryOwnSources(deps.repository)],
     pendingMediaDrafts: (ids) => mediaDrafts.pending(ids),
     pendingMediaDraftCounts: (languageCode) => mediaDrafts.pendingCounts(languageCode),
+    currentReviews: (languageCode) => reviewsRepository.currentByLanguage(languageCode),
+    currentReview: async (assetId) => (await reviewsRepository.currentOf(assetId)).find((review) => review.audioVersionId === null),
   });
   return {
-    services: { read, snapshots, syllables, sentences, syllableMedia, sentenceMedia, uiTexts, uiTextMedia, mediaDrafts, audioVersions },
-    library: createLibraryRouter(read, snapshots, mediaDrafts, audioVersions),
+    services: { read, snapshots, syllables, sentences, syllableMedia, sentenceMedia, uiTexts, uiTextMedia, mediaDrafts, audioVersions, reviews },
+    library: createLibraryRouter(read, snapshots, mediaDrafts, audioVersions, reviews),
     syllables: createTextAssetRouter({
       service: syllables,
       createSchema: createSyllableSchema,

@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import request, { type Test } from 'supertest';
+import type { Test } from 'supertest';
 import { createTestContext, featurePath, type TestContext } from '@test/support/test-app';
+import { request, type TestAgent } from '@test/support/test-server';
 import { buildCms, type Access } from '@/app';
 import type { ToolContext } from '@/features/mcp';
 import { MOCK_USER_HEADER } from '@/features/users';
@@ -17,8 +18,7 @@ interface Operation {
   access: Access;
 }
 
-type Agent = ReturnType<typeof request>;
-const SENDERS: Record<string, (agent: Agent, url: string) => Test> = {
+const SENDERS: Record<string, (agent: TestAgent, url: string) => Test> = {
   GET: (agent, url) => agent.get(url),
   POST: (agent, url) => agent.post(url),
   PUT: (agent, url) => agent.put(url),
@@ -61,8 +61,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let role: ReviewerRole;
   let reached: string[] = [];
 
-  afterEach(() => {
-    ctx?.dispose();
+  afterEach(async () => {
+    await ctx?.dispose();
     ctx = undefined;
   });
 
@@ -100,7 +100,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when('they call every operation that needs a credential', async () => {
-    const { app } = ctx as TestContext;
+    const { server } = ctx as TestContext;
     const guarded = operations().filter(({ access }) => access !== 'public');
     // Guard against a vacuous pass if route discovery ever stops working.
     expect(guarded.length).toBeGreaterThan(150);
@@ -109,7 +109,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       const url = operation.path.replace(/[:*]\w+/g, 'x');
       const send = SENDERS[operation.method];
       if (!send) throw new Error(`Unsupported method ${operation.method}`);
-      const { status } = await send(request(app), url).set(MOCK_USER_HEADER, EMAIL);
+      const { status } = await send(request(server), url).set(MOCK_USER_HEADER, EMAIL);
       if (status !== 401 && status !== 403) reached.push(name(operation));
     }
   });

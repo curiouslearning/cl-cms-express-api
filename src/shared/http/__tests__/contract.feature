@@ -32,6 +32,10 @@ Feature: The published contract matches the server
   Scenario: The MCP mount stays, and stays documented, when MCP_ENABLED is false (spec 021)
     Then the "/api/mcp" mount should be a token mount whether MCP is on or off, with its POST documented
 
+  Scenario: The review assignment mount stays, and stays documented, when REVIEWERS_ENABLED is off (Git Issue #62)
+    Then the "/api/review-assignments" mount should have the same documented routes whether reviewers are on or off, served only when on
+    And every operation under "/api/review-assignments" should say it answers 404 while "REVIEWERS_ENABLED" is off
+
   Scenario Outline: Documenting a session-only operation with bearer security fails the contract check (spec 032 AC17, spec 036 AC13)
     Given the contract documents "POST <route>" with <security>
     Then the security check should report "POST <route>"
@@ -84,6 +88,9 @@ Feature: The published contract matches the server
       | components: { schemas: { A: { example: { two: null } } } }        |                                             |
       | components: { schemas: { A: { description: Old, deprecated } } }  | components > schemas > A > deprecated       |
       | components: { schemas: { A: { properties: { b: {}, two } } } }    | components > schemas > A > properties > two |
+      | components: { schemas: { A: { description: One, default } } }     | components > schemas > A > default          |
+      | components: { schemas: { A: { description: One, example: } } }    | components > schemas > A > example          |
+      | components: { schemas: { A: { default: null } } }                 |                                             |
 
   Scenario: No description or summary is cut at an unquoted number sign (Git Issue #171)
     Then no description or summary of the contract should be cut short
@@ -99,5 +106,9 @@ Feature: The published contract matches the server
       | description: Takes `from, or nothing                      | description   |
       | description: 'Closed ) before it opens ('                 | description   |
       | description: 'Since Git Issue #63, `[from, to]` (both)'   |               |
+      | description: 'The time is in `[from, to)`, or (from, to]' |               |
+      | description: 'Takes [from, to, or (nothing)'              | description   |
+      | description: Costs # of items                             | description   |
+      | description: Ends well. # a note to the next editor       | description   |
       | properties: { summary: { description: Ends well. } }      |               |
       | example: { summary: 'Half (' }                            |               |

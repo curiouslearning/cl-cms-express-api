@@ -143,10 +143,10 @@ const viewOf = (row: RequirementVersionRecord, activeRevision: number | null): V
 
 const refOf = (list: RequirementList): ListRef => ({ revision: list.revision, source: list.source });
 
-/** The check as the routes answer it (the CLT-129 contract): without the matched items. */
+/** The check as the routes answer it (the CLT-129 contract): without the matched items and the rules themselves. */
 const withoutMatches = ({ rules, ...result }: AssetCheck): CheckResult => ({
   ...result,
-  rules: rules.map(({ matched: _matched, ...rule }) => rule),
+  rules: rules.map(({ matched: _matched, rule: _rule, ...checked }) => checked),
 });
 
 /** Rule keys are unique within a list. */
@@ -331,13 +331,13 @@ export function createRequirementsService({
         // library refusing the whole check for everyone.
         if (!(await usedByExists(rule))) {
           const note = `App "${rule.filter.usedBy ?? ''}" in "used by" no longer exists, so no item matches`;
-          return { ...checkRule(rule, []), origin, replaces, note, matched: [] };
+          return { ...checkRule(rule, []), origin, replaces, note, matched: [], rule };
         }
         const found = await itemsFor(rule, languageCode, reader);
         const items = found.map(
           (item): CheckItem => ({ ...item, segments: rule.assetType === 'word' ? (stones.get(item.id) ?? 0) : null }),
         );
-        return { ...checkRule(rule, items), origin, replaces, note: null, matched: found.map(({ id, key }) => ({ id, key })) };
+        return { ...checkRule(rule, items), origin, replaces, note: null, matched: found.map(({ id, key }) => ({ id, key })), rule };
       }),
     );
     return {

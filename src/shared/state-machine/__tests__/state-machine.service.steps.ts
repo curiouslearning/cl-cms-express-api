@@ -1,8 +1,8 @@
 import { getTableConfig, pgTable } from 'drizzle-orm/pg-core';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
+import { withTestServer } from '@test/support/test-server';
 import express from 'express';
-import request from 'supertest';
 import { ZodError } from 'zod';
 import { errorHandler } from '@/shared/http/error-handler';
 import { ServiceUnavailableError } from '@/shared/http/errors';
@@ -96,7 +96,7 @@ const steps: StepDefinitions = ({ given, then }) => {
           machine.assertTransition(from, to, 'order "A1"');
         })
         .use(errorHandler);
-      const res = await request(app).get('/boom');
+      const res = await withTestServer(app, (agent) => agent.get('/boom'));
       expect(res.status).toBe(500);
       expect((res.body as { error: { code: string } }).error.code).toBe(code);
       expect(res.text).not.toContain(secret);
@@ -114,7 +114,7 @@ const steps: StepDefinitions = ({ given, then }) => {
         throw new ServiceUnavailableError('Keys are unavailable');
       })
       .use(errorHandler);
-    const res = await request(app).get('/down');
+    const res = await withTestServer(app, (agent) => agent.get('/down'));
     expect(res.status).toBe(503);
     const logged = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
     expect(logged.filter((line) => line['level'] === 'error').map((line) => line['msg'])).toEqual(['request completed']);
@@ -152,7 +152,7 @@ const steps: StepDefinitions = ({ given, then }) => {
 
   then('GET /_states on its router answers 200 with the description', async () => {
     const app = express().use('/orders', stateMachineRouter(machine)).use(errorHandler);
-    const res = await request(app).get('/orders/_states');
+    const res = await withTestServer(app, (agent) => agent.get('/orders/_states'));
     expect(res.status).toBe(200);
     expect(res.body).toEqual(machine.describe());
   });

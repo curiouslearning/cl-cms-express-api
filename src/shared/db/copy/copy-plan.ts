@@ -40,6 +40,8 @@ export const MOVED_TABLES: readonly MovedTable[] = [
   // so a moved snapshot still leads to the recordings it pointed at.
   { name: 'library_audio_versions', language: { column: 'language_code' }, files: ['object_key'], history: true },
   { name: 'library_grapheme_audio', language: { column: 'language_code' }, files: [], history: true },
+  // Git Issue #40: who reviewed what; the assets and versions the rows name move with their ids.
+  { name: 'library_reviews', language: { column: 'language_code' }, files: [], history: true },
   { name: 'engine_slugs', language: null, files: [] },
   { name: 'core_slugs', language: null, files: [] },
   { name: 'engines', language: null, files: [] },
@@ -61,6 +63,10 @@ export const MOVED_TABLES: readonly MovedTable[] = [
   // previous image still reads. On a copied target they are the source's; its start-up step makes none for them.
   { name: 'game_manifests', language: { column: 'lang_code' }, files: [] },
   { name: 'game_manifest_entries', language: { parent: 'game_manifests', via: 'manifest_id' }, files: [] },
+  // Git Issue #65: the groups, closed ones too (their codes stay taken), and the manifest each gets per language, after
+  // the manifests. What a group lists for a language left behind stays behind; the group itself moves.
+  { name: 'groups', language: null, files: [] },
+  { name: 'group_manifests', language: { column: 'lang_code' }, files: [] },
 ];
 
 /** Whether a missing file of this table is a warning only: no asset serves it now. */
@@ -85,6 +91,8 @@ export const LEFT_BEHIND: Readonly<Record<string, string>> = {
   audit_entries: 'the audit log (Git Issue #63): who published on the source; each environment keeps its own',
   app_content_drafts:
     'drafts of gameplay documents written with a token (Git Issue #120): never live, waiting for review on the source; each environment reviews its own',
+  review_assignments: 'who is asked to review what by when (Git Issue #62): they name people, who are not copied; the states they set move with the reviews',
+  review_assignment_checks: 'what was answered in a review assignment (Git Issue #62): stays with its assignment',
   library_media_drafts:
     'pictures and recordings written with a token (Git Issue #83): never served, waiting for review on the source; each environment reviews its own',
 };

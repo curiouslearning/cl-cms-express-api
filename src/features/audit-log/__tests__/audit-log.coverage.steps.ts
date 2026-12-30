@@ -118,6 +118,10 @@ const steps: StepDefinitions = ({ given, then, and }) => {
     expect(overlapping(Object.values(RECORD_TYPES).flatMap(({ mounts, tools }) => [...mounts, ...tools]))).toEqual([]);
   });
 
+  and('no kind of entry should belong to two kinds of record', () => {
+    expect(overlapping(Object.values(RECORD_TYPES).flatMap(({ kinds }) => [...kinds]))).toEqual([]);
+  });
+
   and('a prefix that starts with another one should be found, whichever is listed first', () => {
     expect(overlapping(['library_media_', 'apps_', 'library_'])).toEqual(['library_media_']);
     expect(overlapping(['library_', 'apps_', 'library_media_'])).toEqual(['library_media_']);

@@ -217,11 +217,13 @@ the read tool `developer_spec_get` (below); MCP resources are not built yet (a r
 
 ## Tools
 
-There are 69 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
-30 of them (28 `read`, 2 `upload`); an `edit` token of a user adds the 29 `edit` tools (59); an admin's `edit` token
-adds the 10 `admin` tools (all 69). How a game reaches learners since #121: an upload stores a version; a language's
-**language manifest** pins one version of each part of each of its games; the next Publish, which a person starts in
-the CMS, ships what the language manifests pin. So an upload ships only once a pin moves to it (see "Manifests").
+There are 75 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
+34 of them (32 `read`, 2 `upload`); an `edit` token of a user adds the 31 `edit` tools (65); an admin's `edit` token
+adds the 10 `admin` tools (all 75). There are 72 tools while `REVIEWERS_ENABLED` is off, the default: the three review
+assignment tools (one `edit`, two `read`) are then neither listed nor callable, so the numbers are 32, 62 and 72. How
+a game reaches learners since #121: an upload stores a version; a language's **language manifest** pins one version of
+each part of each of its games; the next Publish, which a person starts in the CMS, ships what the language manifests
+pin. So an upload ships only once a pin moves to it (see "Manifests").
 
 Every asset is named by `id` (a UUID) or by `key` (for example `sw.word.kitabu`): give exactly one. A key is matched
 after NFC normalisation and trimming, with its type and slug in lower case; its language part is case-sensitive. The
@@ -250,10 +252,10 @@ audio (never a UI text: its recording is optional), and
 - **Requires**: `read`
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
-Input `{ language, type, q?, tag?, audio? (missing|linked), mediaDrafts? (pending|none), usedBy? (any|none|<app id>),
-sort? (text|updatedAt), limit? (1-200, default 50), offset? }`. Returns `{ items, total, limit, offset }` as
+Input `{ language, type, q?, tag?, audio? (missing|linked), mediaDrafts? (pending|none),
+review? (notReviewed|aiChecked|nativeReviewed|problemFound|changed: its content changed since its review), usedBy? (any|none|<app id>), sort? (text|updatedAt), limit? (1-200, default 50), offset? }`. Returns `{ items, total, limit, offset }` as
 `GET /api/library/assets`; `audioUrl` is absolute, and each item's `pendingMediaDrafts` counts the pictures and
-recordings waiting for a person's review (Git Issue #83). A `limit` over 200 is `VALIDATION`.
+recordings waiting for a person's review (Git Issue #83) and `review` is its review state (Git Issue #40). A `limit` over 200 is `VALIDATION`.
 
 ### `library_get_asset`
 
@@ -304,6 +306,22 @@ on REST) and `null` for an `upload` token or an `edit` token owned by a contribu
 
 Input `{ id }` or `{ latest: true, language }` (exactly one way). One snapshot with its items, by type then key. Neither
 or both ways is `VALIDATION`; no such snapshot is `NOT_FOUND`. `createdBy` as in `library_list_snapshots`.
+
+### `library_list_reviews`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ id | key, limit? (1-200, default 50), offset? }`. Returns `{ id, review, contentMarker, recordings, reviews, total, limit, offset }` (Git Issue #40): the asset's own state
+`{ state, reviewedAt, changedSince }` (null for a ui_text, which has its own approval), each recording version with its
+state (`{ id, soundId, version, current, note, review }`), and a page of the history of both, newest first
+(`GET /api/library/assets/:id/reviews`). `changedSince` is true when the text, gloss, picture, sounds, segments or derived
+pronunciation changed after the state was set, of the asset or of the recording; tags, notes and recordings do not count. `contentMarker` is opaque and names the content as it is now. A marker
+vouches only for content read with it or after it: send `library_add_review` the one of the `library_get_asset` answer you
+checked, or this one when you read it before the content. States: `notReviewed`, `aiChecked`, `nativeReviewed`, `problemFound`.
+`createdBy` is null unless the token's level is `edit` and its owner an editor. The states are information only: no app is
+served anything else because of them. A deleted asset is `NOT_FOUND`, as in `library_get_asset`; its history is kept, and
+the REST route answers it by id.
 
 ### Library: writes
 
@@ -432,6 +450,21 @@ is unchanged and `mediaDrafts` lists it until a person accepts it. Nothing is st
 
 Input `{ id }` or `{ key }` of a grapheme. Nothing happens when there is no image; returns `{ removed: true }`. An image
 the apps are served is removed only by a person signed in to the CMS: the tool is `FORBIDDEN` then (Git Issue #83).
+
+### `library_add_review`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ id | key | audioVersionId, state?, comment? (at most 500 characters), contentMarker? }`, with a state, a comment or both. Adds an
+entry to the review history of an asset, or of one recording version (`audioVersionId`, from `library_list_reviews`), in
+the token owner's name (Git Issue #40). A token sets `aiChecked` only, and never over a person's `nativeReviewed` or
+`problemFound`: both are `FORBIDDEN`. A problem goes in a comment; a person decides. `contentMarker`
+is the one of the `library_get_asset` answer that was checked (the one of `library_list_reviews` only when read before the
+content), for a recording too: when the content
+changed since, nothing is stored and the answer is `CONFLICT`. A ui_text, or neither a state nor a
+comment, is `VALIDATION`; a deleted asset or an unknown recording is `NOT_FOUND`. Same as
+`POST /api/library/assets/:id/reviews` and `POST /api/library/audio-versions/:versionId/reviews`.
 
 ### `library_upsert_assets`
 
@@ -767,6 +800,67 @@ of the scope's own list and returns what `requirements_check` returns. Stores no
 Input `{ engineSlug, coreSlug?, file }`, where `file` is the `asset-requirements.json` an engine or book ZIP carries
 (`{ formatVersion: 1, note?, rules }`), as `POST …/import` takes it. Returns the version with `created`: false when the
 rules equal one of the list's versions (nothing saved, that version returned).
+
+### Recording worklist
+
+### `recording_worklist_get`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language, type? (grapheme|syllable|word|sentence), neededBy? (any|<app id>), limit? (1-100, default 50), offset? }`.
+What still needs a recording in a language (Git Issue #41), as `GET /api/languages/{code}/worklist`: `{ languageCode,
+counts, games, toCreate, items, total, limit, offset }`. `items` are the library items not fully recorded, those a game switched
+on in the language needs first; each has `neededBy` (the games), `pendingDraft` (a recording sent for it waits for review: do not send
+another; null for a letter) and, for a letter, its unrecorded `sounds`, each with its own `pendingDraft`. `counts` and `games` describe the whole worklist, whatever the filter; a game's `short` is how
+many more items its rules ask for that pass (0: every rule is met, and it needs nothing recorded); its `notInLibrary` is how many
+items its rules ask for beyond the library items that match them (an upper bound: one new item can count for several
+rules). `toCreate` says what to create, narrowed by `type` and `neededBy`: `{ type, upTo, tag, maxTextLength, neededBy }`, so
+many new items of one kind; they are no library items and nothing is stored, and rules about phonemes or about items an app
+uses have none. An item whose text is over a rule's blocking longest text does not count as in the library there (a new one
+replaces it), unless every matching item must pass. Ask a person which items to add. Send a recording with `library_set_audio`: it
+is a draft, so the item stays until a person accepts it. An unknown language is `NOT_FOUND`; a `neededBy` that is no
+game switched on in the language is `VALIDATION`.
+
+### Review assignments
+
+Only on a server whose `REVIEWERS_ENABLED` is on (off by default): elsewhere these three tools do not exist.
+
+Who reviews which assets by when (Git Issue #62, roadmap F17). A person answers the checks in the CMS, signed in, and
+changes or cancels an assignment there: no tool does. No tool lists who can be assigned either: the person names the
+reviewer. `reviewer` and `createdBy` are shown only to an `edit` token whose owner has an editor role, and are null
+for any other.
+
+### `review_assignments_create`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ language, selection { type (grapheme|syllable|word|sentence), review? (a review state), from, to }, checklist
+(text-audio|audio|text), reviewerEmail, dueOn (YYYY-MM-DD, UTC), title? }`. As `POST /api/review-assignments`, with the
+reviewer's email in place of an id. `from` and `to` count in the library list's order (by text) after the `review`
+filter, both included, at most 500 assets; what is added later does not join. Returns `{ assignment, leftOut }`;
+`leftOut` counts assets without a recording when only audio is asked about. An email that is not an active admin or
+editor, a due date that has passed, or a range that matches nothing is `VALIDATION`; an unknown language is `NOT_FOUND`.
+
+### `review_assignments_list`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language?, reviewer? (me|<user id>), state? (open|overdue|done|cancelled), limit? (1-100, default 50), offset? }`.
+As `GET /api/review-assignments`: `{ items, total, limit, offset }`, overdue ones first, then open ones, both by due
+date, then done and cancelled ones, the newest first. `progress` counts assets: `items`, `done`, `problems`. A caller who
+gets no names can only ask for `reviewer: me` (`FORBIDDEN`).
+
+### `review_assignments_get`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ id }`. As `GET /api/review-assignments/{id}`: the assignment with its `items` in order, each with the asset's
+text now, `deleted`, and its `checks` with `verdict` (`ok`, `problem`, `skipped`, or null while open), `comment` and, for
+editors, `answeredBy` (an email). An unknown id is `NOT_FOUND`.
 
 ### Game developer spec
 
@@ -1117,8 +1211,8 @@ Input `{ language?, maxItems? }` (a language code, trimmed and lower-cased; `max
 - `live`: the live revision, that is the last successful Publish or rollback (`number`, `startedAt`, `finishedAt`,
   `publishedBy`, `rollbackOf`, `summary`, `warnings`), or null before the first Publish. A later failed attempt may have
   left newer language files in the bucket (they are written before the index), so a fresh install can see newer
-  content than `live` says. `running`: a Publish or rollback running now (`number`, `startedAt`, `releasesAt`,
-  `startedBy`), or null.
+  content than `live` says; a person can then roll back to the live revision in the CMS to put its files back (#182).
+  `running`: a Publish or rollback running now (`number`, `startedAt`, `releasesAt`, `startedBy`), or null.
 - `languages`: each language of the live revision's files (`live: { revision, appIds }`: every Publish rewrites every
   published language's file, so each live language is live at the live revision) and each language the next Publish
   would add (`live: null`), by code, with `pendingChange` (`added`, `dropped`, `changed`; null when nothing would

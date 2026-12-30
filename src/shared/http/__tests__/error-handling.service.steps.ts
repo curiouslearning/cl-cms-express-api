@@ -1,8 +1,9 @@
 import { gzipSync } from 'node:zlib';
 import express from 'express';
 import { defineFeature, loadFeature, type DefineStepFunction } from 'jest-cucumber';
-import request, { type Response } from 'supertest';
+import type { Response } from 'supertest';
 import { createTestContext, featurePath, type TestContext } from '@test/support/test-app';
+import { request, withTestServer } from '@test/support/test-server';
 import { ConflictError, OAuthError } from '../errors';
 import { errorHandler, type ErrorBody } from '../error-handler';
 
@@ -12,8 +13,13 @@ defineFeature(feature, (test) => {
   let ctx: TestContext;
   let response: Response;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     ctx = createTestContext();
+    await ctx.ready;
+  });
+
+  afterEach(async () => {
+    await ctx.dispose();
   });
 
   const expectStatusAndCode = (then: DefineStepFunction, and: DefineStepFunction): void => {
@@ -27,14 +33,14 @@ defineFeature(feature, (test) => {
 
   test('Requesting an unknown route', ({ when, then, and }) => {
     when(/^I send a GET request to "(.*)"$/, async (url: string) => {
-      response = await request(ctx.app).get(url);
+      response = await request(ctx.server).get(url);
     });
     expectStatusAndCode(then, and);
   });
 
   test('Sending malformed JSON', ({ when, then, and }) => {
     when(/^I POST the raw body "(.*)" to "(.*)"$/, async (body: string, url: string) => {
-      response = await request(ctx.app).post(url).set('Content-Type', 'application/json').send(body);
+      response = await request(ctx.server).post(url).set('Content-Type', 'application/json').send(body);
     });
     expectStatusAndCode(then, and);
   });
@@ -42,7 +48,7 @@ defineFeature(feature, (test) => {
   test('A body over 100 kB is rejected with 413 in the error envelope', ({ when, then, and }) => {
     when(/^I POST a JSON body of (\d+) kB to "(.*)"$/, async (kb: string, url: string) => {
       const body = JSON.stringify({ name: 'x'.repeat(Number(kb) * 1024), email: 'big@example.org' });
-      response = await request(ctx.app).post(url).set('Content-Type', 'application/json').send(body);
+      response = await request(ctx.server).post(url).set('Content-Type', 'application/json').send(body);
     });
     expectStatusAndCode(then, and);
   });
@@ -51,14 +57,14 @@ defineFeature(feature, (test) => {
     when(
       /^I POST the raw body "(.*)" to "(.*)" with content type "(.*)"$/,
       async (body: string, url: string, type: string) => {
-        response = await request(ctx.app).post(url).set('Content-Type', type).send(body);
+        response = await request(ctx.server).post(url).set('Content-Type', type).send(body);
       },
     );
     expectStatusAndCode(then, and);
   });
 
   const postGzip = async (payload: Buffer): Promise<void> => {
-    response = await request(ctx.app)
+    response = await request(ctx.server)
       .post('/api/session')
       .set('Content-Type', 'application/json')
       .set('Content-Encoding', 'gzip')
@@ -85,7 +91,7 @@ defineFeature(feature, (test) => {
       next(Object.assign(new Error('boom'), { status, expose, ...(type === undefined ? {} : { type }) }));
     });
     app.use(errorHandler);
-    response = await request(app).get('/fail');
+    response = await withTestServer(app, (agent) => agent.get('/fail'));
   };
   const failureSteps = (when: DefineStepFunction, then: DefineStepFunction, and: DefineStepFunction): void => {
     when(
@@ -119,7 +125,7 @@ defineFeature(feature, (test) => {
         next(new ConflictError('already there'));
       });
       app.use(errorHandler);
-      response = await request(app).get('/fail');
+      response = await withTestServer(app, (agent) => agent.get('/fail'));
     });
     expectStatusAndCode(then, and);
   });
@@ -136,7 +142,7 @@ defineFeature(feature, (test) => {
         next(new OAuthError(code, text, Number(status)));
       });
       app.use(errorHandler);
-      response = await request(app).get('/fail');
+      response = await withTestServer(app, (agent) => agent.get('/fail'));
     });
     then(/^the response status should be (\d+)$/, (status: string) => {
       expect(response.status).toBe(Number(status));

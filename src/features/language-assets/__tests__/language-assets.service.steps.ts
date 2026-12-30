@@ -6,7 +6,7 @@ import { NotFoundError } from '@/shared/http/errors';
 import { featurePath } from '@test/support/test-app';
 import { createLanguageAssetsService, type LanguageAssetsService } from '../language-assets.service';
 import type { FileBytes, LanguageAssetRef } from '../language-assets.service';
-import type { AppAssetCheck, LanguageAssets } from '../language-assets.types';
+import type { AppAssetCheck, DetailedAppCheck, LanguageAssets } from '../language-assets.types';
 
 type CheckedRule = AssetCheck['rules'][number];
 
@@ -31,7 +31,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let status: 'active' | 'draft' = 'active';
   let result: LanguageAssets | undefined;
   let one: AppAssetCheck | undefined;
-  let many: AppAssetCheck[] | undefined;
+  let many: DetailedAppCheck[] | undefined;
   let error: unknown;
 
   const ruleOf = (assetType: GameAssetType, keys: string[]): CheckedRule => {
@@ -51,6 +51,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       replaces: false,
       note: null,
       matched: keys.map((key) => ({ id: `id-${key}`, key })),
+      rule: { key: assetType, label: assetType, assetType, filter: { tag: `${assetType}-tag` }, minCount: keys.length, validations: [{ type: 'maxTextLength', severity: 'blocking', max: 8 }] },
     };
   };
 
@@ -178,7 +179,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     }
   });
 
-  when(/^the checks of the apps "(.*)" are worked out together in English$/, async (keys: string) => {
+  when(/^the checks of the apps "(.*)" are worked out (together in English|in English from an opened library)$/, async (keys: string, how: string) => {
     many = undefined;
     error = undefined;
     const chosen = listOf(keys).map((appKey) => {
@@ -187,7 +188,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       return app;
     });
     try {
-      many = await service().checkMany(chosen, 'en');
+      many = await service().checkMany(chosen, 'en', how.endsWith('opened library') ? handle : undefined);
     } catch (caught) {
       error = caught;
     }
@@ -199,6 +200,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^the check of "(.+)" among them should have the message "(.*)"$/, (appId: string, message: string) => {
     expect(many?.find((check) => check.appId === appId)).toMatchObject({ status: 'check-failed', message, rules: [] });
+  });
+
+  then(/^the word rule among them should count the tag "(.+)", check a longest text of (\d+) and ask every item to pass$/, (tag: string, max: string) => {
+    expect(many?.[0]?.rules).toMatchObject([
+      { key: 'word', allMustPass: true, filter: { tag }, validations: [{ type: 'maxTextLength', severity: 'blocking', max: Number(max) }] },
+    ]);
+  });
+
+  then("that check's rules should not say what they count or check", () => {
+    expect(one?.rules).toHaveLength(1);
+    expect(one?.rules[0]).not.toHaveProperty('allMustPass');
+    expect(one?.rules[0]).not.toHaveProperty('filter');
+    expect(one?.rules[0]).not.toHaveProperty('validations');
   });
 
   then('the library should not have been opened', () => {
