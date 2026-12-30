@@ -752,3 +752,75 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     Then nothing should have been reported as published
     When "editor@curiouslearning.org" rolls back to revision 1
     Then nothing should have been reported as published
+
+  Scenario: A publish records what each language was made from (Git Issue #58)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps | uses                  |
+      | en   | active | ftm  | en.word.b, en.word.a  |
+      | es   | active | ftm  |                       |
+    And the library records what is used
+    When "editor@curiouslearning.org" publishes
+    Then the library should have been asked for "en: en.word.a en.word.b" and "es:" by "editor@curiouslearning.org"
+    And revision 1 should hold the provenance:
+      | langCode | snapshotId | apps    | assets              |
+      | en       | snap-en    | ftm::en | en.word.a en.word.b |
+      | es       |            | ftm::es |                     |
+    And the answer should have no warning and no provenance
+
+  Scenario: A rollback has the provenance of the revision it put back (Git Issue #58)
+    Given no revision exists
+    And revision 1 published the languages "en", made from the snapshot "old"
+    And revision 2 published the languages "en"
+    And the CMS has the languages:
+      | code | status | apps |
+      | en   | active | ftm  |
+    And the library records what is used
+    When "editor@curiouslearning.org" rolls back to revision 1
+    Then revision 3 should hold the provenance:
+      | langCode | snapshotId | apps    | assets |
+      | en       | old        | ftm::en |        |
+    And the library should not have been asked
+
+  Scenario: A rollback to a revision from before the provenance has none, without a warning (Git Issue #58)
+    Given no revision exists
+    And revision 1 published the languages "en"
+    And revision 2 published the languages "en"
+    And the CMS has the languages:
+      | code | status | apps |
+      | en   | active | ftm  |
+    And the library records what is used
+    When "editor@curiouslearning.org" rolls back to revision 1
+    Then revision 3 should hold no provenance
+    And the answer should have no warning and no provenance
+
+  Scenario: A language whose provenance is not known is published, with a warning (Git Issue #58)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps     | uses      | unknown |
+      | de   | active | ftm      | (none)    |         |
+      | en   | active | ftm      | en.word.a |         |
+      | es   | active | ftm      | es.word.a |         |
+      | fr   | active | ftm, crw | fr.word.a | crw     |
+    And the library records what is used, but fails for "es" with "database down"
+    When "editor@curiouslearning.org" publishes
+    Then the bucket file "static/v2/index.json" should have revision 1
+    And revision 1 should hold the provenance:
+      | langCode | snapshotId | apps    | assets    |
+      | en       | snap-en    | ftm::en | en.word.a |
+      | fr       | snap-fr    | ftm::fr | fr.word.a |
+    And the answer should warn that provenance is missing for:
+      | langCode | message                                                                                      |
+      | de       | The language "de" was published, but what it was made from could not be recorded.            |
+      | es       | The language "es" was published, but what it was made from could not be recorded.            |
+      | fr       | The game "crw::fr" was published, but what it was made from could not be recorded.           |
+
+  Scenario: A refused publish asks the library for nothing (Git Issue #58)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps | uses      |
+      | en   | active | ftm  | en.word.a |
+    And the content bucket lacks "static/packs/lang-ftm-en/manifest.json"
+    And the library records what is used
+    When "editor@curiouslearning.org" publishes
+    Then the library should not have been asked

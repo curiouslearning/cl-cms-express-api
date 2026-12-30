@@ -36,6 +36,13 @@ Feature: A language's asset set and its apps' checks (CLT-130, F25)
     Then "ftm::en" should use "en.grapheme.a, en.grapheme.b, en.word.sun"
     And "crwp:the-cat::en" should use "en.grapheme.a"
 
+  Scenario: What an app uses is not said when its check could not run (Git Issue #58)
+    Given "ftm" matches the grapheme items "en.grapheme.a"
+    And the check of "crwp:the-cat" fails with "Engine not found"
+    When the asset set of an app list of English is worked out
+    Then "ftm::en" should use "en.grapheme.a"
+    And it should not be said what "crwp:the-cat::en" uses
+
   Scenario: What each app uses is not part of the asset set's answer (Git Issue #58)
     When the English asset set is worked out
     Then the answer should not say what each app uses

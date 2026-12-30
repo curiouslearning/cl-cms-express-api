@@ -1,6 +1,6 @@
 import type { StepDefinitions } from 'jest-cucumber';
 import type { RevisionHead, RevisionPage, RevisionRecord, RevisionsRepository, StartResult } from '../revisions.repository';
-import type { RevisionFile, RevisionState } from '../revisions.types';
+import type { RevisionFile, RevisionProvenance, RevisionState } from '../revisions.types';
 
 /** Builds a fresh repository holding exactly these rows. */
 export type RevisionsRepositoryFactory = (rows: RevisionRecord[]) => Promise<RevisionsRepository>;
@@ -12,6 +12,19 @@ export const at = (time: string): Date => new Date(`2026-11-20T${time}:00.000Z`)
 const TWO_FILES: RevisionFile[] = [
   { path: 'static/v2/languages/es.json', json: { schemaVersion: 2, revision: 1, langCode: 'es', apps: [{ zeta: 1, alpha: 2 }] } },
   { path: 'static/v2/index.json', json: { schemaVersion: 2, revision: 1, publishedAt: '2026-11-20T09:25:00.000Z', languages: [] } },
+];
+const PROVENANCE: RevisionProvenance[] = [
+  {
+    langCode: 'es',
+    snapshotId: 'snap-1',
+    apps: [{ appId: 'ftm::es', keys: ['es.word.sol'] }],
+    assets: [{ key: 'es.word.sol', review: { state: 'aiChecked', changedSince: false }, recordings: [{ soundId: null, version: 2, state: 'notReviewed', changedSince: false }] }],
+  },
+];
+/** The files of a revision whose one language file lists these packs. */
+const filesListing = (packs: string): RevisionFile[] => [
+  { path: 'static/v2/languages/es.json', json: { langCode: 'es', apps: [{ id: 'ftm::es', packs: packs.split(' ').map((id) => ({ id })) }] } },
+  { path: 'static/v2/index.json', json: { languages: [] } },
 ];
 const MISSING_DETAILS = { revision: 1, missing: [{ path: 'static/icons/x.png', kind: 'icon' }] };
 
@@ -26,7 +39,7 @@ const seedRow = (row: Record<string, string>): RevisionRecord => {
     bucket: 'memory',
     startedAt,
     finishedAt: state === 'running' ? null : new Date(startedAt.getTime() + 60_000),
-    files: row['files'] === 'two files' ? structuredClone(TWO_FILES) : null,
+    files: row['files'] === 'two files' ? structuredClone(TWO_FILES) : row['packs'] ? filesListing(row['packs']) : null,
     summary: null,
     warnings: [],
     error: state === 'failed' ? { code: 'NOTHING_TO_PUBLISH', message: 'seeded' } : null,
@@ -131,12 +144,25 @@ export const revisionsRepositoryContract =
           summary: { languageCount: Number(languages), appCount: Number(apps) },
           warnings: [{ code: code as 'CDN_PURGE_FAILED', message: 'The CDN cache could not be cleared: boom' }],
           manifests: [{ langCode: 'sw', manifestId: 'm-sw', version: 7 }],
+          provenance: PROVENANCE,
         });
       },
     );
 
     then(/^revision (\d+) should record the manifest "(.*)" at version (\d+) for "(.*)"$/, async (number: string, id: string, version: string, lang: string) => {
       expect((await repo.findByNumber(Number(number)))?.manifests).toEqual([{ langCode: lang, manifestId: id, version: Number(version) }]);
+    });
+
+    then(/^revision (\d+) should record what "es" was made from$/, async (number: string) => {
+      expect((await repo.findByNumber(Number(number)))?.provenance).toEqual(PROVENANCE);
+      expect(answer).not.toHaveProperty('provenance');
+    });
+    then(/^the pack "(.*)" should have been shipped last by (.*)$/, async (id: string, expected: string) => {
+      const row = await repo.findShipping(id);
+      expect(row === undefined ? 'no revision' : `revision ${String(row.number)}`).toBe(expected);
+    });
+    then(/^revision (\d+) should (not )?ship the pack "(.*)"$/, async (number: string, not: string | null, id: string) => {
+      expect((await repo.findShipping(id, Number(number)))?.number).toBe(not ? undefined : Number(number));
     });
 
     when(/^revision (\d+) fails at (\S+) with the error "(.*)" and two files$/, async (number: string, time: string, code: string) => {

@@ -179,6 +179,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then(/^"([^"]*)" should use "([^"]*)"$/, (appId: string, keys: string) => {
     expect(set?.uses.find((use) => use.appId === appId)?.keys).toEqual(listOf(keys));
   });
+  then(/^it should not be said what "([^"]*)" uses$/, (appId: string) => {
+    expect(set?.uses.map((use) => use.appId)).not.toContain(appId);
+  });
   then('the answer should not say what each app uses', () => {
     expect(result).toBeDefined();
     expect(result).not.toHaveProperty('uses');

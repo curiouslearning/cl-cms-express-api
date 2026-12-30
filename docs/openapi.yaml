@@ -7812,10 +7812,10 @@ components:
       properties:
         code:
           type: string
-          enum: [CDN_PURGE_FAILED, RESTORED_INACTIVE_LANGUAGE]
-          description: '`RESTORED_INACTIVE_LANGUAGE`: a rollback put back a language that is not active in the CMS now (spec 036).'
+          enum: [CDN_PURGE_FAILED, RESTORED_INACTIVE_LANGUAGE, PROVENANCE_NOT_RECORDED]
+          description: '`RESTORED_INACTIVE_LANGUAGE`: a rollback put back a language that is not active in the CMS now (spec 036). `PROVENANCE_NOT_RECORDED`: the language was published, but what it, or one of its games, was made from could not be recorded (Git Issue #58).'
         message: { type: string }
-        langCode: { type: string, description: 'The restored language (`RESTORED_INACTIVE_LANGUAGE` only).' }
+        langCode: { type: string, description: The language it is about; not for `CDN_PURGE_FAILED`. }
     Revision:
       type: object
       required: [number, state, startedBy, startedAt, finishedAt, summary, warnings, rollbackOf]

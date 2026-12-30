@@ -1,6 +1,6 @@
+import { packIdsOf } from './revisions.files';
 import type { RevisionRecord, RevisionsRepository } from './revisions.repository';
 import { STALE_AFTER_MS } from './revisions.service';
-import type { RevisionFile } from './revisions.types';
 
 /** How many of the newest revisions keep the pack versions they use (spec 035, CLT-213 AC11 and AC13). */
 export const RECENT_REVISIONS = 10;
@@ -16,23 +16,6 @@ export interface RevisionPackReferences {
   /** A publish started less than 10 minutes ago is running (spec 032's stale rule): it may list any version (T010). */
   publishRunning: boolean;
 }
-
-const LANGUAGE_FILE = /^static\/v2\/languages\/[^/]+\.json$/;
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
-const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? (value as unknown[]) : []);
-
-/** Adds the pack ids of the recorded language files to `into`. `index.json` lists no packs and is skipped. */
-const addPackIds = (files: readonly RevisionFile[] | null, into: Set<string>): void => {
-  for (const file of files ?? []) {
-    if (!LANGUAGE_FILE.test(file.path) || !isObject(file.json)) continue;
-    for (const app of listOf(file.json['apps'])) {
-      if (!isObject(app)) continue;
-      for (const pack of listOf(app['packs'])) if (isObject(pack) && typeof pack['id'] === 'string') into.add(pack['id']);
-    }
-  }
-};
 
 /** Reads the revisions each time it is called: three or four reads, no writes. */
 export function createRevisionPackReferences(
@@ -50,9 +33,9 @@ export function createRevisionPackReferences(
       liveRow = recentRows.find((row) => row.number === liveHead.number) ?? (await repository.findByNumber(liveHead.number));
     }
     const live = new Set<string>();
-    addPackIds(liveRow?.files ?? null, live);
+    for (const id of packIdsOf(liveRow?.files ?? null)) live.add(id);
     const recent = new Set(live);
-    for (const row of recentRows) addPackIds(row.files, recent);
+    for (const row of recentRows) for (const id of packIdsOf(row.files)) recent.add(id);
     return { liveRevision: liveHead?.number ?? null, live, recent, publishRunning: running !== undefined };
   };
 }

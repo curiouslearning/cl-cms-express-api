@@ -61,10 +61,11 @@ export const detailedCheck = (entry: CheckedApp): DetailedAppCheck => ({
   rules: 'error' in entry ? [] : entry.check.rules.map((checked) => ({ ...ruleOf(checked), allMustPass: checked.allMustPass, filter: checked.rule.filter, validations: checked.rule.validations })),
 });
 
-/** What one app uses: a check that could not run leaves its rules' items out, as the set does. */
-const useOf = (entry: UsedByApp): AppAssetUse => {
-  const matched = 'error' in entry ? [] : entry.check.rules.flatMap((rule) => rule.matched.map(({ key }) => key));
-  return { appId: entry.app.appId, keys: [...new Set([...matched, ...entry.documentKeys])].sort(byCodeUnits) };
+/** What one app uses; none for an app whose check could not run: what its rules match is then not known. */
+const useOf = (entry: UsedByApp): AppAssetUse[] => {
+  if ('error' in entry) return [];
+  const matched = entry.check.rules.flatMap((rule) => rule.matched.map(({ key }) => key));
+  return [{ appId: entry.app.appId, keys: [...new Set([...matched, ...entry.documentKeys])].sort(byCodeUnits) }];
 };
 
 /**
@@ -85,5 +86,5 @@ export function resolveLanguageAssets(
   }
   for (const { key, type } of referenced) refs.set(key, { key, type });
   const assets = [...refs.values()].sort(byKey).map(({ key, type }): LanguageAsset => ({ key, type, size: sizeOf(files.get(key)) }));
-  return { langCode, assets, estimate: estimateOf(assets), apps: checked.map(crossCheck), uses: checked.map(useOf) };
+  return { langCode, assets, estimate: estimateOf(assets), apps: checked.map(crossCheck), uses: checked.flatMap(useOf) };
 }

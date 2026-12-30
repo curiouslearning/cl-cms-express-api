@@ -1,4 +1,5 @@
 import { revisionsFixtures } from './revisions.fixtures';
+import { packIdsOf } from './revisions.files';
 import {
   headOf,
   TIMED_OUT_ERROR,
@@ -56,8 +57,8 @@ export function createMockRevisionsRepository(seed: RevisionRecord[] = revisions
 
     holds: (number) => Promise.resolve(rows.get(number)?.state === 'running'),
 
-    finish: (number, { finishedAt, files, summary, warnings, manifests }) =>
-      update(number, { state: 'published', finishedAt, files, summary, warnings, manifests }),
+    finish: (number, { finishedAt, files, summary, warnings, manifests, provenance }) =>
+      update(number, { state: 'published', finishedAt, files, summary, warnings, manifests, provenance }),
 
     fail: (number, { finishedAt, error, files, summary }) => update(number, { state: 'failed', finishedAt, error, files, summary }),
 
@@ -86,6 +87,13 @@ export function createMockRevisionsRepository(seed: RevisionRecord[] = revisions
 
     findByNumber: (number) => {
       const row = rows.get(number);
+      return Promise.resolve(row && structuredClone(row));
+    },
+
+    findShipping: (itemId, number) => {
+      const row = highest(
+        [...rows.values()].filter((one) => one.state === 'published' && (number === undefined || one.number === number) && packIdsOf(one.files).has(itemId)),
+      );
       return Promise.resolve(row && structuredClone(row));
     },
   };

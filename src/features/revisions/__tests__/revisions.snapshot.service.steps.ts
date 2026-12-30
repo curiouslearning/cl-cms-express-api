@@ -67,6 +67,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
                 if (breaksWith !== undefined) return Promise.reject(new Error(breaksWith));
                 return Promise.resolve({
                   assets: [{ key: `${list.langCode}.grapheme.a`, type: 'grapheme' as const, size: 0 }],
+                  uses: failedCheck ? [] : [{ appId: `ftm::${list.langCode}`, keys: [`${list.langCode}.grapheme.a`] }],
                   apps: failedCheck ? [{ appId: failedCheck.appId, status: 'check-failed' as const, message: failedCheck.message }] : [],
                 });
               },

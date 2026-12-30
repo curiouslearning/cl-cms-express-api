@@ -7,7 +7,7 @@
   `library.provenance.service`.
 - [X] T003 [US1] [US2] Migration `0050_build-provenance` with its down; the columns in the records and mocks (FR-008).
 - [X] T011 The migration takes number `0050`, which no other branch needs any more (done before T004).
-- [ ] T004 [US1] A Publish records its provenance, a rollback copies it, a failure warns (FR-001, FR-002, FR-004); `findShipping`.
+- [X] T004 [US1] A Publish records its provenance, a rollback copies it, a failure warns (FR-001, FR-002, FR-004); `findShipping`.
 - [ ] T005 [US2] An upload records its checksum and role (FR-005).
 - [ ] T006 [US3] `GET /api/content-items/{id}/provenance` with `docs/openapi.yaml` (FR-006, FR-007).
 - [ ] T007 [US3] The tool `content_items_get_provenance` with `docs/mcp-tools.md`.

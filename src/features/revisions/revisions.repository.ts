@@ -1,5 +1,5 @@
 import type { revisionsTable } from './revisions.schema';
-import type { RevisionError, RevisionFile, RevisionManifestRef, RevisionSummary, RevisionWarning } from './revisions.types';
+import type { RevisionError, RevisionFile, RevisionManifestRef, RevisionProvenance, RevisionSummary, RevisionWarning } from './revisions.types';
 
 /** A stored revision (the table row). */
 export type RevisionRecord = typeof revisionsTable.$inferSelect;
@@ -32,6 +32,8 @@ export interface FinishOutcome {
   warnings: RevisionWarning[];
   /** #121: the manifest each language file was made from; null when not known (a rollback to an older revision). */
   manifests: RevisionManifestRef[] | null;
+  /** #58: what each language file was made from; null when not known (a rollback to an older revision). */
+  provenance: RevisionProvenance[] | null;
 }
 
 export interface FailOutcome {
@@ -63,6 +65,11 @@ export interface RevisionsRepository {
   findPage: (page: { limit: number; offset: number }) => Promise<RevisionPage>;
   /** A revision with its files. */
   findByNumber: (number: number) => Promise<RevisionRecord | undefined>;
+  /**
+   * The published revision with the highest number whose language files list this pack version (a content item id);
+   * with `number`, that revision when it is published and lists it (Git Issue #58).
+   */
+  findShipping: (itemId: string, number?: number) => Promise<RevisionRecord | undefined>;
 }
 
 /** The head of a record (drops `files` and `provenance`). */

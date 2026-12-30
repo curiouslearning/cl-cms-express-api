@@ -36,10 +36,13 @@ export interface RevisionSummary {
 }
 
 export interface RevisionWarning {
-  /** `RESTORED_INACTIVE_LANGUAGE`: a rollback put back a language that is not active in the CMS now (spec 036 I10). */
-  code: 'CDN_PURGE_FAILED' | 'RESTORED_INACTIVE_LANGUAGE';
+  /**
+   * `RESTORED_INACTIVE_LANGUAGE`: a rollback put back a language that is not active in the CMS now (spec 036 I10).
+   * `PROVENANCE_NOT_RECORDED`: published, but what the language, or one of its games, was made from is not known (#58).
+   */
+  code: 'CDN_PURGE_FAILED' | 'RESTORED_INACTIVE_LANGUAGE' | 'PROVENANCE_NOT_RECORDED';
   message: string;
-  /** The restored language, for `RESTORED_INACTIVE_LANGUAGE`. */
+  /** The language it is about; not for `CDN_PURGE_FAILED`. */
   langCode?: string;
 }
 

@@ -60,8 +60,8 @@ export function createPostgresRevisionsRepository(db: Database): RevisionsReposi
     holds: async (number) =>
       (await db.select({ number: revisions.number }).from(revisions).where(and(eq(revisions.number, number), isRunning))).length > 0,
 
-    finish: (number, { finishedAt, files, summary, warnings, manifests }) =>
-      update(number, { state: 'published', finishedAt, files, summary, warnings, manifests }),
+    finish: (number, { finishedAt, files, summary, warnings, manifests, provenance }) =>
+      update(number, { state: 'published', finishedAt, files, summary, warnings, manifests, provenance }),
 
     fail: (number, { finishedAt, error, files, summary }) => update(number, { state: 'failed', finishedAt, error, files, summary }),
 
@@ -88,5 +88,22 @@ export function createPostgresRevisionsRepository(db: Database): RevisionsReposi
     },
 
     findByNumber: async (number) => (await db.select().from(revisions).where(eq(revisions.number, number)))[0],
+
+    findShipping: async (itemId, number) => {
+      const listsIt = JSON.stringify([{ json: { apps: [{ packs: [{ id: itemId }] }] } }]);
+      const [row] = await db
+        .select()
+        .from(revisions)
+        .where(
+          and(
+            eq(revisions.state, 'published'),
+            number === undefined ? undefined : eq(revisions.number, number),
+            sql`${revisions.files}::jsonb @> ${listsIt}::jsonb`,
+          ),
+        )
+        .orderBy(desc(revisions.number))
+        .limit(1);
+      return row;
+    },
   };
 }

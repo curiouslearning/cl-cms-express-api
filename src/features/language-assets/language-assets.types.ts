@@ -68,7 +68,10 @@ export interface LanguageAssetSet {
   estimate: SizeEstimate;
   /** The visible apps, in the app list's display order. */
   apps: AppAssetCheck[];
-  /** The assets each visible app uses, in the same order; for the provenance of a Publish, never a route's answer. */
+  /**
+   * The assets each visible app uses, in the same order, without the apps whose check could not run; for the
+   * provenance of a Publish, never a route's answer.
+   */
   uses: AppAssetUse[];
 }
 

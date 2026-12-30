@@ -60,6 +60,22 @@ Feature: Revisions repository contract
     And revision 1 should be "published", finished at 09:31, with 2 languages, 3 apps and a "CDN_PURGE_FAILED" warning
     And revision 1 should have the two files in order, with their key order kept
     And revision 1 should record the manifest "m-sw" at version 7 for "sw"
+    And revision 1 should record what "es" was made from
+
+  Scenario: The revision that shipped a pack last is the newest published one that lists it (Git Issue #58)
+    Given a revisions repository holding:
+      | number | state     | startedAt | packs   |
+      | 1      | published | 09:00     | e1 l1   |
+      | 2      | published | 09:05     | e1 l2   |
+      | 3      | failed    | 09:10     | e1 l3   |
+      | 4      | published | 09:15     |         |
+    Then the pack "e1" should have been shipped last by revision 2
+    And the pack "l1" should have been shipped last by revision 1
+    And the pack "l3" should have been shipped last by no revision
+    And the pack "l" should have been shipped last by no revision
+    And revision 1 should ship the pack "e1"
+    And revision 2 should not ship the pack "l1"
+    And revision 3 should not ship the pack "l3"
 
   Scenario: Failing records a failed revision
     Given a revisions repository holding:
