@@ -42,7 +42,7 @@ first slice relies on the answer.
 B: each question already has a place to go. The text answer sets the asset's state, a recording's answer sets that
 recording's state. A free question (C) has no state to set.
 
-### Q2. An AI first pass before the reviewer (slice 1 has none)
+### Q2. An AI first pass before the reviewer (slice 1 relies on it: it has none)
 
 | Option | What it is | Cost |
 |---|---|---|

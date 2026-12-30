@@ -3,7 +3,7 @@
 **Input**: [spec.md](spec.md), [plan.md](plan.md), [data-model.md](data-model.md),
 [contracts/review-assignments.md](contracts/review-assignments.md). Issue #62.
 
-**Do not start before George has answered Q1, Q3, Q5, Q8, Q9 and Q10 of the spec.** The tasks assume the recommended
+**Do not start before George has answered Q1, Q2, Q3, Q5 and Q8 to Q12 of the spec.** The tasks assume the recommended
 answers; the spec's table says which change otherwise.
 
 Each task writes its scenarios first, sees them fail, then implements. One task, one commit (constitution VIII), fast
