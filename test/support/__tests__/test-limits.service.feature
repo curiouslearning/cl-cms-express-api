@@ -19,3 +19,7 @@ Feature: A slow Postgres does not fail the Postgres suite (Git Issue #192)
       | const POOL_DISCONNECT_TIMEOUT_MS = 5000; | a limit |
       | const CONNECT_TIMEOUT_MS = 5000;    | no limit |
       | const DB_CONNECT_TIMEOUT_MS = 5000; | no limit |
+
+  Scenario: A step that waits for an effect outlasts a stall of the database (Git Issue #199)
+    Then under "npm run test:db" an effect that appears after 27 seconds should still be seen
+    And without a database one that has not appeared after 3 seconds should be given up
