@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.65 (Git Issue #49, merged with #200) · **Last updated:** 2026-12-31
-**Trace targets:** PRD v0.47 (R-01…R-65) · UISPEC v0.1 · TESTSPEC v0.69
+**Status:** v0.66 (Git Issue #57) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.48 (R-01…R-65) · UISPEC v0.2 · TESTSPEC v0.70
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -3358,3 +3358,4 @@ tests' app has the setting on, so every other scenario of this section runs agai
 - 2026-12-30 — George Dzavashvili — Small fixes from the 30 December release review (Git Issue #200): `db migrate` gives up on a lock after `MIGRATE_LOCK_TIMEOUT_MS` (sections 4 and 33), the audit log's read names the people among an entry's records (40.1 and 40.3), a switched-off mount's 404 names the path as an unknown path does (28 and 44), and the requirement range reads R-01 to R-65.
 - 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): the Cloudflare purger, its three settings, the request and its limits, and the fixed `CDN_PURGE_FAILED` message with the reason in the log.
 - 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): a zone id that is not letters and digits stops start-up, and one warning says when only one of the two Cloudflare settings is set.
+- 2026-12-30 — George Dzavashvili — Draft previews (Git Issue #57): section 17 gives `POST /api/languages/:code/apps/:appKey/previews`, the gameplay document worked out at each read and the storage stand-in; section 6.2 names the router.

@@ -1,1 +1,0 @@
-- George Dzavashvili — Draft previews (Git Issue #57): section 17 gives `POST /api/languages/:code/apps/:appKey/previews`, the gameplay document worked out at each read and the storage stand-in; section 6.2 names the router.
