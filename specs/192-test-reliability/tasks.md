@@ -30,5 +30,5 @@ tests and its `[X]`.
   probe of 400 requests each on macOS, 86 failed the old way, 263 with one server per context, 0 with
   `Connection: keep-alive` (Linux: 0 every way). `request` in `test/support/test-server.ts` sends that header; a
   scenario in `test-server.service.feature` checks it; TESTSPEC sections 3 and 38.
-- [ ] T004 The full gates once in Docker and the mock suite once on the macOS host; numbers in
+- [X] T004 The full gates once in Docker and the mock suite once on the macOS host; numbers in
   `docs/specs/changes/192-testspec-42.md`.
