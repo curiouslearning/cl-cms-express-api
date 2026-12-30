@@ -122,8 +122,9 @@ Three scenarios for one rule (service, API, MCP) is what this section stops.
 **Test servers listen on 127.0.0.1 only** (Git Issue #192). Given a bare app, `supertest` starts it on every address
 and then connects to 127.0.0.1; macOS can hand out a port another program already holds there, and that program
 answers instead of the app (`socket hang up`, or a wrong status). Linux refuses such a port. `request` refuses a server
-that is not listening on 127.0.0.1, and `test-server.service.feature` (section 38) fails when a test file imports
-`supertest` other than for its types, or calls `listen` without naming 127.0.0.1. `request` also asks to keep the
+that is not listening on 127.0.0.1, and `test-server.service.feature` (section 38) fails when a test file loads
+`supertest` or `superagent` (an import, re-export, `require` or `jest.requireActual`, a file inside them too) other
+than for their types, or calls `listen` without naming 127.0.0.1; the failure says what to use. `request` also asks to keep the
 connection, as browsers do: without it, on macOS, an answer sent before a large body was read (a 401) could be lost to
 `ECONNRESET`.
 

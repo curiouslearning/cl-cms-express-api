@@ -38,13 +38,25 @@ Feature: Every test talks to its own app (Git Issue #192)
     Then the test source "<source>" should be reported as <verdict>
 
     Examples:
-      | source                                                  | verdict     |
-      | import request from 'supertest';                        | a violation |
-      | import request, { type Response } from "supertest";     | a violation |
-      | import { agent } from 'supertest';                      | a violation |
-      | const { default: request } = await import('supertest'); | a violation |
-      | const request = require('supertest');                   | a violation |
-      | import type { Response, Test } from 'supertest';        | fine        |
-      | app.listen(0);                                          | a violation |
-      | server.listen(0, '0.0.0.0', done);                      | a violation |
-      | server.listen(0, '127.0.0.1', done);                    | fine        |
+      | source                                                    | verdict     |
+      | import request from 'supertest';                          | a violation |
+      | import request, { type Response } from "supertest";       | a violation |
+      | import { agent } from 'supertest';                        | a violation |
+      | import 'supertest';                                       | a violation |
+      | import Test from 'supertest/lib/test';                    | a violation |
+      | import superagent from 'superagent';                      | a violation |
+      | export { default as request } from 'supertest';           | a violation |
+      | export * from 'supertest';                                | a violation |
+      | const { default: request } = await import('supertest');   | a violation |
+      | const request = require('supertest');                     | a violation |
+      | const request = require(`supertest`);                     | a violation |
+      | const request = jest.requireActual('supertest');          | a violation |
+      | import type { Response, Test } from 'supertest';          | fine        |
+      | export type { Test } from 'supertest';                    | fine        |
+      | app.listen(0);                                            | a violation |
+      | server.listen(0, '0.0.0.0', done);                        | a violation |
+      | server.listen(Number(port), () => { say('127.0.0.1'); }); | a violation |
+      | server.listen(0, '127.0.0.1', done);                      | fine        |
+      | server.listen(0, "127.0.0.1");                            | fine        |
+      | server.listen(Number(port), '127.0.0.1');                 | fine        |
+      | server.listen({ port: 0, host: '127.0.0.1' });            | fine        |

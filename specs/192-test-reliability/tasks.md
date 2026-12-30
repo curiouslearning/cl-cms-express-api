@@ -46,3 +46,7 @@ Finding 8 was accepted as it is. T006 to T013 are one commit per finding (T013: 
   `test-limits` feature, TESTSPEC section 4 and the change-log fragment say so.
 - [X] T009 Finding 4. The time-limit guard also reads `…_TIMEOUT_MS` constants (a hook's limit; not a wait for a
   connection) and looks in `test/` too. Red on the tree before T006: it names exactly those five files.
+- [X] T010 Finding 5. The supertest guard also catches re-exports, a bare `import`, a template-string `require`,
+  `jest.requireActual`, files inside the package and `superagent`; `listen` may name 127.0.0.1 in any quotes and next
+  to a nested call, and a 127.0.0.1 inside its callback no longer counts. The failure names the remedy. 12 rows added
+  to the outline, 9 of them red first.

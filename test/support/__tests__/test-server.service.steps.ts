@@ -18,12 +18,34 @@ const testFiles = (dir: string): string[] =>
     return file.endsWith('.ts') && /^test\/|\/__tests__\//.test(file) ? [file] : [];
   });
 
-/** Every way to import supertest but `import type`, which is gone at run time. */
-const SUPERTEST = /\bimport\s+(?!type\b)[^;]*?\bfrom\s*(['"])supertest\1|\b(?:import|require)\s*\(\s*(['"])supertest\2/g;
-const LISTEN = /\.listen\((?![^)]*'127\.0\.0\.1')[^)]*\)/g;
+/** Every way to load supertest or superagent (a file inside them too) but `import type`, which is gone at run time. */
+const CLIENT = String.raw`(?:supertest|superagent)(?:/[^'"\`]*)?`;
+const LOADS = [
+  new RegExp(String.raw`\b(?:import|export)\s+(?!type\b)[^;'"\`]*?\bfrom\s*(['"])${CLIENT}\1`, 'g'),
+  new RegExp(String.raw`\bimport\s*(['"])${CLIENT}\1`, 'g'),
+  new RegExp(String.raw`(?:(?<!\btypeof\s+)\bimport|\brequire|\brequireActual)\s*\(\s*(['"\`])${CLIENT}\1`, 'g'),
+];
+
+const REMEDY = 'use `request` or `withTestServer` from test/support/test-server.ts (a server that is not the app may listen on 127.0.0.1 by name)';
+
+/** The calls to `listen` that do not name 127.0.0.1 in their own arguments (a callback's calls do not count). */
+const listensAnywhere = (source: string): string[] =>
+  [...source.matchAll(/\.listen\(/g)].flatMap(({ index }) => {
+    let depth = 0;
+    let own = '';
+    for (const char of source.slice(index)) {
+      if (char === ')') depth -= 1;
+      if (depth <= 1) own += char;
+      if (char === '(') depth += 1;
+      if (depth === 0 && char === ')') break;
+    }
+    return /(['"`])127\.0\.0\.1\1/.test(own) ? [] : [own];
+  });
 
 const violations = (source: string, isHelper = false): string[] =>
-  [...(isHelper ? [] : source.matchAll(SUPERTEST)), ...source.matchAll(LISTEN)].map(([text]) => text);
+  [...(isHelper ? [] : LOADS.flatMap((load) => [...source.matchAll(load)].map(([text]) => text))), ...listensAnywhere(source)].map(
+    (text) => `${text}: ${REMEDY}`,
+  );
 
 const errorCode = (error: unknown): unknown => (error as NodeJS.ErrnoException).code;
 
@@ -166,7 +188,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the test source "(.*)" should be reported as (a violation|fine)$/, (source: string, verdict: string) => {
-    expect(violations(source)).toHaveLength(verdict === 'a violation' ? 1 : 0);
+    expect(violations(source)).toEqual(verdict === 'a violation' ? [expect.stringContaining(REMEDY)] : []);
   });
 };
 

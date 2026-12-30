@@ -82,7 +82,7 @@ cleanup does not add a second error that hides the first.
 
 - **FR-001**: A test context MUST have one HTTP server, bound to 127.0.0.1, and send every request to it.
 - **FR-002**: The server MUST be closed when the context ends.
-- **FR-003**: No test file other than the shared helper MAY import supertest except for types, and no test file MAY
+- **FR-003**: No test file other than the shared helper MAY load supertest or superagent except for types, and no test file MAY
   listen without naming 127.0.0.1; a test MUST enforce both.
 - **FR-004**: No file under `src/` other than test files MAY change; Jest's workers and the npm scripts stay as they
   are.
