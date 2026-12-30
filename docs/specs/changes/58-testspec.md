@@ -1,0 +1,1 @@
+- George Dzavashvili — Build provenance, first part (Git Issue #58, `specs/058-build-provenance`): new `content-items.provenance.api`, `revisions.provenance.service` and `library.provenance.service`, scenarios for the record in sections 13, 15, 20, 24 and 34, the traceability row of R-66, and 76 MCP tools.

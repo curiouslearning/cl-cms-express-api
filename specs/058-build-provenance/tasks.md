@@ -14,4 +14,4 @@
 - [X] T007 [US3] The tool `content_items_get_provenance` with `docs/mcp-tools.md`.
 - [X] T008 PRD: R-66, section 5, traceability; fragment `58-prd.md`.
 - [X] T009 DEVSPEC: sections 6.3.1, 8.2, 14.2, 16, 22, 25, 28.5, 33; fragment `58-devspec.md`.
-- [ ] T010 TESTSPEC: the scenarios and the traceability; fragment `58-testspec.md`.
+- [X] T010 TESTSPEC: the scenarios and the traceability; fragment `58-testspec.md`.
