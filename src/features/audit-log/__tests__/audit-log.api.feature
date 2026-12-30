@@ -103,7 +103,7 @@ Feature: Reading the audit log through the API (Git Issue #63)
     Given I am signed in as an admin
     When I send POST "/api/users" with the body { "email": "new.person@curiouslearning.org", "role": "contributor" }
     Then the response status should be 201
-    When I send PATCH "/api/users/new.person@curiouslearning.org" with the body { "role": "user" }
+    When I send PATCH "/api/users/new.person@curiouslearning.org" with the body { "role": "user", "expectedRole": "contributor" }
     Then the response status should be 200
     When I send DELETE "/api/users/new.person@curiouslearning.org" with the body {}
     Then the response status should be 204
@@ -118,9 +118,9 @@ Feature: Reading the audit log through the API (Git Issue #63)
     Given I am signed in as an admin
     When I send POST "/api/users" with the body { "email": "new.person@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr"], "note": "a private note" }
     Then the response status should be 201
-    When I send PATCH "/api/users/new.person@example.org" with the body { "role": "user", "note": "another private note" }
+    When I send PATCH "/api/users/new.person@example.org" with the body { "role": "user", "expectedRole": "asset-reviewer", "note": "another private note" }
     Then the response status should be 200
-    When I send PATCH "/api/users/new.person@example.org" with the body { "note": "one more private note" }
+    When I send PATCH "/api/users/new.person@example.org" with the body { "note": "one more private note", "expectedRole": "user" }
     Then the response status should be 200
     When I send DELETE "/api/users/new.person@example.org" with the body {}
     Then the response status should be 204
@@ -138,7 +138,7 @@ Feature: Reading the audit log through the API (Git Issue #63)
     Given I am signed in as an admin
     When I send POST "/api/users" with the body { "email": "new.person@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr"] }
     Then the response status should be 201
-    When I send PATCH "/api/users/new.person@example.org" with the body { "reviewLanguages": ["fr", "es"] }
+    When I send PATCH "/api/users/new.person@example.org" with the body { "reviewLanguages": ["fr", "es"], "expectedRole": "asset-reviewer" }
     Then the response status should be 200
     When I send DELETE "/api/users/new.person@example.org" with the body {}
     Then the response status should be 204
@@ -154,7 +154,7 @@ Feature: Reading the audit log through the API (Git Issue #63)
   Scenario: A change to a person names them though their row cannot be read again after it (review of #178)
     Given I am signed in as an admin
     And no user can be read by email any more once "contributor@curiouslearning.org" was changed
-    When I send PATCH "/api/users/contributor@curiouslearning.org" with the body { "role": "user" }
+    When I send PATCH "/api/users/contributor@curiouslearning.org" with the body { "role": "user", "expectedRole": "contributor" }
     Then the response status should be 200
     And the audit log should hold one change "PATCH /api/users/{email}" whose records include "b1000000-0000-4000-8000-000000000003"
 
