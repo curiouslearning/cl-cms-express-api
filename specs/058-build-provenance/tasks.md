@@ -1,0 +1,15 @@
+# Tasks: Build provenance, first part (API)
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md). Issue #58. Scenarios first, seen failing. One commit per task, light mode, in order.
+
+- [ ] T001 [US1] Which assets each game uses (FR-001): `language-assets` answers `uses`; scenarios in `language-assets.service.feature`.
+- [ ] T002 [US1] The library's record of a language (FR-001 to FR-003): the two repository reads with their contracts, and
+  `library.provenance.service`.
+- [ ] T003 [US1] [US2] Migration `0051_build-provenance` with its down; the columns in the records and mocks (FR-008).
+- [ ] T004 [US1] A Publish records its provenance, a rollback copies it, a failure warns (FR-001, FR-002, FR-004); `findShipping`.
+- [ ] T005 [US2] An upload records its checksum and role (FR-005).
+- [ ] T006 [US3] `GET /api/content-items/{id}/provenance` with `docs/openapi.yaml` (FR-006, FR-007).
+- [ ] T007 [US3] The tool `content_items_get_provenance` with `docs/mcp-tools.md`.
+- [ ] T008 PRD: R-66, section 5, traceability; fragment `58-prd.md`.
+- [ ] T009 DEVSPEC: sections 6.3.1, 8.2, 14.2, 16, 22, 25, 28.5, 33; fragment `58-devspec.md`.
+- [ ] T010 TESTSPEC: the scenarios and the traceability; fragment `58-testspec.md`.
