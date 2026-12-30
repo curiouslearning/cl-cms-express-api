@@ -121,6 +121,8 @@ Nothing to set up: no new dependency, setting or tool.
 
 - [X] T027 Second review, L: the comment on `remove` in `languages.service.ts` names the groups too.
 
+- [X] T028 Full gates on `41e9f21a`: all pass; the results are in `docs/specs/changes/65-testspec-42.md`.
+
 ## Dependencies
 
 T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 to T012. Story 2 and story 3 each need only story 1.
