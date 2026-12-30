@@ -103,6 +103,11 @@ Tests first and seen red, one commit each. M and L are the review's own numbers.
 - [X] T031 `spec.md`: "For George, not decided in slice 1"
 - [X] T032 `docs/specs/DEVSPEC.md`, `docs/specs/TESTSPEC.md` and `docs/mcp-tools.md` follow T022 to T028; their fragments
 
+## Slice 1, second independent review (cl-cms-express-api)
+
+- [X] T033 Low 1: the same answer from another reviewer, after the assignment was given to them, is stored as theirs
+- [ ] T034 `develop` merged, what ran on the merged tree, and the documents of T033
+
 ## Later slices: outline only, not to be started
 
 Written out as real tasks when George has answered; the counts are estimates.

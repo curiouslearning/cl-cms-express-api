@@ -318,8 +318,8 @@ export function createReviewAssignmentsService({
       try {
         // Every read before the unit opens: inside it only its own connection is used (plan.md, "One unit of work").
         const review = await reviewOf(check, input, by.email);
-        const same = check.verdict === input.verdict && check.comment === comment && check.audioVersionId === audioVersionId;
-        // Sent twice: the answer and the state it set are there, so the history gets no second entry.
+        const same = check.verdict === input.verdict && check.comment === comment && check.audioVersionId === audioVersionId && check.answeredBy === by.email;
+        // Sent twice by one person: the answer and the state it set are there, so the history gets no second entry.
         if (same && (review === undefined || (await library.stands(check.assetId, audioVersionId, review.review.state)))) return { assignment: await view(id), about };
         await unitOfWork.run(async (unit) => {
           if (review) await library.reviews.store(review, unit);

@@ -289,6 +289,17 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
       | the content is another one    | another text              | w1 nativeReviewed by ann@example.org, w1 nativeReviewed by ann@example.org                                        |
       | someone set another state     | a problem found by "bob"  | w1 nativeReviewed by ann@example.org, w1 problemFound (typo) by bob@example.org, w1 nativeReviewed by ann@example.org |
 
+  Scenario: The same answer from the next reviewer is their own
+    Given words 1 to 2 of "sw" are assigned to "ann" with the checklist "text"
+    When "ann" answers "w1" with Yes
+    And "ann" answers "w2" with Skip and the comment "hm"
+    And the assignment is changed with {"reviewerId":"bob"}
+    And "bob" answers "w1" with Yes
+    And "bob" answers "w2" with Skip and the comment "hm"
+    Then the review states should be "w1 nativeReviewed by ann@example.org, w1 nativeReviewed by bob@example.org"
+    And an editor should read that "bob@example.org" answered "w1", in the assignment and in the item
+    And an editor should read that "bob@example.org" answered "w2", in the assignment and in the item
+
   Scenario: A check that set a state is not skipped; a skipped one can still be answered
     Given words 1 to 2 of "sw" are assigned to "ann" with the checklist "text"
     When "ann" answers "w1" with Yes

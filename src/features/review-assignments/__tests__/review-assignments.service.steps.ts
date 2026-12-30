@@ -296,7 +296,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   /** `answeredBy` of a word's text check, in the assignment and in the item. */
   const answeredBy = async (assetId: string, viewer: typeof EDITOR) =>
-    [...(await get(viewer)).items, await service.item(current, assetId, viewer)].map(({ checks }) => checks[0]?.answeredBy);
+    [...(await get(viewer)).items.filter((item) => item.assetId === assetId), await service.item(current, assetId, viewer)].map(({ checks }) => checks[0]?.answeredBy);
   then(/^nobody should be named as having answered "(.*)"$/, async (assetId: string) => {
     expect(await answeredBy(assetId, EDITOR)).toEqual([null, null]);
   });
