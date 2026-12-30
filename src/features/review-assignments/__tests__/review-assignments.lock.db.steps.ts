@@ -6,6 +6,7 @@ import type { DbTx } from '@/shared/data/asset-registry';
 import { eventually, resetTestDatabase, testDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import type { AnswerOutcome, CheckAnswer, NewAssignment, NewCheck } from '../review-assignments.repository';
+import { createPostgresReviewAssignmentsRepository } from '../review-assignments.repository.postgres';
 import { reviewAssignmentChecksTable, reviewAssignmentsTable } from '../review-assignments.schema';
 
 const at = new Date('2026-12-30T10:00:00.000Z');
@@ -20,6 +21,7 @@ afterEach(() => {
 const steps: StepDefinitions = ({ given, when, then }) => {
   let repos: Repositories;
   let held: Promise<unknown> | undefined;
+  let committed: unknown;
   let changing: Promise<string> | undefined;
   let answering: Promise<AnswerOutcome> | undefined;
   let deleting: Promise<unknown> | undefined;
@@ -95,14 +97,26 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       await tx.update(reviewAssignmentsTable).set({ reviewerId });
     }),
   );
-  given('an assignment "a2" in "fr" is stored and not yet committed', () =>
-    // What an insert does inside its transaction.
-    hold(async (tx) => {
-      expect(await lockLanguageForShare(tx, 'fr')).toBe(true);
-      await tx.insert(reviewAssignmentsTable).values(assignment('a2'));
-      await tx.insert(reviewAssignmentChecksTable).values({ ...check('a2'), assignmentId: 'a2' });
-    }),
-  );
+  given('making the assignment "a2" in "fr" has locked the language and not yet committed', async () => {
+    let locked = (): void => undefined;
+    const isLocked = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const go = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // The repository's own insert, stopped right after the lock the app gives it.
+    const making = createPostgresReviewAssignmentsRepository(testDatabase().db, {
+      lockLanguage: async (tx, code) => {
+        const there = await lockLanguageForShare(tx, code);
+        locked();
+        await go;
+        return there;
+      },
+    });
+    held = making.insert(assignment('a2'), [check('a2')]);
+    await isLocked;
+  });
 
   when('"a1" is cancelled', () => {
     changing = repos.reviewAssignments.update('a1', { cancelledAt: at, cancelledBy: BY });
@@ -123,9 +137,12 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   );
   when('the held transaction commits', async () => {
     release();
-    await held;
+    committed = await held;
   });
 
+  then('the assignment "a2" should have been stored', () => {
+    expect(committed).toBe('stored');
+  });
   then(/^the change should report "(.*)"$/, async (outcome: string) => {
     expect(await changing).toBe(outcome);
   });

@@ -31,8 +31,9 @@ Feature: Answering, cancelling and reassigning wait for each other (Git Issue #6
     And the word "w1" should not be answered, and no review stored
 
   Scenario: A language deleted while an assignment is made in it waits, then takes it along
-    Given an assignment "a2" in "fr" is stored and not yet committed
+    Given making the assignment "a2" in "fr" has locked the language and not yet committed
     When the language "fr" is deleted
     Then it should be waiting for the held transaction's lock
     When the held transaction commits
-    Then no assignment and no check should be left
+    Then the assignment "a2" should have been stored
+    And no assignment and no check should be left
