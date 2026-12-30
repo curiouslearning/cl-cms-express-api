@@ -376,6 +376,12 @@ Smallest reasonable choices where this spec was silent; none is a product decisi
 - **A deleted item's answer is a 409**, the same as for changed content, saying that it can only be skipped.
 - **An item's checks have a stored order** (`place`), so its text always comes before its recordings, on Postgres as in
   the mock.
+- **A small window is left against FR-007.** The asset's marker and the recording it serves are read just before the unit of
+  work that stores the answer, as #40 reads them. An edit that lands between the two is not refused: the answer is stored
+  against the content that was read, so the review shows as changed since, not as a review of the new content.
+- **The same answer sent again changes nothing**: with the same verdict, comment and recording, and the state it set still
+  standing, there is no second entry in the history. Two copies that arrive at the same moment can still add two.
+- **A Skip that names a recording is checked too** (409 when the check does not serve it); a Skip can leave it out.
 
 ## Assumptions
 
