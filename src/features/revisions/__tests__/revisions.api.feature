@@ -85,6 +85,7 @@ Feature: Publishing v2 content through the API (spec 032, CLT-209)
     When I POST "/api/revisions"
     Then the response status should be 201
     And the response field "warnings.0.code" should equal "CDN_PURGE_FAILED"
+    And the response field "warnings.0.message" should equal "The CDN cache could not be cleared. Apps may see the previous files until the cached copies expire."
     When I GET "/api/revisions/live"
     Then the response field "live.warnings.0.code" should equal "CDN_PURGE_FAILED"
 

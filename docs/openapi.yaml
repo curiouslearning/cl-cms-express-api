@@ -2469,7 +2469,8 @@ paths:
         #121 each language file from that language's manifest, with the versions it pins; other manifests are not
         published), checks
         every referenced pack manifest and icon exists in the content bucket, writes the language files and then
-        `static/v2/index.json` (`application/json`, `Cache-Control: public, max-age=60`), asks the CDN to clear them and
+        `static/v2/index.json` (`application/json`, `Cache-Control: public, max-age=60`), asks the CDN to clear them (Cloudflare,
+        only when its settings exist; a failure adds the `CDN_PURGE_FAILED` warning and does not fail the publish) and
         records the revision. The bucket comes only from the server configuration. Send no body or `{}` as
         `application/json`; any other body is 400 (JSON with a field) or 415 (not JSON).
         Every 422 and 503 below, and `PUBLISH_TAKEN_OVER`, carry the failed revision's number as `details.revision`.
@@ -2508,7 +2509,7 @@ paths:
                     startedAt: '2026-11-20T10:00:00.000Z'
                     finishedAt: '2026-11-20T10:00:02.000Z'
                     summary: { languageCount: 2, appCount: 3 }
-                    warnings: [{ code: CDN_PURGE_FAILED, message: 'The CDN cache could not be cleared: timeout' }]
+                    warnings: [{ code: CDN_PURGE_FAILED, message: 'The CDN cache could not be cleared. Apps may see the previous files until the cached copies expire.' }]
                     rollbackOf: null
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }

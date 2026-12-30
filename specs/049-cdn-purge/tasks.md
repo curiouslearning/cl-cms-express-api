@@ -8,7 +8,7 @@
   `cloudflare-cdn-purger.service.feature`.
 - [X] T002 [US1] The settings and the wiring (FR-001, FR-002): `src/config/env.ts`, `src/server.ts`, `.env.example`,
   `env.README.md`; `env-docs.feature` and `env.service.feature`.
-- [ ] T003 [US1] The fixed warning and the logged reason (FR-004, FR-005, FR-006): `src/features/revisions`,
+- [X] T003 [US1] The fixed warning and the logged reason (FR-004, FR-005, FR-006): `src/features/revisions`,
   `docs/openapi.yaml`; scenarios in `revisions.service.feature` and `revisions.api.feature`.
 - [ ] T004 [US1] How to switch it on: `docs/deploy.md`.
 
