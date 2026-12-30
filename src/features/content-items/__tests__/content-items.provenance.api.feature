@@ -108,8 +108,8 @@ Feature: Where a version came from and what its Publish was made from (Git Issue
     When I GET "/api/content-items/c0000000-0000-4000-8000-000000000003/provenance"
     Then the response status should be 401
 
-  # The owner decides whether a language whose only snapshots a Publish took may be deleted: the outcome is the last step.
-  Scenario: A published language that was emptied since still has the snapshot its Publish took
+  # Decided by the owner on 2026-12-31: snapshots are kept, so a published language is retired, never deleted.
+  Scenario: A published language can only be retired, even when it was emptied since
     Given the language "es" can be published with the app "ftm"
     When I POST "/api/graphemes" with:
       """
@@ -132,3 +132,4 @@ Feature: Where a version came from and what its Publish was made from (Git Issue
     Then the response status should be 200
     When I DELETE "/api/languages/es"
     Then the response status should be 409
+    And the error message should mention "has library snapshots, which are never deleted (a Publish takes one), so it can only be retired, not deleted; retire it instead"

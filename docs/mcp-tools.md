@@ -577,8 +577,10 @@ this call created. A language that is not a draft is `CONFLICT` (`is not in setu
 - **Annotations**: readOnly=false, destructive=true, idempotent=false
 
 Input `{ code }`. Permanently deletes a language with no content. Returns `{ deleted: true, code }`. A language in use
-(games, graphemes, phonemes, words, library assets or app contents) is `CONFLICT` with a message ending `; retire it
-instead` (use `languages_change_status`); an unknown one is `NOT_FOUND`.
+(games, graphemes, phonemes, words, library assets, library snapshots, kept recordings or app contents) is `CONFLICT` with a message ending `; retire it
+instead` (use `languages_change_status`); an unknown one is `NOT_FOUND`. A Publish takes a snapshot of each language whose
+games use its library, so such a language can only be retired, even emptied; the message says when snapshots are the only
+reason.
 
 ### Engines and slugs
 

@@ -245,4 +245,4 @@ Feature: Library snapshots (spec 019, contract §3)
     And I DELETE "/api/sentences/{{manje}}"
     And I DELETE "/api/languages/haitian-creole"
     Then the response status should be 409
-    And the error message should mention "library assets"
+    And the error message should mention "has library snapshots, which are never deleted"

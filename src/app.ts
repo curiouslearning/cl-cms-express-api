@@ -619,6 +619,7 @@ export function buildCms({
     countPhonics: phonics.countForLanguage,
     countLibrary: library.countForLanguage,
     countRecordings: library.countRecordings,
+    countSnapshots: (code) => repos.library.snapshots.count(code),
     liveCounts: library.liveCounts,
     seedFromTemplate: (code) => seedLanguage.run(TEMPLATE_LANGUAGE, code),
     countAppContents: (code) => repos.apps.countByLanguage(code),
