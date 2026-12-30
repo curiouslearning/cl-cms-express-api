@@ -119,6 +119,8 @@ library has none.
   game's check, so the game stays short (`short`) while nothing more is to be created. Such a word counts as in the library,
   unlike one that is too long, because splitting it again can fix it and changing its text is not needed. The requirement check
   names those words. The line does not say the limit.
+  Known limit (second review, L3): a word with more letters than `maxStones` cannot be fixed by splitting it again and has
+  to be replaced; the line does not count that replacement, so `upTo` can then be too low.
 
 ### Analyze, 2026-12-30 (the agent's answers)
 
