@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.46 (Git Issue #49) · **Last updated:** 2026-12-30
-**Trace targets:** DEVSPEC v0.64 · UISPEC v0.1 · TESTSPEC v0.67
+**Status:** v0.45 (Git Issue #62) · **Last updated:** 2026-12-30
+**Trace targets:** DEVSPEC v0.63 · UISPEC v0.1 · TESTSPEC v0.66
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -402,4 +402,3 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-30 — George Dzavashvili — R-63: what a game asks for and the library does not have is shown as a computed line "to be created", from which the real item is created, and nothing is stored or published (Git Issue #41, slice 3, `specs/191-worklist-placeholders`, option A chosen by the product owner).
 - 2026-12-30 — George Dzavashvili — Review assignments, slice 1 (Git Issue #62, roadmap F17, `specs/062-review-assignments`): new R-65 (an editor asks a person to review a range of the library by a date, and the answers set the review states of R-61; games, an AI first pass and outside reviewers follow) with its traceability row; R-05 names what needs a session, and section 5 counts 75 MCP tools.
 - 2026-12-30 — George Dzavashvili — R-65 is off until `REVIEWERS_ENABLED` is switched on (Git Issue #62, `specs/196-review-assignments-gate`, decided by the product owner on 30 Dec 2026): the page, the routes and the three MCP tools, for every role; section 5 gives the 72 MCP tools of that state.
-- 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): R-32 and the risk say the Cloudflare purge is built and switched off until its settings exist, and that a failed purge leaves the publish done with one fixed warning.
