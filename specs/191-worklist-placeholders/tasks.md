@@ -22,7 +22,7 @@ scenarios first and sees them fail. One commit per task, `<type>(191-worklist-pl
 ## Phase 3: The documents (fragments in `docs/specs/changes/`)
 
 - [X] T003 PRD: R-63; fragment `41-prd.md`.
-- [ ] T004 DEVSPEC: sections 22, 35 and 42; fragment `41-devspec.md`.
+- [X] T004 DEVSPEC: sections 22, 35 and 42; fragment `41-devspec.md`.
 - [ ] T005 TESTSPEC: section 49; fragment `41-testspec.md`.
 
 ## Phase 4: The checks

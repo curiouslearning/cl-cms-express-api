@@ -1729,7 +1729,8 @@ Folder `src/features/language-assets`. Mount `/api/languages` (signed-in, second
   library) and `checkMany(apps, code)` (several apps, whatever their state, in the given order; the manifests of
   section 39 and the recording worklist of section 42, which passes the library it has already opened). Each opens the
   language's library once (`checkMany` not at all for no apps, or when given one); an app error is
-  `check-failed`, any other error is thrown.
+  `check-failed`, any other error is thrown. `checkMany`'s rules also carry their `filter` and `validations` (Git Issue
+  #41), which no route answers.
 
 ## 23. v2 format (R-31)
 
@@ -2543,9 +2544,9 @@ them when a branch is brought up to date for merging.
 - Device-facing API beyond the public files and public routes in section 32.
 - A real CDN purge (CLT-216): the purger is a no-op; files carry a 60-second cache time.
 - Asset checks gating Publish (R-28): informational only.
-- The rest of Git Issue #41 (R-63): "to be created" placeholders for the items a new game needs and the library does not
-  have. They wait for a product decision; the options are in `specs/175-worklist-recording/spec.md`. Until then nothing stores,
-  lists or publishes one: section 42's `notInLibrary` only counts them.
+- Named requests for items the library does not have ("we need the word for sun", R-63): section 42's `toCreate` says
+  how many of which kind, worked out from the requirements, and nothing stores one (Git Issue #41, the product owner's choice
+  of option A in `specs/175-worklist-recording/spec.md`).
 - Publishing, promoting, demoting, uploading packs, managing users or tokens, schema versions or requirements versions
   through MCP, and approving UI text.
 - Delivering UI text to phones: the export is a file a developer adds to the parent app (R-49).
@@ -3007,7 +3008,7 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
 
 | Method | Path | Role | Success | Errors |
 |---|---|---|---|---|
-| GET | `/:code/worklist?type=&neededBy=&limit=&offset=` | any staff role | 200 `{ languageCode, counts, games, items, total, limit, offset }`; `type` is `grapheme`, `syllable`, `word` or `sentence`; `limit` 1 to 200 (default 50) | 400, 401, 403 (a reviewer), 404 'Unknown language "x"' |
+| GET | `/:code/worklist?type=&neededBy=&limit=&offset=` | any staff role | 200 `{ languageCode, counts, games, toCreate, items, total, limit, offset }`; `type` is `grapheme`, `syllable`, `word` or `sentence`; `limit` 1 to 200 (default 50) | 400, 401, 403 (a reviewer), 404 'Unknown language "x"' |
 
 - **Items**: what the language's library still lacks a recording of (`toRecord()`, section 14.2), read live at each
   request. A letter carries its unrecorded `sounds`, each one recording to upload (none for a letter with no sound yet).
@@ -3018,6 +3019,14 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
   over its rules, how many items a rule asks for beyond the library items that match its type and filter: an upper bound,
   as one new item can count for several rules. A check that
   cannot run is `check-failed` with its `message`, and the rest is answered.
+- **`toCreate`** (`specs/191-worklist-placeholders`): what those rules ask for beyond the matching items, where a new item can
+  help, as lines `{ type, upTo, tag, maxTextLength, neededBy }`. The same need (type, tag and longest text) of several rules or
+  games is one line, with the largest number and every game, as one new item serves them all; `maxTextLength` is the rule's,
+  also when it only warns. No line for a rule about phonemes, nor for one with `usedBy` `any` or an app id, as nothing uses
+  a new item yet: `notInLibrary` still counts both. By type, tag, then longest text; `type` and `neededBy` narrow the lines, the
+  page does not, and `counts` and `total` leave them out. A line is worked out at each read: it has no id, nothing stores it, and
+  no check, asset set or published file knows it. The item is created with its own route (`POST /api/words`, …, sections 13 and
+  14, admins and users); the next read asks for one fewer and lists the item, which has no recording.
 - **`neededBy`** of an item: the games with a rule that is short (`short > 0`) and names it as failing `audioRequired` as `blocking`
   (one that only warns passes the item without a recording). A
   rule already met needs no more recordings, whatever items still fail it (its status is `warnings`). An item that
