@@ -63,6 +63,10 @@ export const MOVED_TABLES: readonly MovedTable[] = [
   // previous image still reads. On a copied target they are the source's; its start-up step makes none for them.
   { name: 'game_manifests', language: { column: 'lang_code' }, files: [] },
   { name: 'game_manifest_entries', language: { parent: 'game_manifests', via: 'manifest_id' }, files: [] },
+  // Git Issue #65: the groups, closed ones too (their codes stay taken), and the manifest each gets per language, after
+  // the manifests. What a group lists for a language left behind stays behind; the group itself moves.
+  { name: 'groups', language: null, files: [] },
+  { name: 'group_manifests', language: { column: 'lang_code' }, files: [] },
 ];
 
 /** Whether a missing file of this table is a warning only: no asset serves it now. */

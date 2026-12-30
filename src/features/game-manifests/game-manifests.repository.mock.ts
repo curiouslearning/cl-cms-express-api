@@ -1,4 +1,4 @@
-import { createKeyedLock } from '@/shared/data/keyed-lock';
+import { createKeyedLock, type KeyedLock } from '@/shared/data/keyed-lock';
 import { gameManifestsFixtures } from './game-manifests.fixtures';
 import {
   assertDistinctEntries,
@@ -7,6 +7,7 @@ import {
   type GameManifestEntryRecord,
   type GameManifestRecord,
   type GameManifestsRepository,
+  type ManifestGroup,
   type StoredGameManifest,
 } from './game-manifests.repository';
 import { GAME_MANIFEST_PURPOSES, GAME_MANIFEST_STATES } from './game-manifests.types';
@@ -16,17 +17,24 @@ interface Row {
   seq: number;
 }
 
+export interface MockGameManifestsOptions {
+  /** The groups that list a manifest (Git Issue #65), wired in repositories.ts. Not wired: none does. */
+  groupsListing?: (manifestId: string) => Promise<ManifestGroup[]>;
+  /** The lock per manifest, shared with the groups (Git Issue #65). Not wired: the repository's own. */
+  lock?: KeyedLock;
+}
+
 /**
  * In-memory manifests over a private copy of the seed. Writes and removals of one manifest run one after the other
  * (a keyed lock, the mock's stand-in for `select … for update`).
  */
 export function createMockGameManifestsRepository(
   seed: { manifests: GameManifestRecord[]; entries: GameManifestEntryRecord[] } = gameManifestsFixtures(),
+  { groupsListing = () => Promise.resolve([]), lock = createKeyedLock() }: MockGameManifestsOptions = {},
 ): GameManifestsRepository {
   const manifests = new Map<string, Row>();
   const entries = new Map<string, GameManifestEntryRecord[]>();
   const steps = new Map<string, Date>();
-  const lock = createKeyedLock();
   let seq = 0;
 
   /** The table's purpose and state checks, so the mock refuses what Postgres refuses. */
@@ -95,24 +103,27 @@ export function createMockGameManifestsRepository(
       }),
 
     remove: (id, check) =>
-      lock(id, () => {
+      lock(id, async () => {
+        const groups = await groupsListing(id);
         const current = stored(id);
-        if (!current) return Promise.resolve(false);
-        check(current);
+        if (!current) return false;
+        check(current, groups);
         manifests.delete(id);
         entries.delete(id);
-        return Promise.resolve(true);
+        return true;
       }),
 
-    deleteByLanguage: (langCode) => {
+    deleteByLanguage: async (langCode) => {
       let deleted = 0;
-      for (const [id, { manifest }] of manifests) {
+      for (const [id, { manifest }] of [...manifests]) {
         if (manifest.langCode !== langCode) continue;
-        manifests.delete(id);
-        entries.delete(id);
-        deleted += 1;
+        await lock(id, () => {
+          if (manifests.delete(id)) deleted += 1;
+          entries.delete(id);
+          return Promise.resolve();
+        });
       }
-      return Promise.resolve(deleted);
+      return deleted;
     },
 
     stepDone: (name) => Promise.resolve(steps.has(name)),

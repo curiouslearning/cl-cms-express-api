@@ -583,6 +583,29 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(await ctx.repositories.contentObjects.list(prefix)).toEqual([]);
   });
 
+  // Git Issue #65: every live file's content, without the two fields each Publish changes.
+  const publishedFiles = async (): Promise<Record<string, unknown>> => {
+    const store = ctx.repositories.contentObjects;
+    const files: Record<string, unknown> = {};
+    for (const key of await store.list('static/v2/')) {
+      const object = await store.get(key);
+      if (!object) throw new Error(`The content store has no ${key}`);
+      const { revision: _revision, publishedAt: _publishedAt, ...content } = JSON.parse(Buffer.from(object.bytes).toString('utf8')) as Record<string, unknown>;
+      files[key] = content;
+    }
+    return files;
+  };
+
+  given('I remember the published files', async () => {
+    const files = await publishedFiles();
+    expect(Object.keys(files)).toContain('static/v2/index.json');
+    remembered['the published files'] = JSON.stringify(files);
+  });
+
+  then('the published files should be the remembered ones, apart from the revision and the time', async () => {
+    expect(await publishedFiles()).toEqual(JSON.parse(remembered['the published files'] ?? 'null'));
+  });
+
   then(/^the content store file "(.*)" should have revision (\d+)$/, async (key: string, revision: string) => {
     const object = await ctx.repositories.contentObjects.get(key);
     if (!object) throw new Error(`The content store has no ${key}`);

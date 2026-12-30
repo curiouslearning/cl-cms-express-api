@@ -17,10 +17,10 @@ export interface PostgresLanguagesOptions {
   countReferences?: (tx: LanguageQueries, code: string) => Promise<number>;
   /**
    * Removes rows that exist only for the language, inside the delete's transaction once nothing refers to it any
-   * more (the library's registry rows, spec 019; wired in src/shared/data/repositories.ts). Answers the ids of the
-   * reviewers it took the language from.
+   * more (the library's registry rows, spec 019; wired in src/shared/data/repositories.ts). Answers whom it
+   * took the language from.
    */
-  deleteDependents?: (tx: DbTx, code: string) => Promise<string[]>;
+  deleteDependents?: (tx: DbTx, code: string) => Promise<DeletedLanguage>;
 }
 
 /**
@@ -36,7 +36,7 @@ export async function lockLanguageForShare(tx: LanguageQueries, code: string): P
 /** Postgres implementation of LanguagesRepository; behaves like the mock (languages.repository.feature). */
 export function createPostgresLanguagesRepository(
   db: Database,
-  { countReferences = () => Promise.resolve(0), deleteDependents = () => Promise.resolve([]) }: PostgresLanguagesOptions = {},
+  { countReferences = () => Promise.resolve(0), deleteDependents = () => Promise.resolve({ reviewerIds: [], groupIds: [] }) }: PostgresLanguagesOptions = {},
 ): LanguagesRepository {
   const findByCode = async (code: string) =>
     (await db.select().from(languagesTable).where(eq(languagesTable.code, code)))[0];
@@ -68,7 +68,7 @@ export function createPostgresLanguagesRepository(
         if (locked.length === 0) return false;
         if ((await countReferences(tx, code)) > 0) return 'in-use';
         await tx.delete(languagesTable).where(eq(languagesTable.code, code));
-        return { reviewerIds: await deleteDependents(tx, code) };
+        return deleteDependents(tx, code);
       }),
   };
 }

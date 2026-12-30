@@ -343,7 +343,21 @@ export const languageReferencesContract =
     });
 
     then('it should have been taken from the reviewer', async () => {
-      expect(lastDelete).toEqual({ reviewerIds: [(await repos.users.findByEmail('covers@example.org'))?.id] });
+      expect(lastDelete).toEqual({ reviewerIds: [(await repos.users.findByEmail('covers@example.org'))?.id], groupIds: [] });
+    });
+
+    given(/^a group that lists a manifest of "(.*)"$/, async (langCode: string) => {
+      const at = new Date('2026-12-30T10:00:00.000Z');
+      const by = 'editor@curiouslearning.org';
+      const made = { version: 1, description: '', createdAt: at, createdBy: by, updatedAt: at, updatedBy: by };
+      await repos.gameManifests.insert({ manifest: { id: 'm-1', purpose: 'pilot', state: 'development', langCode, name: 'Pilot', ...made }, entries: [] });
+      await repos.groups.insert({ id: 'g-1', code: 'pilot-north', name: 'North', status: 'open', ...made });
+      await repos.groups.write('g-1', ({ group }) => ({ group, manifests: [{ groupId: 'g-1', langCode, manifestId: 'm-1', givenAt: at, givenBy: by }] }));
+    });
+
+    then('it should have been taken from the group', async () => {
+      expect(lastDelete).toEqual({ reviewerIds: [], groupIds: ['g-1'] });
+      expect((await repos.groups.findById('g-1'))?.manifests).toEqual([]);
     });
 
     given('a removed reviewer', async () => {
