@@ -1,1 +1,0 @@
-- George Dzavashvili — Merge of `develop` (Git Issues #200, #49 and #62, slice 2) into build provenance (Git Issue #58): both sides kept.
