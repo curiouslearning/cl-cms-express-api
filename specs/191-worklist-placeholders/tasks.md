@@ -33,7 +33,7 @@ scenarios first and sees them fail. One commit per task, `<type>(191-worklist-pl
 
 - [X] T007 M1: `upTo` leaves out items over a blocking longest text (not with `allMustPass`, which `checkMany` now carries).
   Scenarios in `recording-worklist.service.feature` and `language-assets.service.feature`.
-- [ ] T008 M2: an MCP scenario with a game that asks for items, compared with REST.
+- [X] T008 M2: an MCP scenario with a game that asks for items, compared with REST.
 - [ ] T009 L2: what a blocking `maxStones` means for a line, in `spec.md`.
 - [ ] T010 The full gates again; the TESTSPEC section 42 entry.
 

@@ -1543,20 +1543,20 @@ the games of the live revision only (an edit since the Publish is not seen, nor 
 restored titles; nothing live, or a language retired since, is an empty list; a game with a part that no longer exists is
 left out; a stored file that cannot be read is an error), and the wiring over the seeded library and games.
 
-## 49. Recording worklist (R-63) · 28 scenarios [auto]
+## 49. Recording worklist (R-63) · 29 scenarios [auto]
 
 Git Issue #41, `specs/173-recording-worklist` and `specs/191-worklist-placeholders`.
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `src/features/recording-worklist/__tests__/recording-worklist.api.feature` | 7 (1 outline) | test, db | R-63 |
-| `src/features/recording-worklist/__tests__/recording-worklist.mcp.feature` | 4 | test, db | R-63, R-38 |
+| `src/features/recording-worklist/__tests__/recording-worklist.mcp.feature` | 5 | test, db | R-63, R-38 |
 | `src/features/recording-worklist/__tests__/recording-worklist.service.feature` | 17 (1 outline) | test | R-63 |
 
 Checks: the order (equal texts by id), who needs an item (a phoneme's need falls on its letters; another failed rule is no
 need, nor a rule already met or a text too long; two failed rules of one game count once), which games count, a check that cannot run, the filters, paging and whole-list counts, one library read; what is to be created: the rule's words, one line for the same need, a text too long for the rule, no line where a new item cannot help, the filters but not the page (service, with fakes); the
 route over the seeded library and games, an editor's upload that takes a letter or a word off the list and a token's draft that
-does not, a created word that takes one off what is to be created and is listed, 400 naming the parameter, 401 and 404 (API); the tool answers what the route answers, in any case of the code,
+does not, a created word that takes one off what is to be created and is listed, 400 naming the parameter, 401 and 404 (API); the tool answers what the route answers, with what is to be created for a game switched on, in any case of the code,
 at most 100 items a page (MCP). What an opened library lists, with the recordings (not
 pictures) waiting for review, and that it works a list out once are in `library.service` (§13), a check on a library its caller opened in `language-assets.service` (§20), and the refusal of
 reviewers in `reviewer-access.api` (§10).
