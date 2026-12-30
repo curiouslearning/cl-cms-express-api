@@ -1,1 +1,0 @@
-- George Dzavashvili — What is to be created on the recording worklist (Git Issue #41, slice 3, `specs/191-worklist-placeholders`): section 49 adds its service scenarios and one API scenario, and `language-assets.service` (§20) one on what `checkMany` tells of a rule; no test is removed.

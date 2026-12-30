@@ -1,1 +1,0 @@
-- George Dzavashvili — The worklist's `toCreate` (Git Issue #41, slice 3, `specs/191-worklist-placeholders`): section 42 describes the lines worked out from the games' rules, section 22 what `checkMany` tells other features, and section 35 keeps only named requests as not built.

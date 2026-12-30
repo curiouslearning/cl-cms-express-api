@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.42 (Git Issue #41) · **Last updated:** 2026-12-30
-**Trace targets:** DEVSPEC v0.59 · UISPEC v0.1 · TESTSPEC v0.62
+**Status:** v0.43 (Git Issue #41) · **Last updated:** 2026-12-30
+**Trace targets:** DEVSPEC v0.61 · UISPEC v0.1 · TESTSPEC v0.63
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -397,3 +397,4 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-30 — George Dzavashvili — R-63 after the review (Git Issue #41): a game needs an item recorded only while the requirement it fails is short of items, and the list says how many more items each game asks for.
 - 2026-12-30 — George Dzavashvili — Groups in the API, slice 1 (Git Issue #65, roadmap F15, `specs/065-group-access`): new R-64 (a group with a permanent code and at most one manifest per language, changed by signed-in editors only, closed and never deleted, not reaching phones yet) with its traceability row; R-05 names group changes, R-50 copies groups, R-52 keeps a manifest a group lists, and R-54 says a group change that changes nothing is no entry.
 - 2026-12-30 — George Dzavashvili — R-63: recording in the browser is built, in the web app, on the audio routes as they are (Git Issue #41, slice 2, `specs/175-worklist-recording`); placeholders for the items a new game needs wait for a product decision.
+- 2026-12-30 — George Dzavashvili — R-63: what a game asks for and the library does not have is shown as a computed line "to be created", from which the real item is created, and nothing is stored or published (Git Issue #41, slice 3, `specs/191-worklist-placeholders`, option A chosen by the product owner).
