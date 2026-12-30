@@ -19,7 +19,7 @@ const limitsIn = (source: string): number[] =>
 async function waitFor(appearsAfterMs: number, database: string | undefined): Promise<'seen' | 'given up'> {
   const before = process.env[TEST_DATABASE_ENV];
   const setDatabase = (url: string | undefined): void => {
-    if (url === undefined) delete process.env[TEST_DATABASE_ENV];
+    if (url === undefined) Reflect.deleteProperty(process.env, TEST_DATABASE_ENV);
     else process.env[TEST_DATABASE_ENV] = url;
   };
   setDatabase(database);
