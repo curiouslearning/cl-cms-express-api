@@ -8,7 +8,11 @@ import { featurePath } from '../test-app';
 const root = path.resolve(__dirname, '../../..');
 
 /** A file's own limit, or a hook's in a `…_TIMEOUT_MS` constant. A wait for a connection is not such a limit. */
-const LIMITS = /\bjest\.setTimeout\(([\d_]+)\)|\b(?!\w*CONNECT_TIMEOUT_MS)\w+_TIMEOUT_MS\s*=\s*([\d_]+)/g;
+const LIMITS = /\bjest\.setTimeout\(([\d_]+)\)|\b(?!(?:\w*_)?CONNECT_TIMEOUT_MS\b)\w+_TIMEOUT_MS\s*=\s*([\d_]+)/g;
+
+/** The limits, in ms, that a test source sets. */
+const limitsIn = (source: string): number[] =>
+  [...source.matchAll(LIMITS)].map(([, inCall, inConstant]) => Number((inCall ?? inConstant ?? '').replaceAll('_', '')));
 
 const steps: StepDefinitions = ({ then, and }) => {
   then(/^a scenario, and each hook, of "npm run test:db" may take (\d+) seconds$/, (seconds: string) => {
@@ -24,13 +28,14 @@ const steps: StepDefinitions = ({ then, and }) => {
       .flatMap((dir) => readdirSync(path.join(root, dir), { recursive: true, encoding: 'utf8' }).map((file) => `${dir}/${file}`))
       .filter((file) => file.endsWith('.ts') && /^test\/|\/__tests__\//.test(file));
     const limits = files.flatMap((file) =>
-      [...readFileSync(path.join(root, file), 'utf8').matchAll(LIMITS)].map(([, inCall, inConstant]) => ({
-        file,
-        ms: Number((inCall ?? inConstant ?? '').replaceAll('_', '')),
-      })),
+      limitsIn(readFileSync(path.join(root, file), 'utf8')).map((ms) => ({ file, ms })),
     );
     expect(limits.length).toBeGreaterThan(10);
     expect(limits.filter(({ ms }) => ms < Number(dbConfig.testTimeout))).toEqual([]);
+  });
+
+  then(/^the test source "(.*)" should be read as (a limit|no limit)$/, (source: string, verdict: string) => {
+    expect(limitsIn(source)).toEqual(verdict === 'a limit' ? [5000] : []);
   });
 };
 
