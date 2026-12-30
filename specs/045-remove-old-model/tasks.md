@@ -3,7 +3,7 @@
 **Input**: [spec.md](spec.md), [plan.md](plan.md). Issue #45. Scenarios first, seen failing. One commit per task, fast
 mode, in order.
 
-- [ ] T001 [US1] A scenario in `src/shared/db/__tests__/migrations.service.feature`: the schema code generates no
+- [X] T001 [US1] A scenario in `src/shared/db/__tests__/migrations.service.feature`: the schema code generates no
   migration; seen failing with a table definition taken away (FR-007).
 - [ ] T002 [US2] `games` on language answers, REST and MCP, with `docs/openapi.yaml` and `docs/mcp-tools.md` (FR-004).
 - [ ] T003 [US3] Users: `autoAddManifest` neither accepted nor answered; the ports and `reassignAutoAddManifest` go

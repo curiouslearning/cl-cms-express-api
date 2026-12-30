@@ -1,10 +1,12 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { featurePath } from '@test/support/test-app';
 import { MIGRATIONS_FOLDER } from '../migrate';
 import { checkMigrations, DOWN_FOLDER, parseDown, readDown, readJournal, type DownGuard, type DownMigration } from '../migrations';
+import * as schema from '../schema';
 
 /** Gherkin text → file text: `\n` is a line break and `\"` a quote (whether or not the table already unescaped them). */
 const unescape = (text: string): string => text.replace(/\\n/g, '\n').replace(/\\"/g, '"');
@@ -14,11 +16,18 @@ const describeGuard = (guard: DownGuard): string =>
     ? `table ${guard.table}`
     : `column ${guard.table}.${guard.column}${guard.default === undefined ? '' : ` default ${guard.default}`}`;
 
+/** drizzle-kit's snapshot, as far as these steps read it: its own type does not resolve here (it needs another zod). */
+interface SchemaSnapshot {
+  tables: Record<string, unknown>;
+}
+const snapshotOfSchemaCode = (): SchemaSnapshot => (generateDrizzleJson as (tables: object) => SchemaSnapshot)(schema);
+
 const steps: StepDefinitions = ({ given, when, then, and }) => {
   let folder: string | undefined;
   let problems: string[] = [];
   let down: DownMigration | undefined;
   let failure: string | undefined;
+  let generated: string[] = [];
 
   afterEach(() => {
     if (folder) rmSync(folder, { recursive: true, force: true });
@@ -72,6 +81,21 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   when('the committed migrations folder is checked', () => {
     problems = checkMigrations(MIGRATIONS_FOLDER);
+  });
+
+  // What `drizzle-kit generate` does: the snapshot of the schema code against the one the last migration left.
+  when("the schema code is compared with the last migration's snapshot", async () => {
+    const last = readJournal(MIGRATIONS_FOLDER).at(-1)?.tag.split('_')[0] ?? '';
+    const snapshot = JSON.parse(readFileSync(path.join(MIGRATIONS_FOLDER, 'meta', `${last}_snapshot.json`), 'utf8')) as SchemaSnapshot;
+    generated = await generateMigration(snapshot, snapshotOfSchemaCode());
+  });
+
+  then('no SQL statement should be generated', () => {
+    expect(generated).toEqual([]);
+  });
+
+  and(/^the schema code should still define the tables "(.*)"$/, (names: string) => {
+    expect(Object.keys(snapshotOfSchemaCode().tables)).toEqual(expect.arrayContaining(names.split(', ').map((name) => `public.${name}`)));
   });
 
   when('that folder is checked', () => {
