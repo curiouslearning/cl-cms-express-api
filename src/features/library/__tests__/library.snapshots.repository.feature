@@ -136,6 +136,14 @@ Feature: Snapshot repository (spec 019, research R8)
     Then the snapshot id should be "sw-2026-11-06.1" and it should be new
     And "sw" should have 1 snapshot
 
+  # On Postgres the insert itself is refused, which would abort the whole transaction without the snapshot's savepoint.
+  Scenario: A snapshot with the same asset twice is refused by the store, undoes itself alone, and its unit goes on
+    When I capture the library of "sw" at "2026-11-06T09:00:00Z" by "ed@example.org"
+    And I keep what was captured in a unit after a try with one asset twice, which is refused
+    Then the snapshot id should be "sw-2026-11-06.1" and it should be new
+    And the snapshot should hold 3 assets, of day "2026-11-06" and number 1, created by "ed@example.org"
+    And "sw" should have 1 snapshot
+
   Scenario: What was captured of an unknown language is refused
     When I capture the library of "zz" at "2026-11-06T09:00:00Z" by "ed@example.org"
     And I keep what was captured

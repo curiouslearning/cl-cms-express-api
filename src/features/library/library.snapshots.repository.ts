@@ -167,6 +167,8 @@ export function createMockSnapshots({ liveRows, languageExists, lockLanguage, be
         unit.undo.push(() => snapshots.delete(id));
         await beforeSnapshotItems();
         const held = itemsFor(id, rows);
+        // The primary key of `library_snapshot_items`.
+        if (new Set(held.map((item) => item.assetId)).size < held.length) throw new Error('A snapshot holds each asset once');
         items.set(id, held);
         unit.undo.push(() => items.delete(id));
         outer?.undo.push(...unit.undo);

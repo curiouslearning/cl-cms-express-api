@@ -96,6 +96,15 @@ export const snapshotsContract =
       });
     });
 
+    when('I keep what was captured in a unit after a try with one asset twice, which is refused', async () => {
+      const once = captured();
+      const twice = { ...once, rows: [...once.rows, ...once.rows.slice(0, 1)] };
+      result = await rig.unitOfWork.run(async (handle) => {
+        await expect(rig.repo.snapshots.keep(twice, handle)).rejects.toThrow();
+        return rig.repo.snapshots.keep(once, handle);
+      });
+    });
+
     when(/^I create a snapshot of "([^"]*)" at "([^"]*)" by "([^"]*)"$/, async (language: string, at: string, by: string) => {
       result = await rig.repo.snapshots.create(language, () => new Date(at), by);
     });
