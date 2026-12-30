@@ -43,8 +43,6 @@ Feature: Environment documentation stays in step with the code
       | CLOUDFLARE_R2_ACCESS_KEY_ID           |
       | CLOUDFLARE_R2_SECRET_ACCESS_KEY       |
       | PUBLIC_BUCKET_NAME                    |
-      | CLOUDFLARE_ZONE_ID                    |
-      | CLOUDFLARE_CACHE_PURGE_TOKEN          |
       | CMS_BUCKET_BASE_URL                   |
       | GCP_PROJECT_ID                        |
 
@@ -62,6 +60,10 @@ Feature: Environment documentation stays in step with the code
 
   Scenario: PUBLIC_API_BASE is read and documented (spec 010)
     Then "PUBLIC_API_BASE" should be a variable the server reads
+
+  Scenario: The CDN purge settings are read and documented (Git Issue #49)
+    Then "CLOUDFLARE_ZONE_ID" should be a variable the server reads
+    And "CLOUDFLARE_CACHE_PURGE_TOKEN" should be a variable the server reads
 
   Scenario: The content bucket settings are read and documented (spec 027)
     Then "GCS_CONTENT_BUCKET" should be a variable the server reads

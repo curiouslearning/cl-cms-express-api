@@ -185,6 +185,10 @@ export const mcpHttpSteps: StepDefinitions = ({ given, when, then }) => {
     expect((last().body as { error?: { code?: string } }).error?.code).toBe(code);
   });
 
+  then(/^the response error message is "(.*)"$/, (message: string) => {
+    expect((last().body as { error?: { message?: string } }).error?.message).toBe(message);
+  });
+
   then(/^the response header "(.*)" is "(.*)"$/, (name: string, value: string) => {
     expect(last().headers[name.toLowerCase()]).toBe(value.replace(/\\"/g, '"'));
   });

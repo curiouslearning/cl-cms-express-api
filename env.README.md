@@ -32,11 +32,14 @@ A test (`src/config/__tests__/env-docs.feature`) fails if this file, `.env.examp
 | `PG_POOL_MAX` | no | `8` | no | default | per instance; `5` on the test VM (`docs/deploy.md`, "Database on the VM"). Must be above 2 x `MCP_UPSERT_CONCURRENCY` (start-up fails otherwise). Below 2 x `MCP_UPSERT_CONCURRENCY` + 2 (`3` at the default concurrency 1) the API starts but logs one warning naming both values, `PG_POOL_MAX leaves one connection for everything else while library imports run` (CLT-163). The parked Cloud SQL setup used `3` (its arithmetic is in `docs/deploy.md`, "Database on Cloud SQL") |
 | `PG_POOL_IDLE_MS` | no | `30000` | no | default | default |
 | `PG_POOL_CONNECT_TIMEOUT_MS` | no | `10000` | no | default | default |
+| `MIGRATE_LOCK_TIMEOUT_MS` | no | `5000` | no | default | default. How long `db:migrate` waits for a lock another query holds before it gives up: the run is rolled back, the command exits 1 and can be run again. Writes to the locked table queue behind a waiting migration, so raise it only for a run at a quiet hour (`docs/migrations.md`) |
 | `OBJECT_STORE_DIR` | no | `data/objects` | no | default; delete the folder to reseed (`db:reset` also clears its phonics and library files) | a writable path (the image creates `data/objects`) while `OBJECT_STORE_DRIVER=local` |
 | `OBJECT_STORE_DRIVER` | no | `local` | no | `local` (files under `OBJECT_STORE_DIR`) | `gcs` once the environment has its bucket (spec 009): files in `GCS_CMS_BUCKET` |
 | `GCS_CMS_BUCKET` | when `OBJECT_STORE_DRIVER=gcs` | (none) | no | leave empty | the CMS bucket name; the Cloud Run service account needs `roles/storage.objectAdmin` on it. Credentials are Application Default Credentials (the service account); never a key file |
 | `GCS_CONTENT_BUCKET` | when `OBJECT_STORE_DRIVER=gcs` | (none) | no | leave empty: with `local` content goes to the fixed folder `data/content` | the public content bucket (spec 027), e.g. `cl-cms-test-content`; never the uploads bucket `GCS_CMS_BUCKET`. Set by OpenTofu from the VM metadata, never in a committed file; the VM account has `roles/storage.objectUser` on it |
 | `CONTENT_PUBLIC_BASE_URL` | when `OBJECT_STORE_DRIVER=gcs` | (none) | no | leave empty | where the content bucket is public, e.g. `https://storage.googleapis.com/cl-cms-test-content/` (https; no user name or password; kept normalised with one trailing `/`; on `storage.googleapis.com` exactly `/<GCS_CONTENT_BUCKET>/`). Public content links are this + the key. Set by OpenTofu (`content_public_base_url`) |
+| `CLOUDFLARE_ZONE_ID` | no | (none) | no | leave empty | the Cloudflare zone that serves the content (Git Issue #49); letters and digits only, else start-up stops. The purge after Publish and rollback runs only with this, the token and `CONTENT_PUBLIC_BASE_URL` all set (`docs/deploy.md`) |
+| `CLOUDFLARE_CACHE_PURGE_TOKEN` | no | (none) | **yes** | leave empty | Cloudflare API token with "Cache Purge" on that zone; Secret Manager, never a committed file. Never logged or returned |
 | `CORS_ORIGINS` | only for a cross-origin SPA | (empty) | no | empty (same origin via the dev proxy, D4) | depends on M1: empty for same-origin hosting, else the SPA origin(s), comma-separated |
 | `PUBLIC_API_BASE` | when the API is reached through another origin | (empty: the request's origin) | no | empty | the public API origin, e.g. `https://cms-api.example.org` (absolute http(s), no query, fragment, user name or password; trailing `/` removed). Base of every content's `publicUrl` (spec 010) and every sound's and word's `publicAudioUrl` (spec 011), which launched apps fetch without credentials |
 | `RATE_LIMIT_ENABLED` | no | `true` | no | `true` (`false` only for load tests) | `true` |
@@ -315,8 +318,6 @@ never written anywhere in this repository.
 | `CLOUDFLARE_R2_ADMIN_ACCESS_KEY_ID` | R2 (admin: CORS, lifecycle) | yes | admin R2 token; Secret Manager `cms-r2-admin-access-key-id` |
 | `CLOUDFLARE_R2_ADMIN_SECRET_ACCESS_KEY` | R2 (admin) | yes | Secret Manager `cms-r2-admin-secret-access-key` |
 | `PUBLIC_BUCKET_NAME` | R2 PUBLIC bucket | no | R2 bucket name |
-| `CLOUDFLARE_ZONE_ID` | CDN purge (B-LATER-4) | yes (POC) | Cloudflare dashboard → domain → Overview → Zone ID; Secret Manager `cms-cloudflare-zone-id` |
-| `CLOUDFLARE_CACHE_PURGE_TOKEN` | CDN purge | yes | Cloudflare API token with "Cache Purge" on the zone; Secret Manager `cms-cloudflare-cache-purge-token` |
 | `CMS_BUCKET_BASE_URL` | public URL of the CMS bucket (`DeliveryStatus.baseUrl`) | no | GCS public/CDN URL of `GCS_CMS_BUCKET` |
 | `GCP_PROJECT_ID` | GCP project | no | `crparent-cms` (POC) |
 | `GCP_REGION` | Cloud Run / Cloud SQL region | no | the region of the service |

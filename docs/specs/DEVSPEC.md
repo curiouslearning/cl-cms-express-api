@@ -1,11 +1,11 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.63 (Git Issue #62) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.45 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.66
+**Status:** v0.65 (Git Issue #49, merged with #200) · **Last updated:** 2026-12-31
+**Trace targets:** PRD v0.47 (R-01…R-65) · UISPEC v0.1 · TESTSPEC v0.69
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
-built and deployed. Why the product exists and the requirement ids (R-01 to R-62) are in the PRD; what staff see is in
+built and deployed. Why the product exists and the requirement ids (R-01 to R-65) are in the PRD; what staff see is in
 the UISPEC; how each rule is checked is in the TESTSPEC.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the app, except where a section says so.
@@ -66,7 +66,8 @@ Path aliases `@/*` (src) and `@test/*` (test) are declared in `tsconfig.json` an
 | `src/shared/storage` | `ObjectStore` port and its memory, local and GCS drivers |
 | `src/shared/zip` | Streaming ZIP reader (`yauzl`) with entry checks |
 | `src/shared/state-machine` | Generic state machine, status column helper, `_states` router, `<domain>_change_status` MCP tool factory |
-| `src/shared/cdn/cdn-purger.ts` | CDN purge port; only a no-op implementation exists |
+| `src/shared/cdn/cdn-purger.ts` | CDN purge port and its no-op |
+| `src/shared/cdn/cloudflare-cdn-purger.ts` | the Cloudflare purge (Git Issue #49), the no-op while a setting is missing |
 | `src/shared/runtime` | `.env` loader, shutdown controller |
 | `drizzle/`, `drizzle/down/` | Migrations (ups generated, downs hand-written) and the journal |
 | `docs/openapi.yaml` | REST contract (version `0.4.0`), checked against the mount table by the contract test |
@@ -149,6 +150,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `PACK_MAX_FILES` | Most files in one uploaded pack | `2000` |
 | `PACK_MAX_BYTES` | Most unpacked bytes in one pack | `314572800` (300 MiB) |
 | `SHUTDOWN_TIMEOUT_MS` | Time in-flight requests get after SIGTERM | `10000` |
+| `MIGRATE_LOCK_TIMEOUT_MS` | How long `db:migrate` waits for a lock another query holds before it gives up (section 33); the server does not read it | `5000` |
 | `ENV_FILE` | File loaded before validation | `.env` |
 
 ### 4.2 Database variables (read only when `DATA_SOURCE=postgres`, and by the db scripts)
@@ -176,9 +178,13 @@ checks it stays in step with `env.ts` and `.env.example`.
 
 ### 4.4 Other variables
 
+- `CLOUDFLARE_ZONE_ID` and `CLOUDFLARE_CACHE_PURGE_TOKEN` (secret), with `CONTENT_PUBLIC_BASE_URL`, switch on the CDN
+  purge (section on Publish, step 6; Git Issue #49). Trimmed, empty means unset, never required. A zone id that is not
+  letters and digits stops start-up (the message does not repeat it). With only one of the two `CLOUDFLARE_` settings
+  set, start-up logs one warning, `the CDN purge is off: a Cloudflare setting is missing`, naming the missing one.
 - `FTM_SOURCE_DIR` is read only by `db:seed:ftm` (`src/features/phonics/phonics.seed-ftm.ts`); default
   `../Curious-Learning-Deploy/bundled-content/engines/ftm/lang/english`.
-- `env.README.md` section 2 lists variables planned for backends that do not exist (R2, Cloudflare purge, session
+- `env.README.md` section 2 lists variables planned for backends that do not exist (R2, session
   secret). The server does not read them.
 - Fixed in code, not configurable: upload limits (ZIP 200 MiB, icon 2 MiB, library media 5 MiB), JSON body limits
   (section 6.6), preview TTL, OAuth lifetimes, the template language `en`.
@@ -1860,8 +1866,15 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
    write every language file, fence again, write `index.json` last. Each file is `application/json` with
    `Cache-Control: public, max-age=60`. A failed write is 503 `PUBLISH_WRITE_FAILED`; language files already written
    stay.
-6. **Purge**: `purger.purge([index, ...language paths])`. The only purger is a no-op (CLT-216). A purge error adds a
-   `CDN_PURGE_FAILED` warning and does not fail the publish.
+6. **Purge**: `purger.purge([index, ...language paths])`. `src/server.ts` builds the purger with `createCdnPurger`
+   (Git Issue #49): the no-op unless `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_CACHE_PURGE_TOKEN` and
+   `CONTENT_PUBLIC_BASE_URL` are all set; then `POST https://api.cloudflare.com/client/v4/zones/{zone_id}/purge_cache`
+   with `Authorization: Bearer` and `{"files": [base + path, ...]}`, at most 100 URLs per request, one after the
+   other, 10 s each, no redirect, no retry; the first request that is not a 2xx with `success: true` ends it. A purge
+   error does not fail the publish or rollback: it adds the `CDN_PURGE_FAILED` warning with the fixed message "The CDN
+   cache could not be cleared. Apps may see the previous files until the cached copies expire." and logs
+   `the CDN cache could not be cleared` with the revision and the reason (request number, status, Cloudflare error
+   codes; never the token or Cloudflare's messages).
 7. **Record**: set `published`, `finishedAt`, `files` (`[{path, json}]` in write order), `summary`, `warnings`,
    `manifests` (`[{ langCode, manifestId, version }]`, the manifest each written language file came from, in file
    order; null when the lists were not built from manifests; a rollback copies its target's),
@@ -2005,7 +2018,7 @@ Folder `src/features/mcp` plus each feature's `mcp/` folder. Tool reference for 
 - A batch (array body) is 400 (JSON-RPC -32600). Other methods are 405 with `Allow: POST` (-32000).
 - Refused credentials: 401 in the REST envelope with `WWW-Authenticate: Bearer realm="cl-cms-mcp",
   resource_metadata="<base>/.well-known/oauth-protected-resource/api/mcp"`, counted per IP.
-- `MCP_ENABLED=false` keeps the mount and answers 404.
+- `MCP_ENABLED=false` keeps the mount and answers 404, naming the path as an unknown path does (no added trailing slash, Git Issue #200).
 
 ### 28.2 Caller context and permissions
 
@@ -2270,6 +2283,11 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 
 ## 33. Migrations and database operations (R-44, R-50)
 
+- **Lock timeout** (Git Issue #200): once `db migrate` holds the migrations lock, each of its statements waits at most
+  `MIGRATE_LOCK_TIMEOUT_MS` (a positive number of ms, default 5000, anything else is refused before anything runs) for
+  a lock another query holds, so a long query cannot hold the migration and the writes queued behind it. When it runs
+  out, the run's one transaction rolls back and the command exits 1 with `db:migrate: failed: gave up after <n> ms
+  waiting for a database lock ...`. Waiting for the migrations lock itself is not limited; `rollback` sets no timeout.
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
   <change>`; never edited once applied; never `drizzle-kit push`). 50 migrations exist, `0000_engines` to
   `0049_review-assignments`. `npm test` refuses a journal out of order: a gap in `idx`, a number in the file name that is not the `idx`, a `when` not later than the one
@@ -2556,7 +2574,8 @@ them when a branch is brought up to date for merging.
 - Learner data of any kind (R-43).
 - Building games: engines, books and language packs are built elsewhere and uploaded as ZIPs.
 - Device-facing API beyond the public files and public routes in section 32.
-- A real CDN purge (CLT-216): the purger is a no-op; files carry a 60-second cache time.
+- A CDN in use (Git Issue #48): the Cloudflare purge (Git Issue #49) is switched off until its settings exist; files
+  carry a 60-second cache time.
 - Asset checks gating Publish (R-28): informational only.
 - Named requests for items the library does not have ("we need the word for sun", R-63): section 42's `toCreate` says
   how many of which kind, worked out from the requirements, and nothing stores one (Git Issue #41, the product owner's choice
@@ -2867,9 +2886,15 @@ are append-only: no route and no repository method changes or deletes one.
 `from` is inclusive, `to` exclusive; `record` keeps the entries whose `change.records` include it (Postgres:
 `records @> array[record]`, served by the GIN index `audit_entries_records`); `actor` (Git Issue #171) keeps one
 person's entries, by user id, a token's among them; `recordType` (Git Issue #171) one kind of record's. `AuditEntry` is `{ id, kind, outcome,
-at, actor: { userId, email }, revision, rollbackOf, languages, manifests, reason, change, recordType }`; `change` is `{ via,
+at, actor: { userId, email }, revision, rollbackOf, languages, manifests, reason, change, recordType, people }`; `change` is `{ via,
 operation, path, records, status, tokenId, access }` for `change` entries and null for the other kinds. No spec named who reads audit data, so it is admins only; the project owner decided on 2026-12-19 that it is read by a signed-in person only, so the mount is session-only and an admin's MCP token is refused like on the other session-only routes. No other
 method is routed (404). No MCP tool.
+
+**People** (Git Issue #200): `people` is `{ userId, email }[]`, one for each of the entry's records that is a user's
+id, in the records' order, and empty when none is (the other kinds of entry hold no records). It is looked up when the
+page is read, with one `UsersRepository.findByIds` over the page's records (a removed person's row stays, so their id
+still resolves), and never stored: the stored entry and the error log hold ids alone (section 40.3). Only the admins who
+may read the log see it.
 
 **Kind of record** (Git Issue #171, `audit-log.record-types.ts`): `recordTypeOf` works an entry's `recordType` out from
 its kind and operation, so nothing is stored for it and entries from before are found too. `RECORD_TYPES` is the one
@@ -2961,7 +2986,8 @@ so a new route or tool is recorded without feature code.
   reason.
 - **People**: for `POST /api/users`, `PATCH` and `DELETE /api/users/{email}` (`BY_EMAIL`) the entry keeps the
   contract's path (`/api/users/{email}`) and, as the record, the id of the row the write stored, which the route gives
-  (`addStoredRecords`; users keep their id, spec 037), never another person's email.
+  (`addStoredRecords`; users keep their id, spec 037); the entry never holds another person's email (the read names
+  them, section 40.1).
 - **Access** (Git Issue #178): `access` is `{ before, after }`, each `{ role, reviewLanguages }`, when the change gave or
   took a role or review languages, else null (another write, a user's note or auto-add target, the same values, the
   languages in another order, and entries from before). `before` is null for a person added or added back: they had no
@@ -3123,7 +3149,8 @@ by a date. Its checks are fixed when it is made; an answer of Yes or Problem add
 **Off until the review flow is on.** While `REVIEWERS_ENABLED` is off (the default) the feature does not exist for anyone:
 
 - The mount stays in the mount table with `enabled: false`, as MCP's does, and answers 404 `NOT_FOUND` to every method and
-  path before any guard, so signed in or not, by session or token, the answer is the one of a path that does not exist.
+  path before any guard, so signed in or not, by session or token, the answer is the one of a path that does not exist,
+  its message naming the path the same way (Git Issue #200).
 - The three MCP tools are not registered: `tools/list` leaves them out and a call is refused like any unknown name.
 - `permissions.canUseReviewAssignments` (section 9.2) is false; the web shows its menu item and pages by it.
 - The tables of migration 0049 and what they hold stay, a deleted language still takes its assignments with it, and the
@@ -3320,3 +3347,6 @@ tests' app has the setting on, so every other scenario of this section runs agai
 - 2026-12-30 — George Dzavashvili — Review assignments in the API, slice 1 (Git Issue #62, roadmap F17, `specs/062-review-assignments`): new section 44 (the routes, what an assignment holds, its state, and answers that set the review states of section 14.2 in one unit of work), with its mount (6.2), what a token may do (6.3.1), its two tables (8.2, migration `0049_review-assignments` in 33, left behind by the content copy in 33.1), three MCP tools (28.5, now 75), the audit log's kind `review-assignment` (40.1), what is not built (35), and a deleted language that takes its assignments with it (12.2).
 - 2026-12-30 — George Dzavashvili — Section 44 after the review of Git Issue #62: who may filter by another reviewer, `answeredBy`, a skip that names a recording, the same answer sent twice, and what the 409 says.
 - 2026-12-30 — George Dzavashvili — Review assignments are off until `REVIEWERS_ENABLED` (Git Issue #62, `specs/196-review-assignments-gate`): section 44 says what that means for the mount, the MCP tools, the contract and the tool count, 9.2 adds `canUseReviewAssignments`, and sections 4, 6.2 and 28.5 name the setting.
+- 2026-12-30 — George Dzavashvili — Small fixes from the 30 December release review (Git Issue #200): `db migrate` gives up on a lock after `MIGRATE_LOCK_TIMEOUT_MS` (sections 4 and 33), the audit log's read names the people among an entry's records (40.1 and 40.3), a switched-off mount's 404 names the path as an unknown path does (28 and 44), and the requirement range reads R-01 to R-65.
+- 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): the Cloudflare purger, its three settings, the request and its limits, and the fixed `CDN_PURGE_FAILED` message with the reason in the log.
+- 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): a zone id that is not letters and digits stops start-up, and one warning says when only one of the two Cloudflare settings is set.

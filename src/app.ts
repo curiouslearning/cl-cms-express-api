@@ -393,7 +393,12 @@ export function buildCms({
   });
   // Git Issue #63: the audit log; its `record` port is given to the features whose actions it records, and its change
   // port (#118) to the REST mounts (`createAppWithCms`) and to the MCP registry, for every other write.
-  const auditLog = auditLogModule({ repository: repos.auditLog, logger });
+  const auditLog = auditLogModule({
+    repository: repos.auditLog,
+    logger,
+    // #200: the read names the people among an entry's records; a removed person's row stays, so their id resolves.
+    findPeople: async (ids) => (await repos.users.findByIds(ids)).map(({ id, email }) => ({ userId: id, email })),
+  });
   const mcp = createMcpRegistry({
     // A raw MCP token, or an OAuth access token of the Claude connector standing for one (spec 025). Only this
     // resolver knows the delegated tokens: the REST bearer strategy above keeps refusing them.
@@ -1144,7 +1149,8 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
   for (const { path, access, reviewers, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true, nulCheck = true } of mounts) {
     if (!enabled) {
       app.use(path, (req, _res, next) => {
-        next(new NotFoundError(`Route ${req.method} ${req.baseUrl}${req.path} not found`));
+        // The path as an unknown path names it: inside a mount `req.path` is "/" for the mount itself (Git Issue #200).
+        next(new NotFoundError(`Route ${req.method} ${req.originalUrl.split('?')[0] ?? ''} not found`));
       });
       continue;
     }
