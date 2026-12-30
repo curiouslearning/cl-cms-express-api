@@ -105,8 +105,8 @@ Not in this change. The issue below is ready to file; nobody has filed it yet.
 
 > #192 fixed two causes of tests that fail once and pass on a rerun. These are left:
 >
-> - **`activity-library.api` (API)**: failed once; no cause found. It passed in a run with the Postgres container paused
->   for 27 s, in one with the container held to 0.1 CPU, and in every full run of #192.
+> - **`activity-library.api` (API)**: failed once; no cause found. It passed on Postgres with the
+>   container held to 0.1 CPU, and in every full run of #192.
 > - **`DocumentForm` and `PreviewDialog` specs (web, cl-cms-react-app)**: one-off failures; no cause found.
 > - **`eventually()` (API, `test/support/database.ts`)**: gives up after 3 s by default. A Postgres that stalls for
 >   longer can still fail the scenarios that use it, although a scenario may now take 60 s. Decide whether the default

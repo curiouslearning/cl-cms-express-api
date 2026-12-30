@@ -56,3 +56,5 @@ Finding 8 was accepted as it is. T006 to T013 are one commit per finding (T013: 
   program may have taken by then; the same for the server of `withTestServer`.
 - [X] T013 Findings 9 and 10. `spec.md` has a follow-up issue ready to file: the unexplained failures and
   `eventually()`'s 3 s.
+- [X] T014 `develop` merged, then the full gates again in Docker on the merged tree; numbers in
+  `docs/specs/changes/192-testspec-42.md`. The stamp follows as the last commit.
