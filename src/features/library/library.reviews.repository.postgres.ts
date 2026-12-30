@@ -52,6 +52,14 @@ export function createPostgresReviewsRepository(db: Database, { lockLanguage = (
         .orderBy(t.assetId, desc(t.seq));
       return new Map(rows.map((row) => [row.assetId, row as StateReview]));
     },
+    currentRecordingsByLanguage: async (languageCode) => {
+      const rows = await db
+        .selectDistinctOn([t.audioVersionId], stateColumns)
+        .from(t)
+        .where(and(eq(t.languageCode, languageCode), isNotNull(t.audioVersionId), isNotNull(t.state)))
+        .orderBy(t.audioVersionId, desc(t.seq));
+      return new Map(rows.flatMap((row) => (row.audioVersionId === null ? [] : [[row.audioVersionId, row as StateReview] as const])));
+    },
   };
 }
 

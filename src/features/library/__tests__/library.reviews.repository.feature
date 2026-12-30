@@ -28,11 +28,14 @@ Feature: Review repository (Git Issue #40)
     And "w1" is set to "nativeReviewed"
     And "w1" is only commented on
     And the recording "v1" of "w1" is set to "problemFound"
+    And the recording "v2" of "w2" is set to "nativeReviewed"
     And the recording "v2" of "w2" is set to "aiChecked"
     And "w3" is only commented on
     And "f1" of "fr" is set to "aiChecked"
     Then the current states of "en" should be "w1 nativeReviewed"
     And the current states of "fr" should be "f1 aiChecked"
+    And the current states of the recordings of "en" should be "v1 problemFound, v2 aiChecked"
+    And the current states of the recordings of "fr" should be ""
     And a current state of "en" or of the asset "w1" should hold only what a list needs
 
   Scenario: The current states of one asset are its own and each of its recordings' newest one

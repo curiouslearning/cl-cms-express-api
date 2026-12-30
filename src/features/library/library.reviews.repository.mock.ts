@@ -51,6 +51,11 @@ export function createMockReviewsRepository({ languageExists = () => Promise.res
       for (const row of rows) if (row.languageCode === languageCode && row.audioVersionId === null && row.state !== null) current.set(row.assetId, stateOf(row, row.state));
       return Promise.resolve(current);
     },
+    currentRecordingsByLanguage: (languageCode) => {
+      const current = new Map<string, StateReview>();
+      for (const row of rows) if (row.languageCode === languageCode && row.audioVersionId !== null && row.state !== null) current.set(row.audioVersionId, stateOf(row, row.state));
+      return Promise.resolve(current);
+    },
     deleteByLanguage: (languageCode) => {
       rows = rows.filter((row) => row.languageCode !== languageCode);
       return Promise.resolve();

@@ -10,6 +10,7 @@ import { createSentencesService, createSyllablesService, type LibraryServiceDeps
 import { createTextAssetMedia, textAssetDraftTarget, type TextAssetMedia } from './library.media';
 import type { AudioVersionsRepository } from './library.audio-versions.repository';
 import type { ReviewsRepository } from './library.reviews.repository';
+import { createProvenanceService, type ProvenanceService } from './library.provenance.service';
 import { createReviewsService, type ReviewsService } from './library.reviews.service';
 import { createAudioVersionsService, type AudioVersionsService } from './library.audio-versions.service';
 import type { MediaDraftsRepository } from './library.media-drafts.repository';
@@ -81,6 +82,7 @@ export type { TemplateSentence, TemplateSentences } from './library.template';
 export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library.types';
 export { RECORDED_TYPES } from './library.read.service';
 export type { AssetToRecord, LibraryReadService, LibraryReferences, OpenedLibrary, RecordedType, UsageLike } from './library.read.service';
+export type { AssetProvenance, LibraryProvenance, ProvenanceService } from './library.provenance.service';
 export type { SnapshotsService } from './library.snapshots.service';
 export type { SentencesService, SyllablesService } from './library.service';
 export type { UiTextsService } from './library.uitexts.service';
@@ -126,6 +128,8 @@ export interface LibraryServices {
   audioVersions: AudioVersionsService;
   /** Review states and comments (Git Issue #40). */
   reviews: ReviewsService;
+  /** What a language's library was when something was made from it (Git Issue #58). */
+  provenance: ProvenanceService;
 }
 
 export interface LibraryModule {
@@ -239,18 +243,26 @@ export function libraryModule({ sources, objects, mediaLimits = {}, references, 
       for (const id of await deps.repository.graphemesWithoutSoundAudio(languageCode)) await audioVersions.adopt('grapheme', id);
     },
   });
+  const allSources = [...sources, ...libraryOwnSources(deps.repository)];
+  const provenance = createProvenanceService({
+    snapshots,
+    items: async (languageCode) => (await Promise.all(allSources.map((source) => source.list(languageCode)))).flat(),
+    reviews: reviewsRepository,
+    audioVersions: audioVersionsRepository,
+    soundAudioOf: (fingerprint) => deps.repository.soundAudioOf(fingerprint),
+  });
   const read = createLibraryReadService({
     latestSnapshotId: snapshots.latestId,
     registry: deps.repository,
     references,
-    sources: [...sources, ...libraryOwnSources(deps.repository)],
+    sources: allSources,
     pendingMediaDrafts: (ids) => mediaDrafts.pending(ids),
     pendingMediaDraftCounts: (languageCode) => mediaDrafts.pendingCounts(languageCode),
     currentReviews: (languageCode) => reviewsRepository.currentByLanguage(languageCode),
     currentReview: async (assetId) => (await reviewsRepository.currentOf(assetId)).find((review) => review.audioVersionId === null),
   });
   return {
-    services: { read, snapshots, syllables, sentences, syllableMedia, sentenceMedia, uiTexts, uiTextMedia, mediaDrafts, audioVersions, reviews },
+    services: { read, snapshots, syllables, sentences, syllableMedia, sentenceMedia, uiTexts, uiTextMedia, mediaDrafts, audioVersions, reviews, provenance },
     library: createLibraryRouter(read, snapshots, mediaDrafts, audioVersions, reviews),
     syllables: createTextAssetRouter({
       service: syllables,

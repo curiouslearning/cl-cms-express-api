@@ -39,4 +39,6 @@ export interface ReviewsRepository {
   currentOf: (assetId: string) => Promise<StateReview[]>;
   /** By asset id, the entry that set each asset's own state in a language (one read, for lists); assets without one are absent. */
   currentByLanguage: (languageCode: string) => Promise<Map<string, StateReview>>;
+  /** By audio version id, the entry that set each recording's state in a language (one read; Git Issue #58). */
+  currentRecordingsByLanguage: (languageCode: string) => Promise<Map<string, StateReview>>;
 }
