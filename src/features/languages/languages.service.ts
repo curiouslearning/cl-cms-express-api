@@ -13,7 +13,7 @@ export interface LanguagesService {
   changeStatus: (code: string, status: LanguageStatus) => Promise<Language>;
   /** Copies the template language's words and sentences into a language that is in setup; idempotent. */
   seedFromTemplate: (code: string) => Promise<SeedFromTemplateResult>;
-  /** The user ids of the reviewers the language was taken from. */
+  /** Whom the language was taken from: the ids of its reviewers and of the groups that listed a manifest of it. */
   remove: (code: string) => Promise<DeletedLanguage>;
 }
 
