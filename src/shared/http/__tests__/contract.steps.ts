@@ -25,6 +25,9 @@ interface Contract {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
+/** What a document holds at a path of keys; undefined where there is nothing. */
+const getAt = (value: unknown, keys: string[]): unknown => keys.reduce<unknown>((at, key) => (isRecord(at) ? at[key] : undefined), value);
+
 /** `/api/x/:id` → `/api/x/{id}` and drops a trailing slash. */
 const toContractPath = (mountPath: string, routePath: string): string => {
   const joined = routePath === '/' ? mountPath : `${mountPath}${routePath}`;
@@ -349,6 +352,31 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       expect(routesOf(mount?.router as Router).some((route) => route.methods.includes('post'))).toBe(true);
     }
     expect(documented().has(`POST ${mountPath}`)).toBe(true);
+  });
+
+  // Git Issue #62: the review flow's switch works as MCP_ENABLED does, so the contract is the same in both states.
+  then(/^the "(.*)" mount should have the same documented routes whether reviewers are on or off, served only when on$/, (mountPath: string) => {
+    const expected = [...documented().keys()].filter((key) => key.split(' ')[1]?.startsWith(mountPath)).sort();
+    expect(expected.length).toBeGreaterThan(0);
+    for (const reviewersEnabled of [true, false]) {
+      const { mounts } = buildCms({ repositories: createMockRepositories(), authProvider: 'mock', reviewersEnabled });
+      const mount = mounts.find((m) => m.path === mountPath);
+      expect(mount?.enabled).toBe(reviewersEnabled);
+      const routes = routesOf(mount?.router as Router).flatMap((route) =>
+        route.methods.map((method) => `${method.toUpperCase()} ${toContractPath(mountPath, route.path)}`),
+      );
+      expect(routes.sort()).toEqual(expected);
+    }
+  });
+  then(/^every operation under "(.*)" should say it answers 404 while "(.*)" is off$/, (mountPath: string, setting: string) => {
+    const shared = getAt(contract, ['components', 'responses']);
+    const silent = [...documented()].filter(([key, { responses }]) => {
+      if (!key.split(' ')[1]?.startsWith(mountPath)) return false;
+      const answer = getAt(responses, ['404']);
+      const name = String(getAt(answer, ['$ref'])).replace('#/components/responses/', '');
+      return !String(getAt(getAt(shared, [name]) ?? answer, ['description'])).includes(`\`${setting}\` is off`);
+    });
+    expect(silent.map(([key]) => key)).toEqual([]);
   });
 
   // Spec 110 (spec 032's check covered the revisions folder only): the error codes the API sends, read from its
