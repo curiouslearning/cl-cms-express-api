@@ -50,3 +50,5 @@ Finding 8 was accepted as it is. T006 to T013 are one commit per finding (T013: 
   `jest.requireActual`, files inside the package and `superagent`; `listen` may name 127.0.0.1 in any quotes and next
   to a nested call, and a 127.0.0.1 inside its callback no longer counts. The failure names the remedy. 12 rows added
   to the outline, 9 of them red first.
+- [X] T011 Finding 6. `dispose()` closes the server, then the context's own pool (now awaited), then deletes the local
+  object store's directory, so no request is left without what it uses.

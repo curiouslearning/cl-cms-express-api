@@ -65,7 +65,7 @@ export interface TestContext {
   logs: string[];
   /** Puts the app into the draining state (readiness → 503), as a shutdown would. */
   drain: () => void;
-  /** Closes the server and removes what the context created on disk (the local object store's directory). */
+  /** Closes the server, then the context's own pool, then removes the local object store's directory. */
   dispose: () => Promise<void>;
   /** Google's key document as the Firebase verifier sees it (authProvider `firebase` only). */
   firebaseKeys: FakeKeyServer;
@@ -232,13 +232,14 @@ export function createTestContext({
       draining = true;
     },
     dispose: async () => {
-      if (localDir !== undefined) rmSync(localDir, { recursive: true, force: true });
-      void ownPool?.close();
-      // It listens a moment after it was asked to: closing it earlier would leave it open.
+      // Requests first, then what they use. The server listens a moment after it was asked to: closing it earlier would
+      // leave it open.
       await listening.then(
         () => stopServer(server),
         () => undefined,
       );
+      await ownPool?.close();
+      if (localDir !== undefined) rmSync(localDir, { recursive: true, force: true });
     },
   };
 }
