@@ -85,6 +85,7 @@ Feature: POST /api/mcp speaks stateless MCP over HTTP
     When I <method> "/api/mcp"
     Then the response status is 404
     And the response error code is "NOT_FOUND"
+    And the response error message is "Route <method> /api/mcp not found"
 
     Examples:
       | method |

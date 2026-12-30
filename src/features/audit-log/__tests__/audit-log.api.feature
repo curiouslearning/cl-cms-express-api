@@ -18,7 +18,7 @@ Feature: Reading the audit log through the API (Git Issue #63)
       """
       { "total": 3, "limit": 50, "offset": 0 }
       """
-    And the response field "items.0" should equal { "id": "e3", "kind": "rollback", "outcome": "succeeded", "at": "2026-12-19T10:00:00.000Z", "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" }, "revision": 3, "rollbackOf": 1, "languages": ["es"], "manifests": [], "reason": null, "change": null, "recordType": "publish" }
+    And the response field "items.0" should equal { "id": "e3", "kind": "rollback", "outcome": "succeeded", "at": "2026-12-19T10:00:00.000Z", "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" }, "revision": 3, "rollbackOf": 1, "languages": ["es"], "manifests": [], "reason": null, "change": null, "recordType": "publish", "people": [] }
 
   Scenario: A page of the log
     Given I am signed in as an admin
@@ -112,7 +112,8 @@ Feature: Reading the audit log through the API (Git Issue #63)
     Then the response field "total" should equal 3
     And the response field "items.0.change.path" should equal "/api/users/{email}"
     And the response field "items.2.change.path" should equal "/api/users"
-    And the response body should not contain "new.person"
+    And the response field "items.0.people" should name "new.person@curiouslearning.org" by their user id
+    And no stored audit entry should contain "new.person"
 
   Scenario: A change of a person's role or review languages says what they had and have, never their note (#178)
     Given I am signed in as an admin
@@ -131,8 +132,11 @@ Feature: Reading the audit log through the API (Git Issue #63)
     And the response field "items.2.change.access" should equal { "before": { "role": "asset-reviewer", "reviewLanguages": ["fr"] }, "after": { "role": "user", "reviewLanguages": [] } }
     And the response field "items.2.actor.email" should equal "admin@curiouslearning.org"
     And the response field "items.3.change.access" should equal { "before": null, "after": { "role": "asset-reviewer", "reviewLanguages": ["fr"] } }
+    And the response field "items.0.people" should name "new.person@example.org" by their user id
+    And the response field "items.1.people" should name "new.person@example.org" by their user id
+    And the response field "items.3.people" should name "new.person@example.org" by their user id
     And the response body should not contain "private note"
-    And the response body should not contain "new.person"
+    And no stored audit entry should contain "new.person"
 
   Scenario: A change of languages alone, and an add after a removal, read as what they are (review of #178)
     Given I am signed in as an admin

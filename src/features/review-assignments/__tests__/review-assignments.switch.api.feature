@@ -47,6 +47,10 @@ Feature: Review assignments exist only where the review flow is switched on (Git
     And I am not signed in
     When I GET "/api/review-assignments"
     Then the response status should be 404
+    And the response should match:
+      """
+      { "error": { "code": "NOT_FOUND", "message": "Route GET /api/review-assignments not found" } }
+      """
 
   Scenario: While it is off, an asset's review state is still set and read
     Given reviewer accounts are switched off
