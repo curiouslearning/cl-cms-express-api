@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
-import { connect, createServer, type AddressInfo, type Server } from 'node:net';
+import { createServer, type AddressInfo, type Server } from 'node:net';
 import path from 'node:path';
 import express, { type Express } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
@@ -68,22 +68,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     return ctx;
   };
 
-  const connecting = (to: number): Promise<unknown> =>
-    new Promise((resolve) => {
-      const socket = connect(to, '127.0.0.1');
-      socket.once('connect', () => {
-        socket.destroy();
-        resolve('connected');
-      });
-      socket.once('error', (error) => {
-        resolve(errorCode(error));
-      });
-    });
-
   given('a test context that is ready', async () => {
     ctx = createTestContext();
     await ctx.ready;
-    port = (ctx.server.address() as AddressInfo).port;
   });
 
   then(/^its server should listen on "(.*)"$/, (address: string) => {
@@ -95,10 +82,6 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when('the context is disposed of', () => context().dispose());
-
-  then(/^connecting to its port should fail with "(.*)"$/, async (code: string) => {
-    expect(await connecting(port)).toBe(code);
-  });
 
   given('a test context that is disposed of straight away', async () => {
     ctx = createTestContext();
@@ -134,18 +117,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then('that server should be closed afterwards, also when the exchange fails', async () => {
-    const portSeen = async (fail: boolean): Promise<number> => {
-      let seen = 0;
+    for (const fail of [false, true]) {
+      let server: HttpServer | undefined;
       const exchange = withTestServer(app, async (agent) => {
-        seen = Number(new URL(agent.get('/').url).port);
-        await agent.get('/');
+        const sent = agent.get('/');
+        server = (sent as unknown as { app: HttpServer }).app;
+        expect(server.listening).toBe(true);
+        await sent;
         if (fail) throw new Error('failed on purpose');
       });
       if (fail) await expect(exchange).rejects.toThrow('failed on purpose');
       else await exchange;
-      return seen;
-    };
-    for (const fail of [false, true]) expect(await connecting(await portSeen(fail))).toBe('ECONNREFUSED');
+      expect(server?.listening).toBe(false);
+    }
   });
 
   let connections: (string | undefined)[] = [];

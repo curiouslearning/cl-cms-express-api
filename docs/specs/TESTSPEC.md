@@ -969,8 +969,8 @@ image (the `gates` job does).
 | `test/support/__tests__/test-limits.service.feature` | 1 | test | none (test support; Git Issue #192) |
 
 Checks: a composition root per feature; no imports of another feature's internals, from code, shared files or tests.
-`test-server.service.feature` checks the tests' own servers: a context's server listens on 127.0.0.1 only and refuses
-connections once the context is disposed of, a port another program holds on 127.0.0.1 is refused and not shared, an
+`test-server.service.feature` checks the tests' own servers: a context's server listens on 127.0.0.1 only and is
+closed once the context is disposed of, a port another program holds on 127.0.0.1 is refused and not shared, an
 app without a context is served for one exchange, a 401 sent before a 9 MB body is read arrives, and no test file goes around the shared server (section 3).
 `test-limits.service.feature` checks the Postgres suite's time limits (section 4).
 

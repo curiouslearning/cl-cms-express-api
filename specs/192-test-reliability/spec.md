@@ -58,7 +58,7 @@ those programs, so no test fails with `socket hang up` or another program's answ
 1. **Given** a test context, **When** it is ready, **Then** its server listens on 127.0.0.1 only.
 2. **Given** another listener on a port of 127.0.0.1, **When** a test server is started on that port, **Then** it is
    refused instead of sharing the port.
-3. **Given** a test context, **When** it is disposed of, **Then** its port refuses connections.
+3. **Given** a test context, **When** it is disposed of, **Then** its server no longer listens.
 4. **Given** a test file that hands a bare app to supertest, **When** the tests run, **Then** a test names that file.
 
 ### User Story 2 - A slow Postgres does not fail `test:db` (Priority: P2)

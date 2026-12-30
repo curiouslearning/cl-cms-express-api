@@ -52,3 +52,5 @@ Finding 8 was accepted as it is. T006 to T013 are one commit per finding (T013: 
   to the outline, 9 of them red first.
 - [X] T011 Finding 6. `dispose()` closes the server, then the context's own pool (now awaited), then deletes the local
   object store's directory, so no request is left without what it uses.
+- [X] T012 Finding 7. "Closed" is checked with `server.listening`, not by connecting to the freed port, which another
+  program may have taken by then; the same for the server of `withTestServer`.

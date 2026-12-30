@@ -8,7 +8,7 @@ Feature: Every test talks to its own app (Git Issue #192)
     Then its server should listen on "127.0.0.1"
     And GET "/health/live" on it should answer 200
     When the context is disposed of
-    Then connecting to its port should fail with "ECONNREFUSED"
+    Then its server should not listen
 
   Scenario: A context disposed of before it was ready leaves no server behind
     Given a test context that is disposed of straight away
