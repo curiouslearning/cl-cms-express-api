@@ -34,6 +34,27 @@ export const PREVIEW_CONSOLE_BRIDGE = [
 ].join('');
 
 /**
+ * An in-memory `localStorage` and `sessionStorage` for a draft preview's page (Git Issue #57), only where the browser
+ * refuses the real one: reading it throws in the sandbox's opaque origin, and Feed The Monster stops there. The sandbox
+ * stays as it is, and what the game stores is gone with the page.
+ */
+export const STORAGE_STAND_IN = [
+  '<script>(function(){function memory(){var kept=new Map();return{',
+  'getItem:function(k){k=String(k);return kept.has(k)?kept.get(k):null;},',
+  'setItem:function(k,v){kept.set(String(k),String(v));},',
+  'removeItem:function(k){kept.delete(String(k));},',
+  'clear:function(){kept.clear();},',
+  'key:function(i){var k=Array.from(kept.keys())[i];return k===undefined?null:k;},',
+  'get length(){return kept.size;}};}',
+  "['localStorage','sessionStorage'].forEach(function(name){try{void window[name];}catch(e){",
+  'Object.defineProperty(window,name,{value:memory(),configurable:true});}});',
+  '})();</script>',
+].join('');
+
+/** The entry page of a draft preview: the stand-in goes right before the console bridge, so before the game's scripts. */
+export const withStorageStandIn = (html: string): string => html.replace(PREVIEW_CONSOLE_BRIDGE, () => STORAGE_STAND_IN + PREVIEW_CONSOLE_BRIDGE);
+
+/**
  * Puts the bridge before every `<script>` element of the page, following the POC fallback (`lib/htmlPatch.ts`):
  * right after `<head …>`; else in a new `<head>` right after `<html …>`; else right after a leading doctype (never
  * before it, which would switch the page to quirks mode); else at the very start (after a byte order mark). If a

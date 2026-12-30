@@ -431,6 +431,13 @@ export function buildCms({
     engines: repos.engines,
     languages: repos.languages,
     objects: repos.objects,
+    // Git Issue #57: a game with the library as it is now. Both features are built below; the ports are only called once
+    // they exist. They only read.
+    drafts: {
+      apps: async (langCode) => (await languageApps.build(langCode)).apps,
+      contents: (engineSlug, langCode) => apps.service.playableContents(engineSlug, langCode),
+      document: (contentId) => apps.service.currentDocument(contentId),
+    },
   });
   // The REST routes and the MCP tools share these deps, so an engine change through either schedules the same rebuild.
   const enginesDeps: EnginesServiceDeps = {
