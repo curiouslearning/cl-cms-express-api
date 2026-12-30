@@ -6,7 +6,7 @@
 
 - [X] T001 [US1] The routes (FR-001, FR-004): `src/app.ts` mounts them with `enabled: reviewersEnabled`; each operation in
   `docs/openapi.yaml` says so. Scenarios in the new `review-assignments.switch.api.feature` and in `contract.feature`.
-- [ ] T002 [US1] The MCP tools (FR-002, FR-005): registered only when on; `docs/mcp-tools.md`. Scenarios in
+- [X] T002 [US1] The MCP tools (FR-002, FR-005): registered only when on; `docs/mcp-tools.md`. Scenarios in
   `review-assignments.mcp.feature` and `mcp.contract.feature`.
 - [ ] T003 [US1] `permissions.canUseReviewAssignments` (FR-003): `src/features/session`, `docs/openapi.yaml`. Scenarios in
   `session.service.feature` and `review-assignments.switch.api.feature`.

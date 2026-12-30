@@ -5,6 +5,12 @@ Feature: The tool catalogue and the scenarios cover every registered tool
     When the catalogue and the tagged scenarios are checked
     Then there should be no problems
 
+  Scenario: The catalogue counts the tools with the review flow on and off, and names those only it has (Git Issue #62)
+    Given the app is built with its real tool modules
+    And it is built again with the review flow switched off
+    Then only the tools "review_assignments_create,review_assignments_get,review_assignments_list" should be missing
+    And the catalogue should give both numbers of tools
+
   Scenario: A tool without a catalogue entry fails the check
     Given a fixture tool "fx_read" that requires "read"
     And a fixture catalogue without it

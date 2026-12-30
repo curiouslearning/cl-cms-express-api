@@ -60,3 +60,19 @@ Feature: The review assignment tools (Git Issue #62)
     When I call the tool "review_assignments_get" with {"id":"b1000000-0000-4000-8000-0000000000ff"}
     Then the result is an error "NOT_FOUND"
     And the error message should include "review_assignments_list"
+
+  Scenario Outline: Where the review flow is off, the tools are not there (REVIEWERS_ENABLED)
+    Given the app is rebuilt with {"reviewersEnabled":false}
+    And an "edit" token owned by an "admin"
+    When I list the tools
+    Then the listed tools should include "library_get_summary"
+    And the listed tools should not include "<tool>"
+    When I call the tool "<tool>" with <input>
+    Then the result is an error "NOT_FOUND"
+    And the error message should include "<tool>"
+
+    Examples:
+      | tool                      | input                                         |
+      | review_assignments_create | {}                                            |
+      | review_assignments_list   | {}                                            |
+      | review_assignments_get    | {"id":"b1000000-0000-4000-8000-0000000000ff"} |
