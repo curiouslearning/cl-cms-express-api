@@ -29,5 +29,5 @@
 
 - [X] T018 The latest snapshot is the one of the newest library, whatever its number; `spec.md` and DEVSPEC 14.2.
 - [X] T019 A snapshot that fails in SQL undoes itself alone, and the mock refuses the same draft.
-- [ ] T020 `docs/mcp-tools.md`: `languages_delete` rewrapped.
+- [X] T020 `docs/mcp-tools.md`: `languages_delete` rewrapped.
 - [ ] T021 Fragments and TESTSPEC; then the stamp.
