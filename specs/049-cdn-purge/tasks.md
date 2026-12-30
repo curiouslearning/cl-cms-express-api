@@ -26,4 +26,4 @@
 - [X] T010 `docs/deploy.md`: how to purge again.
 - [X] T011 `docs/deploy.md`: the cache rule respects the origin's `max-age=60`.
 - [X] T012 DEVSPEC for T008 and T009; fragment `49-devspec.md`.
-- [ ] T013 TESTSPEC for T008 and T009; fragment `49-testspec.md`.
+- [X] T013 TESTSPEC for T008 and T009; fragment `49-testspec.md`.

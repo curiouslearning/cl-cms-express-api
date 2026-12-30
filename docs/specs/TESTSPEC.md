@@ -628,7 +628,8 @@ The v2 (current) publish model.
 The publish and rollback scenarios use the recording purger in `test-app.ts` (what was asked, and a failure switch). The
 Cloudflare purger (Git Issue #49) is checked in `src/shared/cdn/__tests__/` with a fake HTTP function: a missing
 setting, the request, batches of 100, a refused request, an answer that is not a success, no answer in time, and the
-token in no error. Nothing calls Cloudflare.
+token in no error, and the start-up warning when only one of the two Cloudflare settings is set. The zone id's rule is in
+`src/config/__tests__/`. Nothing calls Cloudflare.
 
 A publish or rollback whose files are written but whose revision cannot be recorded (Git Issue #71) is checked in
 `revisions.service.feature` only, where the repository's record can be made to fail; the API harness cannot. The
