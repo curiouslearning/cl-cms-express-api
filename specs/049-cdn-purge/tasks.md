@@ -4,7 +4,7 @@
 
 ## Phase 1: User Story 1 (P1)
 
-- [ ] T001 [US1] The Cloudflare adapter (FR-001, FR-002, FR-003, FR-005): `src/shared/cdn/`, with
+- [X] T001 [US1] The Cloudflare adapter (FR-001, FR-002, FR-003, FR-005): `src/shared/cdn/`, with
   `cloudflare-cdn-purger.service.feature`.
 - [ ] T002 [US1] The settings and the wiring (FR-001, FR-002): `src/config/env.ts`, `src/server.ts`, `.env.example`,
   `env.README.md`; `env-docs.feature` and `env.service.feature`.
