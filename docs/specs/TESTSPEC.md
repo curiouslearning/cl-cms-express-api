@@ -275,7 +275,7 @@ creation), `content-items.delete.api.feature` (version delete), `content-items.c
 removal) and `mcp-tokens.api.feature` (tokens and users). Each of the four writes made session-only by Git Issue #83
 has an edit-token and an upload-token refusal that changes nothing, and a session that still succeeds.
 
-## 11. Languages (R-06, R-07, R-08, R-09) · 119 scenarios [auto]
+## 11. Languages (R-06, R-07, R-08, R-09) · 120 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -287,7 +287,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `languages.service.feature` | 23 (1 outline) | test | R-06, R-07, R-09, R-52 |
 | `languages.status.mcp.feature` | 6 (1 outline) | test, db | R-07, R-38 |
 | `languages.tools.service.feature` | 6 (1 outline) | test | R-06, R-08, R-38 |
-| `languages.write.mcp.feature` | 18 (1 outline) | test, db | R-06, R-08, R-09, R-38 |
+| `languages.write.mcp.feature` | 19 (1 outline) | test, db | R-06, R-08, R-09, R-38, R-64 |
 | `src/workflows/__tests__/seed-language-from-template.service.feature` | 9 (1 outline) | test | R-08 |
 
 ## 12. Phonics: graphemes, phonemes, sounds and words (R-10, R-11, R-12) · 164 scenarios [auto]
@@ -1021,7 +1021,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-57 | §13 `library.match.service` (the match by library key), §18 `apps.language-version.service` (the rules), `apps.language-version.api` (the route), `apps.write.mcp` (the tool `app_contents_copy_to_language`) |
 | R-62 | Web only: the web repository's TESTSPEC §32 lists its specs; the public read it opens is R-25's |
 | R-63 | §49 `recording-worklist.service`, `recording-worklist.api`, `recording-worklist.mcp`; §13 `library.service` (what an opened library lists); §20 `language-assets.service` (a check on an opened library); the page: web repo |
-| R-64 | §50 `groups.repository` (mock and Postgres), `.service` (the rules), `.api` (who may, the codes, a Publish unchanged by groups), `.audit.api`, `.manifest-lock.db`; §46 `game-manifests.service` (a listed manifest is not deleted); `copy-plan.service`; `rollback.db` (the down of 0048). The Groups screen: web repo |
+| R-64 | §50 `groups.repository` (mock and Postgres), `.service` (the rules), `.api` (who may, the codes, a Publish unchanged by groups), `.audit.api`, `.manifest-lock.db`; §46 `game-manifests.service` (a listed manifest is not deleted); §11 `languages.write.mcp` (a language's delete by a tool names the groups it left); `copy-plan.service`; `rollback.db` (the down of 0048). The Groups screen: web repo |
 
 ## 40. Checks done by hand [manual]
 

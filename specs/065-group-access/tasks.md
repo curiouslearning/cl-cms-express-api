@@ -114,6 +114,9 @@ Nothing to set up: no new dependency, setting or tool.
 
 - [X] T024 Full gates on `183fe800`: all pass; the results are in `docs/specs/changes/65-testspec-42.md`.
 
+- [X] T025 Second review, L: a scenario of `languages.write.mcp.feature` where the language deleted by a tool leaves a group, so
+  the audit entry names the group. It fails without `ctx.touched(groupIds, …)` in `languages.tools.ts`.
+
 ## Dependencies
 
 T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 to T012. Story 2 and story 3 each need only story 1.
