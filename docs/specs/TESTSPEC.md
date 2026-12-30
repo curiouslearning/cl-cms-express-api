@@ -41,7 +41,7 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 | Item | Value |
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
-| HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
+| HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`), served on 127.0.0.1 only (section 3) |
 | Feature files | 328 (`*.feature` under `src/` and `test/`) |
 | Scenario lines | 3848, of which 521 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 361 `*.steps.ts`: 310 run in `npm test`, 177 run in `npm run test:db` (some run in both) |
@@ -105,7 +105,8 @@ Three scenarios for one rule (service, API, MCP) is what this section stops.
 
 | File | What it gives the scenarios |
 |---|---|
-| `test-app.ts` | `createTestContext`: a fully wired app on mock repositories, or on Postgres when `test:db` set up a database; a stub schema server for app schema URLs, a fake Firebase key server, a recording CDN purger, captured JSON logs, `restart()` and `drain()`; object store `memory` (default), `local` (temp directory) or `gcs` (the GCS driver on a fake bucket); fixed clocks such as `REVISIONS_TEST_NOW` |
+| `test-app.ts` | `createTestContext`: a fully wired app on mock repositories, or on Postgres when `test:db` set up a database; a stub schema server for app schema URLs, a fake Firebase key server, a recording CDN purger, captured JSON logs, `restart()` and `drain()`; the app's own HTTP server (`server`), which listens once `ready` has resolved and is closed by `dispose()`, which every scenario awaits; object store `memory` (default), `local` (temp directory) or `gcs` (the GCS driver on a fake bucket); fixed clocks such as `REVISIONS_TEST_NOW` |
+| `test-server.ts` | The tests' only HTTP servers for an app, and the only import of `supertest`: `request(server)`, and `withTestServer(app, use)` for a small app without a context |
 | `api-steps.ts` | The shared HTTP step library (`apiSteps`, `bindApiFeature`): sign in as a mock user (`x-mock-user` header), send requests, check status, body, headers, JSON Schema validity |
 | `mcp-steps.ts`, `mcp-http-steps.ts` | Step libraries for MCP tool calls, through the registry and through `POST /api/mcp`; `probeRouter` for probe tools |
 | `mcp-token-fixture.ts`, `mcp-write-samples.ts` | Tokens per role and permission; sample inputs for every write tool |
@@ -117,6 +118,12 @@ Three scenarios for one rule (service, API, MCP) is what this section stops.
 | `fake-cloud-sql-connector.ts` | Stand-in for the Cloud SQL connector |
 | `zip-fixtures.ts`, `encoding.ts` | ZIP builders for uploads and packs; byte and encoding helpers |
 | `bash.ts` | `runBash` for the CI script scenarios |
+
+**Test servers listen on 127.0.0.1 only** (Git Issue #192). Given a bare app, `supertest` starts it on every address
+and then connects to 127.0.0.1; macOS can hand out a port another program already holds there, and that program
+answers instead of the app (`socket hang up`, or a wrong status). Linux refuses such a port. `request` refuses a server
+that is not listening on 127.0.0.1, and `test-server.service.feature` (section 38) fails when a test file imports
+`supertest` other than for its types, or calls `listen` without naming 127.0.0.1.
 
 Feature-local fixtures live in `__tests__/fixtures/`. No scenario reaches the network, a real Google service, a real
 bucket or a real CDN; the isolation rules are in the constitution, Principle III.
@@ -136,7 +143,11 @@ bucket or a real CDN; the isolation rules are in the constitution, Principle III
 
 Details that matter:
 
-- Both configs set `testTimeout: 20000`. `test:db` runs in band (one shared database), refuses a non-local
+- Limits per step: `jest.config.ts` sets `testTimeout: 20000`, `jest.db.config.ts` 60000. The test pool waits 30 s for a
+  connection (`TEST_CONNECT_TIMEOUT_MS` in `test/support/database.ts`), so a Postgres that stalls for some seconds
+  slows a scenario instead of failing it, and does not fail the cleanup after it (Git Issue #192). A step file that
+  sets its own limit sets 60 s or more (`test-limits.service.feature`, section 38).
+- `test:db` runs in band (one shared database), refuses a non-local
   `DATABASE_URL`, and only creates and drops its own database next to it.
 - In `test:db` the API scenarios reuse the `npm test` feature files; `createTestContext` switches to Postgres and
   resets the database before each scenario.
@@ -950,8 +961,14 @@ image (the `gates` job does).
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `src/features/__tests__/architecture.feature` | 4 (2 outlines) | test | none (constitution Principle I; serves PRD goal G5) |
+| `test/support/__tests__/test-server.service.feature` | 7 (1 outline) | test | none (test support; Git Issue #192) |
+| `test/support/__tests__/test-limits.service.feature` | 1 | test | none (test support; Git Issue #192) |
 
 Checks: a composition root per feature; no imports of another feature's internals, from code, shared files or tests.
+`test-server.service.feature` checks the tests' own servers: a context's server listens on 127.0.0.1 only and refuses
+connections once the context is disposed of, a port another program holds on 127.0.0.1 is refused and not shared, an
+app without a context is served for one exchange, and no test file goes around the shared server (section 3).
+`test-limits.service.feature` checks the Postgres suite's time limits (section 4).
 
 ## 39. Requirement coverage [auto]
 

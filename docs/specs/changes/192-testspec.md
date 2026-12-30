@@ -1,0 +1,1 @@
+- George Dzavashvili — The one-off test failures stop (Git Issue #192): sections 1 and 3 say that every test's app is served on 127.0.0.1 only and how the server is started and closed, section 4 gives the Postgres suite's new limits (60 s per step, 30 s for a connection), and section 38 lists the two feature files that check both.

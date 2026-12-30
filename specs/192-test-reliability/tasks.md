@@ -23,7 +23,7 @@ tests and its `[X]`.
 
 ## Phase 3: Living documents and full gates
 
-- [ ] T003 `docs/specs/TESTSPEC.md` sections 1, 3, 4 and 38: how the test server is started, the limits, the new
+- [X] T003 `docs/specs/TESTSPEC.md` sections 1, 3, 4 and 38: how the test server is started, the limits, the new
   feature file; fragment `docs/specs/changes/192-testspec.md`. PRD, DEVSPEC and UISPEC are unchanged.
 - [ ] T004 The full gates once in Docker and the mock suite once on the macOS host; numbers in
   `docs/specs/changes/192-testspec-42.md`.
