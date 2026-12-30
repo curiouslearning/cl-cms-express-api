@@ -1,7 +1,7 @@
 # UISPEC — Curious Learning CMS (API)
 
-**Status:** v0.2 (Git Issue #57) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.48 · DEVSPEC v0.66 · TESTSPEC v0.70
+**Status:** v0.1 (first draft) · **Last updated:** 2026-12-07
+**Trace targets:** PRD v0.1 · DEVSPEC v0.1 · TESTSPEC v0.1
 
 This document is the source of truth for what people see from the API repository itself. That is very little: the
 staff screens are in the web app, and their UISPEC is `docs/specs/UISPEC.md` in `cl-cms-react-app`. This document
@@ -43,4 +43,3 @@ changes, add its section here in the same pull request.
 ## 4. Change log
 
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
-- 2026-12-30 — George Dzavashvili — The pack preview row names the draft preview of Git Issue #57.
