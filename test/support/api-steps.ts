@@ -611,7 +611,8 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   };
 
   // Git Issue #57: all that a preview must leave alone. Both object stores whole (every key, type and content), so a write
-  // anywhere in them shows, then the public gameplay document and its versions, the revisions, the snapshots, the purges.
+  // anywhere in them shows, then the public gameplay document and its versions, every revision with its files and what it
+  // was made from, every language's snapshots with their items (Git Issue #58), and the purges.
   let appsRead: { documentId: string; state: Record<string, unknown> } | undefined;
   const readByApps = async (documentId: string): Promise<Record<string, unknown>> => {
     const contentsOf = async (store: typeof ctx.repositories.objects): Promise<unknown[]> =>
@@ -621,13 +622,17 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
           return [key, object?.contentType, createHash('sha256').update(object?.bytes ?? new Uint8Array()).digest('hex')];
         }),
       );
+    const { revisions, languages, library } = ctx.repositories;
+    const numbers = (await revisions.findPage({ limit: 200, offset: 0 })).rows.map((row) => row.number);
+    const codes = (await languages.findAll()).map((language) => language.code);
+    const snapshots = (await Promise.all(codes.map((code) => library.snapshots.list(code, 200, 0)))).flatMap(({ items }) => items);
     return {
       contentStore: await contentsOf(ctx.repositories.contentObjects),
       uploads: await contentsOf(ctx.repositories.objects),
       publicDocument: (await request(ctx.server).get(`/api/public/contents/${documentId}`).expect(200)).text,
       documentVersions: await ctx.repositories.apps.listContentVersions(documentId),
-      revisions: await ctx.repositories.revisions.findPage({ limit: 200, offset: 0 }),
-      snapshots: await ctx.repositories.library.snapshots.list('en', 200, 0),
+      revisions: await Promise.all(numbers.map((number) => revisions.findByNumber(number))),
+      snapshots: await Promise.all(snapshots.map(({ id }) => library.snapshots.get(id))),
       purges: [...ctx.cdn.purges],
     };
   };
@@ -635,7 +640,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   given(/^I remember everything the apps can read, with the gameplay document "(.*)"$/, async (document: string) => {
     const documentId = fill(document);
     const state = await readByApps(documentId);
+    // A Publish came first, so there is something of each to change.
     expect(state['contentStore']).not.toHaveLength(0);
+    expect(state['snapshots']).not.toHaveLength(0);
+    expect(state['revisions']).toEqual([expect.objectContaining({ provenance: [expect.objectContaining({ langCode: 'en' })] })]);
     appsRead = { documentId, state };
   });
 

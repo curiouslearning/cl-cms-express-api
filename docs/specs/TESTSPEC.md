@@ -461,7 +461,7 @@ Promote and demote are the old publish model (R-35).
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `previews.api.feature` | 13 (3 outlines) | test, db | R-20 |
-| `previews.draft.api.feature` | 6 (1 outline) | test, db | R-20, R-54 (Git Issue #57: no audit entry holds a preview's token; a changed letter plays, both object stores, the public document and its versions, the revisions, the snapshots and the CDN purges are compared before and after) |
+| `previews.draft.api.feature` | 6 (1 outline) | test, db | R-20, R-54 (Git Issue #57: no audit entry holds a preview's token; a changed letter plays, both object stores, the public document and its versions, each revision with its files and provenance, every language's snapshots with their items and the CDN purges are compared before and after; a preview takes no snapshot, Git Issue #58) |
 | `previews.draft.service.feature` | 8 (1 outline) | test | R-20 (Git Issue #57) |
 | `previews.repository.feature` | 5 | test, db | R-20 |
 | `previews.service.feature` | 8 (4 outlines) | test | R-20 |
