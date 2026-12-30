@@ -202,6 +202,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       game_manifests: 0,
       game_manifest_entries: 0,
       game_manifest_steps: 0,
+      review_assignments: 0,
+      review_assignment_checks: 0,
       groups: 0,
       group_manifests: 0,
       audit_entries: 0,

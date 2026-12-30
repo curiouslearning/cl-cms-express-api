@@ -1,3 +1,4 @@
+import { asMockUnit } from '@/shared/data/unit-of-work';
 import type { ReviewRecord, ReviewsRepository, ReviewState, StateReview } from './library.reviews.repository';
 
 export interface MockReviewsOptions {
@@ -25,7 +26,7 @@ export function createMockReviewsRepository({ languageExists = () => Promise.res
   };
 
   return {
-    add: (review, unlessState = []) =>
+    add: (review, unlessState = [], unit) =>
       lockLanguage(review.languageCode, async () => {
         if (!(await languageExists(review.languageCode))) return { outcome: 'no-language' };
         if (!(await assetLive(review.assetId))) return { outcome: 'no-asset' };
@@ -33,6 +34,11 @@ export function createMockReviewsRepository({ languageExists = () => Promise.res
         if (state && unlessState.includes(state)) return { outcome: 'refused', state };
         const row: ReviewRecord = { ...review, createdAt: review.createdAt(), seq: ++seq };
         rows.push(row);
+        if (unit) {
+          asMockUnit(unit).undo.push(() => {
+            rows = rows.filter((other) => other !== row);
+          });
+        }
         return { outcome: 'added', review: { ...row } };
       }),
     listFor: (assetId, { limit, offset }) => {

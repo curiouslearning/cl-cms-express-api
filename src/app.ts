@@ -23,6 +23,7 @@ import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
 import { createGameManifestsService, createQaLocation, ensureLanguageManifests, gameManifestsModule, gameManifestsTools } from '@/features/game-manifests';
+import { reviewAssignmentsModule, reviewAssignmentsTools } from '@/features/review-assignments';
 import { groupsModule } from '@/features/groups';
 import {
   createMcpRegistry,
@@ -80,7 +81,7 @@ import {
 import { createV2Validator, languagePath } from '@/features/v2-format';
 import { sessionModule, type AuthProviderName, type FirebaseAuthOptions } from '@/features/session';
 import { createTestHeaderStrategy, createUserDirectory, ensureTestAllowlist, MOCK_USER_HEADER, usersModule } from '@/features/users';
-import { createAuthProvider, headersOf, requireAuth, requireSession, requireStaff, type AuthProvider, type AuthStrategy, type UsersById } from '@/shared/auth/auth';
+import { createAuthProvider, EDITOR_ROLES, hasRole, headersOf, requireAuth, requireSession, requireStaff, type AuthProvider, type AuthStrategy, type UsersById } from '@/shared/auth/auth';
 import type { AssetType } from '@/shared/data/asset-registry';
 import type { Repositories } from '@/shared/data/repositories';
 import { createNoopCdnPurger, type CdnPurger } from '@/shared/cdn/cdn-purger';
@@ -689,6 +690,16 @@ export function buildCms({
     checkMany: (list, code, opened) => languageAssets.checkMany(list, code, opened),
   });
   mcp.register(recordingWorklistTools(recordingWorklist));
+  // Git Issue #62 (F17): who reviews which assets by when; an answer sets the review states of #40.
+  const reviewAssignments = reviewAssignmentsModule({
+    repository: repos.reviewAssignments,
+    unitOfWork: repos.unitOfWork,
+    library: { services: library.services, listAssets: repos.library.listAssets, letters: phonics.librarySource.list },
+    language: (code) => repos.languages.findByCode(code),
+    assignable: async () => (await userDirectory.listAllowlisted()).filter((user) => hasRole(user, EDITOR_ROLES)).map(({ id, email }) => ({ id, email })),
+    people: async (ids) => (await repos.users.findByIds(ids)).map((user) => ({ id: user.id, email: user.email, canReview: user.deactivatedAt === null && hasRole(user, EDITOR_ROLES) })),
+  });
+  mcp.register(reviewAssignmentsTools(reviewAssignments.service));
 
   // The REST routes and the MCP tools share these deps (CLT-159), so a notes edit through either schedules the same
   // manifest check and rebuild.
@@ -824,6 +835,8 @@ export function buildCms({
         manifests: async (ids) => (await repos.gameManifests.findAll()).filter(({ id }) => ids.includes(id)),
       }),
     },
+    // Git Issue #62 (F17): review assignments. Staff read, editors assign, the assigned person answers.
+    { path: '/api/review-assignments', access: 'signed-in', router: reviewAssignments.router },
     { path: '/api/content-items', access: 'signed-in', router: contentItemsModule(contentItemsDeps) },
     // CLT-132 (F6): the uploads as a three-tier tree, with each engine's and language tier's detail. Reads only, every
     // signed-in role; the page's changes go through the existing editor-only routes.

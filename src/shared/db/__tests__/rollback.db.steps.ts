@@ -386,6 +386,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`insert into group_manifests (group_id, lang_code, manifest_id, given_at, given_by) values ('g-1', 'sw', 'm-1', now(), 'system')`);
   });
 
+  // Git Issue #62: a review assignment with its check.
+  and(/^a review assignment in "(.*)" with one check is stored$/, async (languageCode: string) => {
+    await db().execute(
+      sql`insert into review_assignments (id, kind, language_code, title, checklist, reviewer_id, due_on, created_at, created_by) values ('a-1', 'asset', ${languageCode}, 'Words', 'text', 'u-1', '2027-01-15', now(), 'system')`,
+    );
+    await db().execute(sql`insert into review_assignment_checks (id, assignment_id, position, place, asset_id, asset_type, subject) values ('c-1', 'a-1', 1, 0, 'w-1', 'word', 'text')`);
+  });
+
   // #122: a manifest out of the column's default (the down of 0039 guards it).
   and(/^the game manifest "(.*)" is put in the state "(.*)"$/, async (id: string, state: string) => {
     await db().execute(sql`update game_manifests set state = ${state} where id = ${id}`);

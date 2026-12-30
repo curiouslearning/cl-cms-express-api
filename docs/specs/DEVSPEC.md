@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.61 (Git Issue #41) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.43 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.63
+**Status:** v0.62 (Git Issue #62) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.44 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.65
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -85,7 +85,8 @@ Feature folders at `934e6fe`: `activity-library`, `apps`, `content-items`, `deve
 `language-apps`, `language-assets`, `languages`, `library`, `manifests`, `mcp`, `mcp-oauth`, `mcp-tokens`, `phonics`,
 `previews`, `publishing`, `requirements`, `revisions`, `session`, `users`, `v2-format`, `v2-publish`. Added since:
 `home` (Git Issue #111, section 38), `game-manifests` (Git Issue #121, section 39), `review` (Git Issue #61, section 41),
-`recording-worklist` (Git Issue #41, section 42), `groups` (Git Issue #65, section 43).
+`recording-worklist` (Git Issue #41, section 42), `groups` (Git Issue #65, section 43),
+`review-assignments` (Git Issue #62, section 44).
 
 ### 3.3 Composition root and ports
 
@@ -262,6 +263,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/languages` | signed-in | `languages` | Four routers share this path, in order: languages, language assets, the recording worklist (section 42), language apps |
 | `/api/game-manifests` | signed-in | `game-manifests` | Writes for editors (section 39) |
 | `/api/groups` | signed-in | `groups` | Writes for editors with a session (section 43) |
+| `/api/review-assignments` | signed-in | `review-assignments` | A change and an answer need a session (section 44) |
 | `/api/content-items` | signed-in | `content-items` | |
 | `/api/activity-library` | signed-in | `activity-library` | |
 | `/api/home` | signed-in | `home` | Read only, every role (section 38) |
@@ -352,6 +354,7 @@ write a token can make, and how it is closed:
 | Gameplay documents (`/api/apps/:id/contents…` writes, `app_contents_*` tools) | Pending drafts (in `app_content_drafts`, never a version); a rename | When a person signed in with a session accepts the draft (section 19, Git Issue #120); a rename is a CMS row | **Draft** |
 | Letter pictures, grapheme sound, word, syllable and sentence recordings (REST `PUT …/image`, `PUT …/audio`; `library_set_image`, `library_set_audio`) | Pending media drafts (in `library_media_drafts`); the asset's file is unchanged | When an editor signed in with a session accepts the draft (section 14, Git Issue #83) | **Draft** |
 | Review states and comments of assets and recordings (REST `POST /api/library/…/reviews`; `library_add_review`) | Entries in `library_reviews`: `aiChecked` and comments only, never over a person's `nativeReviewed` or `problemFound` (section 14, Git Issue #40) | Never: nothing served or published reads them | Not served; any other state is **Refused** (403 `FORBIDDEN`) |
+| Review assignments (REST `POST /api/review-assignments`; `review_assignments_create`) | A list of assets a person is asked to review (`review_assignments`, `review_assignment_checks`); no review state (section 44, Git Issue #62) | Never: nothing served or published reads them | Not served; listing who can be assigned, changing, cancelling and answering are **Refused** (403 `FORBIDDEN`): only the assigned person, signed in, answers |
 | Removing a served picture or recording, deleting a grapheme, sound, word, syllable or sentence that holds one | Nothing | Never | **Refused** (403 `FORBIDDEN`); a removal with no served file, and a delete of an asset with none, are allowed (they change nothing the apps get) |
 | Schema apps and schema versions (`apps_*` admin tools, an admin's `edit` token only) | Apps and inactive schema versions | Never: no tool activates a version, and saving an app's first version (active at once) is refused | **Refused** (Git Issue #83): activation is session-only (19) |
 | Requirement lists (`requirements_*` admin tools, an admin's `edit` token only) | Requirement versions and activations | Not served to the apps; the checks and each language's asset set use the list in force from then on | Not served |
@@ -609,6 +612,8 @@ variable.
 | Table | Columns | Keys and meaning |
 |---|---|---|
 | `groups` | `id`, `code`, `name`, `description` default `''`, `status` (check `open`/`closed`, default `open`), `version` default 1, `created_at`, `created_by`, `updated_at`, `updated_by`, `seq` | Unique `code`. No row is ever deleted, so a code is never given to a second group (0048, Git Issue #65, section 43) |
+| `review_assignments` | `id`, `kind` (`asset`), `language_code`, `title`, `checklist` (`text-audio`/`audio`/`text`), `reviewer_id` (a user id), `due_on` (date), `created_at`, `created_by`, `cancelled_at?`, `cancelled_by?`, `seq` | Indexes on `language_code` and `reviewer_id`. State and progress are worked out, not stored (0049, Git Issue #62, section 44) |
+| `review_assignment_checks` | `id`, `assignment_id`, `position`, `place`, `asset_id`, `asset_type`, `subject` (`text`/`recording`), `sound_id?`, `verdict?` (`ok`/`problem`/`skipped`), `comment?`, `audio_version_id?`, `answered_at?`, `answered_by?` | Unique (`assignment_id`, `asset_id`, `subject`, `sound_id`), nulls not distinct; index (`assignment_id`, `position`). No foreign keys (Git Issue #62) |
 | `group_manifests` | `group_id`, `lang_code`, `manifest_id`, `given_at`, `given_by` | PK (`group_id`, `lang_code`): at most one manifest per language; index on `manifest_id`. No foreign keys (Git Issue #65) |
 
 **Publishing**
@@ -858,7 +863,7 @@ Folder `src/features/languages`, plus `src/workflows/seed-language-from-template
 - Delete is refused (409) when the language has language packs (counts by channel given), graphemes, phonemes or
   words, gameplay documents, or syllables, sentences, UI text or snapshots, or recordings, which are kept after their item
   is deleted ("This language has recordings that are kept; it cannot be deleted; retire it instead", Git Issue #39). The Postgres delete locks the row, re-checks
-  references and deletes dependents (overrides, the language's manifests and their games, their places in groups, and similar) in one
+  references and deletes dependents (overrides, the language's manifests and their games, their places in groups, its review assignments, and similar) in one
   transaction. Creating a language makes its empty language manifest (port `onCreated`, section 39.4) before the
   rebuild is asked.
 - Seed from template (`SeedLanguageFromTemplate.run('en', code)`): the target must be `draft` (checked before and
@@ -2042,10 +2047,10 @@ with HTTP 200; each message ends with a next-step hint. The admin tools fit a `N
 `latestSchemaRevision`; an unknown engine or book names `engines_list` and `engines_list_cores`, an unknown language
 `languages_list`, and an unknown requirements version gets no hint, as no tool lists a list's versions. Success returns `structuredContent` plus the same JSON as text.
 
-### 28.5 Tools (72)
+### 28.5 Tools (75)
 
 Registered in this order: library, apps (then its admin tools), languages, engines, requirements (then its admin
-tools), language-apps, game-manifests, recording-worklist, content-items, developer-spec, revisions. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
+tools), language-apps, game-manifests, recording-worklist, review-assignments, content-items, developer-spec, revisions. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
 
 | Tool | Feature | Requires | What it does |
 |---|---|---|---|
@@ -2120,9 +2125,12 @@ tools), language-apps, game-manifests, recording-worklist, content-items, develo
 | `game_manifests_list` | game-manifests | read | Manifests as summaries, filtered by language and purpose, capped at `maxItems`; people by id and role |
 | `game_manifests_get` | game-manifests | read | One manifest by id or language, with its games and the games available to add, capped at `maxItems`; optional asset checks |
 | `recording_worklist_get` | recording-worklist | read | What a language still needs recorded and which games need it (section 42) |
+| `review_assignments_create` | review-assignments | edit | Assigns a range of a language's assets to a person, named by email, by a date (section 44) |
+| `review_assignments_list` | review-assignments | read | The review assignments with their progress, those that need work first, at most 100 a page |
+| `review_assignments_get` | review-assignments | read | One review assignment with its assets, answers and comments |
 | `revisions_get_status` | revisions | read | The live revision (publisher as id and role), the running publish, each live language and the next Publish's preview, with the rollback warning |
 
-Totals: 30 read, 2 upload, 30 edit, 10 admin. No tool uploads packs, publishes, promotes or demotes, reloads a schema
+Totals: 32 read, 2 upload, 31 edit, 10 admin. No tool uploads packs, publishes, promotes or demotes, reloads a schema
 (deprecated), or manages users or tokens; schema apps, schema versions and requirement lists are managed only by the
 admin tools, which call the services the admin-only REST routes use, with REST's rules and messages. A definition or
 uploaded schema above 5 MB (the `/api/apps` body limit) is `VALIDATION`.
@@ -2261,8 +2269,8 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
 ## 33. Migrations and database operations (R-44, R-50)
 
 - The schema changes only through committed migrations in `drizzle/` (generated by `npm run db:generate -- --name
-  <change>`; never edited once applied; never `drizzle-kit push`). 49 migrations exist, `0000_engines` to
-  `0048_groups`. `npm test` refuses a journal out of order: a gap in `idx`, a number in the file name that is not the `idx`, a `when` not later than the one
+  <change>`; never edited once applied; never `drizzle-kit push`). 50 migrations exist, `0000_engines` to
+  `0049_review-assignments`. `npm test` refuses a journal out of order: a gap in `idx`, a number in the file name that is not the `idx`, a `when` not later than the one
   before it, or a snapshot that does not follow it (`checkMigrations`). `0046_audit-user-access` (Git Issue #178: the nullable
   column `audit_entries.access`; the previous image ignores it; its down is guarded by `-- guard: column
   audit_entries.access`, so a rollback needs `--allow-data-loss` once a change of access was recorded). `0044_user-review-languages` (Git Issue #61:
@@ -2279,6 +2287,9 @@ Postgres mode, `database` (`select 1`). Each reports `ok` or `failed`; details g
   and the column, so with any recording a rollback needs `--allow-data-loss`; files stay).
   `0048_groups` (Git Issue #65: the new tables `groups` and `group_manifests`; nothing else changes; its down is guarded
   on both, so with any group a rollback needs `--allow-data-loss` and loses the groups and their codes).
+  `0049_review-assignments` (Git Issue #62: the new tables `review_assignments` and `review_assignment_checks`; nothing
+  else changes; its down is guarded on both, so with any assignment a rollback needs `--allow-data-loss` and loses who was
+  asked to review what and what was skipped; the review states the answers set are in `library_reviews` and stay).
   `0043_library-media-drafts` (Git Issue #83: the new table `library_media_drafts`; the asset tables are unchanged; its
   down is guarded by `-- guard: table library_media_drafts`, so a rollback is refused once any media draft was written,
   and with `--allow-data-loss` the drafts and their review history are lost, a pending draft's file staying behind
@@ -2345,10 +2356,11 @@ pass a trial into throwaway databases and buckets and that review accepts them.
 
 - **Plan** (`copy-plan.ts`): 34 moved tables in load order, each with how a row belongs to a language (its column, or
   its parent row: `grapheme_sounds`, `word_segments`, `library_snapshot_items`, `app_content_versions`,
-  `app_content_references`, `game_manifest_entries`, `group_manifests` by its own language) and its uploads-store key columns; 17 tables left behind with
+  `app_content_references`, `game_manifest_entries`, `group_manifests` by its own language) and its uploads-store key columns; 19 tables left behind with
   their reasons (users, sessions, MCP tokens and OAuth, upload claims, pending pack deletions, schema proposals (Git
   Issue #119), previews, revisions,
-  publishing state, manifests (old model), `game_manifest_steps`, `audit_entries`). `game_manifests` (every purpose, by `lang_code`)
+  publishing state, manifests (old model), `game_manifest_steps`, `audit_entries`, `review_assignments` and `review_assignment_checks` (Git Issue #62: they name
+  people, who are not copied)). `game_manifests` (every purpose, by `lang_code`)
   and `game_manifest_entries` (through their manifest) move last, after the content items they pin and the overrides
   (Git Issue #121); on the target the start-up step finds each copied language's manifest and makes none. `groups`, which have no language, and `group_manifests` (by `lang_code`) move after them (Git Issue #65). The requirement lists (`engine_requirement_versions`, `requirement_activations`) move after the engines
   and books with no language and no files; their copied `seq` keeps the active version (Git Issue #105). `library_audio_versions`, with every version's file, and
@@ -2547,6 +2559,10 @@ them when a branch is brought up to date for merging.
 - Named requests for items the library does not have ("we need the word for sun", R-63): section 42's `toCreate` says
   how many of which kind, worked out from the requirements, and nothing stores one (Git Issue #41, the product owner's choice
   of option A in `specs/175-worklist-recording/spec.md`).
+- The rest of Git Issue #62 (R-65), slices 2 to 4 in `specs/062-review-assignments/plan.md`: games as something to
+  review, an AI first pass (with Git Issue #42), and outside reviewers answering (with Git Issue #61). An overdue
+  assignment is marked and listed first; nobody is emailed. Picking assets by hand, other checklists than the three, and
+  tools that change, cancel or answer are not built.
 - Publishing, promoting, demoting, uploading packs, managing users or tokens, schema versions or requirements versions
   through MCP, and approving UI text.
 - Delivering UI text to phones: the export is a file a developer adds to the parent app (R-49).
@@ -2866,6 +2882,7 @@ table; Postgres applies the same rules in SQL (`split_part` for the mount, `star
 | `content-item` | | `content-items` | `content_items_*` |
 | `manifest` | `promote`, `demote` | `game-manifests`, `manifests` | |
 | `group` | | `groups` | |
+| `review-assignment` | | `review-assignments` | `review_assignments_*` |
 | `requirements` | | `requirements` | `requirements_*` |
 | `publish` | `publish`, `rollback` | `publishing` | |
 | `user` | | `users` | |
@@ -3094,6 +3111,51 @@ published reads groups**: a Publish writes the same files with groups as without
 | 422 | `LANGUAGE_PURPOSE` | Giving a language manifest: a group gets normal content by listing nothing |
 | 404 | `NOT_FOUND` | An unknown group or manifest, or taking away a manifest the group does not list |
 
+## 44. Review assignments (R-65)
+
+Folder `src/features/review-assignments` (Git Issue #62, `specs/062-review-assignments`, slice 1). Mount
+`/api/review-assignments` (signed-in). An assignment asks one person to review a range of one type of a language's assets
+by a date. Its checks are fixed when it is made; an answer of Yes or Problem adds an entry to the asset's review history
+(section 14.2, R-61), so there is one review state, not two. Nothing served or published reads assignments.
+
+| Method | Path | Roles | Does |
+|---|---|---|---|
+| GET | `/?language=&reviewer=&state=&limit=&offset=` | any | `{ items, total, limit, offset }`; `reviewer` is a user id or `me`, only `me` for who gets no names (403); `limit` 1 to 200, default 50 |
+| GET | `/reviewers` | editor, session only | `[{ id, email }]`: the active admins and editors, who can be assigned |
+| POST | `/` | editor | `{ language, selection: { type, review?, from, to }, checklist, reviewerId, dueOn, title? }`; 201 `{ assignment, leftOut }` with `Location` |
+| GET | `/:id` | any | The assignment with its `items`, not paged (at most 500) |
+| PATCH | `/:id` | editor, session only | `{ title?, dueOn?, reviewerId?, cancelled?: true }`, at least one |
+| GET | `/:id/items/:assetId` | any | One asset as it is now: text, gloss, picture, `contentMarker`, the recordings it serves, and its checks |
+| PUT | `/:id/checks/:checkId/answer` | editor, session only, the reviewer | `{ verdict, comment?, contentMarker?, audioVersionId? }`; 200 with the assignment |
+
+- `reviewer` (`{ id, email, canReview }`), `createdBy` and a check's `answeredBy` (an email) are null for a caller who is not an editor, and for an `upload`
+  token. `canReview` is false once the person was removed or is no longer an editor.
+- Selection: `type` is a type that is recorded (`grapheme`, `syllable`, `word`, `sentence`); `from` and `to` count from 1 in
+  the library list's order (by text) after the `review` filter, both included, at most 500 assets. A `to` past the end stops
+  at the end; a selection that matches nothing, or leaves nothing to ask about, is 400.
+- Checklist: `text` asks about each asset's text, `audio` about each recording it serves (a letter's sounds one by one),
+  `text-audio` about both. An asset without a recording is asked about its text only; with `audio` it is left out and
+  counted in `leftOut`.
+- The reviewer must be an active admin or editor and `dueOn` (`YYYY-MM-DD`) not before today in UTC, when made and when
+  changed to another value (400). A title left out or blank is made: `Swahili words 1–200`.
+- State, worked out at each read: `cancelled`; `done` when every check is answered; `overdue` when it is not and the due
+  day has ended in UTC; else `open`. The list puts what needs work first: overdue and open by due date (then the first made), then
+  done, then cancelled, the newest first. `progress` counts assets: `items`, `done`, `problems`.
+- Answers: `ok` sets `nativeReviewed`, `problem` sets `problemFound`, on the asset or on the recording version, in the
+  reviewer's name; `skipped` sets nothing. `problem` and `skipped` need a comment (400). `contentMarker`, and
+  `audioVersionId` for a recording, are required unless skipped (a skip may name the recording, which is checked too); when the content or the served recording is another one
+  now, or the asset was deleted, the answer is 409 `REVIEW_CONTENT_CHANGED`, saying which, and nothing is stored. A check may
+  be answered again; the same answer again from the same person, while the state it set still stands, stores nothing. One that set a state cannot become `skipped` (409).
+- The review entry and the answer are written in one unit of work: `ReviewsService.prepare` reads and checks before the
+  unit opens, `store` and the repository's `answer` write inside it. `answer` locks the assignment's row and checks the
+  reviewer and the cancellation again, so a change that lands first refuses the answer and the entry goes too.
+- A cancelled assignment takes no change and no answer (409 `CONFLICT`) and cannot be reopened. There is no delete.
+  Deleting a language deletes its assignments in the delete's transaction (section 12.2).
+- Audit (section 40.3): each write is an entry with the assignment's id; an answer's also names the check, the asset and the
+  recording version (`addStoredRecords`).
+- MCP: `review_assignments_create`, `_list` and `_get` (section 28.5). The create names the reviewer by email; no tool
+  lists who can be assigned, changes, cancels or answers.
+
 ## 37. Change log
 
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
@@ -3229,3 +3291,5 @@ published reads groups**: a Publish writes the same files with groups as without
 - 2026-12-30 — George Dzavashvili — Section 42 says that a recording made in the browser comes through the audio routes as WebM or Ogg, and section 35 that only the placeholders of Git Issue #41 are left, waiting for a decision (`specs/175-worklist-recording`).
 - 2026-12-30 — George Dzavashvili — Section 2 gives Vite as `^8.3.8`, raised from `^8.3.1` to take the fixes for the open advisories (Git Issue #184).
 - 2026-12-30 — George Dzavashvili — The worklist's `toCreate` (Git Issue #41, slice 3, `specs/191-worklist-placeholders`): section 42 describes the lines worked out from the games' rules, section 22 what `checkMany` tells other features, and section 35 keeps only named requests as not built.
+- 2026-12-30 — George Dzavashvili — Review assignments in the API, slice 1 (Git Issue #62, roadmap F17, `specs/062-review-assignments`): new section 44 (the routes, what an assignment holds, its state, and answers that set the review states of section 14.2 in one unit of work), with its mount (6.2), what a token may do (6.3.1), its two tables (8.2, migration `0049_review-assignments` in 33, left behind by the content copy in 33.1), three MCP tools (28.5, now 75), the audit log's kind `review-assignment` (40.1), what is not built (35), and a deleted language that takes its assignments with it (12.2).
+- 2026-12-30 — George Dzavashvili — Section 44 after the review of Git Issue #62: who may filter by another reviewer, `answeredBy`, a skip that names a recording, the same answer sent twice, and what the 409 says.

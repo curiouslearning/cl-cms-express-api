@@ -1,4 +1,5 @@
 import type { StepDefinitions } from 'jest-cucumber';
+import type { UnitOfWork } from '@/shared/data/unit-of-work';
 import type { NewReview, ReviewRecord, ReviewsRepository, ReviewState } from '../library.reviews.repository';
 
 const ALL = { limit: 200, offset: 0 };
@@ -9,9 +10,10 @@ export const CONTRACT_ASSETS = { en: ['w1', 'w2', 'w3', ...Array.from({ length: 
 
 /** The contract every review repository must pass (library.reviews.repository.feature); the factory's assets are `CONTRACT_ASSETS`. */
 export const reviewsContract =
-  (factory: () => Promise<{ repository: ReviewsRepository; retire: (assetId: string) => Promise<void> }>): StepDefinitions =>
+  (factory: () => Promise<{ repository: ReviewsRepository; unitOfWork: UnitOfWork; retire: (assetId: string) => Promise<void> }>): StepDefinitions =>
   ({ given, when, then }) => {
     let repo: ReviewsRepository;
+    let unitOfWork: UnitOfWork;
     let retire: (assetId: string) => Promise<void>;
     let n = 0;
 
@@ -34,7 +36,7 @@ export const reviewsContract =
     const named = (rows: readonly ReviewRecord[]): string => rows.map((row) => [row.audioVersionId, row.state ?? 'comment'].filter(Boolean).join(' ')).join(', ');
 
     given('an empty review repository', async () => {
-      ({ repository: repo, retire } = await factory());
+      ({ repository: repo, unitOfWork, retire } = await factory());
       n = 0;
     });
 
@@ -46,6 +48,14 @@ export const reviewsContract =
     });
     when(/^the recording "([^"]*)" of "([^"]*)" is set to "([^"]*)"$/, async (audioVersionId: string, asset: string, state: string) => {
       await repo.add(entry(asset, state, { audioVersionId }));
+    });
+    when(/^"([^"]*)" is set to "([^"]*)" in a unit that (fails|finishes)$/, async (asset: string, state: string, end: string) => {
+      const run = unitOfWork.run(async (unit) => {
+        expect(report(await repo.add(entry(asset, state), [], unit))).toBe('added');
+        if (end === 'fails') throw new Error('the unit failed');
+      });
+      if (end === 'fails') await expect(run).rejects.toThrow('the unit failed');
+      else await run;
     });
     when(/^the asset "([^"]*)" is deleted$/, (asset: string) => retire(asset));
     when(/^"([^"]*)" is only commented on$/, async (asset: string) => {

@@ -66,6 +66,7 @@ writes them.
 
 Stays behind: `users` (staff are invited by hand), `sessions`, `mcp_tokens`, `mcp_oauth_*`, `upload_claims`,
 `pending_pack_deletions`, `app_schema_proposals` (schemas uploaded games proposed; an admin saves them on each environment), `previews`, `revisions` (the target publishes its own), `audit_entries` (each database keeps its own log of Publish and rollback),
+`review_assignments` and `review_assignment_checks` (#62: they name people, who are not copied; the review states they set move),
 `publishing_state` and `manifests` (old model), and `game_manifest_steps` (each database records its own start-up steps).
 
 QA data: test has no marker for it. Name each QA language with `--exclude-language <code>`; the language and every

@@ -59,6 +59,8 @@ export { lockLibraryReferenceTargets } from './library.textassets.postgres';
 export { createMockAudioVersionsRepository } from './library.audio-versions.repository.mock';
 export { createPostgresAudioVersionsRepository } from './library.audio-versions.repository.postgres';
 export type { AudioVersionsRepository } from './library.audio-versions.repository';
+export { REVIEW_STATES } from './library.reviews.repository';
+export type { PreparedReview, ReviewsService } from './library.reviews.service';
 export { createMockReviewsRepository } from './library.reviews.repository.mock';
 export { createPostgresReviewsRepository, deleteReviewsOfLanguage } from './library.reviews.repository.postgres';
 export type { ReviewsRepository } from './library.reviews.repository';
@@ -74,6 +76,7 @@ export const libraryReferenceProjector =
   (languageCode: string, refs: readonly { type: LibraryReferenceType; id: string }[], base: string): Promise<Map<string, LibraryProjected>> =>
     projectLibraryReferences(repository, languageCode, refs, base);
 export type { AssetSource, SourceItem } from './library.source';
+export type { LibraryAssetDetailPart } from './library.types';
 export type { TemplateSentence, TemplateSentences } from './library.template';
 export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library.types';
 export { RECORDED_TYPES } from './library.read.service';

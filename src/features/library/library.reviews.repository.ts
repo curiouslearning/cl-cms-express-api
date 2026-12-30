@@ -1,3 +1,4 @@
+import type { UnitHandle } from '@/shared/data/unit-of-work';
 import { type libraryReviewsTable, REVIEW_STATES, type ReviewCredential, type ReviewState } from './library.schema';
 
 export { REVIEW_STATES };
@@ -28,9 +29,10 @@ export interface ReviewsRepository {
    * Adds an entry, unless its target's state is one of `unlessState` (`refused`). Writes to one target run one after the
    * other, so the state read is the one the entry follows. The language row is locked too, so its delete leaves no entry
    * behind; `no-language` when it is gone. The asset is read under a lock too:
-   * `no-asset` when it was deleted, or never existed.
+   * `no-asset` when it was deleted, or never existed. In a `unit` the entry is stored or undone with it, and nothing but
+   * the unit's transaction is used (Git Issue #62).
    */
-  add: (review: NewReview, unlessState?: readonly ReviewState[]) => Promise<AddReviewResult>;
+  add: (review: NewReview, unlessState?: readonly ReviewState[], unit?: UnitHandle) => Promise<AddReviewResult>;
   /** A page of an asset's entries and its recordings', newest first, and how many there are; a deleted asset's too. */
   listFor: (assetId: string, page: ReviewPage) => Promise<{ items: ReviewRecord[]; total: number }>;
   /** The entry that set the state of the asset itself and of each of its recordings, in no order; none for one never set. */

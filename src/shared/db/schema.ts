@@ -44,3 +44,5 @@ export { gameManifestEntriesTable, gameManifestStepsTable, gameManifestsTable } 
 export { groupManifestsTable, groupsTable } from '@/features/groups';
 // The audit log (Git Issue #63).
 export { auditEntriesTable } from '@/features/audit-log';
+// Who reviews which assets by when (Git Issue #62).
+export { reviewAssignmentChecksTable, reviewAssignmentsTable } from '@/features/review-assignments';

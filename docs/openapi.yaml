@@ -62,6 +62,8 @@ tags:
     description: 'Manifests (#121): each language''s list of games with a pinned version of each part, and study, pilot and other manifests.'
   - name: groups
     description: 'Groups (#65): named audiences and the manifest each gets per language. Nothing published reads them yet.'
+  - name: review-assignments
+    description: 'Review assignments (#62): who reviews which library assets by when, and what they answered.'
   - name: content
   - name: manifests
   - name: publishing
@@ -1666,6 +1668,215 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/GroupConflict' }
+  /api/review-assignments:
+    get:
+      tags: [review-assignments]
+      operationId: listReviewAssignments
+      summary: "#62: the review assignments, those that need work first"
+      description: >-
+        Overdue ones first, then open ones, both by due date; then done and cancelled ones, the newest first. A day ends in
+        UTC. `reviewer` and `createdBy` are null for a caller who is not an editor.
+      x-roles: [admin, user, contributor]
+      parameters:
+        - { name: language, in: query, required: false, schema: { $ref: '#/components/schemas/LanguageCode' } }
+        - { name: reviewer, in: query, required: false, description: 'A user id, or `me`. A caller who is not an editor sees no names, so for them only `me` (else 403).', schema: { type: string, minLength: 1, maxLength: 200 } }
+        - { name: state, in: query, required: false, schema: { $ref: '#/components/schemas/ReviewAssignmentState' } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewAssignmentPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [review-assignments]
+      operationId: createReviewAssignment
+      summary: "#62: assign a range of one type of asset to a person, by a date"
+      description: >-
+        The assets are fixed when the assignment is made: `from` and `to` count in the library list's order (by text), after
+        the `review` filter. A range past the end stops at the end; one that matches nothing, or nothing with something to
+        ask about, is 400. An asset without a recording is left out of an `audio` checklist and asked about its text only in
+        a `text-audio` one. The reviewer must be an active admin or editor (400) and the due date must not have passed (400).
+      x-roles: [admin, user]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [language, selection, checklist, reviewerId, dueOn]
+              properties:
+                language: { $ref: '#/components/schemas/LanguageCode' }
+                selection:
+                  type: object
+                  additionalProperties: false
+                  required: [type, from, to]
+                  properties:
+                    type: { type: string, enum: [grapheme, syllable, word, sentence] }
+                    review: { $ref: '#/components/schemas/ReviewState' }
+                    from: { type: integer, minimum: 1, maximum: 1000000 }
+                    to: { type: integer, minimum: 1, maximum: 1000000, description: 'Included; at most 500 assets.' }
+                checklist: { $ref: '#/components/schemas/ReviewChecklist' }
+                reviewerId: { type: string, minLength: 1, maxLength: 200, description: 'A user id, as `GET /api/review-assignments/reviewers` lists them.' }
+                dueOn: { type: string, format: date }
+                title: { type: string, maxLength: 200, description: 'Made from the language, the type and the range when blank or left out.' }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreatedReviewAssignment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/review-assignments/reviewers:
+    get:
+      tags: [review-assignments]
+      operationId: listAssignableReviewers
+      summary: "#62: who can be assigned a review"
+      description: The active admins and editors. Session only; a token names a reviewer by email in the MCP tool.
+      x-roles: [admin, user]
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, email]
+                  properties:
+                    id: { type: string }
+                    email: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/review-assignments/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [review-assignments]
+      operationId: getReviewAssignment
+      summary: "#62: one review assignment with its items and answers"
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewAssignmentWithItems' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [review-assignments]
+      operationId: updateReviewAssignment
+      summary: "#62: change the title, due date or reviewer, or cancel"
+      description: >-
+        The answers so far stay, whoever answers next. A new due date must not have passed and a new reviewer must be an
+        active admin or editor (400). A cancelled assignment takes no change (409); there is no way back. Session only.
+      x-roles: [admin, user]
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+                dueOn: { type: string, format: date }
+                reviewerId: { type: string, minLength: 1, maxLength: 200 }
+                cancelled: { type: boolean, const: true }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewAssignment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`CONFLICT`: the assignment was cancelled.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/review-assignments/{id}/items/{assetId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: assetId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [review-assignments]
+      operationId: getReviewAssignmentItem
+      summary: "#62: one asset of an assignment as it is now, with its checks"
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewAssignmentItemDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/review-assignments/{id}/checks/{checkId}/answer:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: checkId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [review-assignments]
+      operationId: answerReviewCheck
+      summary: "#62: answer one check of an assignment"
+      description: >-
+        Only the person it is assigned to, signed in, may answer (403). `ok` sets the review state of the asset, or of the
+        recording, to `nativeReviewed`, `problem` to `problemFound` (#40), and both are in its history; `skipped` sets
+        none. `problem` and `skipped` need a comment. `contentMarker`, and `audioVersionId` for a recording, name what was
+        checked and are required unless the check is skipped; a skip that names a recording must name the one the check
+        serves now (409). An answer may be given again; the same one, while the state it
+        set still stands, stores nothing new, and one that set a state cannot become `skipped`.
+      x-roles: [admin, user]
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [verdict]
+              properties:
+                verdict: { type: string, enum: [ok, problem, skipped] }
+                comment: { type: [string, 'null'], maxLength: 500 }
+                contentMarker: { type: string, minLength: 1, maxLength: 200 }
+                audioVersionId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewAssignment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`REVIEW_CONTENT_CHANGED`: the content or the recording is another one now, or the asset was deleted; nothing is stored, load the item again. `CONFLICT`: the assignment was cancelled, or `skipped` on a check that set a state.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/content-items:
     get:
       tags: [content]
@@ -7689,12 +7900,12 @@ components:
             - type: 'null'
     AuditRecordType:
       type: string
-      enum: [language, library, app, engine, content-item, manifest, group, requirements, publish, user, token]
+      enum: [language, library, app, engine, content-item, manifest, group, review-assignment, requirements, publish, user, token]
       description: >-
         A part of the CMS (#171). `library`: letters, sounds, words, syllables, sentences and UI text (one MCP tool
         writes them all); `language`: languages with their app lists; `app`: gameplay apps, their schemas and documents;
         `engine`: engines and the reserved slugs; `content-item`: uploaded versions; `manifest`: manifests, with promote
-        and move back; `group`: groups (#65); `publish`: Publish and rollback; `token`: MCP tokens.
+        and move back; `group`: groups (#65); `review-assignment`: review assignments (#62); `publish`: Publish and rollback; `token`: MCP tokens.
     AuditChange:
       type: object
       description: What a change did (#118). Never a request body, a token or a file.
@@ -8273,6 +8484,110 @@ components:
         createdBy: { type: string, description: An email. }
         updatedAt: { type: string, format: date-time }
         updatedBy: { type: string }
+    ReviewAssignmentState:
+      type: string
+      enum: [open, overdue, done, cancelled]
+      description: '#62: `done` once every check is answered; `overdue` when it is not and the due day (UTC) has ended.'
+    ReviewChecklist:
+      type: string
+      enum: [text-audio, audio, text]
+      description: '#62: what is asked about each asset: is the text right, is each recording right, or both.'
+    ReviewAssignment:
+      type: object
+      description: '#62: a list of assets one person reviews by a date.'
+      required: [id, kind, language, title, checklist, reviewer, dueOn, state, progress, createdAt, createdBy]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [asset] }
+        language: { $ref: '#/components/schemas/LanguageCode' }
+        title: { type: string, maxLength: 200 }
+        checklist: { $ref: '#/components/schemas/ReviewChecklist' }
+        reviewer:
+          description: Null for a caller who is not an editor.
+          oneOf:
+            - type: object
+              required: [id, email, canReview]
+              properties:
+                id: { type: string }
+                email: { type: string }
+                canReview: { type: boolean, description: False once the person was removed or is no longer an editor. }
+            - type: 'null'
+        dueOn: { type: string, format: date }
+        state: { $ref: '#/components/schemas/ReviewAssignmentState' }
+        progress:
+          type: object
+          description: Counted in assets.
+          required: [items, done, problems]
+          properties:
+            items: { type: integer, minimum: 1 }
+            done: { type: integer, minimum: 0, description: Assets with every check answered. }
+            problems: { type: integer, minimum: 0, description: Assets with a check answered `problem`. }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: [string, 'null'], description: An email; null for a caller who is not an editor. }
+    ReviewAssignmentPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ReviewAssignment' } }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer }
+        offset: { type: integer }
+    ReviewAssignmentItem:
+      type: object
+      description: '#62: one asset of an assignment with its checks.'
+      required: [assetId, type, text, deleted, checks]
+      properties:
+        assetId: { type: string, format: uuid }
+        type: { type: string, enum: [grapheme, syllable, word, sentence] }
+        text: { type: string, description: The text now; a deleted asset's last one. }
+        deleted: { type: boolean }
+        checks:
+          type: array
+          items:
+            type: object
+            required: [id, subject, soundId, verdict, comment, answeredAt, answeredBy]
+            properties:
+              id: { type: string, format: uuid }
+              subject: { type: string, enum: [text, recording] }
+              soundId: { type: [string, 'null'], description: The sound of a letter whose recording it is about. }
+              verdict: { type: [string, 'null'], enum: [ok, problem, skipped, null], description: Null while the check is open. }
+              comment: { type: [string, 'null'] }
+              answeredAt: { type: [string, 'null'], format: date-time }
+              answeredBy: { type: [string, 'null'], description: 'Email of who gave the answer; null for a caller who is not an editor.' }
+    ReviewAssignmentWithItems:
+      allOf:
+        - $ref: '#/components/schemas/ReviewAssignment'
+        - type: object
+          required: [items]
+          properties:
+            items: { type: array, description: 'In order; at most 500, not paged.', items: { $ref: '#/components/schemas/ReviewAssignmentItem' } }
+    CreatedReviewAssignment:
+      type: object
+      required: [assignment, leftOut]
+      properties:
+        assignment: { $ref: '#/components/schemas/ReviewAssignment' }
+        leftOut: { type: integer, minimum: 0, description: 'Assets of the selection with nothing to ask about: `audio` only, no recording.' }
+    ReviewAssignmentItemDetail:
+      description: '#62: one asset of an assignment as it is now, with its checks.'
+      allOf:
+        - $ref: '#/components/schemas/ReviewAssignmentItem'
+        - type: object
+          required: [gloss, imageUrl, contentMarker, recordings]
+          properties:
+            gloss: { type: [string, 'null'] }
+            imageUrl: { type: [string, 'null'] }
+            contentMarker: { type: [string, 'null'], description: 'Opaque: names the content an answer is about; null for a deleted asset.' }
+            recordings:
+              type: array
+              description: What it serves now, a letter's in the order of its sounds.
+              items:
+                type: object
+                required: [soundId, label, audioVersionId, fileUrl]
+                properties:
+                  soundId: { type: [string, 'null'] }
+                  label: { type: [string, 'null'], description: The phoneme of a letter's sound. }
+                  audioVersionId: { type: string, format: uuid }
+                  fileUrl: { type: string }
     GroupStatus:
       type: string
       enum: [open, closed]

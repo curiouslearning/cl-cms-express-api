@@ -32,6 +32,8 @@ export const WRITE_SAMPLES: readonly WriteSample[] = [
   { tool: 'library_upsert_assets', input: { language: 'en', type: 'syllable', dryRun: false, items: [{ text: 'be' }] }, dryRunFirst: true },
   { tool: 'library_create_snapshot', input: { language: 'en' } },
   { tool: 'library_delete_asset', input: { id: '$syllable' } },
+  // Before the samples that change the library (Git Issue #62): a review of its first letter.
+  { tool: 'review_assignments_create', input: { language: 'en', selection: { type: 'grapheme', from: 1, to: 1 }, checklist: 'text', reviewerEmail: 'editor@curiouslearning.org', dueOn: '2099-01-15' } },
   // A language of its own, so the library samples above are not affected (spec 022).
   { tool: 'languages_create', input: { code: 'mcp-sample', displayName: 'MCP sample' } },
   { tool: 'languages_update', input: { code: 'mcp-sample', description: 'Created by the authorization scenario' } },
