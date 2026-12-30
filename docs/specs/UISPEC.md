@@ -28,7 +28,7 @@ feature named in the last column.
 | Page | Requirement | What the person sees | DEVSPEC feature |
 |---|---|---|---|
 | Connector authorize page | R-39 | An HTML page shown when Claude connects through OAuth. The staff member pastes their MCP token to approve the connection. A request that cannot be completed gets an error page instead ("This connection request cannot be completed"). Both are served only when MCP is enabled (`MCP_ENABLED`); the HTML is in `src/features/mcp-oauth/mcp-oauth.page.ts`. | `mcp-oauth` |
-| Pack preview | R-20 | A language pack's files, layered over its engine and book, served in a sandbox through a capability URL that lasts 30 minutes. The API adds no visible interface; it rewrites paths in the entry page and adds a script that passes console messages to the web app, which frames the preview. | `previews` |
+| Pack preview | R-20 | A language pack's files, layered over its engine and book, served in a sandbox through a capability URL that lasts 30 minutes. The API adds no visible interface; it rewrites paths in the entry page and adds a script that passes console messages to the web app, which frames the preview. A draft preview (Git Issue #57) plays a language's game with the library as it is now, in the same way. | `previews` |
 | Game developer spec | R-40 | A JSON index and the spec's Markdown documents, served publicly and through MCP. They are documents, with no interface. | `developer-spec` |
 
 Wording, states and acceptance criteria for these pages are not written out in this draft. When one of them
