@@ -1,8 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Express } from 'express';
-import request from 'supertest';
 import { createAppWithCms, startCms, type Mount, type RateLimits } from '@/app';
 import type { McpConfig, McpRegistry } from '@/features/mcp';
 import { SchemaFetchError, type SchemaFetcher } from '@/features/apps';
@@ -16,6 +15,7 @@ import { createDatabase } from '@/shared/db/client';
 import { hasTestDatabase, resetTestDatabase, testDatabase, testDatabaseUrl } from './database';
 import { createFakeKeyServer, FIREBASE_TEST_NOW, TEST_FIREBASE, type FakeKeyServer } from './firebase-tokens';
 import { fakeGcsBucket } from './fake-gcs-bucket';
+import { listenOnLoopback, request, stopServer } from './test-server';
 import type { UsersById } from '@/shared/auth/auth';
 
 export const TEST_ALLOWED_ORIGIN = 'https://cms.example.org';
@@ -48,7 +48,8 @@ export function createStubSchemaServer(): StubSchemaServer {
 }
 
 export interface TestContext {
-  app: Express;
+  /** The app's own HTTP server, on 127.0.0.1 only; it listens once `ready` has resolved (Git Issue #192). */
+  server: Server;
   /** The MCP tool registry of this app (register probe tools, call tools without HTTP). */
   mcp: McpRegistry;
   /** The app's usersById port (spec 037-user-ids). */
@@ -56,7 +57,7 @@ export interface TestContext {
   /** What the apps "serve" at their schema URLs. */
   schemas: StubSchemaServer;
   repositories: Repositories;
-  /** Start-up reconciliation; await it before the first request. */
+  /** Start-up reconciliation and the server's start; await it before the first request. */
   ready: Promise<void>;
   /** Runs the start-up work again on the same data, as a restart of the server would (spec 017 start-up sync). */
   restart: () => Promise<void>;
@@ -64,8 +65,8 @@ export interface TestContext {
   logs: string[];
   /** Puts the app into the draining state (readiness → 503), as a shutdown would. */
   drain: () => void;
-  /** Removes what the context created on disk (the local object store's directory). */
-  dispose: () => void;
+  /** Closes the server and removes what the context created on disk (the local object store's directory). */
+  dispose: () => Promise<void>;
   /** Google's key document as the Firebase verifier sees it (authProvider `firebase` only). */
   firebaseKeys: FakeKeyServer;
   /** The CDN purger the publish calls (spec 032): what it was asked to clear, and a switch to make it fail. */
@@ -208,13 +209,16 @@ export function createTestContext({
     ...(shutdownSignal ? { shutdownSignal } : {}),
     revisions: { purger, now: () => new Date(REVISIONS_TEST_NOW) },
   }, { extraMounts });
+  const server = createServer(app);
+  const listening = listenOnLoopback(server);
+  const started = (onPostgres ? resetTestDatabase() : Promise.resolve()).then(start);
   return {
-    app,
+    server,
     mcp: cms.mcp,
     usersById: cms.usersById,
     schemas,
     repositories,
-    ready: (onPostgres ? resetTestDatabase() : Promise.resolve()).then(start),
+    ready: Promise.all([started, listening]).then(() => undefined),
     restart: start,
     logs,
     firebaseKeys,
@@ -227,9 +231,14 @@ export function createTestContext({
     drain: () => {
       draining = true;
     },
-    dispose: () => {
+    dispose: async () => {
       if (localDir !== undefined) rmSync(localDir, { recursive: true, force: true });
       void ownPool?.close();
+      // It listens a moment after it was asked to: closing it earlier would leave it open.
+      await listening.then(
+        () => stopServer(server),
+        () => undefined,
+      );
     },
   };
 }
@@ -244,9 +253,9 @@ export const roleFromPhrase = (phrase: string): TestRole => {
 };
 
 /** A supertest agent whose requests are made as the given mock user. */
-export function as(app: Express, role: TestRole) {
+export function as(server: Server, role: TestRole) {
   const email = MOCK_USERS[role];
-  const agent = request(app);
+  const agent = request(server);
   return {
     get: (url: string) => agent.get(url).set(MOCK_USER_HEADER, email),
     post: (url: string) => agent.post(url).set(MOCK_USER_HEADER, email),

@@ -1,10 +1,10 @@
 import { createServer, connect, type AddressInfo, type Server, type Socket } from 'node:net';
 import { sql } from 'drizzle-orm';
-import type { Express } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import request, { type Response } from 'supertest';
+import type { Response } from 'supertest';
 import { eventually, testDatabase, testDatabaseUrl } from '@test/support/database';
-import { createTestContext, featurePath } from '@test/support/test-app';
+import { createTestContext, featurePath, type TestContext } from '@test/support/test-app';
+import { request } from '@test/support/test-server';
 import { createFakeCloudSqlConnector, type FakeCloudSqlConnector } from '@test/support/fake-cloud-sql-connector';
 import { createDatabase, isCloudSqlDatabase, openDatabase, type DatabaseHandle } from '../client';
 
@@ -196,21 +196,25 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     });
   });
 
-  let app: Express | undefined;
+  let ctx: TestContext | undefined;
   let readiness: Response | undefined;
+
+  afterEach(async () => {
+    await ctx?.dispose();
+    ctx = undefined;
+  });
 
   given('an app whose readiness pings a database client for a closed port', async () => {
     open('postgres://cms:cms@127.0.0.1:1/cms');
     const database = client;
     if (!database) throw new Error('No client');
-    const ctx = createTestContext({ readinessChecks: { database: database.ping } });
+    ctx = createTestContext({ readinessChecks: { database: database.ping } });
     await ctx.ready;
-    app = ctx.app;
   });
 
   when('I check readiness', async () => {
-    if (!app) throw new Error('No app');
-    readiness = await request(app).get('/health/ready');
+    if (!ctx) throw new Error('No test context');
+    readiness = await request(ctx.server).get('/health/ready');
   });
 
   then(
@@ -275,10 +279,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     open(viaProxy.toString());
     const database = client;
     if (!database) throw new Error('No client');
-    const ctx = createTestContext({ readinessChecks: { database: database.ping } });
+    ctx = createTestContext({ readinessChecks: { database: database.ping } });
     await ctx.ready;
-    app = ctx.app;
-    expect((await request(app).get('/health/ready')).status).toBe(200);
+    expect((await request(ctx.server).get('/health/ready')).status).toBe(200);
   });
 
   when('the proxy drops every connection and refuses new ones', () => {
@@ -299,8 +302,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   );
 
   and('liveness should still answer 200', async () => {
-    if (!app) throw new Error('No app');
-    expect((await request(app).get('/health/live')).status).toBe(200);
+    if (!ctx) throw new Error('No test context');
+    expect((await request(ctx.server).get('/health/live')).status).toBe(200);
   });
 };
 

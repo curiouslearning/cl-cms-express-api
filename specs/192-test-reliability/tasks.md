@@ -9,7 +9,7 @@ tests and its `[X]`.
 
 ## Phase 1: User Story 1
 
-- [ ] T001 [US1] `test/support/test-server.ts` (an HTTP server on 127.0.0.1, the supertest entry, `withTestServer`)
+- [X] T001 [US1] `test/support/test-server.ts` (an HTTP server on 127.0.0.1, the supertest entry, `withTestServer`)
   with `test/support/__tests__/test-server.service.feature`; `test/support/test-app.ts` gives each context one such
   server, started in `ready` and closed by an awaited `dispose()`; every test file that called supertest or
   `createServer(ctx.app)` itself uses the helper; a scenario refuses a new one. Red first. The move and the guard are

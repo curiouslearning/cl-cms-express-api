@@ -1,13 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { createServer, request as httpRequest, type IncomingHttpHeaders } from 'node:http';
+import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { sql } from 'drizzle-orm';
-import request, { type Response, type Test } from 'supertest';
+import type { Response, Test } from 'supertest';
 // The explicit `.js` lets Node's ES module loader find the file (ajv has no `exports` map).
 import Ajv2020 from 'ajv/dist/2020.js';
 import { ftmDefinitionFixture, ftmEnglishStarterFixture, ftmSchemaFixture, ftmSchemaVersionFixture, type Definition } from '@/features/apps';
@@ -30,6 +30,7 @@ import { eventually, hasTestDatabase, testDatabase } from './database';
 import { decodeEverything, encodedPath } from './encoding';
 import { storedLanguageManifest } from './language-manifest';
 import { createTestContext, featurePath, REVISIONS_TEST_NOW, roleFromPhrase, type TestContext, type TestObjectStore } from './test-app';
+import { portOf, request } from './test-server';
 import { giveRole, removeUser } from './user-changes';
 
 /** Language pack uploads need an icon (spec 029 T008). */
@@ -63,8 +64,8 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     remembered = {};
   });
 
-  afterEach(() => {
-    ctx.dispose();
+  afterEach(async () => {
+    await ctx.dispose();
   });
 
   const last = (): Response => {
@@ -105,7 +106,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     withCookie: string | null = cookie,
     headers: Record<string, string> = {},
   ): Promise<void> => {
-    const agent = request(ctx.app);
+    const agent = request(ctx.server);
     const methods: Record<string, (path: string) => Test> = {
       GET: (path) => agent.get(path),
       POST: (path) => agent.post(path),
@@ -219,7 +220,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   /** REVIEWERS_ENABLED is off, as it is by default on a server (Git Issue #61). */
   given('reviewer accounts are switched off', async () => {
-    ctx.dispose();
+    await ctx.dispose();
     ctx = createTestContext({ reviewersEnabled: false });
     await ctx.ready;
   });
@@ -228,7 +229,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   when(/^an admin changes the role of "(.*)" to "(.*)" and then to "(.*)"$/, async (email: string, first: string, second: string) => {
     for (const role of [first, second]) {
       const expectedRole = (await ctx.repositories.users.findByEmail(email))?.role;
-      const { status } = await request(ctx.app).patch(`/api/users/${email}`).set(MOCK_USER_HEADER, MOCK_USERS.admin).send({ role, expectedRole });
+      const { status } = await request(ctx.server).patch(`/api/users/${email}`).set(MOCK_USER_HEADER, MOCK_USERS.admin).send({ role, expectedRole });
       expect(status).toBe(200);
     }
   });
@@ -701,6 +702,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given('the server does not use mock authentication', async () => {
+    await ctx.dispose();
     ctx = createTestContext({ authProvider: 'firebase' });
     await ctx.ready;
   });
@@ -715,6 +717,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     rateLimits?: { enabled: true; max: number; authMax: number };
     secureCookies?: boolean;
   }) => {
+    await ctx.dispose();
     ctx = createTestContext({ authProvider: 'firebase', ...options });
     await ctx.ready;
   };
@@ -740,11 +743,13 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   );
 
   given('the server starts as the test deployment', async () => {
+    await ctx.dispose();
     ctx = createTestContext({ seedTestAllowlist: true });
     await ctx.ready;
   });
 
   given('the server uses mock authentication', async () => {
+    await ctx.dispose();
     ctx = createTestContext({ authProvider: 'mock' });
     await ctx.ready;
   });
@@ -787,6 +792,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given('the server does not honour the test identity header', async () => {
+    await ctx.dispose();
     ctx = createTestContext({ testIdentityHeader: false });
     await ctx.ready;
   });
@@ -921,7 +927,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   };
 
   const putMedia = async (url: string, field: string, contentType: string, size: number, filename: string, contentOf = contentType): Promise<void> => {
-    let req = request(ctx.app).put(fill(url));
+    let req = request(ctx.server).put(fill(url));
     if (identity) req = req.set(MOCK_USER_HEADER, identity);
     if (bearer) req = req.set('Authorization', `Bearer ${bearer}`);
     if (cookie) req = req.set('Cookie', `${SESSION_COOKIE}=${cookie}`);
@@ -958,14 +964,14 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when(/^I PUT a multipart form without a file to "([^"]*)"$/, async (url: string) => {
-    let req = request(ctx.app).put(fill(url));
+    let req = request(ctx.server).put(fill(url));
     if (identity) req = req.set(MOCK_USER_HEADER, identity);
     response = await req.field('note', 'no file here');
   });
 
   /** A binary GET: as the signed-in identity, or anonymously (no identity, token or cookie) with extra headers. */
   const getFile = async (url: string, anonymous: boolean, headers: Record<string, string> = {}): Promise<void> => {
-    let req = request(ctx.app).get(fill(url));
+    let req = request(ctx.server).get(fill(url));
     if (identity && !anonymous) req = req.set(MOCK_USER_HEADER, identity);
     for (const [name, value] of Object.entries(headers)) req = req.set(name, fill(value));
     response = await req.buffer(true).parse((res, done) => {
@@ -1003,7 +1009,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when(/^I send HEAD "([^"]*)" without credentials$/, async (url: string) => {
-    response = await request(ctx.app).head(fill(url));
+    response = await request(ctx.server).head(fill(url));
   });
 
   then('the response should have no body bytes', () => {
@@ -1016,30 +1022,20 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   let raw: { status: number; headers: IncomingHttpHeaders; body: Buffer } | undefined;
 
   when(/^I GET the raw path "([^"]*)" without credentials from origin "([^"]*)"$/, async (rawPath: string, origin: string) => {
-    const server = createServer(ctx.app);
-    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-    try {
-      const address = server.address();
-      if (address === null || typeof address === 'string') throw new Error('No port');
-      raw = await new Promise((resolve, reject) => {
-        const req = httpRequest(
-          { host: '127.0.0.1', port: address.port, path: fill(rawPath), method: 'GET', headers: { Origin: origin } },
-          (res) => {
-            const chunks: Buffer[] = [];
-            res.on('data', (chunk: Buffer) => chunks.push(chunk));
-            res.on('end', () => {
-              resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) });
-            });
-          },
-        );
-        req.on('error', reject);
-        req.end();
-      });
-    } finally {
-      await new Promise<void>((done) => server.close(() => {
-        done();
-      }));
-    }
+    raw = await new Promise((resolve, reject) => {
+      const req = httpRequest(
+        { host: '127.0.0.1', port: portOf(ctx.server), path: fill(rawPath), method: 'GET', headers: { Origin: origin } },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () => {
+            resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) });
+          });
+        },
+      );
+      req.on('error', reject);
+      req.end();
+    });
   });
 
   then(/^the raw response status should be (\d+)$/, (status: string) => {
@@ -1075,7 +1071,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^the object store is the (memory|local|gcs) driver$/, async (driver: TestObjectStore) => {
-    ctx.dispose();
+    await ctx.dispose();
     ctx = createTestContext({ objectStore: driver });
     await ctx.ready;
   });
@@ -1169,6 +1165,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^media uploads are limited to (\d+) bytes$/, async (limit: string) => {
+    await ctx.dispose();
     ctx = createTestContext({ uploadLimits: { media: Number(limit) } });
     await ctx.ready;
   });
@@ -1213,7 +1210,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   let uploadedId: string | undefined;
 
   const upload = async (url: string, rows: { field: string; value: string }[], headers: Record<string, string> = {}): Promise<void> => {
-    let req = request(ctx.app).post(url);
+    let req = request(ctx.server).post(url);
     if (identity) req = req.set(MOCK_USER_HEADER, identity);
     if (bearer) req = req.set('Authorization', `Bearer ${bearer}`);
     if (cookie) req = req.set('Cookie', `${SESSION_COOKIE}=${cookie}`);
@@ -1238,7 +1235,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   let shutdown: AbortController | undefined;
   given('the API is told when the server shuts down', async () => {
     shutdown = new AbortController();
-    ctx.dispose();
+    await ctx.dispose();
     ctx = createTestContext({ shutdownSignal: shutdown.signal });
     await ctx.ready;
   });
@@ -1246,7 +1243,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   when('a language upload is sent and the server starts shutting down while its pack is being extracted', async () => {
     const zip = attachments['@zip'];
     if (!zip || !shutdown) throw new Error('No @zip fixture or shutdown signal');
-    let req = request(ctx.app).post('/api/content-items');
+    let req = request(ctx.server).post('/api/content-items');
     if (identity) req = req.set(MOCK_USER_HEADER, identity);
     const sent = req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename).attach('icon', LANG_ICON, 'icon.png');
     const answered = sent.then((r) => r);
@@ -1259,7 +1256,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^the API allows packs of at most (\d+) files?$/, async (files: string) => {
-    ctx.dispose();
+    await ctx.dispose();
     ctx = createTestContext({ packLimits: { maxFiles: Number(files) } });
     await ctx.ready;
   });
@@ -1402,15 +1399,6 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   const contentGate = { open: true, waiting: [] as (() => void)[] };
   let concurrentUploads: Promise<Response>[] = [];
-  /** The server behind a request the client aborted (supertest only closes its own server on a response). */
-  let abortedServer: ReturnType<typeof createServer> | undefined;
-  const closeAbortedServer = async (): Promise<void> => {
-    const server = abortedServer;
-    abortedServer = undefined;
-    if (!server) return;
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-  };
   beforeEach(() => {
     contentGate.open = true;
     contentGate.waiting = [];
@@ -1421,7 +1409,6 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     contentGate.open = true;
     for (const resolve of contentGate.waiting.splice(0)) resolve();
     await Promise.allSettled(concurrentUploads);
-    await closeAbortedServer();
   });
 
   given('content store writes wait until released', () => {
@@ -1444,9 +1431,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   when('a language upload is sent and the client disconnects while its pack is being extracted', async () => {
     const zip = attachments['@zip'];
     if (!zip) throw new Error('No @zip fixture');
-    abortedServer = createServer(ctx.app);
-    await new Promise<void>((resolve) => abortedServer?.listen(0, '127.0.0.1', resolve));
-    let req = request(abortedServer).post('/api/content-items');
+    let req = request(ctx.server).post('/api/content-items');
     if (identity) req = req.set(MOCK_USER_HEADER, identity);
     const sent = req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename).attach('icon', LANG_ICON, 'icon.png');
     void sent.then(
@@ -1469,14 +1454,13 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     expect(found).toBe(Number(count));
-    await closeAbortedServer();
   });
 
   when('three language uploads are sent at once', async () => {
     const zip = attachments['@zip'];
     if (!zip) throw new Error('No @zip fixture');
     concurrentUploads = [1, 2, 3].map(() => {
-      let req = request(ctx.app).post('/api/content-items');
+      let req = request(ctx.server).post('/api/content-items');
       if (identity) req = req.set(MOCK_USER_HEADER, identity);
       return req.field('kind', 'lang').field('engineSlug', 'ftm').field('langCode', 'fr').attach('file', zip.bytes, zip.filename).attach('icon', LANG_ICON, 'icon.png').then((r) => r);
     });
@@ -1545,7 +1529,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   };
 
   const anonymousGet = async (url: string): Promise<void> => {
-    response = await request(ctx.app).get(fill(url));
+    response = await request(ctx.server).get(fill(url));
     expectNoUnresolvedReference('GET', fill(url));
   };
 
@@ -1629,7 +1613,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I upload a language pack for "(.*)" "(.*)" (\d+) times at the same time$/, async (engine: string, lang: string, times: string) => {
     const one = () => {
-      let req = request(ctx.app).post('/api/content-items');
+      let req = request(ctx.server).post('/api/content-items');
       if (identity) req = req.set(MOCK_USER_HEADER, identity);
       const zip = attachments['@zip'];
       if (!zip) throw new Error('No @zip fixture');
@@ -1659,7 +1643,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   let firstResponse: Response | undefined;
 
   const raceUpload = (key: string): Test => {
-    let req = request(ctx.app).post('/api/content-items').set('Idempotency-Key', key);
+    let req = request(ctx.server).post('/api/content-items').set('Idempotency-Key', key);
     if (identity) req = req.set(MOCK_USER_HEADER, identity);
     const zip = attachments['@zip'];
     if (!zip) throw new Error('No @zip fixture');
@@ -1715,6 +1699,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^uploads are limited to (\d+) bytes$/, async (limit: string) => {
+    await ctx.dispose();
     ctx = createTestContext({ uploadLimits: { file: Number(limit), icon: Number(limit) } });
     await ctx.ready;
   });
@@ -1724,7 +1709,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when(/^I send a preflight request for (\w+) "([^"]*)" from origin "([^"]*)"$/, async (method: string, url: string, origin: string) => {
-    response = await request(ctx.app)
+    response = await request(ctx.server)
       .options(url)
       .set('Origin', origin)
       .set('Access-Control-Request-Method', method);
@@ -2002,11 +1987,13 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   // Postgres mode adds a `database` readiness check (spec 008); here it is a stand-in that answers or fails.
   given('the server checks a database that answers', async () => {
+    await ctx.dispose();
     ctx = createTestContext({ readinessChecks: { database: () => Promise.resolve() } });
     await ctx.ready;
   });
 
   given(/^the server checks a database that fails with "(.*)"$/, async (message: string) => {
+    await ctx.dispose();
     ctx = createTestContext({ readinessChecks: { database: () => Promise.reject(new Error(message)) } });
     await ctx.ready;
   });
@@ -2016,11 +2003,13 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   given(/^the rate limits are (\d+) requests and (\d+) sign-ins per minute$/, async (max: string, authMax: string) => {
     clockMs = 0;
+    await ctx.dispose();
     ctx = createTestContext({ rateLimits: { enabled: true, max: Number(max), authMax: Number(authMax), now: () => clockMs } });
     await ctx.ready;
   });
 
   given('rate limiting is disabled', async () => {
+    await ctx.dispose();
     ctx = createTestContext({ rateLimits: { enabled: false, max: 1, authMax: 1 } });
     await ctx.ready;
   });
@@ -2061,6 +2050,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   const useScratchUploads = async (limits: { file?: number; icon?: number }): Promise<void> => {
     scratchTemp = mkdtempSync(path.join(tmpdir(), 'cl-abort-'));
+    await ctx.dispose();
     ctx = createTestContext({ uploadLimits: { ...limits, tempRoot: scratchTemp } });
     await ctx.ready;
     // Record every write to the object store, so "stores nothing" can be asserted.
@@ -2094,16 +2084,13 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when(/^I start an upload with the idempotency key "(.*)" and disconnect midway$/, async (key: string) => {
-    const server = createServer(ctx.app);
-    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-    const address = server.address();
-    if (address === null || typeof address === 'string') throw new Error('No port');
+    const port = portOf(ctx.server);
     const boundary = 'xxBOUNDARYxx';
     const part = (name: string, value: string): string =>
       `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
     const head = [
       'POST /api/content-items HTTP/1.1',
-      `Host: 127.0.0.1:${String(address.port)}`,
+      `Host: 127.0.0.1:${String(port)}`,
       `Content-Type: multipart/form-data; boundary=${boundary}`,
       'Content-Length: 1000000',
       `Idempotency-Key: ${key}`,
@@ -2116,7 +2103,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       part('engineSlug', 'ftm') +
       part('langCode', 'fr') +
       `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="pack.zip"\r\nContent-Type: application/zip\r\n\r\n`;
-    const socket = connect(address.port, '127.0.0.1');
+    const socket = connect(port, '127.0.0.1');
     await new Promise<void>((done) => socket.once('connect', done));
     socket.write(head + body);
     socket.write(Buffer.alloc(4096, 1));
@@ -2128,9 +2115,6 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     sawTempFile = filesUnder(dir).length > 0;
     socket.destroy();
     await new Promise((done) => setTimeout(done, 50));
-    await new Promise<void>((done) => server.close(() => {
-      done();
-    }));
   });
 
   then('the scratch temporary directory should become empty', async () => {
@@ -2150,6 +2134,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   given(/^the log level is "(.*)"$/, async (level: string) => {
     const known = LOG_LEVELS.find((l) => l === level);
     if (!known) throw new Error(`Unknown log level ${level}`);
+    await ctx.dispose();
     ctx = createTestContext({ logLevel: known });
     await ctx.ready;
   });
@@ -2235,7 +2220,7 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^the API trusts (\d+) proxy hops?$/, async (hops: string) => {
-    ctx.dispose();
+    await ctx.dispose();
     ctx = createTestContext({ trustProxy: Number(hops) });
     await ctx.ready;
   });
@@ -2245,12 +2230,14 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^the public API base is "(.*)"$/, async (base: string) => {
+    await ctx.dispose();
     ctx = createTestContext({ publicApiBase: base });
     await ctx.ready;
   });
 
   // CLT-131: the game developer spec's public routes, checked against the repository's own files.
   given('the API runs with the MCP endpoint turned off', async () => {
+    await ctx.dispose();
     ctx = createTestContext({ mcp: { enabled: false, rateMax: 120, writeRateMax: 30 } });
     await ctx.ready;
   });
