@@ -18,7 +18,7 @@ jest-cucumber, `test:db` scenarios of the two features whose repository changes 
 Feature folders and ports only (`src/app.ts` wires); expand-only migration with a guarded down; scenarios first; one commit
 per task; no new abstraction beyond one service function per feature. Pass, before and after the design.
 
-## Data (migration `0051_build-provenance`)
+## Data (migration `0050_build-provenance`)
 
 - `revisions.provenance?` (json): `[{ langCode, snapshotId | null, apps: [{ appId, keys }], assets: [{ key, review: { state,
   changedSince }, recordings: [{ soundId | null, version | null, state, changedSince }] }] }]`. Null: not recorded. Written by

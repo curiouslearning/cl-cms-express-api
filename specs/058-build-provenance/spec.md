@@ -88,5 +88,4 @@ review state they were then, whatever changed since.
   afterwards.
 - A language whose games use no library asset records no snapshot (null) and no assets: it used none.
 - A failed revision keeps no provenance.
-- The migration is `0051`, by assignment: `0050` belongs to another branch. Until that one is merged, the journal has a gap
-  and the "journal in order" check fails on this branch alone.
+- The migration is `0050` (first built as `0051`, while another branch held that number; renumbered in T011).
