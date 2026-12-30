@@ -89,6 +89,17 @@ defineFeature(feature, (test) => {
     purgeSetting(then);
   });
 
+  test('A zone id that is not letters and digits stops start-up, without being repeated (Git Issue #49)', ({ given, when, then, and }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    then(/^loading should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(failure?.message).toContain(text);
+    });
+    and(/^the failure should not repeat "(.*)"$/, (value: string) => {
+      expect(failure?.message).not.toContain(value);
+    });
+  });
+
   test('A CDN purge setting loses the space around it (Git Issue #49)', ({ given, when, then }) => {
     givenVariable(given);
     when('the configuration is loaded', whenLoaded);

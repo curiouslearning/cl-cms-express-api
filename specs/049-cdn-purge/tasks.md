@@ -17,3 +17,13 @@
 - [X] T005 PRD R-32 and section 9; fragment `49-prd.md`.
 - [X] T006 DEVSPEC; fragment `49-devspec.md`.
 - [X] T007 TESTSPEC; fragment `49-testspec.md`.
+
+## Phase 3: Review findings
+
+- [X] T008 The zone id is letters and digits only, or start-up stops: `src/config/env.ts`, env docs.
+- [ ] T009 One start-up warning when only one of the two `CLOUDFLARE_` settings is set: `src/shared/cdn`,
+  `src/server.ts`.
+- [ ] T010 `docs/deploy.md`: how to purge again.
+- [ ] T011 `docs/deploy.md`: the cache rule respects the origin's `max-age=60`.
+- [ ] T012 DEVSPEC for T008 and T009; fragment `49-devspec.md`.
+- [ ] T013 TESTSPEC for T008 and T009; fragment `49-testspec.md`.

@@ -97,7 +97,9 @@ const envShape = z.object({
     .string()
     .trim()
     .optional()
-    .transform((value) => (value === '' ? undefined : value)),
+    .transform((value) => (value === '' ? undefined : value))
+    // It becomes part of the path of a request that carries the token. The message never repeats the value.
+    .refine((value) => value === undefined || /^[A-Za-z0-9]+$/.test(value), 'must be letters and digits only (the Zone ID)'),
   CLOUDFLARE_CACHE_PURGE_TOKEN: z
     .string()
     .trim()

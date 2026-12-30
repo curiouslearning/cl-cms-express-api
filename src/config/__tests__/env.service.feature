@@ -149,6 +149,19 @@ Feature: Environment configuration
       | CLOUDFLARE_CACHE_PURGE_TOKEN | test-token | test-token |
       | CLOUDFLARE_CACHE_PURGE_TOKEN |            | (unset)    |
 
+  Scenario Outline: A zone id that is not letters and digits stops start-up, without being repeated (Git Issue #49)
+    Given the environment variable "CLOUDFLARE_ZONE_ID" is set to "<value>"
+    When the configuration is loaded
+    Then loading should fail with a message mentioning "CLOUDFLARE_ZONE_ID"
+    And the failure should not repeat "<value>"
+
+    Examples:
+      | value          |
+      | ../../user     |
+      | zone123/purge  |
+      | zone 123       |
+      | zone123?x=1    |
+
   Scenario: A CDN purge setting loses the space around it (Git Issue #49)
     Given the environment variable "CLOUDFLARE_CACHE_PURGE_TOKEN" is set to "  test-token  "
     When the configuration is loaded
