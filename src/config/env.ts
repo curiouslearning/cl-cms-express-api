@@ -118,8 +118,9 @@ const envShape = z.object({
   /** Mock sign-in needs no proof of identity, so production must opt in explicitly. Ignored by `firebase`. */
   ALLOW_MOCK_AUTH: booleanFlag,
   /**
-   * Whether an admin may give anyone a reviewer role (Git Issue #61). Off by default: an image from before these roles
-   * treats a stored reviewer as an editor, so turn it on only once the previous release knows them too.
+   * Whether an admin may give anyone a reviewer role (Git Issue #61) and whether review assignments exist (Git Issue
+   * #62). Off by default: an image from before these roles treats a stored reviewer as an editor, so turn it on only
+   * once the previous release knows them too.
    */
   REVIEWERS_ENABLED: booleanFlag,
   /**

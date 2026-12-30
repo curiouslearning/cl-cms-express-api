@@ -1149,7 +1149,8 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
   for (const { path, access, reviewers, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true, nulCheck = true } of mounts) {
     if (!enabled) {
       app.use(path, (req, _res, next) => {
-        next(new NotFoundError(`Route ${req.method} ${req.baseUrl}${req.path} not found`));
+        // The path as an unknown path names it: inside a mount `req.path` is "/" for the mount itself (Git Issue #200).
+        next(new NotFoundError(`Route ${req.method} ${req.originalUrl.split('?')[0] ?? ''} not found`));
       });
       continue;
     }
