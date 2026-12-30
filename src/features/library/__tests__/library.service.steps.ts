@@ -4,7 +4,7 @@ import { captureError } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import { createMockRegistry } from '../library.registry';
 import { createLibraryReadService, type LibraryReadService } from '../library.read.service';
-import type { LibraryItemsPage, LibraryPage } from '../library.types';
+import type { LibraryItemsPage, LibraryPage, PendingMediaDraft } from '../library.types';
 import type { AssetSource, SourceItem } from '../library.source';
 
 const steps: StepDefinitions = ({ given, when, then }) => {
@@ -24,17 +24,20 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let lost: string | undefined;
   let deletedMeanwhile: string | undefined;
   const idOf = new Map<string, string>();
+  let items: SourceItem[] = [];
+  let mediaDrafts: PendingMediaDraft[] = [];
 
   const list = async (type: string, extra: Partial<Parameters<LibraryReadService['list']>[0]> = {}): Promise<LibraryPage> =>
     service.list({ language: 'en', type: type as AssetType, sort: 'text', limit: 50, offset: 0, ...extra });
 
   given(/^a library with these registered assets in "(.*)":$/, async (language: string, rows: Record<string, string>[]) => {
     registry = createMockRegistry();
+    items = [];
+    mediaDrafts = [];
     reviewReads = 0;
     reviewsOf = [];
     lost = undefined;
     deletedMeanwhile = undefined;
-    const items: SourceItem[] = [];
     const unit = { undo: [] };
     for (const row of rows) {
       const type = row['type'] as AssetType;
@@ -92,6 +95,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         },
         appExists: () => Promise.resolve(true),
       },
+      pendingMediaDrafts: (ids) => Promise.resolve(mediaDrafts.filter((draft) => ids.includes(draft.assetId))),
+      pendingMediaDraftCounts: () => Promise.resolve(new Map(mediaDrafts.map(({ assetId }) => [assetId, mediaDrafts.filter((draft) => draft.assetId === assetId).length]))),
       currentReviews: () => {
         reviewReads += 1;
         return Promise.resolve(new Map());
@@ -101,6 +106,45 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         return Promise.resolve(undefined);
       },
     });
+  });
+
+  /** Registers one more unrecorded asset of English, with its detail. */
+  const add = async (type: AssetType, id: string, text: string, detail: SourceItem['detail'], linked = false): Promise<void> => {
+    await registry.writer.register({ undo: [] }, { id, languageCode: 'en', type, text, contentFingerprint: 'c', audioFingerprint: null, at: new Date(0) });
+    const asset = { gloss: null, tags: [], pronunciation: null, audioUrl: null, soundsWithAudio: null, soundsTotal: null, files: { bytes: 0, unknown: 0 }, targets: [] };
+    items.push({ asset: { ...asset, id, type, languageCode: 'en', text, audioState: linked ? 'linked' : 'missing' }, detail });
+  };
+  const phonemeText = new Map<string, string>();
+  given(/^the phonemes "(.*)" and the UI text "(.*)", none with audio$/, async (phonemes: string, uiText: string) => {
+    for (const phoneme of phonemes.split(', ')) {
+      const [id = '', text = ''] = phoneme.split(' ');
+      phonemeText.set(id, text);
+      await add('phoneme', id, text, { type: 'phoneme', ipa: null, sounds: [] });
+    }
+    await add('ui_text', uiText, uiText, { type: 'ui_text' });
+  });
+  given(/^the letter "(.*)" with the sounds:$/, async (letter: string, rows: Record<string, string>[]) => {
+    const sounds = rows.map((row, sortOrder) => ({
+      id: row['id'] ?? '',
+      graphemeId: letter,
+      graphemeText: letter,
+      phoneme: { id: row['phoneme'] ?? '', label: phonemeText.get(row['phoneme'] ?? '') ?? '', ipa: null },
+      hasAudio: row['audio'] === 'yes',
+      audioUrl: null,
+      sortOrder,
+    }));
+    await add('grapheme', letter, letter, { type: 'grapheme', notes: '', hasImage: false, sounds }, sounds.every((sound) => sound.hasAudio));
+  });
+  given('these media drafts wait for review:', (rows: Record<string, string>[]) => {
+    mediaDrafts = rows.map((row) => ({ assetId: row['asset'] ?? '', field: row['field'], soundId: row['sound'] === '' ? null : row['sound'] }) as PendingMediaDraft);
+  });
+  then('its items to record, with the recordings waiting for review, should be:', async (rows: Record<string, string>[]) => {
+    const found = (await opened.toRecord()).map(({ id, key, pendingDraft, sounds }) => ({
+      item: `${id} ${key}`,
+      draft: pendingDraft === null ? '' : pendingDraft ? 'yes' : 'no',
+      sounds: (sounds ?? []).map((sound) => `${sound.id} ${String(sound.phonemeKey)} ${sound.phoneme.label}${sound.pendingDraft ? ' waiting' : ''}`).join(', '),
+    }));
+    expect(found).toEqual(rows);
   });
 
   given(/^the registry row of "(.*)" is retired$/, async (id: string) => {
@@ -197,6 +241,20 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   then('the reviews should have been read once, by the plain list', () => {
     expect(reviewReads).toBe(1);
+  });
+  then(/^the pages of its words of one item each should be "(.*)", worked out once$/, async (ids: string) => {
+    const whole = await openedList(queryOf('word'));
+    const pages = await Promise.all(whole.items.map((_, offset) => openedList(queryOf('word', undefined, 1, offset))));
+    expect(pages.flatMap((one) => one.items).map((item) => item.id)).toEqual(ids.split(', '));
+    // The very objects of the first answer: nothing was filtered, built or sorted again.
+    pages.forEach((one, offset) => {
+      expect(one.items[0]).toBe(whole.items[offset]);
+    });
+  });
+  then(/^its words with the tag "(.*)" should be "(.*)", with (\d+) match$/, async (tag: string, ids: string, total: string) => {
+    const found = await openedList(queryOf('word', tag));
+    expect(found.items.map((item) => item.id).join(', ')).toBe(ids);
+    expect(found.total).toBe(Number(total));
   });
   then('every source should have been listed exactly once by the opened library, and its lists should have read nothing more', () => {
     // The open read each source once. Its lists then read no source, registry row or app index again (the plain lists

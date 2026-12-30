@@ -82,7 +82,7 @@ Nothing to set up: no new dependency, setting or tool.
 - [X] T013 The waiting scenarios of `groups.manifest-lock.db.feature` see the wait in `pg_stat_activity`, so they fail without the
   locks, and a language deleted while one of its manifests is given is raced too.
 
-- [X] T014 DEVSPEC 40.3 lists the writes that may store nothing without the DELETE, which always changes something, and section 42
+- [X] T014 DEVSPEC 40.3 lists the writes that may store nothing without the DELETE, which always changes something, and section 43
   says that `expectedVersion` is checked before the group's status.
 
 - [X] T015 The scenario "the next Publish writes the same files" (SC-003) compares the stored files' contents, with the pilot
@@ -102,8 +102,11 @@ Nothing to set up: no new dependency, setting or tool.
   TESTSPEC (33, 34, 46) and the DEVSPEC (68 error codes, 49 migrations, 34 moved tables) counted again.
 
 - [X] T020 A language's delete names the groups that lose its manifests in its audit entry's `records`, so a group's history
-  explains a manifest that is gone. No group's version changes. PRD R-54, DEVSPEC 12.2 and 42, `docs/openapi.yaml`. Scenarios:
+  explains a manifest that is gone. No group's version changes. PRD R-54, DEVSPEC 12.2 and 43, `docs/openapi.yaml`. Scenarios:
   `language-references.repository.feature`, `groups.repository.feature`, `groups.audit.api.feature`.
+
+- [X] T021 Merge `develop` (#41): groups are now DEVSPEC section 43 and TESTSPEC section 50, after the recording worklist; the
+  counts are counted again.
 
 ## Dependencies
 
