@@ -1,6 +1,6 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.59 (Git Issue #41) · **Last updated:** 2026-12-30
+**Status:** v0.60 (Git Issue #184) · **Last updated:** 2026-12-30
 **Trace targets:** PRD v0.42 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.62
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
@@ -3217,3 +3217,4 @@ published reads groups**: a Publish writes the same files with groups as without
 - 2026-12-30 — George Dzavashvili — A change of a user says which role the admin saw (Git Issue #183, `specs/183-expected-role`): section 10 requires `expectedRole` in every PATCH of a user, with its 400, and says which web releases send it.
 - 2026-12-30 — George Dzavashvili — Groups in the API, slice 1 (Git Issue #65, `specs/065-group-access`): new section 43 (`groups`: routes, rules, tables, error codes, nothing published reads them); sections 3.2 and 6.2 (the mount), 6.3.1 (no token changes groups), 7.2 (the code count), 8.2 (tables `groups` and `group_manifests`), 12.2 (a deleted language leaves the groups, and its audit entry names them), 33 and 33.1 (migration `0048_groups`, the content copy moves both tables), 39 (a manifest a group lists is not deleted, 409 `MANIFEST_IN_GROUPS`) and 40 (the record kind `group`, a change that changes nothing is no entry).
 - 2026-12-30 — George Dzavashvili — Section 42 says that a recording made in the browser comes through the audio routes as WebM or Ogg, and section 35 that only the placeholders of Git Issue #41 are left, waiting for a decision (`specs/175-worklist-recording`).
+- 2026-12-30 — George Dzavashvili — Section 2 gives Vite as `^8.3.8`, raised from `^8.3.1` to take the fixes for the open advisories (Git Issue #184).

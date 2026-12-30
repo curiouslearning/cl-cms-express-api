@@ -1,1 +1,0 @@
-- George Dzavashvili — Section 2 gives Vite as `^8.3.8`, raised from `^8.3.1` to take the fixes for the open advisories (Git Issue #184).
