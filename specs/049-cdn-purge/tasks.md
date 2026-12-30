@@ -15,5 +15,5 @@
 ## Phase 2: Living documents (fragments in `docs/specs/changes/`)
 
 - [X] T005 PRD R-32 and section 9; fragment `49-prd.md`.
-- [ ] T006 DEVSPEC; fragment `49-devspec.md`.
+- [X] T006 DEVSPEC; fragment `49-devspec.md`.
 - [ ] T007 TESTSPEC; fragment `49-testspec.md`.

@@ -66,7 +66,8 @@ Path aliases `@/*` (src) and `@test/*` (test) are declared in `tsconfig.json` an
 | `src/shared/storage` | `ObjectStore` port and its memory, local and GCS drivers |
 | `src/shared/zip` | Streaming ZIP reader (`yauzl`) with entry checks |
 | `src/shared/state-machine` | Generic state machine, status column helper, `_states` router, `<domain>_change_status` MCP tool factory |
-| `src/shared/cdn/cdn-purger.ts` | CDN purge port; only a no-op implementation exists |
+| `src/shared/cdn/cdn-purger.ts` | CDN purge port and its no-op |
+| `src/shared/cdn/cloudflare-cdn-purger.ts` | the Cloudflare purge (Git Issue #49), the no-op while a setting is missing |
 | `src/shared/runtime` | `.env` loader, shutdown controller |
 | `drizzle/`, `drizzle/down/` | Migrations (ups generated, downs hand-written) and the journal |
 | `docs/openapi.yaml` | REST contract (version `0.4.0`), checked against the mount table by the contract test |
@@ -176,9 +177,11 @@ checks it stays in step with `env.ts` and `.env.example`.
 
 ### 4.4 Other variables
 
+- `CLOUDFLARE_ZONE_ID` and `CLOUDFLARE_CACHE_PURGE_TOKEN` (secret), with `CONTENT_PUBLIC_BASE_URL`, switch on the CDN
+  purge (section on Publish, step 6; Git Issue #49). Trimmed, empty means unset, never required.
 - `FTM_SOURCE_DIR` is read only by `db:seed:ftm` (`src/features/phonics/phonics.seed-ftm.ts`); default
   `../Curious-Learning-Deploy/bundled-content/engines/ftm/lang/english`.
-- `env.README.md` section 2 lists variables planned for backends that do not exist (R2, Cloudflare purge, session
+- `env.README.md` section 2 lists variables planned for backends that do not exist (R2, session
   secret). The server does not read them.
 - Fixed in code, not configurable: upload limits (ZIP 200 MiB, icon 2 MiB, library media 5 MiB), JSON body limits
   (section 6.6), preview TTL, OAuth lifetimes, the template language `en`.
@@ -1860,8 +1863,15 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
    write every language file, fence again, write `index.json` last. Each file is `application/json` with
    `Cache-Control: public, max-age=60`. A failed write is 503 `PUBLISH_WRITE_FAILED`; language files already written
    stay.
-6. **Purge**: `purger.purge([index, ...language paths])`. The only purger is a no-op (CLT-216). A purge error adds a
-   `CDN_PURGE_FAILED` warning and does not fail the publish.
+6. **Purge**: `purger.purge([index, ...language paths])`. `src/server.ts` builds the purger with `createCdnPurger`
+   (Git Issue #49): the no-op unless `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_CACHE_PURGE_TOKEN` and
+   `CONTENT_PUBLIC_BASE_URL` are all set; then `POST https://api.cloudflare.com/client/v4/zones/{zone_id}/purge_cache`
+   with `Authorization: Bearer` and `{"files": [base + path, ...]}`, at most 100 URLs per request, one after the
+   other, 10 s each, no redirect, no retry; the first request that is not a 2xx with `success: true` ends it. A purge
+   error does not fail the publish or rollback: it adds the `CDN_PURGE_FAILED` warning with the fixed message "The CDN
+   cache could not be cleared. Apps may see the previous files until the cached copies expire." and logs
+   `the CDN cache could not be cleared` with the revision and the reason (request number, status, Cloudflare error
+   codes; never the token or Cloudflare's messages).
 7. **Record**: set `published`, `finishedAt`, `files` (`[{path, json}]` in write order), `summary`, `warnings`,
    `manifests` (`[{ langCode, manifestId, version }]`, the manifest each written language file came from, in file
    order; null when the lists were not built from manifests; a rollback copies its target's),
@@ -2556,7 +2566,8 @@ them when a branch is brought up to date for merging.
 - Learner data of any kind (R-43).
 - Building games: engines, books and language packs are built elsewhere and uploaded as ZIPs.
 - Device-facing API beyond the public files and public routes in section 32.
-- A real CDN purge (CLT-216): the purger is a no-op; files carry a 60-second cache time.
+- A CDN in use (Git Issue #48): the Cloudflare purge (Git Issue #49) is switched off until its settings exist; files
+  carry a 60-second cache time.
 - Asset checks gating Publish (R-28): informational only.
 - Named requests for items the library does not have ("we need the word for sun", R-63): section 42's `toCreate` says
   how many of which kind, worked out from the requirements, and nothing stores one (Git Issue #41, the product owner's choice

@@ -1,0 +1,1 @@
+- George Dzavashvili — CDN purge (Git Issue #49): the Cloudflare purger, its three settings, the request and its limits, and the fixed `CDN_PURGE_FAILED` message with the reason in the log.
