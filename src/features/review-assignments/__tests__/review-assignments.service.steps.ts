@@ -289,6 +289,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const page = await list(JSON.parse(query), { id: reader ?? 'ed', names: true });
     expect({ titles: titles(page.items), total: page.total }).toEqual({ titles: expected, total: Number(total) });
   });
+  when(/^someone who is not an editor lists with (.*)$/, (query: string) => attempt(() => list(JSON.parse(query), READER)));
   then(/^an editor should read the reviewer "(.*)" and the author "(.*)", in the list and in the assignment$/, async (reviewer: string, createdBy: string) => {
     const names = { reviewer: { ...person(reviewer), canReview: true }, createdBy };
     expect(await get()).toMatchObject(names);

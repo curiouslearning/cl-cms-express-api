@@ -145,6 +145,13 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
     Then an editor should read the reviewer "ann" and the author "ed@example.org", in the list and in the assignment
     And anyone else should read neither, in the list and in the assignment
 
+  Scenario: Whoever sees no names lists by a reviewer only for themselves
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    When someone who is not an editor lists with {"reviewer":"ann"}
+    Then it should be refused with 403
+    When someone who is not an editor lists with {"reviewer":"me"}
+    Then it should be stored
+
   Scenario: A reviewer who was removed or is no longer an editor is said to be unable to review
     Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
     When "ann" is no longer an editor

@@ -25,7 +25,7 @@ const createInput = z
 const listInput = z
   .object({
     language: listShape.language.describe('Only this language.'),
-    reviewer: listShape.reviewer.describe('Only one person\'s: "me" for the token\'s owner, or a user id.'),
+    reviewer: listShape.reviewer.describe('Only one person\'s: "me" for the token\'s owner, or a user id (only for a token that reads names: an edit token whose owner has an editor role).'),
     state: listShape.state.describe('Only assignments in this state.'),
     limit: z.number().int().min(1).max(100).default(50).describe('Page size, 1 to 100 (default 50).'),
     offset: z.number().int().min(0).default(0).describe('Assignments to skip (default 0).'),

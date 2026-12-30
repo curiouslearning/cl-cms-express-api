@@ -122,6 +122,11 @@ Feature: Review assignments through the API (Git Issue #62, R-65)
     And the response field "createdBy" should equal null
     When I GET "/api/review-assignments"
     Then the response field "items.0.reviewer" should equal null
+    When I GET "/api/review-assignments?reviewer=b1000000-0000-4000-8000-000000000002"
+    Then the response status should be 403
+    When I GET "/api/review-assignments?reviewer=me"
+    Then the response status should be 200
+    And the response field "total" should equal 0
     When I GET "/api/review-assignments/{{id}}/items/10000000-0000-4000-8000-000000000001"
     Then the response status should be 200
     When I GET "/api/review-assignments/reviewers"

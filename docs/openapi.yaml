@@ -1678,7 +1678,7 @@ paths:
       x-roles: [admin, user, contributor]
       parameters:
         - { name: language, in: query, required: false, schema: { $ref: '#/components/schemas/LanguageCode' } }
-        - { name: reviewer, in: query, required: false, description: 'A user id, or `me`.', schema: { type: string, minLength: 1, maxLength: 200 } }
+        - { name: reviewer, in: query, required: false, description: 'A user id, or `me`. A caller who is not an editor sees no names, so for them only `me` (else 403).', schema: { type: string, minLength: 1, maxLength: 200 } }
         - { name: state, in: query, required: false, schema: { $ref: '#/components/schemas/ReviewAssignmentState' } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
@@ -1690,6 +1690,7 @@ paths:
               schema: { $ref: '#/components/schemas/ReviewAssignmentPage' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [review-assignments]
       operationId: createReviewAssignment

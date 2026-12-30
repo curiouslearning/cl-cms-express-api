@@ -32,6 +32,8 @@ Feature: The review assignment tools (Git Issue #62)
     And the result "items.0.createdBy" equals null
     When I call the tool "review_assignments_get" with {"id":"{{id}}"}
     Then the result "reviewer" equals null
+    When I call the tool "review_assignments_list" with {"reviewer":"b1000000-0000-4000-8000-000000000002"}
+    Then the result is an error "FORBIDDEN"
     When I list the tools
     Then the listed tools should not include "review_assignments_create"
 

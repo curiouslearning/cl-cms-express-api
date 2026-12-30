@@ -71,6 +71,7 @@ export interface ReviewAssignmentsService {
   create: (input: CreateAssignmentInput, by: { email: string }) => Promise<CreatedAssignment>;
   /** Title, due date and reviewer, and cancelling; the answers so far stay. */
   update: (id: string, input: UpdateAssignmentInput, by: { email: string }) => Promise<Assignment>;
+  /** A viewer without names filters by no reviewer but `me` (403). */
   list: (query: ListAssignmentsQuery, viewer: Viewer) => Promise<AssignmentPage>;
   get: (id: string, viewer: Viewer) => Promise<AssignmentWithItems>;
   /** One asset as it is now, with its checks (404 when it is not in the assignment). */
@@ -276,6 +277,8 @@ export function createReviewAssignmentsService({
     },
 
     list: async ({ language: languageCode, reviewer, state, limit, offset }, viewer) => {
+      // Else the filter would tell who reviews to someone the names are kept from.
+      if (!viewer.names && reviewer !== undefined && reviewer !== 'me') throw new ForbiddenError('Only an editor can list the assignments of someone else. Use reviewer=me');
       const today = dayOf(now());
       const matches = (await repository.findAll({ languageCode, reviewerId: reviewer === 'me' ? viewer.id : reviewer }))
         .map((stored) => ({ stored, state: stateOf(stored, today) }))
