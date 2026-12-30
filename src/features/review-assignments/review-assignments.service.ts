@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { RecordedType } from '@/features/library';
-import { ConflictError, NotFoundError, ValidationError } from '@/shared/http/errors';
-import type { CheckRecord, NewCheck, ReviewAssignmentsRepository, StoredAssignment } from './review-assignments.repository';
+import type { PreparedReview, RecordedType, ReviewsService } from '@/features/library';
+import type { UnitOfWork } from '@/shared/data/unit-of-work';
+import { CodedConflictError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/shared/http/errors';
+import type { AnswerOutcome, CheckRecord, NewCheck, ReviewAssignmentsRepository, StoredAssignment } from './review-assignments.repository';
 import type {
   Assignment,
   AssignmentCheck,
@@ -14,7 +15,7 @@ import type {
   CreatedAssignment,
   ReviewerRef,
 } from './review-assignments.types';
-import type { AssignmentSelection, CreateAssignmentInput, ListAssignmentsQuery, UpdateAssignmentInput } from './review-assignments.validation';
+import type { AnswerInput, AssignmentSelection, CreateAssignmentInput, ListAssignmentsQuery, UpdateAssignmentInput } from './review-assignments.validation';
 
 /** An asset of a selection: what an assignment needs of it. */
 export interface SelectedAsset {
@@ -35,10 +36,13 @@ export interface AssignmentLibrary {
   texts: (language: string) => Promise<Map<string, { text: string; deleted: boolean }>>;
   /** Undefined for a deleted asset. */
   item: (assetId: string) => Promise<LiveItem | undefined>;
+  /** Git Issue #40's rules: `prepare` checks everything before the unit opens, `store` adds the entry inside it. */
+  reviews: Pick<ReviewsService, 'prepare' | 'store'>;
 }
 
 export interface ReviewAssignmentsDeps {
   repository: ReviewAssignmentsRepository;
+  unitOfWork: UnitOfWork;
   library: AssignmentLibrary;
   language: (code: string) => Promise<{ displayName: string } | undefined>;
   /** Who can be assigned: the active admins and editors, by email. */
@@ -55,6 +59,12 @@ export interface Viewer {
   names: boolean;
 }
 
+export interface AnsweredCheck {
+  assignment: Assignment;
+  /** The asset, and the recording version, the answer is about, for the audit log. */
+  about: string[];
+}
+
 export interface ReviewAssignmentsService {
   create: (input: CreateAssignmentInput, by: { email: string }) => Promise<CreatedAssignment>;
   /** Title, due date and reviewer, and cancelling; the answers so far stay. */
@@ -63,6 +73,8 @@ export interface ReviewAssignmentsService {
   get: (id: string, viewer: Viewer) => Promise<AssignmentWithItems>;
   /** One asset as it is now, with its checks (404 when it is not in the assignment). */
   item: (id: string, assetId: string) => Promise<AssignmentItemDetail>;
+  /** Stores the reviewer's answer and, for Yes and Problem, the review state it sets, both or neither. */
+  answer: (id: string, checkId: string, input: AnswerInput, by: { id: string; email: string }) => Promise<AnsweredCheck>;
   /** Who can be assigned. */
   reviewers: () => Promise<ReviewerRef[]>;
 }
@@ -117,9 +129,26 @@ const checkView = ({ id, subject, soundId, verdict, comment, answeredAt }: Check
 
 const missing = (id: string): NotFoundError => new NotFoundError(`Review assignment "${id}" not found`);
 const cancelled = (): ConflictError => new ConflictError('This review assignment was cancelled: it takes no more answers or changes');
+const contentChanged = (message: string): CodedConflictError => new CodedConflictError('REVIEW_CONTENT_CHANGED', message);
+
+/** What an answer that was not stored is refused with. */
+const refusal = (outcome: Exclude<AnswerOutcome, 'answered'>, assignmentId: string): Error => {
+  switch (outcome) {
+    case 'not-found':
+      return missing(assignmentId);
+    case 'not-reviewer':
+      return new ForbiddenError('Only the person this review is assigned to can answer it');
+    case 'cancelled':
+      return cancelled();
+    case 'state-set':
+      return new ConflictError('This check was already answered, and the review state it set stays. Answer Yes or Problem instead of skipping it');
+  }
+};
+
 /** Review assignments (R-65, Git Issue #62): who reviews which assets by when, and what they answered. */
 export function createReviewAssignmentsService({
   repository,
+  unitOfWork,
   library,
   language,
   assignable,
@@ -179,6 +208,24 @@ export function createReviewAssignmentsService({
       items.set(check.assetId, item);
     }
     return [...items.values()];
+  };
+
+  /** Checks an answer against what the check asks and what the asset is now, and prepares the review it adds; none for Skip. */
+  const reviewOf = async ({ subject, soundId, assetId }: CheckRecord, { verdict, comment, contentMarker, audioVersionId }: AnswerInput, email: string): Promise<PreparedReview | undefined> => {
+    if (verdict !== 'ok' && !comment) throw invalid('comment', verdict === 'problem' ? 'Say what the problem is' : 'Say why it cannot be checked');
+    if (verdict === 'skipped') return undefined;
+    if (contentMarker === undefined) throw invalid('contentMarker', 'Say which content the answer is about');
+    if (subject === 'recording' && audioVersionId === undefined) throw invalid('audioVersionId', 'Say which recording the answer is about');
+    const live = await library.item(assetId);
+    if (!live) throw contentChanged('This item was deleted from the library. It can only be skipped');
+    if (subject === 'recording' && live.recordings.find((recording) => recording.soundId === soundId)?.audioVersionId !== audioVersionId) {
+      throw contentChanged('The recording was replaced or removed since it was heard. Load the item again');
+    }
+    return library.reviews.prepare(
+      subject === 'recording' && audioVersionId !== undefined ? { audioVersionId } : { assetId },
+      { state: verdict === 'ok' ? 'nativeReviewed' : 'problemFound', comment, contentMarker },
+      { email, credential: 'session' },
+    );
   };
 
   return {
@@ -242,6 +289,33 @@ export function createReviewAssignmentsService({
       const [item] = itemsOf(checks, texts);
       if (!item) throw new NotFoundError(`"${assetId}" is not in this review assignment`);
       return live ? { ...item, ...live } : { ...item, deleted: true, gloss: null, imageUrl: null, contentMarker: null, recordings: [] };
+    },
+
+    answer: async (id, checkId, input, by) => {
+      const { assignment } = await find(id);
+      if (assignment.reviewerId !== by.id) throw refusal('not-reviewer', id);
+      if (assignment.cancelledAt !== null) throw cancelled();
+      const check = (await repository.checksOf(id)).find((row) => row.id === checkId);
+      if (!check) throw new NotFoundError(`Check "${checkId}" is not in this review assignment`);
+      if (input.verdict === 'skipped' && check.verdict !== null && check.verdict !== 'skipped') throw refusal('state-set', id);
+      const audioVersionId = (check.subject === 'recording' ? input.audioVersionId : undefined) ?? null;
+      try {
+        // Every read before the unit opens: inside it only its own connection is used (plan.md, "One unit of work").
+        const review = await reviewOf(check, input, by.email);
+        await unitOfWork.run(async (unit) => {
+          if (review) await library.reviews.store(review, unit);
+          const outcome = await repository.answer(
+            { assignmentId: id, checkId, reviewerId: by.id, verdict: input.verdict, comment: input.comment ?? null, audioVersionId, answeredAt: now(), answeredBy: by.email },
+            unit,
+          );
+          if (outcome !== 'answered') throw refusal(outcome, id);
+        });
+      } catch (error: unknown) {
+        // The asset went between the reads and the write, or with its language.
+        if (error instanceof NotFoundError && (await repository.findById(id))) throw contentChanged('This item was deleted from the library. It can only be skipped');
+        throw error;
+      }
+      return { assignment: await view(id), about: [check.assetId, ...(audioVersionId === null ? [] : [audioVersionId])] };
     },
 
     reviewers: assignable,

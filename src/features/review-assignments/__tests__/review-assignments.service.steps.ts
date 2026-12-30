@@ -1,14 +1,14 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { ZodError } from 'zod';
 import { createMockUnitOfWork } from '@/shared/data/unit-of-work';
-import { AppError, type ValidationIssue } from '@/shared/http/errors';
+import { AppError, NotFoundError, type ValidationIssue } from '@/shared/http/errors';
 import { captureError } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
 import { createMockReviewAssignmentsRepository } from '../review-assignments.repository.mock';
 import type { ReviewAssignmentsRepository } from '../review-assignments.repository';
 import { createReviewAssignmentsService, type LiveItem, type ReviewAssignmentsService, type SelectedAsset } from '../review-assignments.service';
-import type { Assignment, AssignmentCheck } from '../review-assignments.types';
-import { createAssignmentSchema, listAssignmentsQuerySchema, updateAssignmentSchema } from '../review-assignments.validation';
+import type { Assignment, AssignmentCheck, AssignmentItemDetail } from '../review-assignments.types';
+import { answerSchema, createAssignmentSchema, listAssignmentsQuerySchema, updateAssignmentSchema } from '../review-assignments.validation';
 
 interface FakeAsset {
   id: string;
@@ -21,6 +21,12 @@ interface FakeAsset {
   recordings: Map<string, string>;
   state?: string;
 }
+interface FakeReview {
+  target: string;
+  state: string;
+  comment: string | null;
+  by: string;
+}
 
 const ED = { email: 'ed@example.org' };
 const EDITOR = { id: 'ed', names: true };
@@ -31,13 +37,18 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let clock: Date;
   let assets: FakeAsset[];
   let editors: Set<string>;
+  let reviews: FakeReview[];
   let repository: ReviewAssignmentsRepository;
   let service: ReviewAssignmentsService;
   let languageGone: boolean;
+  let onReviewStored: (() => Promise<unknown>) | undefined;
+  let deletedOnStore: boolean;
   let ids: number;
   let current: string;
   let leftOut: number;
   let raised: unknown;
+  /** What the reviewer's page shows, when it was opened before a change. */
+  let opened: AssignmentItemDetail | undefined;
 
   const asset = (id: string): FakeAsset => {
     const found = assets.find((one) => one.id === id);
@@ -68,14 +79,31 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   given(/^the language "sw", "Swahili", with the words "(.*)", all recorded but "(.*)"$/, (list: string, unrecorded: string) => {
     assets = words(list).map((id) => ({ id, type: 'word', text: id, deleted: false, marker: 1, recordings: new Map(id === unrecorded ? [] : [['-', version()]]) }));
     editors = new Set();
+    reviews = [];
     languageGone = false;
+    onReviewStored = undefined;
+    deletedOnStore = false;
     ids = 0;
     current = '';
     leftOut = -1;
     raised = undefined;
+    opened = undefined;
+    const unitOfWork = createMockUnitOfWork();
     repository = createMockReviewAssignmentsRepository({ languageExists: () => Promise.resolve(!languageGone) });
     service = createReviewAssignmentsService({
       repository,
+      // A unit undoes the fake's reviews too.
+      unitOfWork: {
+        run: async (fn, options) => {
+          const before = [...reviews];
+          try {
+            return await unitOfWork.run(fn, options);
+          } catch (error: unknown) {
+            reviews = before;
+            throw error;
+          }
+        },
+      },
       library: {
         select: (_language, { type, review, from, to }) =>
           Promise.resolve(
@@ -86,6 +114,29 @@ const steps: StepDefinitions = ({ given, when, then }) => {
           ),
         texts: () => Promise.resolve(new Map(assets.map(({ id, text, deleted }) => [id, { text, deleted }]))),
         item: (id) => Promise.resolve(live(id)),
+        reviews: {
+          prepare: (target, { state, comment, contentMarker }, by) => {
+            const one = 'assetId' in target ? asset(target.assetId) : assets.find(({ recordings }) => [...recordings.values()].includes(target.audioVersionId));
+            if (!one || one.deleted) throw new NotFoundError('no asset');
+            if (contentMarker !== markerOf(one)) throw new AppError(409, 'REVIEW_CONTENT_CHANGED', 'changed');
+            const sound = 'assetId' in target ? undefined : [...one.recordings].find(([, id]) => id === target.audioVersionId)?.[0];
+            expect(by.credential).toBe('session');
+            return Promise.resolve({
+              review: { id: '', assetId: one.id, languageCode: 'sw', audioVersionId: sound ?? null, state: state ?? null, comment: comment ?? null, contentFingerprint: null, via: 'session', createdAt: () => clock, createdBy: by.email },
+              unlessState: [],
+            });
+          },
+          store: async ({ review }, unit) => {
+            expect(unit).toBeDefined();
+            if (deletedOnStore) {
+              asset(review.assetId).deleted = true;
+              throw new NotFoundError('no asset');
+            }
+            reviews.push({ target: review.audioVersionId === null ? review.assetId : `${review.assetId}/${review.audioVersionId}`, state: review.state ?? '', comment: review.comment, by: review.createdBy });
+            await onReviewStored?.();
+            return { ...review, createdAt: clock.toISOString() };
+          },
+        },
       },
       language: (code) => Promise.resolve(code === 'sw' ? { displayName: 'Swahili' } : undefined),
       assignable: () => Promise.resolve([...editors].map(person)),
@@ -179,6 +230,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   then(/^it should be refused with (\d+) naming "(.*)"$/, (status: string, field: string) => {
     expect(problemOf(raised)).toMatchObject({ status: Number(status), field });
   });
+  then(/^it should be refused with (\d+) as "(.*)"$/, (status: string, code: string) => {
+    expect(problemOf(raised)).toMatchObject({ status: Number(status), code });
+  });
 
   const change = (input: unknown, id = current): Promise<void> => attempt(() => service.update(id, updateAssignmentSchema.parse(input), ED).then(() => undefined));
   when(/^the title is changed to "(.*)", the date to "(.*)" and the reviewer to "(.*)"$/, async (title: string, dueOn: string, reviewerId: string) => {
@@ -262,6 +316,50 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(namesOf([item])).toBe(checks);
   });
   when(/^the item "(.*)" is read$/, (id: string) => attempt(() => service.item(current, id)));
+
+  // Answering (T005)
+
+  const VERDICTS: Record<string, string> = { Yes: 'ok', Problem: 'problem', Skip: 'skipped' };
+  given(/^"ann" has "(.*)" open$/, async (id: string) => {
+    opened = await service.item(current, id);
+  });
+  /** What the page sends: the content and the recording it shows. */
+  const answer = (who: string, name: string, answered: string, comment?: string, leave?: string): Promise<void> =>
+    attempt(async () => {
+      const [assetId = '', sound] = name.split('/');
+      const shown = opened ?? (await service.item(current, assetId));
+      const audioVersionId = sound === undefined ? undefined : shown.recordings.find(({ soundId }) => (soundId ?? '-') === sound)?.audioVersionId;
+      const input = answerSchema.parse({
+        verdict: VERDICTS[answered],
+        ...(comment === undefined ? {} : { comment }),
+        ...(leave === 'content' || shown.contentMarker === null ? {} : { contentMarker: shown.contentMarker }),
+        ...(leave === 'recording' || audioVersionId === undefined ? {} : { audioVersionId }),
+      });
+      const { about } = await service.answer(current, await checkId(name), input, person(who));
+      expect(about).toEqual([assetId, ...(audioVersionId === undefined ? [] : [audioVersionId])]);
+    });
+  when(/^"(.*)" answers "(.*)" with (Yes|Problem|Skip)$/, (who: string, name: string, answered: string) => answer(who, name, answered));
+  when(/^"(.*)" answers "(.*)" with (Yes|Problem|Skip) and the comment "(.*)"$/, (who: string, name: string, answered: string, comment: string) => answer(who, name, answered, comment));
+  when(/^"(.*)" answers "(.*)" with Yes, naming no (content|recording)$/, (who: string, name: string, leave: string) => answer(who, name, 'Yes', undefined, leave));
+  when(/^the library changes: (.*)$/, (change: string) => {
+    const one = asset('w1');
+    if (change === 'another text') one.marker += 1;
+    if (change === 'another recording') one.recordings.set('-', version());
+    if (change === 'no recording') one.recordings.clear();
+    if (change === 'deleted') one.deleted = true;
+    if (change === 'deleted as the answer stores') deletedOnStore = true;
+  });
+  given(/^the assignment is (cancelled|given to "bob") as soon as a review is stored$/, (how: string) => {
+    onReviewStored = () => repository.update(current, how === 'cancelled' ? { cancelledAt: clock, cancelledBy: ED.email } : { reviewerId: 'bob' });
+  });
+  then(/^the review states should be "(.*)"$/, (expected: string) => {
+    expect(reviews.map(({ target, state, comment, by }) => `${target} ${state}${comment === null ? '' : ` (${comment})`} by ${by}`).join(', ')).toBe(expected);
+  });
+  then(/^(\d+) items? should have a problem$/, async (count: string) => {
+    expect((await get()).progress.problems).toBe(Number(count));
+  });
+  when('"ann" answers a check that is not in it', () => attempt(() => service.answer(current, 'id-none', { verdict: 'skipped', comment: 'c' }, person('ann'))));
+  when('"ann" answers in an assignment that does not exist', () => attempt(() => service.answer('id-none', 'id-none', { verdict: 'skipped', comment: 'c' }, person('ann'))));
 };
 
 autoBindSteps([loadFeature(featurePath(__dirname, 'review-assignments.service.feature'))], [steps]);

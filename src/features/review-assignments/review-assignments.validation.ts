@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { languageCodeParamsSchema } from '@/features/languages';
 import { RECORDED_TYPES, REVIEW_STATES } from '@/features/library';
-import { ASSIGNMENT_STATES, CHECKLISTS } from './review-assignments.types';
+import { audioNote } from '@/shared/http/media-types';
+import { ASSIGNMENT_STATES, CHECKLISTS, VERDICTS } from './review-assignments.types';
 
 /** The most assets one assignment holds. */
 export const MAX_ITEMS = 500;
@@ -55,8 +56,21 @@ export const listAssignmentsQuerySchema = z
 
 export const assignmentParamsSchema = z.object({ id: z.uuid() });
 export const itemParamsSchema = z.object({ id: z.uuid(), assetId: z.uuid() });
+export const checkParamsSchema = z.object({ id: z.uuid(), checkId: z.uuid() });
+
+/** What each verdict needs is the service's rule: it depends on the check. */
+export const answerSchema = z
+  .object({
+    verdict: z.enum(VERDICTS),
+    /** The same text as a review's comment: trimmed, at most 500 characters, blank is none. */
+    comment: audioNote.nullable().optional(),
+    contentMarker: z.string().min(1).max(200).optional(),
+    audioVersionId: z.uuid().optional(),
+  })
+  .strict();
 
 export type AssignmentSelection = z.infer<typeof selectionSchema>;
 export type CreateAssignmentInput = Omit<z.infer<typeof createAssignmentSchema>, 'reviewerId'> & { reviewer: { id: string } | { email: string } };
 export type UpdateAssignmentInput = z.infer<typeof updateAssignmentSchema>;
 export type ListAssignmentsQuery = z.infer<typeof listAssignmentsQuerySchema>;
+export type AnswerInput = z.infer<typeof answerSchema>;

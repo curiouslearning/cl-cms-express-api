@@ -163,3 +163,106 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
     Then the item "g1" should be deleted, with no content, no recordings and the checks "g1, g1/s1, g1/s3"
     When the item "w1" is read
     Then it should be refused with 404
+
+  # Answering (T005)
+
+  Scenario: Yes on a text makes the asset native reviewed, in the reviewer's name
+    Given words 1 to 2 of "sw" are assigned to "ann" with the checklist "text-audio"
+    When "ann" answers "w1" with Yes
+    Then the review states should be "w1 nativeReviewed by ann@example.org"
+    And 0 of 2 items should be done
+    When "ann" answers "w1/-" with Yes and the comment "clear"
+    Then the review states should be "w1 nativeReviewed by ann@example.org, w1/- nativeReviewed (clear) by ann@example.org"
+    And 1 of 2 items should be done
+
+  Scenario: Problem needs a comment, and marks the asset or its recording
+    Given words 1 to 2 of "sw" are assigned to "ann" with the checklist "text-audio"
+    When "ann" answers "w1/-" with Problem
+    Then it should be refused with 400 naming "comment"
+    When "ann" answers "w1/-" with Problem and the comment "too quiet"
+    Then the review states should be "w1/- problemFound (too quiet) by ann@example.org"
+    And 1 item should have a problem
+
+  Scenario: Skip needs a comment, finishes the check and sets no state
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    When "ann" answers "w1" with Skip
+    Then it should be refused with 400 naming "comment"
+    When "ann" answers "w1" with Skip and the comment "unknown word"
+    Then the review states should be ""
+    And it should be "done"
+
+  Scenario: An answer says what it is about
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text-audio"
+    When "ann" answers "w1" with Yes, naming no content
+    Then it should be refused with 400 naming "contentMarker"
+    When "ann" answers "w1/-" with Yes, naming no recording
+    Then it should be refused with 400 naming "audioVersionId"
+
+  Scenario Outline: An answer about content that is not there any more is refused, and stores neither an answer nor a state
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text-audio"
+    And "ann" has "w1" open
+    When the library changes: <change>
+    And "ann" answers "<check>" with Yes
+    Then it should be refused with 409 as "REVIEW_CONTENT_CHANGED"
+    And the review states should be ""
+    And 0 of 1 items should be done
+    When "ann" answers "<check>" with Skip and the comment "gone"
+    Then it should be stored
+
+    Examples:
+      | change                       | check |
+      | another text                 | w1    |
+      | another text                 | w1/-  |
+      | another recording            | w1/-  |
+      | no recording                 | w1/-  |
+      | deleted                      | w1    |
+      | deleted                      | w1/-  |
+      | deleted as the answer stores | w1    |
+
+  Scenario: Answering again counts the new answer, and the history keeps both
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    When "ann" answers "w1" with Problem and the comment "typo"
+    And "ann" answers "w1" with Yes
+    Then the review states should be "w1 problemFound (typo) by ann@example.org, w1 nativeReviewed by ann@example.org"
+    And 0 items should have a problem
+    And it should be "done"
+
+  Scenario: A check that set a state is not skipped; a skipped one can still be answered
+    Given words 1 to 2 of "sw" are assigned to "ann" with the checklist "text"
+    When "ann" answers "w1" with Yes
+    And "ann" answers "w1" with Skip and the comment "hm"
+    Then it should be refused with 409
+    When "ann" answers "w2" with Skip and the comment "hm"
+    And "ann" answers "w2" with Yes
+    Then the review states should be "w1 nativeReviewed by ann@example.org, w2 nativeReviewed by ann@example.org"
+
+  Scenario: Only the person it is assigned to answers, and nobody once it is cancelled
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    When "bob" answers "w1" with Yes
+    Then it should be refused with 403
+    When the assignment is changed with {"reviewerId":"bob"}
+    And "ann" answers "w1" with Yes
+    Then it should be refused with 403
+    When the assignment is changed with {"cancelled":true}
+    And "bob" answers "w1" with Yes
+    Then it should be refused with 409
+    And the review states should be ""
+
+  Scenario Outline: An assignment that is <change> while an answer is on its way leaves no state behind
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    And the assignment is <change> as soon as a review is stored
+    When "ann" answers "w1" with Yes
+    Then it should be refused with <status>
+    And the review states should be ""
+
+    Examples:
+      | change         | status |
+      | cancelled      | 409    |
+      | given to "bob" | 403    |
+
+  Scenario: A check of another assignment, and one that does not exist, are not found
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    When "ann" answers a check that is not in it
+    Then it should be refused with 404
+    When "ann" answers in an assignment that does not exist
+    Then it should be refused with 404
