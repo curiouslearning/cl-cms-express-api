@@ -107,3 +107,28 @@ Feature: Where a version came from and what its Publish was made from (Git Issue
     Given I am not signed in
     When I GET "/api/content-items/c0000000-0000-4000-8000-000000000003/provenance"
     Then the response status should be 401
+
+  # The owner decides whether a language whose only snapshots a Publish took may be deleted: the outcome is the last step.
+  Scenario: A published language that was emptied since still has the snapshot its Publish took
+    Given the language "es" can be published with the app "ftm"
+    When I POST "/api/graphemes" with:
+      """
+      { "languageCode": "es", "text": "a" }
+      """
+    Then the response status should be 201
+    Given I remember the response field "id" as "letter"
+    When I POST "/api/revisions"
+    Then the response status should be 201
+    When I GET "/api/library/snapshots?language=es"
+    Then the response field "total" should equal 1
+    When I DELETE "/api/graphemes/{{letter}}"
+    Then the response status should be 204
+    When I GET "/api/game-manifests/language/es"
+    Given I remember the response field "id" as "manifest"
+    And I remember the response field "version" as "version"
+    When I DELETE "/api/game-manifests/{{manifest}}/entries/ftm?expectedVersion={{version}}"
+    Then the response status should be 200
+    When I DELETE "/api/content-items/c0000000-0000-4000-8000-000000000004?force=true"
+    Then the response status should be 200
+    When I DELETE "/api/languages/es"
+    Then the response status should be 409
