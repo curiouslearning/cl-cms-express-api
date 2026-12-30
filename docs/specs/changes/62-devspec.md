@@ -1,0 +1,1 @@
+- George Dzavashvili — Review assignments are off until `REVIEWERS_ENABLED` (Git Issue #62, `specs/196-review-assignments-gate`): section 44 says what that means for the mount, the MCP tools, the contract and the tool count, 9.2 adds `canUseReviewAssignments`, and sections 4, 6.2 and 28.5 name the setting.

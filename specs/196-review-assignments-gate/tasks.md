@@ -14,5 +14,5 @@
 ## Phase 2: Living documents (fragments in `docs/specs/changes/`)
 
 - [X] T004 PRD R-65, roles table and section 5; fragment `62-prd.md`.
-- [ ] T005 DEVSPEC sections 4, 6.2, 6.4, 9.2, 28.5, 31 and 44, `.env.example`, `env.README.md`; fragment `62-devspec.md`.
+- [X] T005 DEVSPEC sections 4, 6.2, 6.4, 9.2, 28.5, 31 and 44, `.env.example`, `env.README.md`; fragment `62-devspec.md`.
 - [ ] T006 TESTSPEC sections 1, 7, 27, 31, 39 and 51; fragment `62-testspec.md`.
