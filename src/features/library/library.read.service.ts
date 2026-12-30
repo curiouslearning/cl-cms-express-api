@@ -6,7 +6,7 @@ import type { LibraryAssetRecord, LibraryRepository } from './library.repository
 import type { StateReview } from './library.reviews.repository';
 import { contentMarkerOf } from './library.reviews.marker';
 import { currentReview as stateOf, type CurrentReview } from './library.reviews.service';
-import type { AssetSource, SourceItem, SourceTarget } from './library.source';
+import type { AssetSource, SourceItem, SourceSound, SourceTarget } from './library.source';
 import type { LibraryAssetDetail, LibraryCounts, LibraryItem, LibraryItemsPage, LibraryPage, LibrarySummary, PendingMediaDraft, UsedByApp } from './library.types';
 import type { ListQuery } from './library.validation';
 
@@ -69,6 +69,23 @@ export interface LibraryReadService {
   open: (languageCode: string) => Promise<OpenedLibrary>;
 }
 
+/**
+ * The types a recording is uploaded onto (Git Issue #41). A phoneme's recordings are its letters' sounds, and a UI
+ * text's is optional (Git Issue #43), so neither is ever waiting for one.
+ */
+export const RECORDED_TYPES = ['grapheme', 'syllable', 'word', 'sentence'] as const satisfies readonly AssetType[];
+export type RecordedType = (typeof RECORDED_TYPES)[number];
+const isRecordedType = (type: AssetType): type is RecordedType => (RECORDED_TYPES as readonly AssetType[]).includes(type);
+
+/** A live asset that is not fully recorded (Git Issue #41). */
+export interface AssetToRecord extends Pick<LibraryItem, 'id' | 'key' | 'text' | 'gloss' | 'pronunciation'> {
+  type: RecordedType;
+  /** A recording a token sent waits for a person's review; null for a letter, whose sounds each say so. */
+  pendingDraft: boolean | null;
+  /** A letter's unrecorded sounds, in order, each with its phoneme's key; null for every other type. */
+  sounds: (Pick<SourceSound, 'id' | 'phoneme'> & { phonemeKey: string | null; pendingDraft: boolean })[] | null;
+}
+
 /** A language's library loaded once (CLT-130): answers like the read service, without reading again. */
 export interface OpenedLibrary {
   /** Without the review states: only checks and Publish read an opened library. */
@@ -77,6 +94,8 @@ export interface OpenedLibrary {
   files: () => Map<string, FileBytes>;
   /** Words: how many segments (FTM's stones) each word has, by word id. */
   wordSegments: () => Map<string, number>;
+  /** Every live asset that is missing audio and takes a recording, in no particular order (Git Issue #41). */
+  toRecord: () => Promise<AssetToRecord[]>;
 }
 
 /** The shared collation order of the text (not the host's locale), then id. */
@@ -231,6 +250,25 @@ export function createLibraryReadService({ registry, sources, references, latest
     items: await itemsOf(language, type),
   });
 
+  /** The loaded assets that are missing audio and take a recording. */
+  const toRecordFrom = async ({ rows, items, drafts }: Loaded): Promise<AssetToRecord[]> => {
+    // The counts say which assets have a draft; a picture's draft is not a recording's. A letter's is its sound's.
+    const pending = drafts.size === 0 ? [] : await pendingMediaDrafts([...drafts.keys()]);
+    const waiting = new Set(pending.filter(({ field }) => field === 'audio').map(({ assetId, soundId }) => soundId ?? assetId));
+    return items.flatMap((item) => {
+      const { type, audioState } = item.asset;
+      if (audioState !== 'missing' || !isRecordedType(type)) return [];
+      const { id, key, text, gloss, pronunciation } = summaryOf(item, rows, [], 0);
+      const sounds =
+        item.detail.type === 'grapheme'
+          ? item.detail.sounds
+              .filter((sound) => !sound.hasAudio)
+              .map((sound) => ({ id: sound.id, phoneme: sound.phoneme, phonemeKey: rows.get(sound.phoneme.id)?.key ?? null, pendingDraft: waiting.has(sound.id) }))
+          : null;
+      return [{ id, key, type, text, gloss, pronunciation, pendingDraft: sounds === null ? waiting.has(id) : null, sounds }];
+    });
+  };
+
   const markerOf = (item: SourceItem): string | null => (item.asset.type === 'ui_text' ? null : contentMarkerOf(item));
 
   const sourceItem = async (id: string): Promise<SourceItem | undefined> => {
@@ -285,14 +323,22 @@ export function createLibraryReadService({ registry, sources, references, latest
       const index = await appIndex();
       const items = (await Promise.all(sources.map((source) => source.list(languageCode)))).flat();
       const loaded: Loaded = { rows, index, items, drafts: await pendingMediaDraftCounts(languageCode) };
+      // A requirement rule reads its list page by page, and several rules or games ask for the same one: each is worked out once.
+      const matchesOf = new Map<string, LibraryItem[]>();
       return {
         list: async (query) => {
           await checkUsedBy(query.usedBy);
-          return itemsPage(query.language === languageCode ? loaded : await load(query), query);
+          if (query.language !== languageCode) return itemsPage(await load(query), query);
+          const { type, q, tag, audio, mediaDrafts, usedBy, sort } = query;
+          const key = JSON.stringify([type, q ?? null, tag ?? null, audio ?? null, mediaDrafts ?? null, usedBy ?? null, sort]);
+          const matches = matchesOf.get(key) ?? matching(loaded, query).map(({ summary }) => summary);
+          matchesOf.set(key, matches);
+          return pageOf(matches, query);
         },
         files: () => filesOf(rows, items),
         wordSegments: () =>
           new Map(items.flatMap(({ asset, detail }) => (detail.type === 'word' ? [[asset.id, detail.segments.length] as const] : []))),
+        toRecord: () => toRecordFrom(loaded),
       };
     },
 

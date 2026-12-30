@@ -76,7 +76,8 @@ export const libraryReferenceProjector =
 export type { AssetSource, SourceItem } from './library.source';
 export type { TemplateSentence, TemplateSentences } from './library.template';
 export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library.types';
-export type { LibraryReadService, LibraryReferences, OpenedLibrary, UsageLike } from './library.read.service';
+export { RECORDED_TYPES } from './library.read.service';
+export type { AssetToRecord, LibraryReadService, LibraryReferences, OpenedLibrary, RecordedType, UsageLike } from './library.read.service';
 export type { SnapshotsService } from './library.snapshots.service';
 export type { SentencesService, SyllablesService } from './library.service';
 export type { UiTextsService } from './library.uitexts.service';
