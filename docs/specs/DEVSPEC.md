@@ -260,7 +260,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/engines` | signed-in | `engines` | |
 | `/api/engine-slugs` | signed-in | `engines` | |
 | `/api/core-slugs` | signed-in | `engines` | |
-| `/api/languages` | signed-in | `languages` | Four routers share this path, in order: languages, language assets, the recording worklist (section 42), language apps |
+| `/api/languages` | signed-in | `languages` | Five routers share this path, in order: languages, language assets, the recording worklist (section 42), language apps, draft previews (section 17) |
 | `/api/game-manifests` | signed-in | `game-manifests` | Writes for editors (section 39) |
 | `/api/groups` | signed-in | `groups` | Writes for editors with a session (section 43) |
 | `/api/review-assignments` | signed-in | `review-assignments` | A change and an answer need a session (section 44); off (404) until `REVIEWERS_ENABLED` |
@@ -1385,6 +1385,23 @@ Folder `src/features/previews`. Created through `POST /api/content-items/:id/pre
 - Serving reads the private ZIPs and extracts them in memory (later ZIPs overwrite earlier ones; at most 512 MiB and
   20000 files, else 409), rewrites `index.html` (root paths, a console bridge posting `cr-preview-log` messages to the
   parent), and caches up to 8 packages per process. It does not use the extracted public packs.
+- **Draft preview** (Git Issue #57): a game of a language with the library as it is now, before Publish.
+  `POST /api/languages/:code/apps/:appKey/previews` `{contentId?}`, any staff role, session only (a bearer token: 403).
+  It layers the packs the language's app list names (the manifest's pins, as Publish does; not the old channel model) and
+  adds `content=/api/previews/<token>/cms-draft/content.json` to the engine's query. 201, `Location`, `DraftPreview` =
+  `Preview` without `channel`, plus `content {id, name}` (the gameplay document that plays: `contentId`, else the first
+  by name whose references resolve) and `contents` (each it could). 404 unknown language, app or document; 409 a part has no pack, the engine is
+  not initialized, or the game has no gameplay document in the language; 422 `CONTENT_INVALID` when a reference no
+  longer resolves.
+  - `cms-draft/content.json` is worked out at each read by `apps`' `currentDocument`: the live gameplay version with
+    its references resolved against the library again, and links that start at `/api/`. Nothing is stored: the public
+    snapshot, the content store, the revisions and the CDN are not touched. Pending drafts of AI clients (media or
+    gameplay data) are not in it. It carries `X-Content-Schema-Version` and hides a pack file of that name.
+  - The row is a preview with `channel` `draft` and the document's id in `item_id` (text columns: no migration). An older
+    image serves it as a plain preview, without the document.
+  - The entry page also gets an in-memory `localStorage` and `sessionStorage`, only where the browser refuses the real
+    ones: the sandbox does, and Feed The Monster stops without them. What a game saves is gone with the page.
+  - A game that does not read `content` plays its own packed content, so it shows no library change.
 - Headers: `Content-Security-Policy: sandbox allow-scripts allow-pointer-lock allow-popups; default-src 'self'
   'unsafe-inline' 'unsafe-eval' data: blob:; frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`,
   `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. The sandbox gives an opaque origin, so cookies are not
