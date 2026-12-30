@@ -252,7 +252,7 @@ paths:
     patch:
       tags: [engines]
       operationId: updateEngine
-      summary: Set orientation and/or cacheable (schedules a rebuild)
+      summary: Set orientation and/or cacheable
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -612,7 +612,7 @@ paths:
     post:
       tags: [languages]
       operationId: createLanguage
-      summary: Create a language as a draft (schedules a rebuild)
+      summary: Create a language as a draft
       description: The status is always `draft`; `status` (or any unknown key) in the body is a `400`.
       x-roles: [admin, user]
       requestBody:
@@ -670,7 +670,7 @@ paths:
     post:
       tags: [languages]
       operationId: changeLanguageStatus
-      summary: Move a language along its status machine (schedules a rebuild)
+      summary: Move a language along its status machine
       description: |
         The only allowed moves are draft to active, active to draft, draft to retired, active to retired and
         retired to active; `GET /api/languages/_states` lists them with their labels. Any other move, including a move to
@@ -1073,7 +1073,7 @@ paths:
     patch:
       tags: [languages]
       operationId: updateLanguage
-      summary: Update display fields, script and direction (the code and the status are not editable here; schedules a rebuild)
+      summary: Update display fields, script and direction (the code and the status are not editable here)
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -1101,7 +1101,7 @@ paths:
     delete:
       tags: [languages]
       operationId: deleteLanguage
-      summary: Delete a language with no language packs (schedules a rebuild)
+      summary: Delete a language with no language packs
       description: |
         `409` while the language still has language packs, graphemes, phonemes, words, syllables, sentences or
         **snapshots**. Library snapshots are immutable and cannot be removed, so a language with any snapshot cannot be
@@ -1972,7 +1972,7 @@ paths:
         `manifest.json`), and a language icon copied to `static/icons/<id>.png` (spec 028). A ZIP with an unsafe or
         invalid entry, files differing only by case, or over `PACK_MAX_FILES` / `PACK_MAX_BYTES` is refused (400) before
         anything is stored. At most 2 extractions run at once per API instance; further uploads wait their turn.
-        An upload changes no manifest and schedules no rebuild (spec 028): new versions reach devices through Publish.
+        An upload changes no manifest (spec 028): new versions reach devices through Publish.
         The extraction at upload time, before any Publish, is an accepted risk (Git Issue #83, decided 22 Dec 2026): the
         files are reachable only by their content item id.
       x-roles: [admin, user, contributor]
@@ -2041,7 +2041,7 @@ paths:
     delete:
       tags: [content]
       operationId: removeSupersededContent
-      summary: "Remove superseded versions with their stored and public files (CLT-213; reconciles all-development; schedules a rebuild)"
+      summary: "Remove superseded versions with their stored and public files (CLT-213)"
       description: >-
         Removes what the preview lists. It also deletes the kept public files of earlier version deletes once no
         revision in the last 10 uses them. Session only (spec 083): a bearer token gets 403 `FORBIDDEN` ("This action
@@ -2072,7 +2072,7 @@ paths:
     patch:
       tags: [content]
       operationId: updateContentItem
-      summary: Edit version notes (trimmed; schedules a rebuild)
+      summary: Edit version notes (trimmed)
       x-roles: [admin, user]
       requestBody:
         required: true

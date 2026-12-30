@@ -61,8 +61,6 @@ export interface ContentItemsServiceDeps {
   /** The public content store (spec 027): deleted versions' pack folders and icons. */
   contentObjects?: Pick<ObjectStore, 'list' | 'delete'>;
   logger?: Pick<Logger, 'warn'>;
-  /** Called after a successful editorial change, e.g. to schedule a rebuild. */
-  onChange?: (reason: string) => Promise<void>;
   now?: () => Date;
 }
 
@@ -82,7 +80,6 @@ export function createContentItemsService({
   objects,
   contentObjects,
   logger,
-  onChange = () => Promise.resolve(),
   now = () => new Date(),
 }: ContentItemsServiceDeps): ContentItemsService {
   /** Builds a mapper that adds engine, core and language display titles. */
@@ -215,7 +212,6 @@ export function createContentItemsService({
     update: async (id, input) => {
       await requireItem(id);
       const row = await updated(id, { versionNotes: input.versionNotes });
-      await onChange('version notes updated');
       return withPinsOf((await presenter())(row));
     },
 
@@ -245,7 +241,6 @@ export function createContentItemsService({
         demotedBy: null,
         demotedAt: null,
       });
-      await onChange('item promoted');
       return { item: present(promoted), replaced: replaced ? present(replaced) : null };
     },
 
@@ -259,7 +254,6 @@ export function createContentItemsService({
       const patch = { status: 'development' as const, promotedBy: null, promotedAt: null, demotedBy: by, demotedAt: now() };
       const demoted = await updated(item.id, patch);
       const cascaded = await Promise.all(dependents.map((row) => updated(row.id, patch)));
-      await onChange('item demoted');
       return { dryRun, item: present(demoted), cascaded: cascaded.map(present) };
     },
 
@@ -298,7 +292,6 @@ export function createContentItemsService({
       const after = await packReferences();
       const publicFilesKept = after.publishRunning || after.recent.has(id) || references.recent.has(id);
       if (!publicFilesKept) await clearPublicFiles(id);
-      await onChange('version deleted');
       return { item, publicFilesKept, usedByLiveRevision };
     },
 
@@ -325,10 +318,7 @@ export function createContentItemsService({
       const removed = new Set(rows.map((row) => row.id));
       // Read again now the rows are gone (T010). While a publish runs, every public file stays pending for next time.
       const references = await packReferences();
-      if (references.publishRunning) {
-        if (rows.length > 0) await onChange('superseded versions removed');
-        return result;
-      }
+      if (references.publishRunning) return result;
       for (const row of rows) if (!references.recent.has(row.id)) await clearPublicFiles(row.id);
       // Kept public files of earlier deletes (spec 035 FR-014): gone once the row is gone and no recent revision uses them.
       const remaining = new Set(all.map((row) => row.id));
@@ -336,7 +326,6 @@ export function createContentItemsService({
         if (removed.has(deletion.itemId) || remaining.has(deletion.itemId) || references.recent.has(deletion.itemId)) continue;
         await clearPublicFiles(deletion.itemId);
       }
-      if (rows.length > 0) await onChange('superseded versions removed');
       return result;
     },
   };

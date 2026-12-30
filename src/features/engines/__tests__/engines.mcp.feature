@@ -112,14 +112,6 @@ Feature: Engine tools: engines, books and permanent slugs (CLT-159)
     And the result equals the REST response of GET "/api/engines/crwp"
 
   @tool:engines_update
-  Scenario: A change schedules the same rebuild as PATCH /api/engines/:slug (FR-006)
-    Given an "edit" token owned by a "user"
-    And the rebuild request id is read before the call
-    When I call the tool "engines_update" with {"slug":"ftm","cacheable":false}
-    Then the result is not an error
-    And the rebuild request id should have gone up by one
-
-  @tool:engines_update
   Scenario Outline: A change without a setting, or with anything else, is a VALIDATION error
     Given an "edit" token owned by an "admin"
     When I call the tool "engines_update" with <input>

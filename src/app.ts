@@ -440,7 +440,6 @@ export function buildCms({
     onChange: (reason) => publishing.scheduleRebuild(reason),
     publicBaseUrl: publishing.publicBaseUrl,
   });
-  const onChange = publishing.scheduleRebuild;
   // CLT-131: the game developer spec, read once here; a missing or broken document stops start-up.
   const developerSpec = loadDeveloperSpec();
   const previews = previewsModule({
@@ -458,10 +457,9 @@ export function buildCms({
     },
     draftDocumentLimit: createDraftDocumentLimit(rateLimits),
   });
-  // The REST routes and the MCP tools share these deps, so an engine change through either schedules the same rebuild.
+  // The REST routes and the MCP tools share these deps.
   const enginesDeps: EnginesServiceDeps = {
     repository: repos.engines,
-    onChange,
     // Spec 040: the apps feature is built below; the port is only called once it exists.
     gameplaySchemaOf: (engineSlug) => apps.service.engineSchema(engineSlug),
   };
@@ -646,7 +644,6 @@ export function buildCms({
     liveCounts: library.liveCounts,
     seedFromTemplate: (code) => seedLanguage.run(TEMPLATE_LANGUAGE, code),
     countAppContents: (code) => repos.apps.countByLanguage(code),
-    onChange,
   };
   mcp.register(languagesTools(languagesDeps));
   // CLT-159: the game library's engine and slug tools.
@@ -730,8 +727,7 @@ export function buildCms({
   });
   if (reviewersEnabled) mcp.register(reviewAssignmentsTools(reviewAssignments.service));
 
-  // The REST routes and the MCP tools share these deps (CLT-159), so a notes edit through either schedules the same
-  // manifest check and rebuild.
+  // The REST routes and the MCP tools share these deps (CLT-159).
   const contentItemsDeps: ContentItemsModuleDeps = {
     repository: repos.contentItems,
     engines: repos.engines,
@@ -781,12 +777,6 @@ export function buildCms({
     },
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     uploadLimits,
-    // Content moving between channels changes what the all-development manifest lists. Uploads no longer call it
-    // (spec 028, AC12): promote, demote, version notes and superseded clean-up do.
-    onChange: async (reason) => {
-      await manifests.reconcileAllDevelopment();
-      await publishing.scheduleRebuild(reason);
-    },
   };
   // CLT-159: the game library's inventory tools; `newest` comes from the one live-version rule (spec 029, CLT-206).
   mcp.register(contentItemsTools({ ...contentItemsDeps, pickLiveVersion }));

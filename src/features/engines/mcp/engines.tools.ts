@@ -53,7 +53,7 @@ const steered = async <T>(call: Promise<T>, steps: { notFound?: string; conflict
  * The engine tools (CLT-159): reads for any token; slug reservations for any token, as REST lets every signed-in role
  * reserve one (all roles can upload); engine settings for an `edit` token of an editor. Every write names its engine
  * (and book) in the write log before the call, so a refused attempt is attributed too (PIN P4: `<x>Slug` fields).
- * Built from the same deps as the REST routes (`buildCms`), so a change schedules the same rebuild.
+ * Built from the same deps as the REST routes (`buildCms`).
  */
 export function enginesTools(deps: EnginesServiceDeps): ToolModule {
   const service = createEnginesService(deps);

@@ -216,19 +216,6 @@ Feature: Content uploads API
     When I GET "/api/content-items"
     Then the response should be a list of 13 items
 
-  Scenario: An upload schedules no rebuild (spec 028, AC12)
-    Given I am signed in as an editor
-    When I upload to "/api/content-items" with:
-      | field      | value |
-      | kind       | lang  |
-      | engineSlug | ftm   |
-      | langCode   | fr    |
-      | file       | @zip  |
-      | icon       | @png  |
-    Then the response status should be 201
-    When I GET "/api/publishing"
-    Then the response field "rebuild.requestId" should equal 3
-
   Scenario: The first engine upload initializes a reserved slug
     Given I am signed in as an editor
     When I upload to "/api/content-items" with:

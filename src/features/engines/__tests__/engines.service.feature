@@ -15,10 +15,9 @@ Feature: Engines service
     When "editor@example.org" tries to reserve the core slug "the-cat" under "crwp"
     Then a "ConflictError" should be raised
 
-  Scenario: Changing an engine's cacheable setting schedules one rebuild (spec 029)
+  Scenario: Changing an engine's cacheable setting leaves its orientation (spec 029)
     When an editor sets cacheable of "ftm" to "false"
     Then the engine should be returned with cacheable "false" and orientation "landscape"
-    And one rebuild should be scheduled for "engine settings changed"
 
   Scenario: An unknown engine's gameplay data schema is not found, and the apps feature is not asked (spec 040)
     When the gameplay data schema of the engine "nope" is read

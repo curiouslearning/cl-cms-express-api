@@ -48,12 +48,10 @@ export interface LanguagesServiceDeps {
    */
   seedFromTemplate?: (code: string) => Promise<SeedFromTemplateResult>;
   /**
-   * Called after a language is created, before `onChange`: makes its empty language manifest (#121; wired in app.ts).
+   * Called after a language is created: makes its empty language manifest (#121; wired in app.ts).
    * A failure answers the create's error; the language then gets its manifest at the next start.
    */
   onCreated?: (code: string) => Promise<void>;
-  /** Called after a successful editorial change, e.g. to schedule a rebuild. */
-  onChange?: (reason: string) => Promise<void>;
   now?: () => Date;
 }
 
@@ -115,7 +113,6 @@ export function createLanguagesService({
   liveCounts = () => Promise.resolve(new Map()),
   seedFromTemplate = () => Promise.resolve({ words: 0, sentences: 0 }),
   onCreated = () => Promise.resolve(),
-  onChange = () => Promise.resolve(),
   now = () => new Date(),
 }: LanguagesServiceDeps): LanguagesService {
   const counts = async (): Promise<GameCounts> => countGames(await listLangContent());
@@ -153,7 +150,6 @@ export function createLanguagesService({
       });
       if (!row) throw new ConflictError(`Language code "${input.code}" already exists`);
       await onCreated(row.code);
-      await onChange('language created');
       return toLanguage(row, new Map(), new Map());
     },
 
@@ -165,11 +161,10 @@ export function createLanguagesService({
       if (input.description !== undefined) patch.description = input.description;
       if (input.script) patch.script = input.script;
       if (input.direction) patch.direction = input.direction;
-      // Nothing to change (an empty body, or only empty display names): no write and no rebuild (Git Issue #71).
+      // Nothing to change (an empty body, or only empty display names): no write (Git Issue #71).
       if (Object.keys(patch).length === 0) return get(code);
       const row = await repository.update(code, patch);
       if (!row) throw new NotFoundError(`Language "${code}" not found`);
-      await onChange('language updated');
       return get(code);
     },
 
@@ -183,7 +178,6 @@ export function createLanguagesService({
         const changed = await repository.setStatus(code, row.status, to);
         if (changed === undefined) throw new NotFoundError(`Language "${code}" not found`);
         if (changed === 'stale') continue;
-        await onChange('language status changed');
         return get(code);
       }
       throw new ConflictError(`Language "${code}" is being changed by someone else; try again`);
@@ -226,7 +220,6 @@ export function createLanguagesService({
         );
       }
       if (!deleted) throw new NotFoundError(`Language "${code}" not found`);
-      await onChange('language deleted');
       return deleted;
     },
   };

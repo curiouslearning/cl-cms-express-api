@@ -52,8 +52,7 @@ const steered = async <T>(call: Promise<T>): Promise<T> => {
 
 /**
  * The inventory tools (CLT-159): the version list and one version for any token, version notes for an `edit` token
- * of an editor. Built from the same deps as the REST routes (`buildCms`), so a notes edit schedules the same manifest
- * check and rebuild.
+ * of an editor. Built from the same deps as the REST routes (`buildCms`).
  */
 export function contentItemsTools({ pickLiveVersion, provenance, ...deps }: ContentItemsToolsDeps): ToolModule {
   const service = createContentItemsService(deps);
