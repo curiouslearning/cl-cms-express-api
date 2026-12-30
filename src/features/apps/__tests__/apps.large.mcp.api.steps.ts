@@ -1,11 +1,11 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import request from 'supertest';
 import { FTM_APP_ID, ftmEnglishStarterFixture } from '@/features/apps';
 import { DEFAULT_MAX_RESULT_BYTES, type TokenPermission } from '@/features/mcp';
 import { mintToken, type TokenOwner } from '@test/support/mcp-token-fixture';
 import { as, createTestContext, featurePath, type TestContext } from '@test/support/test-app';
+import { request } from '@test/support/test-server';
 
-// A 1 MB create and 15 reads of it, or a 4 MB create and a 2 MB change: on Postgres longer than the 20 s default.
+// A 1 MB create and 15 reads of it, or a 4 MB create and a 2 MB change: slow on a loaded machine.
 jest.setTimeout(60_000);
 
 const MB = 1024 * 1024;
@@ -33,13 +33,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     reads = [];
   });
 
-  afterEach(() => {
-    ctx.dispose();
+  afterEach(async () => {
+    await ctx.dispose();
   });
 
   /** One `tools/call` over HTTP, as a client sends it: its structured result, or the tool error's code and message. */
   const send = async (name: string, args: Record<string, unknown>): Promise<{ result?: Record<string, unknown>; error?: { code?: string; message?: string } }> => {
-    const response = await request(ctx.app)
+    const response = await request(ctx.server)
       .post('/api/mcp')
       .set('Authorization', bearer)
       .set('Accept', 'application/json, text/event-stream')
@@ -119,19 +119,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then('REST refuses the same document as too large', async () => {
-    const response = await as(ctx.app, 'admin')
+    const response = await as(ctx.server, 'admin')
       .post(`/api/apps/${FTM_APP_ID}/contents`)
       .send({ name: 'English – too big', langCode: 'en', data: document });
     expect(response.status).toBe(413);
   });
 
   then(/^FTM still has (\d+) documents?$/, async (count: string) => {
-    const response = await as(ctx.app, 'admin').get(`/api/apps/${FTM_APP_ID}/contents`);
+    const response = await as(ctx.server, 'admin').get(`/api/apps/${FTM_APP_ID}/contents`);
     expect((response.body as unknown[]).length).toBe(Number(count));
   });
 
   then(/^the document still has (\d+) versions?$/, async (count: string) => {
-    const response = await as(ctx.app, 'admin').get(`/api/apps/${FTM_APP_ID}/contents/${String(created['id'])}/versions`);
+    const response = await as(ctx.server, 'admin').get(`/api/apps/${FTM_APP_ID}/contents/${String(created['id'])}/versions`);
     expect((response.body as unknown[]).length).toBe(Number(count));
   });
 
@@ -141,7 +141,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then('REST holds the whole document', async () => {
-    const response = await as(ctx.app, 'admin').get(`/api/apps/${FTM_APP_ID}/contents/${String(created['id'])}?draft=true`);
+    const response = await as(ctx.server, 'admin').get(`/api/apps/${FTM_APP_ID}/contents/${String(created['id'])}?draft=true`);
     expect(response.status).toBe(200);
     expect((response.body as { data: unknown }).data).toEqual(document);
   });

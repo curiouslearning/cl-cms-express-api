@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import { createScratchDatabase, type ScratchDatabase } from '@test/support/database';
+import { createScratchDatabase, TEST_CONNECT_TIMEOUT_MS, type ScratchDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import { contentItemBlobs, seedContentItems } from '@/features/content-items';
 import { assertContentKey, iconPath, packManifestPath, type PackManifest } from '@/features/v2-format';
@@ -18,7 +18,7 @@ import { runMigrations } from '../migrate';
 import { rollbackMigrations } from '../rollback';
 
 jest.setTimeout(120_000);
-const DROP_TIMEOUT_MS = 30_000;
+const DROP_TIMEOUT_MS = 120_000;
 
 interface PackRow {
   id: string;
@@ -69,7 +69,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   given('a migrated database seeded with the content item fixtures, none extracted', async () => {
     scratch = await createScratchDatabase();
-    handle = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: 5_000 });
+    handle = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS });
     await runMigrations(db());
     await seedContentItems(db());
   });

@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import request, { type Response } from 'supertest';
+import type { Response } from 'supertest';
 import { featurePath } from '@test/support/test-app';
+import { withTestServer } from '@test/support/test-server';
 import { errorHandler, type ErrorBody } from '../error-handler';
 import { parseMultipart, type MultipartLimits, type ParsedMultipart } from '../multipart';
 
@@ -56,27 +57,33 @@ const steps: StepDefinitions = ({ when, then }) => {
   when(
     /^I upload the field "(.*)" = "(.*)" and a (\d+)-byte file "(.*)" named "(.*)"$/,
     async (name: string, value: string, size: string, field: string, filename: string) => {
-      response = await request(appWith(defaultLimits))
-        .post('/upload')
-        .field(name, value)
-        .attach(field, Buffer.alloc(Number(size), 1), filename);
+      response = await withTestServer(appWith(defaultLimits), (agent) =>
+        agent
+          .post('/upload')
+          .field(name, value)
+          .attach(field, Buffer.alloc(Number(size), 1), filename),
+      );
     },
   );
 
   when(/^I upload a (\d+)-byte file "(.*)" with a limit of (\d+) bytes$/, async (size: string, field: string, limit: string) => {
-    response = await request(appWith({ files: { [field]: Number(limit) } }))
-      .post('/upload')
-      .attach(field, Buffer.alloc(Number(size), 1), 'big.zip');
+    response = await withTestServer(appWith({ files: { [field]: Number(limit) } }), (agent) =>
+      agent
+        .post('/upload')
+        .attach(field, Buffer.alloc(Number(size), 1), 'big.zip'),
+    );
   });
 
   // Git Issue #149: U+0000 in a text field, and in a file name sent the RFC 5987 way, which busboy decodes.
   when(
     /^I upload the field "(.*)" holding a NUL and a (\d+)-byte file "(.*)" named "(.*)"$/,
     async (name: string, size: string, field: string, filename: string) => {
-      response = await request(appWith(defaultLimits))
-        .post('/upload')
-        .field(name, 'a\u0000b')
-        .attach(field, Buffer.alloc(Number(size), 1), filename);
+      response = await withTestServer(appWith(defaultLimits), (agent) =>
+        agent
+          .post('/upload')
+          .field(name, 'a\u0000b')
+          .attach(field, Buffer.alloc(Number(size), 1), filename),
+      );
     },
   );
 
@@ -87,7 +94,7 @@ const steps: StepDefinitions = ({ when, then }) => {
       Buffer.alloc(Number(size), 1),
       Buffer.from(`\r\n--${boundary}--\r\n`),
     ]);
-    response = await request(appWith(defaultLimits)).post('/upload').set('Content-Type', `multipart/form-data; boundary=${boundary}`).send(body);
+    response = await withTestServer(appWith(defaultLimits), (agent) => agent.post('/upload').set('Content-Type', `multipart/form-data; boundary=${boundary}`).send(body));
   });
 
   then(/^the error should be the body's NUL refusal naming "(.*)" with "(.*)"$/, (name: string, message: string) => {
@@ -97,11 +104,11 @@ const steps: StepDefinitions = ({ when, then }) => {
   });
 
   when(/^I upload a (\d+)-byte file "(.*)" named "(.*)"$/, async (size: string, field: string, filename: string) => {
-    response = await request(appWith(defaultLimits)).post('/upload').attach(field, Buffer.alloc(Number(size), 1), filename);
+    response = await withTestServer(appWith(defaultLimits), (agent) => agent.post('/upload').attach(field, Buffer.alloc(Number(size), 1), filename));
   });
 
   when('I send a JSON body to the upload handler', async () => {
-    response = await request(appWith(defaultLimits)).post('/upload').send({ kind: 'lang' });
+    response = await withTestServer(appWith(defaultLimits), (agent) => agent.post('/upload').send({ kind: 'lang' }));
   });
 
   then(/^the response status should be (\d+)$/, (status: string) => {

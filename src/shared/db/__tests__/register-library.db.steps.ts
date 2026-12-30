@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import { createScratchDatabase, type ScratchDatabase } from '@test/support/database';
+import { createScratchDatabase, TEST_CONNECT_TIMEOUT_MS, type ScratchDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import { createPostgresRegistryWriter } from '@/features/library';
 import { phonicsFixtures, seedPhonics } from '@/features/phonics';
@@ -13,7 +13,7 @@ import { runMigrations } from '../migrate';
 import { rollbackMigrations } from '../rollback';
 
 jest.setTimeout(120_000);
-const DROP_TIMEOUT_MS = 30_000;
+const DROP_TIMEOUT_MS = 120_000;
 
 const AT = '2026-01-02T03:04:05.000Z';
 const ASSET_TABLES = [
@@ -65,7 +65,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   given('a migrated database whose "en" phonics rows were written by the app and then lost their registry rows', async () => {
     scratch = await createScratchDatabase();
-    handle = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: 5_000 });
+    handle = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS });
     await runMigrations(db());
     for (const code of ['en', 'es']) {
       await db().execute(
