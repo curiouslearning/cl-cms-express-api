@@ -217,9 +217,9 @@ the read tool `developer_spec_get` (below); MCP resources are not built yet (a r
 
 ## Tools
 
-There are 71 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
-31 of them (29 `read`, 2 `upload`); an `edit` token of a user adds the 30 `edit` tools (61); an admin's `edit` token
-adds the 10 `admin` tools (all 71). How a game reaches learners since #121: an upload stores a version; a language's
+There are 72 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
+32 of them (30 `read`, 2 `upload`); an `edit` token of a user adds the 30 `edit` tools (62); an admin's `edit` token
+adds the 10 `admin` tools (all 72). How a game reaches learners since #121: an upload stores a version; a language's
 **language manifest** pins one version of each part of each of its games; the next Publish, which a person starts in
 the CMS, ships what the language manifests pin. So an upload ships only once a pin moves to it (see "Manifests").
 
@@ -798,6 +798,24 @@ of the scope's own list and returns what `requirements_check` returns. Stores no
 Input `{ engineSlug, coreSlug?, file }`, where `file` is the `asset-requirements.json` an engine or book ZIP carries
 (`{ formatVersion: 1, note?, rules }`), as `POST …/import` takes it. Returns the version with `created`: false when the
 rules equal one of the list's versions (nothing saved, that version returned).
+
+### Recording worklist
+
+### `recording_worklist_get`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language, type? (grapheme|syllable|word|sentence), neededBy? (any|<app id>), limit? (1-100, default 50), offset? }`.
+What still needs a recording in a language (Git Issue #41), as `GET /api/languages/{code}/worklist`: `{ languageCode,
+counts, games, items, total, limit, offset }`. `items` are the library items not fully recorded, those a game switched
+on in the language needs first; each has `neededBy` (the games), `pendingDraft` (a recording sent for it waits for review: do not send
+another; null for a letter) and, for a letter, its unrecorded `sounds`, each with its own `pendingDraft`. `counts` and `games` describe the whole worklist, whatever the filter; a game's `short` is how
+many more items its rules ask for that pass (0: every rule is met, and it needs nothing recorded); its `notInLibrary` is how many
+items its rules ask for beyond the library items that match them (an upper bound: one new item can count for several
+rules), which are not listed. Send a recording with `library_set_audio`: it
+is a draft, so the item stays until a person accepts it. An unknown language is `NOT_FOUND`; a `neededBy` that is no
+game switched on in the language is `VALIDATION`.
 
 ### Game developer spec
 

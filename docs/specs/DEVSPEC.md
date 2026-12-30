@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.55 (Git Issue #182) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.39 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.59
+**Status:** v0.56 (Git Issue #41) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.40 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.60
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -84,7 +84,8 @@ anything but its `index.ts`; `src/features/__tests__/architecture.feature` enfor
 Feature folders at `934e6fe`: `activity-library`, `apps`, `content-items`, `developer-spec`, `engines`, `health`,
 `language-apps`, `language-assets`, `languages`, `library`, `manifests`, `mcp`, `mcp-oauth`, `mcp-tokens`, `phonics`,
 `previews`, `publishing`, `requirements`, `revisions`, `session`, `users`, `v2-format`, `v2-publish`. Added since:
-`home` (Git Issue #111, section 38), `game-manifests` (Git Issue #121, section 39), `review` (Git Issue #61, section 41).
+`home` (Git Issue #111, section 38), `game-manifests` (Git Issue #121, section 39), `review` (Git Issue #61, section 41),
+`recording-worklist` (Git Issue #41, section 42).
 
 ### 3.3 Composition root and ports
 
@@ -258,7 +259,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/engines` | signed-in | `engines` | |
 | `/api/engine-slugs` | signed-in | `engines` | |
 | `/api/core-slugs` | signed-in | `engines` | |
-| `/api/languages` | signed-in | `languages` | Three routers share this path, in order: languages, language assets, language apps |
+| `/api/languages` | signed-in | `languages` | Four routers share this path, in order: languages, language assets, the recording worklist (section 42), language apps |
 | `/api/game-manifests` | signed-in | `game-manifests` | Writes for editors (section 39) |
 | `/api/content-items` | signed-in | `content-items` | |
 | `/api/activity-library` | signed-in | `activity-library` | |
@@ -1006,6 +1007,11 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   Postgres) covers both kinds: a referenced row is refused, a save that references a deleted one is refused, and a
   delete racing a save has exactly one winner. Usages and `usedBy` list these references; UI text is never a reference
   kind.
+- `services.read.open(language)` reads a language's library once and answers from memory, filtering and sorting each list
+  once for all its pages (Git Issue #41): `list` (without the review states, Git Issue #40) and `wordSegments`
+  for the requirement checks, `files` for the sizes of a language's asset set, and `toRecord()` (Git Issue #41), the letters, syllables, words and sentences missing audio,
+  each with whether a recording waits for review and, for a letter, its unrecorded sounds. A UI text (its recording is optional) and
+  a phoneme (recorded as its letters' sounds) are left out.
 - Reads list only live registry rows. An asset without a registry row (or the reverse) is a server error (500).
 - **Snapshots**: one transaction with a per-language advisory lock. The digest covers the live rows' ids and
   fingerprints; if it equals the latest snapshot's, that snapshot is returned with `unchanged: true` and nothing is
@@ -1708,7 +1714,8 @@ Folder `src/features/language-assets`. Mount `/api/languages` (signed-in, second
 - Ports: `language(code)`, `apps.build`, `checkApp` (requirements `checkAssets`), `library.open`. No MCP tools.
 - For other features the module also exports `checkOne(app, code)` (one app, whatever its state; the activity
   library) and `checkMany(apps, code)` (several apps, whatever their state, in the given order; the manifests of
-  section 39). Each opens the language's library once (`checkMany` not at all for no apps); an app error is
+  section 39 and the recording worklist of section 42, which passes the library it has already opened). Each opens the
+  language's library once (`checkMany` not at all for no apps, or when given one); an app error is
   `check-failed`, any other error is thrown.
 
 ## 23. v2 format (R-31)
@@ -1986,8 +1993,8 @@ Folder `src/features/mcp` plus each feature's `mcp/` folder. Tool reference for 
   email, lowercased), touched }`.
 - Each tool declares `requires`: `read`, `upload`, `edit` or `admin`. `mayCall`: `read` and `upload` for every token;
   `edit` only for an `edit` token whose capped role is an editor role; `admin` (Git Issue #113) only for an `edit`
-  token whose owner's role is `admin`. So an upload token, or an edit token owned by a contributor, sees 30 tools (28
-  read, 2 upload); a user's edit token sees 59; an admin's edit token sees all 70.
+  token whose owner's role is `admin`. So an upload token, or an edit token owned by a contributor, sees 32 tools (30
+  read, 2 upload); a user's edit token sees 62; an admin's edit token sees all 72.
 - `tools/list` hides tools the token may not call. Calling a hidden tool is `FORBIDDEN`; an unknown name is
   `NOT_FOUND` only for a token that may call every tool (an admin's edit token), else `FORBIDDEN`, so nobody else can
   tell a hidden tool from a missing one.
@@ -2021,10 +2028,10 @@ with HTTP 200; each message ends with a next-step hint. The admin tools fit a `N
 `latestSchemaRevision`; an unknown engine or book names `engines_list` and `engines_list_cores`, an unknown language
 `languages_list`, and an unknown requirements version gets no hint, as no tool lists a list's versions. Success returns `structuredContent` plus the same JSON as text.
 
-### 28.5 Tools (71)
+### 28.5 Tools (72)
 
 Registered in this order: library, apps (then its admin tools), languages, engines, requirements (then its admin
-tools), language-apps, game-manifests, content-items, developer-spec, revisions. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
+tools), language-apps, game-manifests, recording-worklist, content-items, developer-spec, revisions. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
 
 | Tool | Feature | Requires | What it does |
 |---|---|---|---|
@@ -2098,9 +2105,10 @@ tools), language-apps, game-manifests, content-items, developer-spec, revisions.
 | `language_apps_reset` | language-apps | edit | Switches the game back on with its default title, in its place, and deletes its saved title and state (destructive) |
 | `game_manifests_list` | game-manifests | read | Manifests as summaries, filtered by language and purpose, capped at `maxItems`; people by id and role |
 | `game_manifests_get` | game-manifests | read | One manifest by id or language, with its games and the games available to add, capped at `maxItems`; optional asset checks |
+| `recording_worklist_get` | recording-worklist | read | What a language still needs recorded and which games need it (section 42) |
 | `revisions_get_status` | revisions | read | The live revision (publisher as id and role), the running publish, each live language and the next Publish's preview, with the rollback warning |
 
-Totals: 26 read, 2 upload, 28 edit, 11 admin. No tool uploads packs, publishes, promotes or demotes, reloads a schema
+Totals: 30 read, 2 upload, 30 edit, 10 admin. No tool uploads packs, publishes, promotes or demotes, reloads a schema
 (deprecated), or manages users or tokens; schema apps, schema versions and requirement lists are managed only by the
 admin tools, which call the services the admin-only REST routes use, with REST's rules and messages. A definition or
 uploaded schema above 5 MB (the `/api/apps` body limit) is `VALIDATION`.
@@ -2520,6 +2528,8 @@ them when a branch is brought up to date for merging.
 - Device-facing API beyond the public files and public routes in section 32.
 - A real CDN purge (CLT-216): the purger is a no-op; files carry a 60-second cache time.
 - Asset checks gating Publish (R-28): informational only.
+- The rest of Git Issue #41 (R-63, its slice 2): "to be created" placeholders for the items a new game needs and the
+  library does not have, and recording in the browser.
 - Publishing, promoting, demoting, uploading packs, managing users or tokens, schema versions or requirements versions
   through MCP, and approving UI text.
 - Delivering UI text to phones: the export is a file a developer adds to the parent app (R-49).
@@ -2966,6 +2976,44 @@ Folder `src/features/review` (Git Issue #61, `specs/061-reviewer-roles`). Mount 
 - Ports (wired in `src/app.ts`): `languagesOf`, `languages`, `assetPage` (the library's list), `project`
   (`referenceProjector`), `isActive`, `liveLanguageFile` (the revisions service, as Home reads it), `packVersion`.
 
+## 42. Recording worklist (R-63)
+
+Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-recording-worklist`). Mount
+`/api/languages` (signed-in). A read model: no table and no write route.
+
+| Method | Path | Role | Success | Errors |
+|---|---|---|---|---|
+| GET | `/:code/worklist?type=&neededBy=&limit=&offset=` | any staff role | 200 `{ languageCode, counts, games, items, total, limit, offset }`; `type` is `grapheme`, `syllable`, `word` or `sentence`; `limit` 1 to 200 (default 50) | 400, 401, 403 (a reviewer), 404 'Unknown language "x"' |
+
+- **Items**: what the language's library still lacks a recording of (`toRecord()`, section 14.2), read live at each
+  request. A letter carries its unrecorded `sounds`, each one recording to upload (none for a letter with no sound yet).
+- **Games**: the entries of the language's app list that are switched on (state `on`), publishable or not, since a game
+  that cannot be published yet is the one still waiting. Each is checked against its requirements (section 22's
+  `checkMany`, on the library already opened). `short` sums, over its rules, how many more items must pass (an upper
+  bound when rules overlap; 0 when every rule is met). `toRecord` counts the listed items the game needs; `notInLibrary` sums,
+  over its rules, how many items a rule asks for beyond the library items that match its type and filter: an upper bound,
+  as one new item can count for several rules. A check that
+  cannot run is `check-failed` with its `message`, and the rest is answered.
+- **`neededBy`** of an item: the games with a rule that is short (`short > 0`) and names it as failing `audioRequired` as `blocking`
+  (one that only warns passes the item without a recording). A
+  rule already met needs no more recordings, whatever items still fail it (its status is `warnings`). An item that
+  also fails that rule's `maxTextLength` as `blocking` is left out, as no recording can make it pass; one that also fails
+  `maxStones` is kept, as splitting the word can still fix it. A phoneme has no recording of its
+  own, so a game that fails one needs the letters whose unrecorded sounds use it. Letters that share
+  such a sound all count in `toRecord`, though one recording settles the phoneme: an upper bound there too.
+- **Order**: items some game needs, then the others; in each, letters, syllables, words, sentences; then text (the shared
+  collation), then id. `counts` and `games` describe the whole worklist; `total` counts the items that match the filter.
+  `neededBy=any` keeps what some game needs, an `appId` what that game needs; an `appId` that is not one of `games` is
+  400 on `neededBy`. A page is of the list as it is at that read: a client that uploads reads again from offset 0, or it
+  skips the items that moved up.
+- **Upload**: through the item's own audio route (`PUT /api/words/:id/audio`, `/api/syllables/:id/audio`,
+  `/api/sentences/:id/audio`, `/api/graphemes/:id/sounds/:soundId/audio`, with a `note`), under those routes' rules. A
+  person's upload takes the item off the list at the next read; a token's is a draft (R-58), so its item stays, with
+  `pendingDraft`, until a person accepts it. Only a waiting recording counts, not a picture: `pendingDraft` is on the item,
+  or, for a letter (where the item's is null), on each unrecorded sound.
+- **MCP**: `recording_worklist_get` (read) answers what the route answers, at most 100 items a page.
+- Ports (wired in `src/app.ts`): `languageExists`, `apps.build`, `library.open`, `checkMany`.
+
 ## 37. Change log
 
 - 2026-12-07 — george dzavashvili — First draft, describing the code on `main` at `934e6fe`.
@@ -3085,3 +3133,14 @@ Folder `src/features/review` (Git Issue #61, `specs/061-reviewer-roles`). Mount 
 - 2026-12-29 — George Dzavashvili — Audit log of role and language changes (Git Issue #178, `specs/178-audit-user-changes`): 40.3 adds `access`, the role and review languages before and after a change of a user, and how it reaches the entry, and a language's delete whose entry names the reviewers it was taken from; 40.1 and 8 name the field and the column `audit_entries.access`, 33 the migration `0046_audit-user-access`; 6.2 says what the contract test takes for a half-open range and a missing value.
 - 2026-12-30 — George Dzavashvili — Review status of assets and recordings (Git Issue #40, roadmap F20, `specs/174-asset-review-status`): 14.2 describes the four states, their history, what a token may set and `changedSince`, of an asset and of a recording; what counts as changed since a review (content only, decided by george on 2026-12-29), the reviews' own content marker and the 409 `REVIEW_CONTENT_CHANGED`; 14.1 adds the three review routes, the paged history and the `review` filter, 6.3.1 what a token can write, 8.2 the table `library_reviews`, 28.5 the tools `library_list_reviews` and `library_add_review` (71 tools), 33 the migration `0047_asset-reviews` and 33.1 its place in the content copy.
 - 2026-12-30 — George Dzavashvili — Rolling back to the live revision after a later attempt (Git Issue #182): 25.4 refuses the live revision as `ROLLBACK_TARGET_LIVE` only when no revision has a higher number, and otherwise writes its files again as a new revision; 25.1 and 25.2 step 7 follow; 25.4 also says that a rollback removes no file, so a language only the failed attempt wrote stays in the bucket, unlisted.
+- 2026-12-30 — George Dzavashvili — The recording worklist (Git Issue #41, roadmap F5, `specs/173-recording-worklist`): new section 42 (the read model, its route, who needs an item, the order, the ports) with its row in 6.2; 14.2 names the opened library and its `toRecord()`; section 22's `checkMany` takes a library its caller has opened; 28.5 lists `recording_worklist_get` (72 tools); section 35 names what is left of the issue (placeholders for items a game needs, recording in the browser).
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42, a game needs an item only while the rule it fails is short, and `short` per game.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42, an item whose text is too long for a rule is not needed by it, one that is not split right into stones still is.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): sections 14.2 and 42, `pendingDraft` says whether a recording waits for review, per sound for a letter; pictures no longer count.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 14.2, an opened library works each list out once for all its pages, so a check of many games does not sort the library again for each page.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42 says what `notInLibrary` counts and that it is an upper bound.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42 says `toRecord` is an upper bound when letters share a sound.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42 says to read again from offset 0 after an upload.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 14.2 names what an opened library answers (`list`, `files`, `wordSegments`, `toRecord`).
+- 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42, the MCP tool's page is at most 100 items.
+- 2026-12-30 — George Dzavashvili — The recording worklist after the second review (Git Issue #41): section 42, only a blocking `audioRequired` check makes an item needed.

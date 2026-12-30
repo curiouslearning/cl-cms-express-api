@@ -76,3 +76,31 @@ Feature: Library read service (spec 019)
     When I open the "en" library
     Then its sizes should cover "en.word.apple, en.word.apple-2, en.word.banana, en.sentence.i-eat"
     And its word segments should cover "w1, w2, w3"
+
+  Scenario: A language opened once works a list out once for all its pages, and again for another filter (Git Issue #41)
+    When I open the "en" library
+    Then the pages of its words of one item each should be "w1, w2, w3", worked out once
+    And its words with the tag "food" should be "w1", with 1 match
+
+  Scenario: What a language opened once still needs recorded: a letter names its unrecorded sounds, phonemes and UI text are left out (Git Issue #41)
+    Given the phonemes "ph1 /a/, ph2 /ei/" and the UI text "u1", none with audio
+    And the letter "g1" with the sounds:
+      | id  | phoneme | audio |
+      | so1 | ph1     | yes   |
+      | so2 | ph2     | no    |
+    And the letter "g2" with the sounds:
+      | id  | phoneme | audio |
+      | so3 | ph1     | yes   |
+    And these media drafts wait for review:
+      | asset | field | sound |
+      | w2    | image |       |
+      | w3    | audio |       |
+      | g1    | image |       |
+      | g1    | audio | so2   |
+    When I open the "en" library
+    Then its items to record, with the recordings waiting for review, should be:
+      | item                 | draft | sounds                         |
+      | w2 en.word.apple-2   | no    |                                |
+      | w3 en.word.banana    | yes   |                                |
+      | s1 en.sentence.i-eat | no    |                                |
+      | g1 en.grapheme.g1    |       | so2 en.phoneme.ei /ei/ waiting |
