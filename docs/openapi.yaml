@@ -9148,7 +9148,7 @@ components:
         role: { $ref: '#/components/schemas/Role' }
         permissions:
           type: object
-          required: [canUpload, canEdit, canManageUsers, canAddReviewers]
+          required: [canUpload, canEdit, canManageUsers, canAddReviewers, canUseReviewAssignments]
           properties:
             canUpload: { type: boolean }
             canEdit: { type: boolean }
@@ -9158,6 +9158,11 @@ components:
               description: >-
                 Whether the caller may give someone a reviewer role (Git Issue #61): an admin, where the server's
                 `REVIEWERS_ENABLED` is on (it is off by default).
+            canUseReviewAssignments:
+              type: boolean
+              description: >-
+                Whether the caller may use review assignments (Git Issue #62): staff, where the server's
+                `REVIEWERS_ENABLED` is on (it is off by default). False means `/api/review-assignments` answers 404.
     SignInRequest:
       description: 'Mock: exactly one of `email` or `role`. Firebase: exactly `idToken`.'
       oneOf:

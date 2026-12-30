@@ -210,10 +210,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^who-am-I for a caller with the role "(.*)" should report no permission$/, (role: string) => {
     const user = { id: 'c2000000-0000-4000-8000-000000000061', email: 'reviewer@example.org', role: asRole(role), credential: 'session' as const };
-    expect(service.whoAmI(user).user?.permissions).toEqual({ canUpload: false, canEdit: false, canManageUsers: false, canAddReviewers: false });
+    expect(service.whoAmI(user).user?.permissions).toEqual({ canUpload: false, canEdit: false, canManageUsers: false, canAddReviewers: false, canUseReviewAssignments: false });
   });
 
-  then(/^with reviewer accounts switched (on|off), who-am-I for the role "(.*)" should say adding reviewers is (true|false)$/, (state: string, role: string, expected: string) => {
+  const permissionsWhen = (state: string, role: string) => {
     const switched = createSessionService({
       repository,
       provider: 'mock',
@@ -222,7 +222,13 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       reviewersEnabled: state === 'on',
     });
     const user = { id: 'c2000000-0000-4000-8000-000000000061', email: 'someone@example.org', role: asRole(role), credential: 'session' as const };
-    expect(switched.whoAmI(user).user?.permissions.canAddReviewers).toBe(expected === 'true');
+    return switched.whoAmI(user).user?.permissions;
+  };
+  then(/^with reviewer accounts switched (on|off), who-am-I for the role "(.*)" should say adding reviewers is (true|false)$/, (state: string, role: string, expected: string) => {
+    expect(permissionsWhen(state, role)?.canAddReviewers).toBe(expected === 'true');
+  });
+  then(/^with reviewer accounts switched (on|off), who-am-I for the role "(.*)" should say using review assignments is (true|false)$/, (state: string, role: string, expected: string) => {
+    expect(permissionsWhen(state, role)?.canUseReviewAssignments).toBe(expected === 'true');
   });
 
   then(/^an anonymous caller should be reported as signed out with provider "(.*)"$/, (provider: string) => {

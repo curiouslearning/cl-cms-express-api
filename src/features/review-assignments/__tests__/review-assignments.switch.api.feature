@@ -55,3 +55,12 @@ Feature: Review assignments exist only where the review flow is switched on (Git
     Then the response status should be 201
     When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews"
     Then the response field "items.0.state" should equal "nativeReviewed"
+
+  Scenario: Who-am-I says whether the caller may use it
+    Given I am signed in as a contributor
+    When I GET "/api/me"
+    Then the response field "user.permissions.canUseReviewAssignments" should equal true
+    Given reviewer accounts are switched off
+    And I am signed in as an admin
+    When I GET "/api/me"
+    Then the response field "user.permissions.canUseReviewAssignments" should equal false

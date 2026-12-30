@@ -52,7 +52,10 @@ export interface SessionServiceDeps {
   listAllowlisted: () => Promise<AllowlistedUser[]>;
   /** Required when `provider` is `firebase`: the public web config and the ID token verifier. */
   firebase?: { config: FirebaseWebConfig; verifyIdToken: IdTokenVerifier } | undefined;
-  /** REVIEWERS_ENABLED (Git Issue #61): told to admins as `permissions.canAddReviewers`. Default: false. */
+  /**
+   * REVIEWERS_ENABLED: told to admins as `permissions.canAddReviewers` (Git Issue #61) and to staff as
+   * `permissions.canUseReviewAssignments` (Git Issue #62). Default: false.
+   */
   reviewersEnabled?: boolean;
   now?: () => Date;
   /** At least 128 bits of randomness (FR-007). */
@@ -85,6 +88,7 @@ export function createSessionService({
         canEdit: hasRole(user, EDITOR_ROLES),
         canManageUsers: hasRole(user, ADMIN_ROLES),
         canAddReviewers: reviewersEnabled && hasRole(user, ADMIN_ROLES),
+        canUseReviewAssignments: reviewersEnabled && !isReviewer(user.role),
       },
     },
     ...(firebaseConfig ? { firebase: { ...firebaseConfig } } : {}),
