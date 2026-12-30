@@ -1,10 +1,10 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.66 (Git Issue #62) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.45 · DEVSPEC v0.63 · UISPEC v0.1
+**Status:** v0.69 (Git Issue #49, merged with #200) · **Last updated:** 2026-12-31
+**Trace targets:** PRD v0.47 · DEVSPEC v0.65 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
-how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
+how to run them, which requirement (R-01 to R-65, defined in the PRD) each test group checks, which checks are done by
 hand, and what counts as passing. It introduces no behaviour: behaviour is in the DEVSPEC, requirements in the PRD.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the tests or the app, except where a
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`), served on 127.0.0.1 only (section 3) |
-| Feature files | 337 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3948, of which 537 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 371 `*.steps.ts`: 317 run in `npm test`, 183 run in `npm run test:db` (some run in both) |
+| Feature files | 338 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3967, of which 546 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 372 `*.steps.ts`: 318 run in `npm test`, 183 run in `npm run test:db` (some run in both) |
 | MCP tools | 75 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -105,7 +105,7 @@ Three scenarios for one rule (service, API, MCP) is what this section stops.
 
 | File | What it gives the scenarios |
 |---|---|
-| `test-app.ts` | `createTestContext`: a fully wired app on mock repositories, or on Postgres when `test:db` set up a database; a stub schema server for app schema URLs, a fake Firebase key server, a recording CDN purger, captured JSON logs, `restart()` and `drain()`; the app's own HTTP server (`server`), which listens once `ready` has resolved and is closed by `dispose()`, which every scenario awaits; object store `memory` (default), `local` (temp directory) or `gcs` (the GCS driver on a fake bucket); fixed clocks such as `REVISIONS_TEST_NOW` |
+| `test-app.ts` | `createTestContext`: a fully wired app on mock repositories, or on Postgres when `test:db` set up a database; a stub schema server for app schema URLs, a fake Firebase key server, a recording CDN purger, captured JSON logs, `restart()` and `drain()`; the app's own HTTP server (`server`), which listens once `ready` has resolved and is closed by `dispose()`, which every scenario awaits (it then closes the context's own pool and removes the local store directory, the latter also when the close fails: `releaseStores`); object store `memory` (default), `local` (temp directory) or `gcs` (the GCS driver on a fake bucket); fixed clocks such as `REVISIONS_TEST_NOW` |
 | `test-server.ts` | The tests' only HTTP servers for an app, and the only import of `supertest`: `request(server)`, and `withTestServer(app, use)` for a small app without a context |
 | `api-steps.ts` | The shared HTTP step library (`apiSteps`, `bindApiFeature`): sign in as a mock user (`x-mock-user` header), send requests, check status, body, headers, JSON Schema validity |
 | `mcp-steps.ts`, `mcp-http-steps.ts` | Step libraries for MCP tool calls, through the registry and through `POST /api/mcp`; `probeRouter` for probe tools |
@@ -123,7 +123,8 @@ Three scenarios for one rule (service, API, MCP) is what this section stops.
 and then connects to 127.0.0.1; macOS can hand out a port another program already holds there, and that program
 answers instead of the app (`socket hang up`, or a wrong status). Linux refuses such a port. `request` refuses a server
 that is not listening on 127.0.0.1, and `test-server.service.feature` (section 38) fails when a test file loads
-`supertest` or `superagent` (an import, re-export, `require` or `jest.requireActual`, a file inside them too) other
+`supertest` or `superagent` (an import, re-export, `require` or `jest.requireActual`, also with a type argument, a file
+inside them too) other
 than for their types, or calls `listen` without naming 127.0.0.1; the failure says what to use. `request` also asks to keep the
 connection, as browsers do: without it, on macOS, an answer sent before a large body was read (a 401) could be lost to
 `ECONNRESET`.
@@ -150,7 +151,10 @@ Details that matter:
   `jest.db.config.ts` 60000. The test pool waits 30 s for a connection (`TEST_CONNECT_TIMEOUT_MS` in
   `test/support/database.ts`), so a Postgres that stalls for some seconds slows a scenario instead of failing it, and
   does not fail the cleanup after it (Git Issue #192). A test file that sets its own limit, with `jest.setTimeout` or
-  a `…_TIMEOUT_MS` constant for a hook, sets 60 s or more (`test-limits.service.feature`, section 38).
+  a `…_TIMEOUT_MS` constant for a hook, sets 60 s or more (`test-limits.service.feature`, section 38). Only
+  `CONNECT_TIMEOUT_MS` and `…_CONNECT_TIMEOUT_MS` are waits for a connection and left out.
+- `eventually()` (`test/support/database.ts`, for effects the server applies asynchronously) gives up after 3 s, and
+  after 30 s under `test:db`, so a stall of Postgres does not fail it (Git Issue #199).
 - `test:db` runs in band (one shared database), refuses a non-local
   `DATABASE_URL`, and only creates and drops its own database next to it.
 - In `test:db` the API scenarios reuse the `npm test` feature files; `createTestContext` switches to Postgres and
@@ -607,7 +611,7 @@ All pure module checks.
 | `v2-publish.errors.service.feature` | 9 (3 outlines) | test | R-31 |
 | `v2-publish.generate.service.feature` | 31 (5 outlines) | test | R-28, R-31, R-32 |
 
-## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 175 scenarios [auto]
+## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 184 scenarios [auto]
 
 The v2 (current) publish model.
 
@@ -626,8 +630,13 @@ The v2 (current) publish model.
 | `revisions.snapshot.service.feature` | 4 | test | R-32 |
 | `revisions.start.service.feature` | 5 | test | R-32 |
 | `revisions.tools.service.feature` | 7 | test | R-32, R-33, R-38 |
+| `src/shared/cdn/__tests__/cloudflare-cdn-purger.service.feature` | 9 (5 outlines) | test | R-32 |
 
-The CDN purge is checked only against the recording purger in `test-app.ts` (what was asked, and a failure switch).
+The publish and rollback scenarios use the recording purger in `test-app.ts` (what was asked, and a failure switch). The
+Cloudflare purger (Git Issue #49) is checked in `src/shared/cdn/__tests__/` with a fake HTTP function: a missing
+setting, the request, batches of 100, a refused request, an answer that is not a success, no answer in time, and the
+token in no error, and the start-up warning when only one of the two Cloudflare settings is set. The zone id's rule is in
+`src/config/__tests__/`. Nothing calls Cloudflare.
 
 A publish or rollback whose files are written but whose revision cannot be recorded (Git Issue #71) is checked in
 `revisions.service.feature` only, where the repository's record can be made to fail; the API harness cannot. The
@@ -782,13 +791,13 @@ name and codes in its fields and in any log field it is placed in; the older sce
 `media-types.service.feature` checks the picture signatures (PNG, JPEG, WebP) next to the audio ones (Git Issue #149);
 the 415 is wired once in `phonics.api.feature` and once in `library.image.mcp.feature` (a row of its refusal outline).
 
-## 32. Configuration and environment (R-01, R-45) · 86 scenarios in `src/config/__tests__/` [auto]
+## 32. Configuration and environment (R-01, R-45) · 90 scenarios in `src/config/__tests__/` [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `app-options.service.feature` | 12 (3 outlines) | test | R-45 |
-| `env-docs.feature` | 11 | test | R-45 |
-| `env.service.feature` | 63 (25 outlines) | test | R-01, R-45 |
+| `env-docs.feature` | 12 | test | R-45 |
+| `env.service.feature` | 66 (27 outlines) | test | R-01, R-45 |
 
 `env-docs.feature` is a guard: every variable the server reads must be in `.env.example` and annotated, nothing
 active there may be unread, and the documented local setup must use containers on local-only ports.
@@ -807,7 +816,7 @@ active there may be unread, and the documented local setup must use containers o
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 4 (1 outline) | test | R-44, R-52, R-64 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 325 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 328 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -815,7 +824,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 |---|---|---|---|
 | `backfill-packs.db.feature` | 8 (1 outline) | db | R-18 |
 | `backfill-packs.service.feature` | 2 (2 outlines) | test, db | R-18 |
-| `cli.service.feature` | 26 (8 outlines) | test, db | R-44 |
+| `cli.service.feature` | 28 (9 outlines) | test, db | R-44 |
 | `client.db.feature` | 10 | db | R-44 |
 | `copy-bundle.service.feature` | 10 (1 outline) | test, db | R-50 |
 | `copy-commands.service.feature` | 13 (4 outlines) | test, db | R-50 |
@@ -831,7 +840,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
-| `rollback.db.feature` | 58 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-58 (the down of 0043, Git Issue #83), R-59 (the down of 0044, Git Issue #61), R-60 (0045's backfill and down, Git Issue #39), R-61 (the down of 0047, Git Issue #40), R-64 (the down of 0048, Git Issue #65), R-65 (the down of 0049, Git Issue #62) |
+| `rollback.db.feature` | 59 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-58 (the down of 0043, Git Issue #83), R-59 (the down of 0044, Git Issue #61), R-60 (0045's backfill and down, Git Issue #39), R-61 (the down of 0047, Git Issue #40), R-64 (the down of 0048, Git Issue #65), R-65 (the down of 0049, Git Issue #62) |
 | `rollback.service.feature` | 11 (3 outlines) | test, db | R-44 |
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
@@ -972,14 +981,14 @@ image (the `gates` job does).
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `src/features/__tests__/architecture.feature` | 4 (2 outlines) | test | none (constitution Principle I; serves PRD goal G5) |
-| `test/support/__tests__/test-server.service.feature` | 8 (1 outline) | test | none (test support; Git Issue #192) |
-| `test/support/__tests__/test-limits.service.feature` | 1 | test | none (test support; Git Issue #192) |
+| `test/support/__tests__/test-server.service.feature` | 9 (1 outline) | test | none (test support; Git Issues #192, #199) |
+| `test/support/__tests__/test-limits.service.feature` | 3 (1 outline) | test | none (test support; Git Issues #192, #199) |
 
 Checks: a composition root per feature; no imports of another feature's internals, from code, shared files or tests.
 `test-server.service.feature` checks the tests' own servers: a context's server listens on 127.0.0.1 only and is
 closed once the context is disposed of, a port another program holds on 127.0.0.1 is refused and not shared, an
 app without a context is served for one exchange, a 401 sent before a 9 MB body is read arrives, and no test file goes around the shared server (section 3).
-`test-limits.service.feature` checks the Postgres suite's time limits (section 4).
+`test-limits.service.feature` checks the Postgres suite's time limits and `eventually()`'s (section 4).
 
 ## 39. Requirement coverage [auto]
 
@@ -1018,7 +1027,7 @@ app without a context is served for one exchange, a 401 sent before a 9 MB body 
 | R-29 | §21 `language-apps.api`, `.assemble`, `.live-version`, `.load`, `.mcp` |
 | R-30 | §21 `language-apps.api`, `.overrides.*`, `.repository`, `.write.mcp` |
 | R-31 | §22 `v2-format.*`; §23 `v2-publish.*`; `content-store.service` |
-| R-32 | §24 `revisions.api`, `.service`, `.snapshot`, `.start`, `.access.api`; `v2-publish.*`. The real CDN purge: not automated (it does nothing yet, CLT-216) |
+| R-32 | §24 `revisions.api`, `.service`, `.snapshot`, `.start`, `.access.api`; `v2-publish.*`. The purge against a real Cloudflare zone: not automated (Git Issues #48, #49) |
 | R-33 | `revisions.preview.api`, `revisions.diff` |
 | R-34 | `revisions.history.api`, `revisions.rollback.api`, `revisions.access.api`, `revisions.repository`, `revisions.service` (a rollback that cannot be recorded, and its advice to roll back again, Git Issue #71); §47 `audit-log.publish.api` (each rollback is logged) |
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
@@ -1078,7 +1087,7 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 | Gap | Detail |
 |---|---|
 | No learner data (R-43) | No test asserts that no table, field or upload holds learner data. It rests on review |
-| CDN purge (R-32) | Only a recording fake is tested; the real purge does nothing yet (CLT-216) |
+| CDN purge (R-32) | The Cloudflare purger is tested against a fake only; never tried on a real zone (no CDN is applied, Git Issue #48) |
 | Real external services | Firebase, GCS, Cloud SQL and app schema URLs are all fakes or stubs (section 3); no test calls the real services |
 | Preview sandbox (R-20) | Headers and rewritten pages are checked; behaviour in a real browser is not. A draft preview was played once by hand in a headless Chromium browser with a Feed The Monster build (31 December 2026, `specs/057-library-preview/spec.md`): a renamed letter and its new recording played; a phone, Safari and other games were not tried |
 | Previous image on the new schema (R-44) | Only the schema mirror and start-up sync scenarios (`apps.mirror.api`, `apps.startup.api`) check it; expand/contract in general rests on review and `docs/migrations.md` |
@@ -1814,3 +1823,9 @@ in both states. The test app has the setting on, the server's default is off. Th
 - 2026-12-30 — George Dzavashvili — Review assignments in the API, slice 1 (Git Issue #62, `specs/062-review-assignments`): new section 51 (`review-assignments.repository`, `.service`, `.api`, `.mcp` and `.lock.db`) and the traceability row of R-65; section 13 adds `library.reviews.unit.db.feature`, section 33's `language-references.repository` expects a deleted language to take its assignments; section 27 counts 75 tools; and section 34's `rollback.db` proves the down of 0049.
 - 2026-12-30 — George Dzavashvili — Section 51 after the review of Git Issue #62 (70 scenarios, 13 added): what a range selects against the library's list, the same answer twice and from the next reviewer, a skip that names a recording, who may filter by reviewer, who answered, and which 409 it is; `review-assignments.lock.db` holds the repository's own insert open.
 - 2026-12-30 — George Dzavashvili — Review assignments while `REVIEWERS_ENABLED` is off (Git Issue #62, `specs/196-review-assignments-gate`): the new `review-assignments.switch.api.feature` and an outline of the MCP file (section 51), the permission (section 7), and the contract and the tool catalogue in both states (sections 27 and 31).
+- 2026-12-30 — George Dzavashvili — Test support guards: only connection waits are left out of the time-limit check, a typed jest.requireActual of supertest is caught, dispose() removes the local store when its pool fails to close, and eventually() waits 30 s under test:db (Git Issue #199).
+- 2026-12-30 — George Dzavashvili — Git Issue #200: `rollback.db` adds the lock timeout, `cli.service` the `MIGRATE_LOCK_TIMEOUT_MS` scenarios, `audit-log.api` checks the people an entry names and that no stored entry holds their email, `mcp.http.api` and `review-assignments.switch.api` check the off-state 404's path, and the requirement range reads R-01 to R-65.
+- 2026-12-30 — George Dzavashvili — Merge of `develop` (Git Issue #199) into the release review fixes (Git Issue #200): section 1's scenario lines recounted on the merged tree.
+- 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): section 24 lists the Cloudflare purger scenarios and what the recording purger still covers; sections 39 and 41 say the purge was never tried on a real zone.
+- 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): the zone id rule and the start-up warning are tested.
+- 2026-12-31 — George Dzavashvili — Merge of `develop` (Git Issues #199 and #200) into the CDN purge (Git Issue #49): the counts recounted on the merged tree.

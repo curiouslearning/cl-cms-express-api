@@ -231,11 +231,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   let calls: string[] = [];
 
+  let lockTimeout: number | undefined;
+
   given('a migrate command with stubbed migrations and marking', () => {
     reset();
     calls = [];
+    lockTimeout = undefined;
     probe = migrateCommand({
-      migrate: () => {
+      migrate: (_db, options) => {
+        lockTimeout = options.lockTimeoutMs;
         calls.push('migrate');
         return Promise.resolve();
       },
@@ -248,6 +252,19 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I run it with CMS_DEPLOYMENT "(.*)"$/, async (deployment: string) => {
     await run('migrate', { CMS_DEPLOYMENT: deployment }, { migrate: probe });
+  });
+
+  when(/^I run it with MIGRATE_LOCK_TIMEOUT_MS "(.*)"$/, async (ms: string) => {
+    await run('migrate', { MIGRATE_LOCK_TIMEOUT_MS: ms }, { migrate: probe });
+  });
+
+  then(/^the migrations should have been given a lock timeout of (\d+) ms$/, (ms: string) => {
+    expect(failure).toBeUndefined();
+    expect(lockTimeout).toBe(Number(ms));
+  });
+
+  then('the stubs should have run nothing', () => {
+    expect(calls).toEqual([]);
   });
 
   when('I run it without CMS_DEPLOYMENT', async () => {

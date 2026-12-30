@@ -76,6 +76,36 @@ defineFeature(feature, (test) => {
     });
   });
 
+  const purgeSetting = (then: (m: RegExp, fn: (k: string, v: string) => void) => void): void => {
+    then(/^the CDN purge setting "(.*)" should be "(.*)"$/, (key: string, value: string) => {
+      expect(failure).toBeUndefined();
+      expect(env?.[key as 'CLOUDFLARE_ZONE_ID' | 'CLOUDFLARE_CACHE_PURGE_TOKEN']).toBe(value === '(unset)' ? undefined : value);
+    });
+  };
+
+  test('A CDN purge setting is trimmed, and empty means unset (Git Issue #49)', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    purgeSetting(then);
+  });
+
+  test('A zone id that is not letters and digits stops start-up, without being repeated (Git Issue #49)', ({ given, when, then, and }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    then(/^loading should fail with a message mentioning "(.*)"$/, (text: string) => {
+      expect(failure?.message).toContain(text);
+    });
+    and(/^the failure should not repeat "(.*)"$/, (value: string) => {
+      expect(failure?.message).not.toContain(value);
+    });
+  });
+
+  test('A CDN purge setting loses the space around it (Git Issue #49)', ({ given, when, then }) => {
+    givenVariable(given);
+    when('the configuration is loaded', whenLoaded);
+    purgeSetting(then);
+  });
+
   test('CORS origins are read as a comma-separated list', ({ given, when, then }) => {
     givenVariable(given);
     when('the configuration is loaded', whenLoaded);
