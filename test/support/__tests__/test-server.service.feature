@@ -23,6 +23,11 @@ Feature: Every test talks to its own app (Git Issue #192)
     Then GET "/" through a server of its own should answer "127.0.0.1"
     And that server should be closed afterwards, also when the exchange fails
 
+  Scenario: A pool that fails to close does not leave the local object store behind (Git Issue #199)
+    Given a local object store directory and a pool that fails to close
+    Then releasing them should fail with "pool did not close"
+    And the directory should be gone
+
   Scenario: A server that does not listen yet is refused, so supertest never starts one
     Then a request to a server that is not listening should be refused with "not listening on 127.0.0.1"
 
@@ -51,6 +56,8 @@ Feature: Every test talks to its own app (Git Issue #192)
       | const request = require('supertest');                     | a violation |
       | const request = require(`supertest`);                     | a violation |
       | const request = jest.requireActual('supertest');          | a violation |
+      | const r = jest.requireActual<typeof import('supertest')>('supertest'); | a violation |
+      | const r = jest.requireActual<Supertest>('supertest');     | a violation |
       | import type { Response, Test } from 'supertest';          | fine        |
       | export type { Test } from 'supertest';                    | fine        |
       | app.listen(0);                                            | a violation |
