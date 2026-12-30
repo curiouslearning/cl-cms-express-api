@@ -28,9 +28,16 @@ Feature: The content copy plan and its table port (spec 084, Git Issue #84)
     Then the table "game_manifests" should be moved after "content_items, language_app_overrides", its language in "lang_code", with no files
     And the table "game_manifest_entries" should be moved after "game_manifests", its language from "game_manifests" through "manifest_id", with no files
 
+  Scenario: The groups move after the manifests they list; what a group lists belongs to that language (Git Issue #65)
+    Then the tables "groups" should be moved after "game_manifests", with no language and no files
+    And the table "group_manifests" should be moved after "groups, game_manifests", its language in "lang_code", with no files
+
   Scenario: The audio versions move with their files, and the grapheme audio sets with them (Git Issue #39)
     Then the table "library_audio_versions" should be moved after "library_snapshot_items", its language in "language_code", with the files "object_key"
     And the table "library_grapheme_audio" should be moved after "library_snapshot_items", its language in "language_code", with no files
+
+  Scenario: The reviews of assets and recordings move after both (Git Issue #40)
+    Then the table "library_reviews" should be moved after "library_assets, library_audio_versions", its language in "language_code", with no files
 
   Scenario: A child table comes after the parent it takes its language from
     Then every moved table with a parent should come after that parent

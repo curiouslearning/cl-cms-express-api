@@ -227,7 +227,8 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   /** Through the API, leaving the scenario's own identity as it is (Git Issue #61). */
   when(/^an admin changes the role of "(.*)" to "(.*)" and then to "(.*)"$/, async (email: string, first: string, second: string) => {
     for (const role of [first, second]) {
-      const { status } = await request(ctx.app).patch(`/api/users/${email}`).set(MOCK_USER_HEADER, MOCK_USERS.admin).send({ role });
+      const expectedRole = (await ctx.repositories.users.findByEmail(email))?.role;
+      const { status } = await request(ctx.app).patch(`/api/users/${email}`).set(MOCK_USER_HEADER, MOCK_USERS.admin).send({ role, expectedRole });
       expect(status).toBe(200);
     }
   });
@@ -503,8 +504,9 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
               status: 200,
               records: (row['records'] ?? '').split(', '),
               tokenId: null,
+              access: null,
             }
-          : { via: null, operation: null, path: null, status: null, records: [], tokenId: null }),
+          : { via: null, operation: null, path: null, status: null, records: [], tokenId: null, access: null }),
       });
     }
   });
@@ -521,6 +523,17 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
       const expected = [...ids.matchAll(/"([^"]*)"/g)].map((match) => fill(match[1] ?? ''));
       expect(rows[0]?.records).toEqual(expect.arrayContaining(expected));
     }
+  });
+
+  // Review of #178: the entry's record comes from the write itself, not from a second read.
+  given(/^no user can be read by email any more once "(.*)" was changed$/, (email: string) => {
+    const { users } = ctx.repositories;
+    const update = users.update.bind(users);
+    users.update = async (...args) => {
+      const written = await update(...args);
+      if (args[0] === email) users.findByEmail = () => Promise.reject(new Error('the users store failed on purpose'));
+      return written;
+    };
   });
 
   // Git Issue #118 review: a change to a person names them by user id; their email is not kept.
@@ -568,6 +581,29 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   // #122: nothing written under a prefix (the live files after a promote, the QA location after a refusal).
   then(/^the content store should hold nothing under "(.*)"$/, async (prefix: string) => {
     expect(await ctx.repositories.contentObjects.list(prefix)).toEqual([]);
+  });
+
+  // Git Issue #65: every live file's content, without the two fields each Publish changes.
+  const publishedFiles = async (): Promise<Record<string, unknown>> => {
+    const store = ctx.repositories.contentObjects;
+    const files: Record<string, unknown> = {};
+    for (const key of await store.list('static/v2/')) {
+      const object = await store.get(key);
+      if (!object) throw new Error(`The content store has no ${key}`);
+      const { revision: _revision, publishedAt: _publishedAt, ...content } = JSON.parse(Buffer.from(object.bytes).toString('utf8')) as Record<string, unknown>;
+      files[key] = content;
+    }
+    return files;
+  };
+
+  given('I remember the published files', async () => {
+    const files = await publishedFiles();
+    expect(Object.keys(files)).toContain('static/v2/index.json');
+    remembered['the published files'] = JSON.stringify(files);
+  });
+
+  then('the published files should be the remembered ones, apart from the revision and the time', async () => {
+    expect(await publishedFiles()).toEqual(JSON.parse(remembered['the published files'] ?? 'null'));
   });
 
   then(/^the content store file "(.*)" should have revision (\d+)$/, async (key: string, revision: string) => {
@@ -787,6 +823,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   when(/^I (POST|PATCH) "([^"]*)" with:$/, async (method: string, url: string, body: string) => {
     await send(method, url, body);
+  });
+
+  when(/^I POST "([^"]*)" with a comment of (\d+) characters$/, async (url: string, length: string) => {
+    await send('POST', url, JSON.stringify({ comment: 'c'.repeat(Number(length)) }));
   });
 
   when(/^I send (GET|POST|PATCH|PUT|DELETE) "([^"]*)" with the body (.+)$/, async (method: string, url: string, body: string) => {

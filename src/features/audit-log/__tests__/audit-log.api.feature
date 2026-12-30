@@ -67,7 +67,7 @@ Feature: Reading the audit log through the API (Git Issue #63)
     When I GET "/api/audit-log?record=w1"
     Then the response status should be 200
     And the response field "items" should be a list whose "id" values are "c1"
-    And the response field "items.0.change" should equal { "via": "session", "operation": "PATCH /api/words/{id}", "path": "/api/words/w1", "records": ["w1"], "status": 200, "tokenId": null }
+    And the response field "items.0.change" should equal { "via": "session", "operation": "PATCH /api/words/{id}", "path": "/api/words/w1", "records": ["w1"], "status": 200, "tokenId": null, "access": null }
     When I GET "/api/audit-log?kind=change"
     Then the response field "items" should be a list whose "id" values are "c2, c1"
 
@@ -103,7 +103,7 @@ Feature: Reading the audit log through the API (Git Issue #63)
     Given I am signed in as an admin
     When I send POST "/api/users" with the body { "email": "new.person@curiouslearning.org", "role": "contributor" }
     Then the response status should be 201
-    When I send PATCH "/api/users/new.person@curiouslearning.org" with the body { "role": "user" }
+    When I send PATCH "/api/users/new.person@curiouslearning.org" with the body { "role": "user", "expectedRole": "contributor" }
     Then the response status should be 200
     When I send DELETE "/api/users/new.person@curiouslearning.org" with the body {}
     Then the response status should be 204
@@ -113,6 +113,50 @@ Feature: Reading the audit log through the API (Git Issue #63)
     And the response field "items.0.change.path" should equal "/api/users/{email}"
     And the response field "items.2.change.path" should equal "/api/users"
     And the response body should not contain "new.person"
+
+  Scenario: A change of a person's role or review languages says what they had and have, never their note (#178)
+    Given I am signed in as an admin
+    When I send POST "/api/users" with the body { "email": "new.person@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr"], "note": "a private note" }
+    Then the response status should be 201
+    When I send PATCH "/api/users/new.person@example.org" with the body { "role": "user", "expectedRole": "asset-reviewer", "note": "another private note" }
+    Then the response status should be 200
+    When I send PATCH "/api/users/new.person@example.org" with the body { "note": "one more private note", "expectedRole": "user" }
+    Then the response status should be 200
+    When I send DELETE "/api/users/new.person@example.org" with the body {}
+    Then the response status should be 204
+    When I GET "/api/audit-log?recordType=user"
+    Then the response field "total" should equal 4
+    And the response field "items.0.change.access" should equal { "before": { "role": "user", "reviewLanguages": [] }, "after": null }
+    And the response field "items.1.change.access" should equal null
+    And the response field "items.2.change.access" should equal { "before": { "role": "asset-reviewer", "reviewLanguages": ["fr"] }, "after": { "role": "user", "reviewLanguages": [] } }
+    And the response field "items.2.actor.email" should equal "admin@curiouslearning.org"
+    And the response field "items.3.change.access" should equal { "before": null, "after": { "role": "asset-reviewer", "reviewLanguages": ["fr"] } }
+    And the response body should not contain "private note"
+    And the response body should not contain "new.person"
+
+  Scenario: A change of languages alone, and an add after a removal, read as what they are (review of #178)
+    Given I am signed in as an admin
+    When I send POST "/api/users" with the body { "email": "new.person@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr"] }
+    Then the response status should be 201
+    When I send PATCH "/api/users/new.person@example.org" with the body { "reviewLanguages": ["fr", "es"], "expectedRole": "asset-reviewer" }
+    Then the response status should be 200
+    When I send DELETE "/api/users/new.person@example.org" with the body {}
+    Then the response status should be 204
+    When I send POST "/api/users" with the body { "email": "new.person@example.org", "role": "game-reviewer", "reviewLanguages": ["es"] }
+    Then the response status should be 201
+    And every change entry should name "new.person@example.org" by their user id
+    When I GET "/api/audit-log?recordType=user"
+    Then the response field "total" should equal 4
+    And the response field "items.0.change.access" should equal { "before": null, "after": { "role": "game-reviewer", "reviewLanguages": ["es"] } }
+    And the response field "items.1.change.access" should equal { "before": { "role": "asset-reviewer", "reviewLanguages": ["fr", "es"] }, "after": null }
+    And the response field "items.2.change.access" should equal { "before": { "role": "asset-reviewer", "reviewLanguages": ["fr"] }, "after": { "role": "asset-reviewer", "reviewLanguages": ["fr", "es"] } }
+
+  Scenario: A change to a person names them though their row cannot be read again after it (review of #178)
+    Given I am signed in as an admin
+    And no user can be read by email any more once "contributor@curiouslearning.org" was changed
+    When I send PATCH "/api/users/contributor@curiouslearning.org" with the body { "role": "user", "expectedRole": "contributor" }
+    Then the response status should be 200
+    And the audit log should hold one change "PATCH /api/users/{email}" whose records include "b1000000-0000-4000-8000-000000000003"
 
   Scenario Outline: Only admins read the log (<role>)
     Given I am signed in as <role>

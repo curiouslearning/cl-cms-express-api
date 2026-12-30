@@ -18,6 +18,8 @@ export interface SourceAsset {
   gloss: string | null;
   tags: string[];
   pronunciation: string | null;
+  /** A grapheme's picture, as a value that changes with its file; null or absent when it has none. For the review marker. */
+  picture?: string | null;
   audioState: 'linked' | 'missing';
   audioUrl: string | null;
   soundsWithAudio: number | null;

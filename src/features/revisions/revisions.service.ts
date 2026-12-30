@@ -135,7 +135,8 @@ export interface RevisionsService {
   list: (page: { limit: number; offset: number }) => Promise<RevisionList>;
   /**
    * Puts revision `number`'s files back as a new revision through the same steps as publish (spec 036); answers the new
-   * revision or throws an `AppError` (404 unknown, 409 not published, live or a publish running).
+   * revision or throws an `AppError` (404 unknown, 409 not published, live with nothing attempted after it (#182) or a
+   * publish running).
    */
   rollback: (number: number, by: Publisher) => Promise<Revision>;
   /**
@@ -660,8 +661,10 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
         const target = await repository.findByNumber(number);
         if (target === undefined) throw new NotFoundError(`There is no revision ${String(number)}`);
         if (target.state !== 'published' || target.files === null) throw new RollbackTargetNotPublishedError(number, target.state);
-        // A target that is not live now cannot become live before the rollback starts: only higher numbers go live.
-        if ((await repository.findLive())?.number === number) throw new RollbackTargetLiveError(number);
+        // #182: live with nothing attempted after it. A later attempt, whatever its state, may have left other files live,
+        // so the live revision can then be put back. Numbers only grow: a later attempt found here cannot go away.
+        const [newest] = (await repository.findPage({ limit: 1, offset: 0 })).rows;
+        if (newest?.number === number) throw new RollbackTargetLiveError(number);
         return run(by.email, number, fromRevision(target.files, target.manifests), trail);
       }),
 

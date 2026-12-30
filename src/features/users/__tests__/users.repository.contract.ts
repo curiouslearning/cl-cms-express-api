@@ -1,6 +1,6 @@
 import type { StepDefinitions } from 'jest-cucumber';
 import type { Role } from '@/shared/auth/auth';
-import type { UserRecord, UsersRepository } from '../users.repository';
+import type { UserRecord, UsersRepository, UserUpdate } from '../users.repository';
 
 export type UsersRepositoryFactory = () => Promise<UsersRepository>;
 
@@ -115,7 +115,12 @@ export const usersRepositoryContract =
     });
 
     when(/^the language "(.*)" is taken from every reviewer$/, async (code: string) => {
-      await repo.removeReviewLanguage(code);
+      result = await repo.removeReviewLanguage(code);
+    });
+
+    then(/^it should have been taken from "(.*)"$/, async (emails: string) => {
+      const people = await Promise.all(emails.split(', ').filter(Boolean).map((email) => repo.findByEmail(email)));
+      expect(result).toEqual(people.map((row) => row?.id).sort());
     });
 
     when(/^I change "(.*)" to an asset reviewer of (\[.*\]) and then add "(.*)" to my list$/, async (email: string, json: string, code: string) => {
@@ -133,8 +138,25 @@ export const usersRepositoryContract =
     });
 
     then(/^the update should return "(.*)" with the role "(.*)"$/, async (email: string, role: string) => {
-      expect(result).toEqual(await repo.findByEmail(email));
-      expect((result as UserRecord | undefined)?.role).toBe(role);
+      const { after } = result as UserUpdate;
+      expect(after).toEqual(await repo.findByEmail(email));
+      expect(after.role).toBe(role);
+    });
+
+    // Git Issue #178: what the audit log says a person had before.
+    then(/^the update should have replaced the role "(.*)" and the review languages (\[.*\]|null)$/, (role: string, json: string) => {
+      expect((result as UserUpdate).before).toMatchObject({ role, reviewLanguages: JSON.parse(json) as string[] | null });
+    });
+
+    when(/^two requests make "(.*)" an "(.*)" and a "(.*)" at the same time$/, async (email: string, one: string, other: string) => {
+      outcomes = await Promise.all([one, other].map((role) => repo.update(email, { role: role as Role })));
+    });
+
+    then(/^one change should have replaced the role "(.*)" and the other what the first one wrote$/, (role: string) => {
+      const [a, b] = outcomes as [UserUpdate, UserUpdate];
+      const [first, second] = a.before.role === role ? [a, b] : [b, a];
+      expect(first.before.role).toBe(role);
+      expect(second.before).toEqual(first.after);
     });
 
     then('the update should return nothing', () => {
@@ -163,6 +185,10 @@ export const usersRepositoryContract =
       expect(result).toEqual(await repo.findByEmail(email));
       expect(result).toMatchObject({ email, deactivatedBy: by });
       expect((result as UserRecord).deactivatedAt?.toISOString()).toBe(at);
+    });
+
+    then(/^the deactivation should return the role "(.*)" and the review languages (\[.*\])$/, (role: string, json: string) => {
+      expect(result).toMatchObject({ role, reviewLanguages: JSON.parse(json) as unknown });
     });
 
     then('the deactivation should return nothing', () => {
@@ -222,7 +248,7 @@ export const usersRepositoryContract =
 
     const adminWrite = (what: string, email: string, by: string): Promise<unknown> => {
       const at = '2026-12-28T10:00:00.000Z';
-      if (what === 'demotes') return repo.update(email, { role: 'user' }, undefined, by);
+      if (what === 'demotes') return repo.update(email, { role: 'user' }, undefined, by).then((done) => (typeof done === 'object' ? done.after : done));
       if (what === 'removes') return repo.deactivate(email, { at: new Date(at), by });
       if (what === 'adds') return repo.insert(user(email, 'user', at), by);
       return repo.reactivate(email, entry('user', 'admin@curiouslearning.org', at), by);
@@ -292,7 +318,7 @@ export const usersRepositoryContract =
         const writes = await Promise.allSettled([
           repo.reassignAutoAddManifest(target, next),
           ...changed.map(async (email) => {
-            expect(await repo.update(email, { note: next }, undefined, ADMIN_ID)).toMatchObject({ email, note: next });
+            expect(await repo.update(email, { note: next }, undefined, ADMIN_ID)).toMatchObject({ after: { email, note: next } });
           }),
         ]);
         failures.push(...writes.flatMap((write) => (write.status === 'rejected' ? [write.reason as unknown] : [])));

@@ -29,6 +29,7 @@ import {
   createMockGameManifestsRepository,
   createPostgresGameManifestsRepository,
   deleteGameManifestsOfLanguage,
+  lockGameManifestIn,
   pinnedItemIds,
   pinnedItemIdsIn,
   type GameManifestsRepository,
@@ -56,9 +57,13 @@ import {
   createPostgresAudioVersionsRepository,
   createMockMediaDraftsRepository,
   createPostgresMediaDraftsRepository,
+  createMockReviewsRepository,
+  createPostgresReviewsRepository,
+  deleteReviewsOfLanguage,
   type AudioVersionsRepository,
   type LibraryRepository,
   type MediaDraftsRepository,
+  type ReviewsRepository,
 } from '@/features/library';
 import {
   createMockManifestsRepository,
@@ -106,6 +111,7 @@ import {
   createPostgresRevisionsRepository,
   type RevisionsRepository,
 } from '@/features/revisions';
+import { createMockGroupsRepository, createPostgresGroupsRepository, deleteGroupManifestsOfLanguage, groupsListingIn, type GroupsRepository } from '@/features/groups';
 import { assertContentKey } from '@/features/v2-format';
 import type { Database } from '@/shared/db/client';
 import { createMemoryObjectStore, type ObjectStore } from '@/shared/storage/object-store';
@@ -128,6 +134,8 @@ export interface Repositories {
   contentItems: ContentItemsRepository;
   /** Manifests: each language's list of games with a pinned version of each part (#121). */
   gameManifests: GameManifestsRepository;
+  /** Groups and the manifest each gets per language (Git Issue #65). */
+  groups: GroupsRepository;
   uploadClaims: UploadClaimsRepository;
   /** Deleted versions whose public files are not all deleted yet (spec 035). */
   pendingPackDeletions: PendingPackDeletionsRepository;
@@ -151,6 +159,8 @@ export interface Repositories {
   mediaDrafts: MediaDraftsRepository;
   /** Every recording that was served, numbered (Git Issue #39). */
   audioVersions: AudioVersionsRepository;
+  /** The review history of assets and recordings (Git Issue #40); append-only. */
+  reviews: ReviewsRepository;
   /** Saved game asset requirement lists (CLT-129 POC). */
   requirements: RequirementsRepository;
   /** v2 publish attempts (spec 032): the publish lock and the live revision. */
@@ -183,8 +193,15 @@ export type DataSource = (typeof DATA_SOURCES)[number];
  */
 export const createMockRepositories = (): Repositories => {
   const lockLanguage = createKeyedLock();
+  // Giving a manifest to a group and deleting it run one after the other (Git Issue #65).
+  const lockManifest = createKeyedLock();
   const languageAppOverrides = createMockLanguageAppOverridesRepository();
-  const gameManifests = createMockGameManifestsRepository();
+  const gameManifests = createMockGameManifestsRepository(undefined, {
+    // A manifest a group lists is not deleted (Git Issue #65).
+    groupsListing: async (manifestId) => (await groups.findAll({ manifestId })).map(({ group: { id, code, name } }) => ({ id, code, name })),
+    lock: lockManifest,
+  });
+  const groups = createMockGroupsRepository(undefined, { manifestExists: async (id) => (await gameManifests.findById(id)) !== undefined, lockManifest });
   const users = createMockUsersRepository(undefined, {
     languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
     lockLanguage,
@@ -199,12 +216,16 @@ export const createMockRepositories = (): Repositories => {
     // Once nothing refers to the language, its registry rows (all retired) go with it, so a later language of the same
     // code starts with free keys.
     // ... and its app overrides (spec 029: no foreign key; they go with their language), and its manifests (#121),
-    // and its place in reviewers' lists (Git Issue #61).
+    // its place in groups (Git Issue #65) and in reviewers' lists (Git Issue #61), and the reviews of its deleted
+    // assets (Git Issue #40).
     deleteDependents: async (code) => {
       await registry.atomically((unit) => registry.writer.deleteByLanguage(unit, code));
       await languageAppOverrides.deleteByLanguage(code);
       await gameManifests.deleteByLanguage(code);
-      await users.removeReviewLanguage(code);
+      const groupIds = await groups.deleteByLanguage(code);
+      const reviewerIds = await users.removeReviewLanguage(code);
+      await reviews.deleteByLanguage(code);
+      return { reviewerIds, groupIds };
     },
     lockLanguage,
   });
@@ -214,6 +235,11 @@ export const createMockRepositories = (): Repositories => {
     countReferences: (targets) => apps.countReferences(targets),
   });
   const audioVersions = createMockAudioVersionsRepository({ languageExists: async (code) => (await languages.findByCode(code)) !== undefined, lockLanguage });
+  const reviews = createMockReviewsRepository({
+    languageExists: async (code) => (await languages.findByCode(code)) !== undefined,
+    assetLive: async (id) => (await registry.repository.findAsset(id))?.retiredAt === null,
+    lockLanguage,
+  });
   const phonics = createMockPhonicsRepository(undefined, {
     registry: registry.writer,
     // Deletes count references inside their own unit (spec 019 R6a); apps is built next and only called later.
@@ -234,6 +260,7 @@ export const createMockRepositories = (): Repositories => {
     // A version a manifest pins is never deleted: the delete checks the pins itself (#121 review).
     contentItems: createMockContentItemsRepository(undefined, { pinned: (ids) => pinnedItemIds(gameManifests, ids) }),
     gameManifests,
+    groups,
     uploadClaims: createMockUploadClaimsRepository(),
     pendingPackDeletions: createMockPendingPackDeletionsRepository(),
     schemaProposals: createMockSchemaProposalsRepository(),
@@ -249,6 +276,7 @@ export const createMockRepositories = (): Repositories => {
     library: registry.repository,
     mediaDrafts: createMockMediaDraftsRepository(),
     audioVersions,
+    reviews,
     requirements: createMockRequirementsRepository(),
     revisions: createMockRevisionsRepository(),
     auditLog: createMockAuditLogRepository(),
@@ -269,18 +297,25 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
     countReferences: async (tx, code) =>
       (await countPhonicsRows(tx, code)) + (await countAppContentRows(tx, code)) + (await countLibraryRows(tx, code)),
     // The library's registry rows, the language's app overrides (spec 029), its manifests (#121) and its place in
-    // reviewers' lists (Git Issue #61), inside the delete's transaction.
+    // groups (#65) and in reviewers' lists (Git Issue #61), and the reviews of its deleted assets (Git Issue #40),
+    // inside the delete's transaction.
     deleteDependents: async (tx, code) => {
       await createPostgresRegistryWriter().deleteByLanguage(tx, code);
       await deleteLanguageAppOverrides(tx, code);
       await deleteGameManifestsOfLanguage(tx, code);
-      await removeReviewLanguage(tx, code);
+      const groupIds = await deleteGroupManifestsOfLanguage(tx, code);
+      const reviewerIds = await removeReviewLanguage(tx, code);
+      await deleteReviewsOfLanguage(tx, code);
+      return { reviewerIds, groupIds };
     },
   }),
   // A version a manifest pins is never deleted: the pins are read inside the delete's transaction (#121 review).
   contentItems: createPostgresContentItemsRepository(db, { pinnedIn: pinnedItemIdsIn }),
-  // A manifest write locks the versions it newly pins, so it and their delete wait for each other (#121 review).
-  gameManifests: createPostgresGameManifestsRepository(db, { lockPins: lockContentItemsIn }),
+  // A manifest write locks the versions it newly pins, so it and their delete wait for each other (#121 review); a
+  // manifest a group lists is not deleted: its delete reads the groups inside its transaction (#65).
+  gameManifests: createPostgresGameManifestsRepository(db, { lockPins: lockContentItemsIn, groupsListing: groupsListingIn }),
+  // A group's write locks the manifest it newly lists, so it and the manifest's delete wait for each other (#65).
+  groups: createPostgresGroupsRepository(db, { lockManifest: lockGameManifestIn }),
   uploadClaims: createPostgresUploadClaimsRepository(db),
   pendingPackDeletions: createPostgresPendingPackDeletionsRepository(db),
   schemaProposals: createPostgresSchemaProposalsRepository(db),
@@ -311,6 +346,7 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   }),
   mediaDrafts: createPostgresMediaDraftsRepository(db),
   audioVersions: createPostgresAudioVersionsRepository(db, { lockLanguage: lockLanguageForShare }),
+  reviews: createPostgresReviewsRepository(db, { lockLanguage: lockLanguageForShare }),
   requirements: createPostgresRequirementsRepository(db),
   revisions: createPostgresRevisionsRepository(db),
   auditLog: createPostgresAuditLogRepository(db),

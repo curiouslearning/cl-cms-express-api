@@ -178,7 +178,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     }
   });
 
-  when(/^the checks of the apps "(.*)" are worked out together in English$/, async (keys: string) => {
+  when(/^the checks of the apps "(.*)" are worked out (together in English|in English from an opened library)$/, async (keys: string, how: string) => {
     many = undefined;
     error = undefined;
     const chosen = listOf(keys).map((appKey) => {
@@ -187,7 +187,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       return app;
     });
     try {
-      many = await service().checkMany(chosen, 'en');
+      many = await service().checkMany(chosen, 'en', how.endsWith('opened library') ? handle : undefined);
     } catch (caught) {
       error = caught;
     }

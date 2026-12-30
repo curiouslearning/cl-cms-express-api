@@ -40,12 +40,12 @@ export const updateUserSchema = z
     note: optionalNote,
     autoAddManifest: manifestRef,
     reviewLanguages,
-    /** The user's role as the admin saw it (Git Issue #61): the change is refused once it is another. */
-    expectedRole: z.enum(ROLES),
     /** The review languages the admin saw (Git Issue #61): refused once they are others, in any order. */
     expectedReviewLanguages: reviewLanguages,
   })
   .partial()
+  /** The user's role as the admin saw it (Git Issue #61), in every change (#183): refused once it is another. */
+  .extend({ expectedRole: z.enum(ROLES) })
   .strict();
 
 /** Who `GET /api/users` lists (issue #117); `active` keeps the answer clients had before. */

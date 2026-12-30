@@ -52,6 +52,18 @@ Feature: Changing manifests (#121)
     Then the manifests of "sw" should be "m-sw"
     And deleting "m-1" should raise a NotFoundError
 
+  Scenario: A manifest a group lists cannot be deleted; the refusal names the groups (Git Issue #65)
+    Given "editor@curiouslearning.org" creates a "pilot" manifest "Pilot" for "sw" described ""
+    And the groups "pilot-north, arm-b" list "m-1"
+    When "m-1" is deleted based on version 2
+    Then the conflict "MANIFEST_CHANGED" should be raised with the version 1
+    When "m-1" is deleted
+    Then the refusal should name the groups "pilot-north, arm-b"
+    And the manifests of "sw" should be "m-sw, m-1"
+    Given the groups "" list "m-1"
+    When "m-1" is deleted
+    Then the manifests of "sw" should be "m-sw"
+
   Scenario: Manifests are listed and read, by id or as the language manifest of a code
     Given "editor@curiouslearning.org" creates a "pilot" manifest "Pilot" for "en" described ""
     Then the list should be "m-1, m-sw"

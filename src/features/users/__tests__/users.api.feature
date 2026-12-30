@@ -66,7 +66,7 @@ Feature: Users API
     Given I am signed in as an admin
     When I PATCH "/api/users/editor@curiouslearning.org" with:
       """
-      { "autoAddManifest": "a0000000-0000-4000-8000-00000000ffff" }
+      { "autoAddManifest": "a0000000-0000-4000-8000-00000000ffff", "expectedRole": "user" }
       """
     Then the response status should be 400
     And the error code should be "BAD_REQUEST"
@@ -75,7 +75,7 @@ Feature: Users API
     Given I am signed in as an admin
     When I PATCH "/api/users/contributor@curiouslearning.org" with:
       """
-      { "role": "user", "autoAddManifest": "a0000000-0000-4000-8000-000000000002" }
+      { "role": "user", "autoAddManifest": "a0000000-0000-4000-8000-000000000002", "expectedRole": "contributor" }
       """
     Then the response status should be 200
     And the response should match:
@@ -103,23 +103,51 @@ Feature: Users API
       """
     Then the response status should be 400
 
+  Scenario Outline: A change that does not say which role the admin saw is refused, whatever it changes (Git Issue #183)
+    Given I am signed in as an admin
+    When I POST "/api/users" with:
+      """
+      { "email": "reviewer@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr"], "note": "Partner", "autoAddManifest": "a0000000-0000-4000-8000-000000000002" }
+      """
+    Then the response status should be 201
+    When I PATCH "/api/users/reviewer@example.org" with:
+      """
+      <body>
+      """
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
+    And the response field "error.details.0.path.0" should equal "expectedRole"
+    When I GET "/api/users/reviewer@example.org"
+    Then the response status should be 200
+    And the response should match:
+      """
+      { "role": "asset-reviewer", "reviewLanguages": ["fr"], "note": "Partner", "autoAddManifest": "a0000000-0000-4000-8000-000000000002" }
+      """
+
+    Examples:
+      | body                                                                 |
+      | { "role": "game-reviewer" }                                          |
+      | { "note": "x" }                                                      |
+      | { "reviewLanguages": ["es"], "expectedReviewLanguages": ["fr"] }     |
+      | { "autoAddManifest": "a0000000-0000-4000-8000-000000000001" }        |
+
   Scenario: A change of languages says which ones the admin saw, and is refused once they are others (Git Issue #61)
     Given I am signed in as an admin
     When I PATCH "/api/users/contributor@curiouslearning.org" with:
       """
-      { "note": "x", "expectedReviewLanguages": ["fr"] }
+      { "note": "x", "expectedRole": "contributor", "expectedReviewLanguages": ["fr"] }
       """
     Then the response status should be 409
     And the error code should be "CONFLICT"
     When I PATCH "/api/users/contributor@curiouslearning.org" with:
       """
-      { "note": "x", "expectedReviewLanguages": [] }
+      { "note": "x", "expectedRole": "contributor", "expectedReviewLanguages": [] }
       """
     Then the response status should be 200
     And the response field "note" should equal "x"
     When I PATCH "/api/users/contributor@curiouslearning.org" with:
       """
-      { "note": "x", "expectedReviewLanguages": "fr" }
+      { "note": "x", "expectedRole": "contributor", "expectedReviewLanguages": "fr" }
       """
     Then the response status should be 400
 
@@ -127,15 +155,16 @@ Feature: Users API
     Given I am signed in as an admin
     When I PATCH "/api/users/admin@curiouslearning.org" with:
       """
-      { "role": "user" }
+      { "role": "user", "expectedRole": "admin" }
       """
     Then the response status should be 400
+    And the error code should be "BAD_REQUEST"
 
   Scenario: Updating a user who does not exist
     Given I am signed in as an admin
     When I PATCH "/api/users/ghost@example.org" with:
       """
-      { "note": "boo" }
+      { "note": "boo", "expectedRole": "user" }
       """
     Then the response status should be 404
 
@@ -203,7 +232,7 @@ Feature: Users API
     And the response field "autoAddManifest" should equal null
     When I PATCH "/api/users/contributor@curiouslearning.org" with:
       """
-      { "autoAddManifest": "" }
+      { "autoAddManifest": "", "expectedRole": "contributor" }
       """
     Then the response field "autoAddManifest" should equal null
 
@@ -270,7 +299,7 @@ Feature: Users API
     Then the response status should be 404
     When I PATCH "/api/users/editor@curiouslearning.org" with:
       """
-      { "note": "back?" }
+      { "note": "back?", "expectedRole": "user" }
       """
     Then the response status should be 404
     When I DELETE "/api/users/editor@curiouslearning.org"
@@ -416,8 +445,10 @@ Feature: Users API
       """
       { "email": "reviewer@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr", "de"] }
       """
+    And I remember the response field "id" as "reviewer"
     And I DELETE "/api/languages/de"
     Then the response status should be 204
+    And the audit log should hold one change "DELETE /api/languages/{code}" whose records include "de", "{{reviewer}}"
     When I GET "/api/users/reviewer@example.org"
     Then the response should match:
       """
@@ -445,9 +476,10 @@ Feature: Users API
     And the error code should be "BAD_REQUEST"
     When I PATCH "/api/users/editor@curiouslearning.org" with:
       """
-      { "role": "game-reviewer" }
+      { "role": "game-reviewer", "expectedRole": "user" }
       """
     Then the response status should be 400
+    And the error code should be "BAD_REQUEST"
     When I GET "/api/users/editor@curiouslearning.org"
     Then the response field "role" should equal "user"
 
@@ -455,7 +487,7 @@ Feature: Users API
     Given I am signed in as an admin
     When I PATCH "/api/users/editor@curiouslearning.org" with:
       """
-      { "reviewLanguages": ["fr"] }
+      { "reviewLanguages": ["fr"], "expectedRole": "user" }
       """
     Then the response status should be 400
     And the error code should be "BAD_REQUEST"

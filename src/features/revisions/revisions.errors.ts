@@ -109,7 +109,7 @@ export class PublishNotRecordedError extends AppError {
   }
 }
 
-/** 409: a rollback's target is the live revision already (spec 036 AC9); no revision is created. */
+/** 409: a rollback's target is the live revision and nothing was attempted after it (spec 036 AC9, #182); no revision is created. */
 export class RollbackTargetLiveError extends CodedConflictError {
   constructor(number: number) {
     super('ROLLBACK_TARGET_LIVE', `Revision ${String(number)} is already live, so there is nothing to roll back to.`, { number });

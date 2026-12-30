@@ -42,6 +42,8 @@ export const NOT_RECORDED_TOOLS: Readonly<Record<string, string>> = {
 export const RECORDED_WHEN_STORED: Readonly<Record<string, string>> = {
   'POST /api/apps/{id}/contents/{contentId}/language-version':
     'a dry run, and a call with references missing or needing a choice, answer 200 and store nothing; a stored draft answers 201',
+  'PATCH /api/groups/{id}': 'a name, description and status the group already has answer 200 and store nothing',
+  'PUT /api/groups/{id}/manifests/{manifestId}': 'the manifest the group already has answers 200 and stores nothing',
 };
 
 /** The MCP write tools that store something only sometimes, as `RECORDED_WHEN_STORED`. */
@@ -50,8 +52,8 @@ export const RECORDED_WHEN_STORED_TOOLS: Readonly<Record<string, string>> = {
 };
 
 /**
- * Operations whose ids are people's emails (Git Issue #118 review): their entries keep the person's user id as the
- * record and the path as the contract writes it (`/api/users/{email}`), never another person's email.
+ * Operations whose ids are people's emails (Git Issue #118 review): their entries keep the person's user id, which
+ * the handler gives (`addStoredRecords`), as the record and the path as the contract writes it (`/api/users/{email}`), never another person's email.
  */
 export const BY_EMAIL: ReadonlySet<string> = new Set(['POST /api/users', 'PATCH /api/users/{email}', 'DELETE /api/users/{email}']);
 

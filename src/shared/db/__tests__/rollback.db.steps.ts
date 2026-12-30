@@ -378,6 +378,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     );
   });
 
+  // Git Issue #65: a group that lists a manifest.
+  and(/^the group "(.*)" is stored with a manifest$/, async (code: string) => {
+    await db().execute(
+      sql`insert into groups (id, code, name, created_at, created_by, updated_at, updated_by) values ('g-1', ${code}, 'Pilot', now(), 'system', now(), 'system')`,
+    );
+    await db().execute(sql`insert into group_manifests (group_id, lang_code, manifest_id, given_at, given_by) values ('g-1', 'sw', 'm-1', now(), 'system')`);
+  });
+
   // #122: a manifest out of the column's default (the down of 0039 guards it).
   and(/^the game manifest "(.*)" is put in the state "(.*)"$/, async (id: string, state: string) => {
     await db().execute(sql`update game_manifests set state = ${state} where id = ${id}`);
@@ -397,6 +405,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(
       sql`insert into library_media_drafts (id, asset_id, asset_type, field, slot, language_code, object_key, content_type, fingerprint, bytes, status, created_at, created_by)
           values (gen_random_uuid()::text, ${graphemeId}, 'grapheme', 'image', ${`${graphemeId}:image`}, 'en', ${`graphemes/${graphemeId}/drafts/d.png`}, 'image/png', 'fp', 64, 'pending', now(), 'ai@curiouslearning.org')`,
+    );
+  });
+
+  // Git Issue #40: a review (the down of 0047 guards its table).
+  and(/^a review of the grapheme "(.*)" is stored$/, async (graphemeId: string) => {
+    await db().execute(
+      sql`insert into library_reviews (id, asset_id, language_code, state, via, created_at, created_by)
+          values (gen_random_uuid()::text, ${graphemeId}, 'en', 'aiChecked', 'bearer', now(), 'ai@curiouslearning.org')`,
     );
   });
 
@@ -474,6 +490,13 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   and('a change entry is stored', async () => {
     await db().execute(
       sql`insert into audit_entries (id, kind, outcome, at, actor_user_id, actor_email, languages, manifests, via, operation, path, status, records, token_id) values ('c1', 'change', 'succeeded', now(), 'u1', 'editor@curiouslearning.org', '[]', '[]', 'bearer', 'PATCH /api/words/{id}', '/api/words/w1', 200, array['w1'], 't1')`,
+    );
+  });
+
+  // Git Issue #178: a person given a reviewer role.
+  and("a change of a person's access is stored", async () => {
+    await db().execute(
+      sql`insert into audit_entries (id, kind, outcome, at, actor_user_id, actor_email, languages, manifests, via, operation, path, status, records, access) values ('c2', 'change', 'succeeded', now(), 'u1', 'admin@curiouslearning.org', '[]', '[]', 'session', 'PATCH /api/users/{email}', '/api/users/{email}', 200, array['u2'], '{"before":{"role":"user","reviewLanguages":[]},"after":{"role":"asset-reviewer","reviewLanguages":["fr"]}}')`,
     );
   });
 

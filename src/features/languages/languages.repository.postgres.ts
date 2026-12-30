@@ -3,7 +3,7 @@ import type { DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
 import { insertMissing } from '@/shared/db/rows';
 import { languagesFixtures } from './languages.fixtures';
-import { byCode, type LanguageRecord, type LanguagesRepository } from './languages.repository';
+import { byCode, type DeletedLanguage, type LanguageRecord, type LanguagesRepository } from './languages.repository';
 import { languagesTable } from './languages.schema';
 
 /** The query surface of the database or of a transaction, as ports that work inside one receive it. */
@@ -17,9 +17,10 @@ export interface PostgresLanguagesOptions {
   countReferences?: (tx: LanguageQueries, code: string) => Promise<number>;
   /**
    * Removes rows that exist only for the language, inside the delete's transaction once nothing refers to it any
-   * more (the library's registry rows, spec 019; wired in src/shared/data/repositories.ts).
+   * more (the library's registry rows, spec 019; wired in src/shared/data/repositories.ts). Answers whom it
+   * took the language from.
    */
-  deleteDependents?: (tx: DbTx, code: string) => Promise<void>;
+  deleteDependents?: (tx: DbTx, code: string) => Promise<DeletedLanguage>;
 }
 
 /**
@@ -35,7 +36,7 @@ export async function lockLanguageForShare(tx: LanguageQueries, code: string): P
 /** Postgres implementation of LanguagesRepository; behaves like the mock (languages.repository.feature). */
 export function createPostgresLanguagesRepository(
   db: Database,
-  { countReferences = () => Promise.resolve(0), deleteDependents = () => Promise.resolve() }: PostgresLanguagesOptions = {},
+  { countReferences = () => Promise.resolve(0), deleteDependents = () => Promise.resolve({ reviewerIds: [], groupIds: [] }) }: PostgresLanguagesOptions = {},
 ): LanguagesRepository {
   const findByCode = async (code: string) =>
     (await db.select().from(languagesTable).where(eq(languagesTable.code, code)))[0];
@@ -62,13 +63,12 @@ export function createPostgresLanguagesRepository(
     },
 
     deleteByCode: (code) =>
-      db.transaction(async (tx): Promise<boolean | 'in-use'> => {
+      db.transaction(async (tx): Promise<DeletedLanguage | false | 'in-use'> => {
         const locked = await tx.select({ code: languagesTable.code }).from(languagesTable).where(eq(languagesTable.code, code)).for('update');
         if (locked.length === 0) return false;
         if ((await countReferences(tx, code)) > 0) return 'in-use';
         await tx.delete(languagesTable).where(eq(languagesTable.code, code));
-        await deleteDependents(tx, code);
-        return true;
+        return deleteDependents(tx, code);
       }),
   };
 }

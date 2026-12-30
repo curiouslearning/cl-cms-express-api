@@ -20,6 +20,7 @@ export const RECORD_TYPES = {
   engine: { kinds: [], mounts: ['engines', 'engine-slugs', 'core-slugs'], tools: ['engines_', 'engine_slugs_', 'core_slugs_'] },
   'content-item': { kinds: [], mounts: ['content-items'], tools: ['content_items_'] },
   manifest: { kinds: ['promote', 'demote'], mounts: ['game-manifests', 'manifests'], tools: [] },
+  group: { kinds: [], mounts: ['groups'], tools: [] },
   requirements: { kinds: [], mounts: ['requirements'], tools: ['requirements_'] },
   publish: { kinds: ['publish', 'rollback'], mounts: ['publishing'], tools: [] },
   user: { kinds: [], mounts: ['users'], tools: [] },

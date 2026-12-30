@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { EDITOR_ROLES, requireRole } from '@/shared/auth/auth';
+import { addStoredRecords } from '@/shared/http/stored';
 import { STATES_PATH, stateMachineHandler } from '@/shared/state-machine';
 import { languageStatus } from './languages.status';
 import type { LanguagesService } from './languages.service';
@@ -50,7 +51,10 @@ export function createLanguagesRouter(service: LanguagesService): Router {
 
   router.delete('/:code', editorOnly, async (req, res) => {
     const { code } = languageCodeParamsSchema.parse(req.params);
-    await service.remove(code);
+    // The delete changed what these reviewers may see (Git Issue #178) and what these groups list (Git Issue #65), so the
+    // audit entry is in their history too.
+    const { reviewerIds, groupIds } = await service.remove(code);
+    addStoredRecords(res, [...reviewerIds, ...groupIds]);
     res.status(204).end();
   });
 

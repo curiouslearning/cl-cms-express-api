@@ -202,6 +202,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       game_manifests: 0,
       game_manifest_entries: 0,
       game_manifest_steps: 0,
+      groups: 0,
+      group_manifests: 0,
       audit_entries: 0,
       content_items: 13,
       content_item_versions: 0,
@@ -227,6 +229,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       library_media_drafts: 0,
       library_audio_versions: 0,
       library_grapheme_audio: 0,
+      library_reviews: 0,
       syllables: 0,
       sentences: 0,
       // Git Issue #43: no UI text until the parent app's English file is imported.

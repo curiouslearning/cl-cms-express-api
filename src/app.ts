@@ -23,6 +23,7 @@ import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
 import { createGameManifestsService, createQaLocation, ensureLanguageManifests, gameManifestsModule, gameManifestsTools } from '@/features/game-manifests';
+import { groupsModule } from '@/features/groups';
 import {
   createMcpRegistry,
   DEFAULT_MAX_RESULT_BYTES,
@@ -43,6 +44,7 @@ import {
   type LanguageAppOverridesDeps,
 } from '@/features/language-apps';
 import { languageAssetsModule } from '@/features/language-assets';
+import { createRecordingWorklistService, recordingWorklistModule, recordingWorklistTools } from '@/features/recording-worklist';
 import {
   createApplyGate,
   libraryModule,
@@ -312,8 +314,6 @@ export interface Cms {
   usersById: UsersById;
   /** Git Issue #118: the audit log's `change` port, which `createAppWithCms` puts in front of the mounts that record changes. */
   changes: AuditChangeRecorder;
-  /** A person's user id by email, removed people included: the audit log keeps it instead of their email (#118 review). */
-  userIdOf: (email: string) => Promise<string | undefined>;
 }
 
 type Projector<T extends { type: string; id: string }, P> = (languageCode: string, refs: readonly T[], base: string) => Promise<Map<string, P>>;
@@ -472,6 +472,7 @@ export function buildCms({
     listLanguages: async () => (await repos.languages.findAll()).map(({ code, displayName, status }) => ({ code, displayName, status })),
     mediaDrafts: repos.mediaDrafts,
     audioVersions: repos.audioVersions,
+    reviews: repos.reviews,
     draftTargets: phonics.draftTargets,
   });
   mcp.register(
@@ -624,7 +625,7 @@ export function buildCms({
 
   // POC (CLT-129): game asset requirements, checked against the language library.
   const requirements = requirementsModule({
-    library: { list: (query) => library.services.read.list(query) },
+    library: { list: (query) => library.services.read.items(query) },
     // How many segments (FTM's stones) each word has, from phonics' own view of the library.
     wordSegments: async (code) =>
       new Map(
@@ -680,6 +681,14 @@ export function buildCms({
     checkApp: (scope, code, opened) => requirements.checkAssets(scope, code, opened),
     library: { open: (code) => library.services.read.open(code) },
   });
+  // Git Issue #41 (F5): what still needs a recording in a language, for the route and the MCP tool. Read only.
+  const recordingWorklist = createRecordingWorklistService({
+    languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
+    apps: languageApps,
+    library: { open: (code) => library.services.read.open(code) },
+    checkMany: (list, code, opened) => languageAssets.checkMany(list, code, opened),
+  });
+  mcp.register(recordingWorklistTools(recordingWorklist));
 
   // The REST routes and the MCP tools share these deps (CLT-159), so a notes edit through either schedules the same
   // manifest check and rebuild.
@@ -795,6 +804,8 @@ export function buildCms({
     },
     // CLT-130: GET /api/languages/{code}/assets, next to the languages feature's own routes.
     { path: '/api/languages', access: 'signed-in', router: languageAssets.router },
+    // Git Issue #41: GET /api/languages/{code}/worklist.
+    { path: '/api/languages', access: 'signed-in', router: recordingWorklistModule(recordingWorklist) },
     // Spec 035 (CLT-213): a language's app list and its overrides; editors change, anyone signed in reads.
     {
       path: '/api/languages',
@@ -803,6 +814,16 @@ export function buildCms({
     },
     // #121: manifests, each language's list of games with a pinned version of each part; editors change.
     { path: '/api/game-manifests', access: 'signed-in', router: gameManifestsModule(gameManifests) },
+    // Git Issue #65 (F15): groups and the manifest each gets per language. Staff read, signed-in editors change; nothing
+    // published reads them.
+    {
+      path: '/api/groups',
+      access: 'signed-in',
+      router: groupsModule({
+        repository: repos.groups,
+        manifests: async (ids) => (await repos.gameManifests.findAll()).filter(({ id }) => ids.includes(id)),
+      }),
+    },
     { path: '/api/content-items', access: 'signed-in', router: contentItemsModule(contentItemsDeps) },
     // CLT-132 (F6): the uploads as a three-tier tree, with each engine's and language tier's detail. Reads only, every
     // signed-in role; the page's changes go through the existing editor-only routes.
@@ -853,7 +874,7 @@ export function buildCms({
       router: reviewModule({
         languagesOf: async (email) => (await findAllowlisted(email))?.reviewLanguages ?? [],
         languages: async () => (await repos.languages.findAll()).map(({ code, displayName }) => ({ code, displayName })),
-        assetPage: ({ language, type, limit, offset }) => library.services.read.list({ language, type, limit, offset, sort: 'text' }),
+        assetPage: ({ language, type, limit, offset }) => library.services.read.items({ language, type, limit, offset, sort: 'text' }),
         project: referenceProjector(phonics.projectReferences, library.projectReferences),
         isActive: async (code) => (await repos.languages.findByCode(code))?.status === 'active',
         // The files the live revision wrote, as Home reads them: what the public address serves, not today's manifest.
@@ -945,7 +966,6 @@ export function buildCms({
     sessionRenewal: session.renewal,
     usersById: userDirectory.usersById,
     changes: auditLog.changes,
-    userIdOf: async (email) => (await repos.users.findByEmail(email))?.id,
   };
 }
 
@@ -1114,7 +1134,7 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
     const bodyParser = jsonLimit === undefined ? [] : [express.json({ limit: jsonLimit, ...(jsonInflate === undefined ? {} : { inflate: jsonInflate }) })];
     const textCheck = nulCheck ? [nulGuard] : [];
     // After the guards (it needs the caller), before the body: a change answered 2xx is recorded before its answer (#118).
-    const changeLog = recordsChanges(access) ? [recordChanges({ changes: cms.changes, mountPath: path, userIdOf: cms.userIdOf })] : [];
+    const changeLog = recordsChanges(access) ? [recordChanges({ changes: cms.changes, mountPath: path })] : [];
     app.use(path, ...guardsFor({ access, reviewers }, auth, mcp, deps.publicApiBase, refusals, trustedOrigin), ...changeLog, ...beforeBody, ...bodyParser, ...textCheck, router);
   }
 

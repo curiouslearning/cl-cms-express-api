@@ -17,6 +17,7 @@ export {
   libraryAudioVersionsTable,
   libraryGraphemeAudioTable,
   libraryMediaDraftsTable,
+  libraryReviewsTable,
   librarySnapshotItemsTable,
   librarySnapshotsTable,
   sentencesTable,
@@ -39,5 +40,7 @@ export { engineRequirementVersionsTable, requirementActivationsTable } from '@/f
 export { revisionsTable } from '@/features/revisions';
 // Manifests with pinned versions (#121).
 export { gameManifestEntriesTable, gameManifestStepsTable, gameManifestsTable } from '@/features/game-manifests';
+// Groups and the manifest each gets per language (Git Issue #65).
+export { groupManifestsTable, groupsTable } from '@/features/groups';
 // The audit log (Git Issue #63).
 export { auditEntriesTable } from '@/features/audit-log';

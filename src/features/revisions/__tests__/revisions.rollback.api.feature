@@ -74,6 +74,24 @@ Feature: Rolling back to an earlier revision (spec 036, CLT-220)
     And the error code should be "ROLLBACK_TARGET_LIVE"
     And there should be no revision 3
 
+  Scenario: After a publish that stopped part-way, the live revision can be the target (Git Issue #182)
+    Given the content store fails its 2nd write
+    When I POST "/api/revisions"
+    Then the response status should be 503
+    And the error code should be "PUBLISH_WRITE_FAILED"
+    And the content store file "static/v2/languages/es.json" should have revision 3
+    And the content store file "static/v2/index.json" should have revision 2
+    When I POST "/api/revisions/2/rollback"
+    Then the response status should be 201
+    And the response should match:
+      """
+      { "number": 4, "state": "published", "rollbackOf": 2 }
+      """
+    And the content store file "static/v2/languages/es.json" should have revision 4
+    And the content store file "static/v2/index.json" should have revision 4
+    When I GET "/api/revisions/live"
+    Then the response field "live.number" should equal 4
+
   Scenario: A failed revision cannot be the target (AC9)
     Given the pack manifest of the "es" "ftm" lang pack is missing from the content store
     When I POST "/api/revisions"

@@ -50,13 +50,14 @@ in one of its two lists.
 | Moves | Tables |
 |---|---|
 | Languages | `languages` |
-| Language library | `graphemes`, `phonemes`, `grapheme_sounds`, `words`, `word_segments`, `syllables`, `sentences`, `ui_texts`, `library_assets`, `library_snapshots`, `library_snapshot_items`, `library_audio_versions`, `library_grapheme_audio` (every recording that was served, #39, so a moved snapshot still leads to its recordings) |
+| Language library | `graphemes`, `phonemes`, `grapheme_sounds`, `words`, `word_segments`, `syllables`, `sentences`, `ui_texts`, `library_assets`, `library_snapshots`, `library_snapshot_items`, `library_audio_versions`, `library_grapheme_audio` (every recording that was served, #39, so a moved snapshot still leads to its recordings), `library_reviews` (their review history, #40) |
 | Engines and books | `engine_slugs`, `core_slugs`, `engines`, `cores` |
 | Requirement lists | `engine_requirement_versions`, `requirement_activations` (no language: they belong to engines and books; the copied order keeps each engine's and book's active version) |
 | Game files | `content_items`, `content_item_versions` |
 | Apps, schemas, gameplay data | `apps`, `app_schema_versions`, `app_schema_activations`, `app_contents`, `app_content_versions`, `app_content_references` |
 | Each language's app list | `language_app_overrides` |
 | Manifests (#121) | `game_manifests`, `game_manifest_entries` (every purpose, with the versions they pin; the target's start-up makes none for a language that already has its language manifest) |
+| Groups (#65) | `groups` (closed ones too, so their codes stay taken), `group_manifests` (what a group lists for an excluded language stays behind; the group moves) |
 
 Files that move: every uploads-store file a moved row points to (letter pictures, recordings, earlier recordings too, uploaded ZIPs, language
 pack icons), and for each moved content item its public pack (`static/packs/<id>/`) and public icon

@@ -55,7 +55,52 @@ Feature: Library read service (spec 019)
     And its list of "word" assets with limit 2 and offset 1 should equal the plain list
     And every source should have been listed exactly once by the opened library, and its lists should have read nothing more
 
+  Scenario: What the checks and Publish read never asks for the reviews (Git Issue #40)
+    When I read the "word" items for a check
+    And I open the "en" library
+    Then its list of "word" assets should equal the plain list without the reviews
+    And the reviews should have been read once, by the plain list
+
+  Scenario: An asset's detail reads the reviews of that asset, not of its language (Git Issue #40)
+    When I read the detail of "w1"
+    Then the reviews read should be those of "w1" only
+
+  Scenario: An asset deleted while its marker is read has none; one the sources lost fails loudly (Git Issue #40)
+    Given "w1" is deleted while the sources are asked for it
+    Then "w1" should have no content marker
+    Given the sources do not have "w2"
+    When I try to read the content marker of "w2"
+    Then the read should fail mentioning "has a live registry row but no asset"
+
   Scenario: A language opened once answers its sizes and word segments too (CLT-130)
     When I open the "en" library
     Then its sizes should cover "en.word.apple, en.word.apple-2, en.word.banana, en.sentence.i-eat"
     And its word segments should cover "w1, w2, w3"
+
+  Scenario: A language opened once works a list out once for all its pages, and again for another filter (Git Issue #41)
+    When I open the "en" library
+    Then the pages of its words of one item each should be "w1, w2, w3", worked out once
+    And its words with the tag "food" should be "w1", with 1 match
+
+  Scenario: What a language opened once still needs recorded: a letter names its unrecorded sounds, phonemes and UI text are left out (Git Issue #41)
+    Given the phonemes "ph1 /a/, ph2 /ei/" and the UI text "u1", none with audio
+    And the letter "g1" with the sounds:
+      | id  | phoneme | audio |
+      | so1 | ph1     | yes   |
+      | so2 | ph2     | no    |
+    And the letter "g2" with the sounds:
+      | id  | phoneme | audio |
+      | so3 | ph1     | yes   |
+    And these media drafts wait for review:
+      | asset | field | sound |
+      | w2    | image |       |
+      | w3    | audio |       |
+      | g1    | image |       |
+      | g1    | audio | so2   |
+    When I open the "en" library
+    Then its items to record, with the recordings waiting for review, should be:
+      | item                 | draft | sounds                         |
+      | w2 en.word.apple-2   | no    |                                |
+      | w3 en.word.banana    | yes   |                                |
+      | s1 en.sentence.i-eat | no    |                                |
+      | g1 en.grapheme.g1    |       | so2 en.phoneme.ei /ei/ waiting |

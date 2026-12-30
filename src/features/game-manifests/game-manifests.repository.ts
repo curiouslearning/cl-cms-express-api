@@ -14,6 +14,13 @@ export interface StoredGameManifest {
   entries: GameManifestEntryRecord[];
 }
 
+/** A group that lists a manifest (Git Issue #65), as a refused delete names it. */
+export interface ManifestGroup {
+  id: string;
+  code: string;
+  name: string;
+}
+
 export interface GameManifestFilter {
   langCode?: string | undefined;
   purpose?: GameManifestPurpose | undefined;
@@ -84,10 +91,10 @@ export interface GameManifestsRepository {
     apply: (current: StoredGameManifest) => Promise<StoredGameManifest | undefined>,
   ) => Promise<StoredGameManifest | undefined>;
   /**
-   * Deletes a manifest and its games under the same lock, once `check` (given the stored manifest) has not thrown;
-   * false for an unknown id.
+   * Deletes a manifest and its games under the same lock, once `check` (given the stored manifest and the groups that
+   * list it) has not thrown; false for an unknown id.
    */
-  remove: (id: string, check: (current: StoredGameManifest) => void) => Promise<boolean>;
+  remove: (id: string, check: (current: StoredGameManifest, groups: readonly ManifestGroup[]) => void) => Promise<boolean>;
   /** Deletes a language's manifests and their games (when the language is deleted); how many manifests. */
   deleteByLanguage: (langCode: string) => Promise<number>;
   /** Whether the one-time start-up step of this name was recorded as done (T042). */
