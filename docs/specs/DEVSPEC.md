@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.56 (Git Issue #41) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.40 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.60
+**Status:** v0.57 (Git Issue #183) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.40 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.61
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -3146,3 +3146,4 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
 - 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 14.2 names what an opened library answers (`list`, `files`, `wordSegments`, `toRecord`).
 - 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 42, the MCP tool's page is at most 100 items.
 - 2026-12-30 — George Dzavashvili — The recording worklist after the second review (Git Issue #41): section 42, only a blocking `audioRequired` check makes an item needed.
+- 2026-12-30 — George Dzavashvili — A change of a user says which role the admin saw (Git Issue #183, `specs/183-expected-role`): section 10 requires `expectedRole` in every PATCH of a user, with its 400, and says which web releases send it.
