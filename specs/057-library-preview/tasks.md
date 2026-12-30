@@ -10,7 +10,9 @@ mode, in order.
   `previews.draft.service.feature` (FR-002 to FR-005, D7).
 - [X] T004 [US1] The route, its mount, the served document and `docs/openapi.yaml`; scenarios in
   `previews.draft.api.feature` (FR-001, FR-003, FR-006).
-- [ ] T005 [US1] One run in a real browser, and `npm run test:db`; findings in `spec.md`.
+- [X] T005 [US1] One run in a real browser, and `npm run test:db`; findings in `spec.md`.
+- [ ] T010 [US1] Fix T003: without a chosen document, the first whose references resolve plays, so one broken document
+  does not hide the others.
 - [ ] T006 PRD: R-20. Fragment `57-prd.md`.
 - [ ] T007 DEVSPEC: sections 6.2, 17, 19. Fragment `57-devspec.md`.
 - [ ] T008 TESTSPEC: sections 16, 18, 41. Fragment `57-testspec.md`.

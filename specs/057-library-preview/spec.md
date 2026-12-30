@@ -101,3 +101,17 @@ the game reads, and compare it with the public address, which must not have chan
 ## Out of scope
 
 Draft gameplay data, Play from the editor, a start level (#54, #56), an MCP tool, playing on a phone.
+
+## Seen in a real browser (T005, 31 December 2026)
+
+Once, by hand, in a headless Chromium browser (Brave) against this branch's API on 127.0.0.1 with in-memory data, with Feed
+The Monster's standalone build (1.8.0) uploaded as the engine pack and pinned:
+
+- After its gameplay data was saved, a letter was renamed and given a recording. The draft preview showed the new text on
+  the prompt and the stones of level 1 and loaded the new recording; the public address still answered the old document,
+  byte for byte.
+- Without the storage stand-in the same build stops in the sandbox ("Failed to read the 'localStorage' property"). With
+  it, the game starts, lists its level and plays it.
+- "Failed to load the Rive file" shows in this browser with and without the preview: the served files are the pack's own.
+
+Not checked: a real phone, Safari, the web app's own frame, and any other game.
