@@ -332,6 +332,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `library.reviews.mcp.feature` | 6 | test, db | R-38, R-61 |
 | `library.reviews.repository.feature` | 8 | test, db | R-61 (the newest state per asset and recording, for a language and for one asset; pages; a state refused over another, and a deleted asset, in the same write; times in the order of the entries) |
 | `library.reviews.service.feature` | 14 (2 outlines) | test | R-61 (who sets what, the required comment, UI text, an asset deleted before or during the check, `changedSince` of an asset and of a recording, an edit between the check and the write) |
+| `library.reviews.unit.db.feature` | 1 | db | R-61, R-65 (more reviews at once, each in another write's unit, than the pool has connections) |
 | `library.sentences.api.feature` | 12 (1 outline) | test, db | R-10 |
 | `library.sentences.audio.api.feature` | 11 (2 outlines) | test, db | R-11, R-12 |
 | `library.sentences.repository.feature` | 12 (1 outline) | test, db | R-10 |
@@ -659,7 +660,7 @@ part-way, and keeps the scenario of the refused live target.
 `mcp.wiring.mcp.feature` also shows a tool's input holding U+0000 refused as `VALIDATION` before the tool runs, with
 nothing stored (`languages_create`, Git Issue #149).
 
-`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (72) and a scenario
+`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (75) and a scenario
 tagged `@tool:<name>`, and the reverse; no tool may promote, demote, publish, upload a pack, reload a schema or activate a schema version (Git Issue #83), and
 only `admin` tools write schema apps (Git Issue #113). The `admin` level (an `edit` token whose owner is an admin)
 is checked in `mcp.registry.service` (who sees what), `mcp.errors.service` (an admin tool is `FORBIDDEN` to a user's
@@ -780,7 +781,7 @@ active there may be unread, and the documented local setup must use containers o
 | `file-bytes.service.feature` | 1 (1 outline) | test | R-28 |
 | `fingerprint.service.feature` | 8 | test | R-14 |
 | `language-delete-dependents.db.feature` | 1 | db | R-09, R-30 |
-| `language-references.repository.feature` | 17 | test, db | R-09, R-59, R-61 (a deleted language takes its reviews) |
+| `language-references.repository.feature` | 17 | test, db | R-09, R-59, R-61 (a deleted language takes its reviews), R-65 (and its assignments) |
 | `reference-guard.repository.feature` | 5 (3 outlines) | test, db | R-12 (words, graphemes and sounds; syllables and sentences since the review of pull request #134: refused when referenced, a save after the delete refused, the delete-save race, 13 tests per data source) |
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 4 (1 outline) | test | R-44, R-52, R-64 |
@@ -809,7 +810,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
-| `rollback.db.feature` | 57 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-58 (the down of 0043, Git Issue #83), R-59 (the down of 0044, Git Issue #61), R-60 (0045's backfill and down, Git Issue #39), R-61 (the down of 0047, Git Issue #40), R-64 (the down of 0048, Git Issue #65) |
+| `rollback.db.feature` | 57 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-58 (the down of 0043, Git Issue #83), R-59 (the down of 0044, Git Issue #61), R-60 (0045's backfill and down, Git Issue #39), R-61 (the down of 0047, Git Issue #40), R-64 (the down of 0048, Git Issue #65), R-65 (the down of 0049, Git Issue #62) |
 | `rollback.service.feature` | 11 (3 outlines) | test, db | R-44 |
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
@@ -996,7 +997,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
 | R-36 | §25 `manifests.*` |
 | R-37 | §26 `publishing.*` |
-| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (72 tools; the admin tools in `apps.admin.mcp` and `requirements.write.mcp`); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
+| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (75 tools; the admin tools in `apps.admin.mcp` and `requirements.write.mcp`); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature; U+0000 refused (Git Issue #149): `nul.service`, `nul.api`, `mcp.wiring.mcp`, `mcp-oauth.api` |
@@ -1022,6 +1023,7 @@ Checks: a composition root per feature; no imports of another feature's internal
 | R-62 | Web only: the web repository's TESTSPEC §32 lists its specs; the public read it opens is R-25's |
 | R-63 | §49 `recording-worklist.service`, `recording-worklist.api`, `recording-worklist.mcp`; §13 `library.service` (what an opened library lists); §20 `language-assets.service` (a check on an opened library); the page: web repo |
 | R-64 | §50 `groups.repository` (mock and Postgres), `.service` (the rules), `.api` (who may, the codes, a Publish unchanged by groups), `.audit.api`, `.manifest-lock.db`; §46 `game-manifests.service` (a listed manifest is not deleted); §11 `languages.write.mcp` (a language's delete by a tool names the groups it left); `copy-plan.service`; `rollback.db` (the down of 0048). The Groups screen: web repo |
+| R-65 | §51 `review-assignments.repository` (mock and Postgres), `.service` (the rules), `.api` (who may, the states an answer sets, its audit entry), `.mcp`, `.lock.db`; §13 `library.reviews.unit.db`; `language-references.repository`, `copy-plan.service`; `rollback.db` (the down of 0049). The two screens: web repo |
 
 ## 40. Checks done by hand [manual]
 
@@ -1581,6 +1583,29 @@ deleted until it is taken away, a deleted language, and that a Publish with grou
 the audit entries of each change and none for a change that changes nothing; on Postgres a give and a delete of the same
 manifest waiting for each other. Elsewhere: `game-manifests.service` (§46, the refused delete), `copy-plan.service`,
 `rollback.db` and `scripts.db` (§34). The Groups screen: web repo.
+
+## 51. Review assignments (R-65) · 57 scenarios [auto]
+
+Git Issue #62, `specs/062-review-assignments`, slice 1.
+
+| File | Scenarios | Runs in | R-ids |
+|---|---|---|---|
+| `src/features/review-assignments/__tests__/review-assignments.repository.feature` | 11 | test, db | R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.service.feature` | 27 (5 outlines) | test | R-61, R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.api.feature` | 11 (1 outline) | test, db | R-02, R-05, R-54, R-61, R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.mcp.feature` | 4 (2 outlines) | test, db | R-05, R-38, R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.lock.db.feature` | 4 | db | R-61, R-65 |
+
+Checks: the repository contract on the mock and on Postgres (the checks in their order, progress, who may still answer,
+an answer that is undone with its unit, a language that is gone); the rules with fakes (what a range, a state and a
+checklist leave in, what cannot be assigned or changed, the state at a day in UTC, the list's order, names for editors
+only, the three verdicts and their comments, an answer about content that changed, a cancel or a new reviewer while an
+answer is on its way); over HTTP who may read, assign, change and answer (contributors, tokens), an answer that shows as
+the asset's and the recording's review state in the library, and its audit entry found by the assignment, the asset and
+the recording version; the three tools; on Postgres an answer against a cancel and against a new reviewer, and a new
+assignment against the delete of its language, each waiting for the other. Elsewhere: `library.reviews.unit.db` (§13, a
+review stored in another write's unit), `language-references.repository` (§33), `copy-plan.service`, `rollback.db` and
+`scripts.db` (§34). The two screens: web repo.
 
 ## 44. Change log
 

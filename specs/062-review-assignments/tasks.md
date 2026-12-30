@@ -56,7 +56,7 @@ mode; T001 and T002 also run their Postgres suites. No task is `[P]`: each needs
 - [X] T009 `docs/specs/DEVSPEC.md`: sections 6.2, 6.3.1, 8.2, 28.5, 33, 35, 40.1 and a new section for the feature;
   fragment `62-devspec.md`
 - [X] T010 `docs/specs/PRD.md`: new R-65 and its traceability row, "partly built" with slices 2 to 4; fragment `62-prd.md`
-- [ ] T011 `docs/specs/TESTSPEC.md`: the new feature files' rows; fragment `62-testspec.md`
+- [X] T011 `docs/specs/TESTSPEC.md`: the new feature files' rows; fragment `62-testspec.md`
 
 **Checkpoint**: independent review, then the pull request into `develop`. Usable through MCP and REST without the web,
 except that answers need a signed-in session.
