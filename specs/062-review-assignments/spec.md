@@ -203,18 +203,19 @@ An editor picks Swahili, Words, items 1 to 200, "Text and audio", a colleague an
 1. **Given** an item, **When** the reviewer answers Yes on its text, **Then** the asset is Native reviewed in their name.
 2. **Given** an item, **When** they answer Yes on a recording, **Then** that recording version is Native reviewed, and
    the asset's own state does not change.
-3. **Given** a problem, **When** it is sent without a comment, **Then** it is refused; with one, the asset or recording is
+3. **Given** a Yes with a comment (optional), **Then** the comment is kept with the answer and in #40's history.
+4. **Given** a problem, **When** it is sent without a comment, **Then** it is refused; with one, the asset or recording is
    Problem found with that comment.
-4. **Given** an item they cannot check, **When** they skip it with a comment, **Then** it counts as done and no state
+5. **Given** an item they cannot check, **When** they skip it with a comment, **Then** it counts as done and no state
    changes.
-5. **Given** the asset's content changed, or the recording was replaced, since the page showed it, **When** they answer,
+6. **Given** the asset's content changed, or the recording was replaced, since the page showed it, **When** they answer,
    **Then** it is refused (409) and nothing is stored, neither the answer nor a state.
-6. **Given** an answered check, **When** they answer it again, **Then** the new answer counts and #40's history keeps both.
-7. **Given** a check answered Yes or Problem, **When** they skip it, **Then** it is refused: the state it set stays, so
+7. **Given** an answered check, **When** they answer it again, **Then** the new answer counts and #40's history keeps both.
+8. **Given** a check answered Yes or Problem, **When** they skip it, **Then** it is refused: the state it set stays, so
    they answer Yes or Problem instead. A skipped check can still be answered.
-8. **Given** the last open check, **When** it is answered, **Then** the assignment is Done.
-9. **Given** anyone but the assigned reviewer, or any token, **When** they answer, **Then** it is refused.
-10. **Given** a cancelled assignment, **When** an answer is sent, **Then** it is refused and no state changes.
+9. **Given** the last open check, **When** it is answered, **Then** the assignment is Done.
+10. **Given** anyone but the assigned reviewer, or any token, **When** they answer, **Then** it is refused.
+11. **Given** a cancelled assignment, **When** an answer is sent, **Then** it is refused and no state changes.
 
 ### User Story 3 - See every assignment and its progress (Priority: P1, slice 1)
 
@@ -300,9 +301,9 @@ An editor picks Swahili, Words, items 1 to 200, "Text and audio", a colleague an
 - **FR-003**: The reviewer MUST be an active admin or editor. A signed-in editor MUST be able to list who can be
   assigned; a token MUST NOT, and names the reviewer by email (Q12).
 - **FR-004**: Each item MUST hold one text check and one check per recording it had, as its checklist asks.
-- **FR-005**: A check MUST be answered Yes, Problem (comment required) or Skip (comment required); comments follow #40's
+- **FR-005**: A check MUST be answered Yes (comment optional), Problem (comment required) or Skip (comment required); comments follow #40's
   (trimmed, at most 500 characters).
-- **FR-006**: Yes and Problem MUST add one entry to #40's history (`nativeReviewed`, `problemFound` with the comment) on
+- **FR-006**: Yes and Problem MUST add one entry to #40's history (`nativeReviewed` or `problemFound`, with the comment) on
   the asset or the recording version, under all of #40's rules, in one unit with the answer. Skip MUST add none, and be
   refused (409) on a check already answered Yes or Problem.
 - **FR-007**: An answer MUST name the content it is about (the asset's marker; for a recording also its version) and be

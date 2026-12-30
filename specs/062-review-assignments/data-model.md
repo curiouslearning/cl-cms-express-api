@@ -30,7 +30,7 @@ Indexes: `language_code`; `reviewer_id`.
 | `subject` | text | `text` or `recording` |
 | `sound_id` | text, null | the letter's sound of a `recording` check |
 | `verdict` | text, null | `ok`, `problem`, `skipped`; null while open |
-| `comment` | text, null | required for `problem` and `skipped` |
+| `comment` | text, null | required for `problem` and `skipped`, optional for `ok` |
 | `audio_version_id` | text, null | the recording version that was answered about |
 | `answered_at`, `answered_by` | instant, text, null | |
 
@@ -56,5 +56,5 @@ Skipped while the state it set stands.
 
 | Check | Yes | Problem | Skip |
 |---|---|---|---|
-| `text` | the asset: `nativeReviewed` | the asset: `problemFound`, comment | nothing |
-| `recording` | the version: `nativeReviewed` | the version: `problemFound`, comment | nothing |
+| `text` | the asset: `nativeReviewed`, comment if any | the asset: `problemFound`, comment | nothing |
+| `recording` | the version: `nativeReviewed`, comment if any | the version: `problemFound`, comment | nothing |
