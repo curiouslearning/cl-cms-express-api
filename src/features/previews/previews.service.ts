@@ -53,7 +53,7 @@ export interface DraftPorts {
 export interface CreateDraftInput {
   langCode: string;
   appKey: string;
-  /** The gameplay document to play; the first by name without it. */
+  /** The gameplay document to play; without it, the first by name whose references resolve. */
   contentId?: string | undefined;
 }
 
@@ -172,10 +172,20 @@ export function createPreviewsService({
           `${app.title} has no gameplay data in the CMS for ${language.displayName}, so nothing from the library would show in it`,
         );
       }
-      const content = contentId === undefined ? contents[0] : contents.find(({ id }) => id === contentId);
-      if (!content) throw new NotFoundError(`${app.title} has no gameplay document ${contentId ?? ''} in ${language.displayName}`);
-      // Refused now, with its reason, rather than by the game's own error screen.
-      await drafts.document(content.id);
+      // Refused now, with the reason of the first, rather than by the game's own error screen.
+      let content: DraftContent | undefined;
+      let refusal: unknown = new NotFoundError(`${app.title} has no gameplay document ${contentId ?? ''} in ${language.displayName}`);
+      const candidates = contents.filter(({ id }) => contentId === undefined || id === contentId);
+      for (const candidate of candidates) {
+        try {
+          await drafts.document(candidate.id);
+          content = candidate;
+          break;
+        } catch (error) {
+          if (candidate === candidates[0]) refusal = error;
+        }
+      }
+      if (!content) throw refusal;
 
       const row = await store(content.id, 'draft', zips);
       const query = new URLSearchParams(entryQueryFor(engine.urlTemplate, langCode, app.bookSlug ?? ''));

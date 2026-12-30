@@ -922,7 +922,7 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                contentId: { type: string, format: uuid, description: The gameplay document to play; the first by name without it. }
+                contentId: { type: string, format: uuid, description: 'The gameplay document to play; without it, the first by name whose references resolve.' }
       responses:
         '201':
           description: Preview ready.

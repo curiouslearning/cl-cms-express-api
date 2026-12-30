@@ -44,7 +44,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let apps: LanguageApp[];
   let documents: { id: string; name: string }[];
   let libraryState: number;
-  let resolves: boolean;
+  /** The names of the documents whose references do not resolve. */
+  let broken: string[];
   let preview: DraftPreview | undefined;
   let token: string;
   let thrown: unknown;
@@ -54,7 +55,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     apps = [];
     documents = [];
     libraryState = 1;
-    resolves = true;
+    broken = [];
     preview = undefined;
     thrown = undefined;
     service = createPreviewsService({
@@ -67,8 +68,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         apps: () => Promise.resolve(apps),
         contents: () => Promise.resolve(documents),
         document: (contentId) => {
-          if (!resolves) return Promise.reject(new UnprocessableEntityError('CONTENT_INVALID', 'Content has 1 reference problem'));
           const name = documents.find(({ id }) => id === contentId)?.name ?? 'none';
+          if (broken.includes(name)) return Promise.reject(new UnprocessableEntityError('CONTENT_INVALID', `Content "${name}" has 1 reference problem`));
           return Promise.resolve({ document: { is: `${name}, library state ${String(libraryState)}` }, schemaVersion: '1.0.0' });
         },
       },
@@ -96,11 +97,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   // One step for the whole outline: jest-cucumber binds an outline's steps by its first example.
-  given(/^(nothing else|the app has no engine pack|the pinned language pack is gone|the app has no document|a reference does not resolve)$/, (state: string) => {
+  given(/^(nothing else|the app has no engine pack|the pinned language pack is gone|the app has no document|no reference resolves)$/, (state: string) => {
     if (state === 'the app has no engine pack') apps = [appOf('ftm', [packOf('lang', LANG_PACK)])];
     if (state === 'the pinned language pack is gone') apps = [appOf('ftm', [packOf('engine', ENGINE_PACK), packOf('lang', 'gone')])];
     if (state === 'the app has no document') documents = [];
-    if (state === 'a reference does not resolve') resolves = false;
+    if (state === 'no reference resolves') broken = ['Letters', 'Words'];
+  });
+
+  given('the document "Letters" has a reference that does not resolve', () => {
+    broken = ['Letters'];
   });
 
   given(/^a draft preview of "(.*)" in "(.*)" playing "(.*)"$/, async (appKey: string, langCode: string, name: string) => {

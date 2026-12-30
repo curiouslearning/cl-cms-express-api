@@ -41,11 +41,16 @@ Feature: Draft previews: a game with the library as it is now (Git Issue #57)
       | the app has no engine pack     | ftm  | en   | 409    | engine          |
       | the pinned language pack is gone | ftm | en  | 409    | language        |
       | the app has no document        | ftm  | en   | 409    | gameplay data   |
-      | a reference does not resolve   | ftm  | en   | 422    | reference       |
+      | no reference resolves          | ftm  | en   | 422    | "Letters"       |
 
   Scenario: A document of another game or language cannot be played
     When a draft preview of "ftm" in "en" is created with a document it does not list
     Then it should be refused with 404, mentioning "gameplay document"
+
+  Scenario: A document that cannot be resolved does not hide the next one
+    Given the document "Letters" has a reference that does not resolve
+    When a draft preview of "ftm" in "en" is created
+    Then it should play "Words" and offer "Letters, Words"
 
   Scenario: The storage stand-in works only where the browser refuses the real storage
     When the stand-in runs in a page whose storage is refused
