@@ -254,6 +254,8 @@ An editor picks Swahili, Words, items 1 to 200, "Text and audio", a colleague an
 - A recording is added to an item that had none: it is not asked about; its state says Not reviewed.
 - The same asset is in two assignments: allowed; the later answer is the state, the history has both.
 - Cancelling and answering at the same moment: either the answer and its state are both stored, or neither.
+- Reassigning and answering at the same moment: the answer of someone who is no longer the reviewer is refused, and no
+  state is set.
 - The language is deleted: its assignments go with it, as its reviews do.
 - The previous release ignores the new tables.
 

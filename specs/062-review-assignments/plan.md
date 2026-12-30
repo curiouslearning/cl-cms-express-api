@@ -51,6 +51,9 @@ screens sit on one service.
   entry then holds the marker that was checked, so the state shows as changed, or belongs to the earlier recording version.
 - **Lock order**: language row, asset row, the review's advisory lock (all as #40 takes them), then the assignment row.
   Cancelling and reassigning take the assignment row only; deleting a language takes the language row first.
+- **The answer is decided under the assignment row's lock**: the repository reads `reviewer_id` and `cancelled_at` again
+  there and refuses (`not-reviewer`, `cancelled`), which undoes the unit and its review. The service's earlier check only
+  gives a quick answer.
 - **Checks are stored at creation**, so progress is a count and needs no library read. What the current recording is, is
   read when an item is opened and checked again in the answer.
 - **A selection, not a list of ids**: the web and MCP send kind, state and range; the service resolves it in the library

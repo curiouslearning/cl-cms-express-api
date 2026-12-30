@@ -21,7 +21,7 @@ mode; T001 and T002 also run their Postgres suites. No task is `[P]`: each needs
 - [ ] T002 The two tables (`src/features/review-assignments/review-assignments.schema.ts`), migration
   `drizzle/0049_review-assignments.sql` with its guarded down and `docs/migrations.md` row; the repository, mock and
   Postgres under one contract (`review-assignments.repository.feature`: create with checks, list with counts, filters and
-  order, answer in a unit, refuse when cancelled); `src/shared/data/repositories.ts` (deleted with the language),
+  order, answer in a unit, refuse under the row's lock when cancelled or reassigned meanwhile); `src/shared/data/repositories.ts` (deleted with the language),
   `src/shared/db/{schema,copy/copy-plan}.ts` (left behind), `docs/content-copy.md`; the rollback and script scenarios
   name the new head
 
