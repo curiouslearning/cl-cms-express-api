@@ -54,3 +54,5 @@ Finding 8 was accepted as it is. T006 to T013 are one commit per finding (T013: 
   object store's directory, so no request is left without what it uses.
 - [X] T012 Finding 7. "Closed" is checked with `server.listening`, not by connecting to the freed port, which another
   program may have taken by then; the same for the server of `withTestServer`.
+- [X] T013 Findings 9 and 10. `spec.md` has a follow-up issue ready to file: the unexplained failures and
+  `eventually()`'s 3 s.

@@ -95,7 +95,22 @@ cleanup does not add a second error that hides the first.
 - **SC-002**: The full gates pass in Docker, and the whole mock suite passes once on a macOS host.
 - **SC-003**: The two scenarios that failed in the 27 s pause (`session.firebase.api`) pass in a repeat of it.
 
-## Not in this change
+## Follow-up issue to open
 
-The issue's unexplained failures: one in `activity-library.api`, and the web app's `DocumentForm` and `PreviewDialog`
-specs. They stay open as follow-ups.
+Not in this change. The issue below is ready to file; nobody has filed it yet.
+
+**Title**: Tests: one-off failures not explained by #192
+
+**Body**:
+
+> #192 fixed two causes of tests that fail once and pass on a rerun. These are left:
+>
+> - **`activity-library.api` (API)**: failed once; no cause found. It passed in a run with the Postgres container paused
+>   for 27 s, in one with the container held to 0.1 CPU, and in every full run of #192.
+> - **`DocumentForm` and `PreviewDialog` specs (web, cl-cms-react-app)**: one-off failures; no cause found.
+> - **`eventually()` (API, `test/support/database.ts`)**: gives up after 3 s by default. A Postgres that stalls for
+>   longer can still fail the scenarios that use it, although a scenario may now take 60 s. Decide whether the default
+>   goes up under `npm run test:db`.
+>
+> **Done when**: each is explained and fixed, or closed with the evidence that it no longer happens. When one fails
+> again, keep the full log: the failing step, the error and what else the machine was running.
