@@ -43,6 +43,25 @@ export const previewsRepositoryContract =
       expect(await repo.insert(stored)).toEqual(stored);
     });
 
+    const ITEM = 'c0000000-0000-4000-8000-000000000003';
+    given(/^a preview "(.*)" that ended at "(.*)" and a preview "(.*)" that ends at "(.*)"$/, async (ended: string, endedAt: string, live: string, endsAt: string) => {
+      await store(live, ITEM, endsAt);
+      await store(ended, ITEM, endedAt);
+    });
+
+    when(/^the preview "(.*)" is stored at "(.*)"$/, async (token: string, at: string) => {
+      await repo.insert({ ...preview(token, ITEM, '2026-10-13T00:30:00.000Z'), createdAt: new Date(at) });
+    });
+
+    // Looked up at a time before any of them ended, so a missing one was removed.
+    then(/^the previews still held should be "(.*)"$/, async (tokens: string) => {
+      const held: string[] = [];
+      for (const token of ['tok-1', 'tok-old', 'tok-live', 'tok-new']) {
+        if (await repo.findByToken(token, new Date('2026-10-12T00:00:00.000Z'))) held.push(token);
+      }
+      expect(held.join(', ')).toBe(tokens);
+    });
+
     when(/^I look up "(.*)" at "(.*)"$/, async (token: string, at: string) => {
       found = await repo.findByToken(token, new Date(at));
     });

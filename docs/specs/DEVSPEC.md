@@ -1384,7 +1384,7 @@ Folder `src/features/previews`. Created through `POST /api/content-items/:id/pre
 | GET | `/:token/*path` | 200 file, `Access-Control-Allow-Origin: *` | 404 "No such file in this preview" |
 
 - Token: 32 random bytes base64url (43 characters); any other shape is 404. TTL 30 minutes; an expired row is deleted
-  on read (404 "This preview does not exist or has expired").
+  on read (404 "This preview does not exist or has expired"), and every expired row when a preview is stored.
 - Create: only for language packs (400 otherwise); 404 unknown item; 409 when the engine is not initialized or the
   channel has no engine or book pack. The ZIP set (engine, book, language) is chosen by the **old channel model**
   (`activeItems(channel)`, default `development`): production version, or the highest development version.
