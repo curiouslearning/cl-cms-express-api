@@ -236,7 +236,8 @@ An editor picks Swahili, Words, items 1 to 200, "Text and audio", a colleague an
    and the new reviewer goes on with the rest.
 2. **Given** an open assignment, **When** an editor cancels it, **Then** it takes no more answers, stays in the list, and
    the states already set stay.
-3. **Given** a reviewer who was removed or lost their role, **Then** the assignment says they can no longer review.
+3. **Given** a token, **When** it changes or cancels an assignment, **Then** it is refused.
+4. **Given** a reviewer who was removed or lost their role, **Then** the assignment says they can no longer review.
 
 ### User Story 5 - An AI client assigns and reads (Priority: P2, slice 1)
 
@@ -310,7 +311,8 @@ An editor picks Swahili, Words, items 1 to 200, "Text and audio", a colleague an
   are, Overdue when it is not and its due date has passed (UTC), Cancelled when cancelled.
 - **FR-010**: Any staff member MUST be able to list assignments a page at a time, filter them, and read one with its items
   and answers; names are for editors only.
-- **FR-011**: Editors MUST be able to change title, due date and reviewer, and cancel. Nothing is deleted.
+- **FR-011**: Signed-in editors MUST be able to change title, due date and reviewer, and cancel; a token MUST NOT.
+  Nothing is deleted.
 - **FR-012**: MCP MUST offer creating (`edit`), listing and reading (any token); no tool answers a check.
 - **FR-013**: Every write MUST be in the audit log as a change of its own kind of record (R-54); an answer's entry MUST name the
   asset too, and the recording version it is about, so it is in their history as a review made in the library is.
@@ -352,6 +354,9 @@ Slices 2 to 4 get their requirements when George has answered Q4, Q6 and Q7; sto
 - Q: Can someone answer for the reviewer? → A: No. An editor assigns it to themselves first, so the names stay true.
 - Q: Where does an outside reviewer answer? → A: Under `/api/review` in slice 4, calling the same service; this mount
   stays closed to them.
+
+- Q: May a token reassign or cancel? → A: No, a signed-in editor does. A token may propose work by creating an
+  assignment; taking it from a person, or stopping it, is a person's act, as with states (R-58, R-61).
 
 ### Analyze 2026-12-30 (the agent's answers)
 

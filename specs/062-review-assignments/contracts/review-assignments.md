@@ -9,7 +9,7 @@ for a contributor and for an `upload` token.
 | GET | `/reviewers` | editors, session only | 200 `[{ id, email }]`, who can be assigned | 403 |
 | POST | `/` | editors | 201 `{ assignment, leftOut }`, `Location` | 400, 403, 404 language |
 | GET | `/{id}` | staff | 200 `Assignment` with `items` | 404 |
-| PATCH | `/{id}` | editors | 200 `Assignment`; body `{ title?, dueOn?, reviewerId?, cancelled?: true }` | 400, 403, 404, 409 cancelled |
+| PATCH | `/{id}` | editors, session only | 200 `Assignment`; body `{ title?, dueOn?, reviewerId?, cancelled?: true }` | 400, 403, 404, 409 cancelled |
 | GET | `/{id}/items/{assetId}` | staff | 200 `ItemDetail` | 404 |
 | PUT | `/{id}/checks/{checkId}/answer` | the reviewer, session only | 200 `Assignment` without `items` | 400, 403, 404, 409 |
 
