@@ -86,6 +86,23 @@ its T006 to T009, T021 its T010. It is released after the API part.
 
 **Checkpoint**: slice 1 done. The issue stays open.
 
+## Slice 1, first independent review (cl-cms-express-api)
+
+Tests first and seen red, one commit each. M and L are the review's own numbers.
+
+- [ ] T022 M1: a Skip that names a recording the check does not serve is refused (409), so its id is not stored or audited
+- [ ] T023 M2: scenarios for what a range selects: the list's order from a place after the first, the `review` filter, and
+  words with and without a recording
+- [ ] T024 L1: an answer that is sent again unchanged adds no second entry to the history
+- [ ] T025 L2: who sees no names can only filter `reviewer=me` (403); `docs/openapi.yaml`
+- [ ] T026 L3: `answeredBy` on a check, for editors only; `docs/openapi.yaml`
+- [ ] T027 L5: the 409 says whether the asset was deleted or its recording is another one
+- [ ] T028 L6: the lock scenario holds the repository's own insert open
+- [ ] T029 L4: `spec.md` records the small window against FR-007
+- [ ] T030 L7: a stray ",;" in the TESTSPEC fragment; `spec.md` on R-65
+- [ ] T031 `spec.md`: "For George, not decided in slice 1"
+- [ ] T032 `docs/specs/DEVSPEC.md`, `docs/specs/TESTSPEC.md` and `docs/mcp-tools.md` follow T022 to T028; their fragments
+
 ## Later slices: outline only, not to be started
 
 Written out as real tasks when George has answered; the counts are estimates.
