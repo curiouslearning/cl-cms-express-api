@@ -1,1 +1,0 @@
-- George Dzavashvili — R-65 is off until `REVIEWERS_ENABLED` is switched on (Git Issue #62, `specs/196-review-assignments-gate`, decided by the product owner on 30 Dec 2026): the page, the routes and the three MCP tools, for every role; section 5 gives the 72 MCP tools of that state.

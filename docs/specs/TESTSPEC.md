@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.65 (Git Issue #62) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.44 · DEVSPEC v0.62 · UISPEC v0.1
+**Status:** v0.66 (Git Issue #62) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.45 · DEVSPEC v0.63 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
@@ -42,10 +42,10 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`), served on 127.0.0.1 only (section 3) |
-| Feature files | 336 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3939, of which 533 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 370 `*.steps.ts`: 316 run in `npm test`, 182 run in `npm run test:db` (some run in both) |
-| MCP tools | 75, 72 while `REVIEWERS_ENABLED` is off (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
+| Feature files | 337 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3948, of which 537 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 371 `*.steps.ts`: 317 run in `npm test`, 183 run in `npm run test:db` (some run in both) |
+| MCP tools | 75 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
 
@@ -214,7 +214,7 @@ Sections 7 to 38 list every feature file. Where a table gives a bare file name, 
 `Scenario` and `Scenario Outline` lines (outlines in brackets); **Runs in**: `test` = `npm test`, `db` =
 `npm run test:db`; **R-ids** = PRD requirements the file checks. Behaviour is in the DEVSPEC section of the same name.
 
-## 7. Session and sign-in (R-01) · 96 scenarios [auto]
+## 7. Session and sign-in (R-01) · 97 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -222,7 +222,7 @@ Sections 7 to 38 list every feature file. Where a table gives a bare file name, 
 | `session.firebase.api.feature` | 23 (4 outlines) | test, db | R-01, R-45 |
 | `session.firebase.service.feature` | 17 (5 outlines) | test | R-01 |
 | `session.repository.feature` | 7 | test, db | R-01 |
-| `session.service.feature` | 25 (2 outlines) | test | R-01 |
+| `session.service.feature` | 26 (3 outlines) | test | R-01 |
 
 Firebase tokens use the test key and fake key server (`test/support/firebase-tokens.ts`); other scenarios sign in with
 the mock strategy (`x-mock-user`). `session.service.feature` checks who gets `canAddReviewers` and `canUseReviewAssignments`
@@ -656,13 +656,13 @@ part-way, and keeps the scenario of the refused live target.
 | `publishing.repository.feature` | 6 (1 outline) | test, db | R-37 |
 | `publishing.service.feature` | 6 | test | R-37 |
 
-## 27. MCP server (R-02, R-38) · 125 scenarios [auto]
+## 27. MCP server (R-02, R-38) · 126 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `mcp.authenticate.service.feature` | 2 | test | R-04, R-38 |
 | `mcp.authorization.mcp.feature` | 7 (1 outline) | test, db | R-02, R-04, R-38 |
-| `mcp.contract.feature` | 13 | test | R-38 |
+| `mcp.contract.feature` | 14 | test | R-38 |
 | `mcp.dependencies.feature` | 3 (1 outline) | test | R-38 |
 | `mcp.errors.service.feature` | 34 (3 outlines) | test | R-38, R-41 |
 | `mcp.guard.api.feature` | 7 (1 outline) | test, db | R-04, R-38 |
@@ -733,7 +733,7 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `origin.api.feature` | 9 (3 outlines) | test, db | R-45, R-05 (the `Origin` check with the request's scheme, and the `Sec-Fetch-Site` allow-list without an `Origin`, Git Issue #68) |
-| `contract.feature` | 16 (4 outlines) | test | R-41, R-05 |
+| `contract.feature` | 17 (4 outlines) | test | R-41, R-05 |
 | `cors-and-security.api.feature` | 13 (1 outline) | test, db | R-45 |
 | `error-handling.service.feature` | 15 | test | R-41 |
 | `logging.api.feature` | 13 (7 outlines) | test, db | R-45 |
@@ -1614,7 +1614,7 @@ the audit entries of each change and none for a change that changes nothing; on 
 manifest waiting for each other. Elsewhere: `game-manifests.service` (§46, the refused delete), `copy-plan.service`,
 `rollback.db` and `scripts.db` (§34). The Groups screen: web repo.
 
-## 51. Review assignments (R-65) · 70 scenarios [auto]
+## 51. Review assignments (R-65) · 76 scenarios [auto]
 
 Git Issue #62, `specs/062-review-assignments`, slice 1.
 
@@ -1624,7 +1624,7 @@ Git Issue #62, `specs/062-review-assignments`, slice 1.
 | `src/features/review-assignments/__tests__/review-assignments.service.feature` | 34 (7 outlines) | test | R-61, R-65 |
 | `src/features/review-assignments/__tests__/review-assignments.api.feature` | 17 (1 outline) | test, db | R-02, R-05, R-54, R-61, R-65 |
 | `src/features/review-assignments/__tests__/review-assignments.switch.api.feature` | 5 (2 outlines) | test, db | R-02, R-65 |
-| `src/features/review-assignments/__tests__/review-assignments.mcp.feature` | 4 (2 outlines) | test, db | R-05, R-38, R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.mcp.feature` | 5 (3 outlines) | test, db | R-05, R-38, R-65 |
 | `src/features/review-assignments/__tests__/review-assignments.lock.db.feature` | 4 | db | R-61, R-65 |
 
 Checks: the repository contract on the mock and on Postgres (the checks in their order, progress, who may still answer,
@@ -1810,3 +1810,4 @@ in both states. The test app has the setting on, the server's default is off. Th
 - 2026-12-30 — George Dzavashvili — What is to be created on the recording worklist (Git Issue #41, slice 3, `specs/191-worklist-placeholders`): section 49 adds its service scenarios and one API scenario, and `language-assets.service` (§20) one on what `checkMany` tells of a rule; no test is removed.
 - 2026-12-30 — George Dzavashvili — Review assignments in the API, slice 1 (Git Issue #62, `specs/062-review-assignments`): new section 51 (`review-assignments.repository`, `.service`, `.api`, `.mcp` and `.lock.db`) and the traceability row of R-65; section 13 adds `library.reviews.unit.db.feature`, section 33's `language-references.repository` expects a deleted language to take its assignments; section 27 counts 75 tools; and section 34's `rollback.db` proves the down of 0049.
 - 2026-12-30 — George Dzavashvili — Section 51 after the review of Git Issue #62 (70 scenarios, 13 added): what a range selects against the library's list, the same answer twice and from the next reviewer, a skip that names a recording, who may filter by reviewer, who answered, and which 409 it is; `review-assignments.lock.db` holds the repository's own insert open.
+- 2026-12-30 — George Dzavashvili — Review assignments while `REVIEWERS_ENABLED` is off (Git Issue #62, `specs/196-review-assignments-gate`): the new `review-assignments.switch.api.feature` and an outline of the MCP file (section 51), the permission (section 7), and the contract and the tool catalogue in both states (sections 27 and 31).
