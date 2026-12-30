@@ -61,6 +61,25 @@ Feature: Rate limiting
     When I GET "/health/live" 5 times
     Then the response status should be 200
 
+  Scenario: A draft preview's gameplay document has its own limit, whatever its spelling (Git Issue #57)
+    Given I am signed in as an editor
+    And I created a preview of content item "c0000000-0000-4000-8000-000000000003"
+    When I GET the preview file "cms-draft/content.json" without credentials
+    Then the response status should be 404
+    And the response header "RateLimit-Limit" should be "3"
+    When I GET the preview file "cms-draft%2Fcontent.json" without credentials
+    And I GET the preview file "cms-draft%5Ccontent.json" without credentials
+    Then the response status should be 404
+    When I GET the preview file "cms-draft/content.json" without credentials
+    Then the response status should be 429
+    And the error code should be "TOO_MANY_REQUESTS"
+    And the response header "Retry-After" should match "^[0-9]+$"
+    When I GET the preview entry without credentials
+    Then the response status should be 200
+    When a minute passes
+    And I GET the preview file "cms-draft/content.json" without credentials
+    Then the response status should be 404
+
   Scenario: Rate limiting can be switched off
     Given rate limiting is disabled
     And I am signed in as an editor

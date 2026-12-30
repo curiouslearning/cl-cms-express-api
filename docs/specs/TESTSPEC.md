@@ -755,7 +755,7 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 | `multipart.service.feature` | 7 | test | R-11, R-18, R-41 |
 | `nul.api.feature` | 6 | test, db | R-41 |
 | `nul.service.feature` | 5 (3 outlines) | test | R-41 |
-| `rate-limit.api.feature` | 6 | test, db | R-45 |
+| `rate-limit.api.feature` | 7 | test, db | R-45, R-20 (a draft preview's gameplay document has its own limit, Git Issue #57) |
 
 `contract.feature` compares the mounted app with `docs/openapi.yaml`: every mounted route documented and the reverse,
 security per access level, session-only guards, `x-roles` against the mounted `requireRole`, a `400` on every

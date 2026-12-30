@@ -18,4 +18,9 @@ mode, in order.
 - [X] T008 TESTSPEC: sections 16, 18, 41. Fragment `57-testspec.md`.
 - [X] T009 UISPEC: the pack preview row. Fragment `57-uispec.md`.
 
+Fixes after the security review of 31 December 2026:
+
+- [X] T011 [US1] The public read of `cms-draft/content.json` is limited per IP (60 a minute); scenario in
+  `rate-limit.api.feature`.
+
 US2 is built in the web repo (`specs/057-library-preview` there).

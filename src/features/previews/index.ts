@@ -1,4 +1,4 @@
-import type { Router } from 'express';
+import type { RequestHandler, Router } from 'express';
 import { createDraftPreviewsRouter, createPreviewsRouter } from './previews.routes';
 import { createPreviewsService, type PreviewsServiceDeps } from './previews.service';
 import type { Preview } from './previews.types';
@@ -19,8 +19,13 @@ export interface PreviewsModule {
   drafts: Router;
 }
 
+export interface PreviewsModuleDeps extends PreviewsServiceDeps {
+  /** The limiter of a draft's gameplay document (wired in app.ts). */
+  draftDocumentLimit: RequestHandler;
+}
+
 /** Composition root for previews. */
-export function previewsModule(deps: PreviewsServiceDeps): PreviewsModule {
+export function previewsModule({ draftDocumentLimit, ...deps }: PreviewsModuleDeps): PreviewsModule {
   const service = createPreviewsService(deps);
-  return { create: service.create, router: createPreviewsRouter(service), drafts: createDraftPreviewsRouter(service) };
+  return { create: service.create, router: createPreviewsRouter(service, draftDocumentLimit), drafts: createDraftPreviewsRouter(service) };
 }

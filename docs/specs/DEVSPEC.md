@@ -296,7 +296,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/publishing` | signed-in | `publishing` | Old model |
 | `/api/revisions` | signed-in | `revisions` | Publish and rollback are session-only on the route |
 | `/api/audit-log` | session | `audit-log` | Read only, admins; a bearer token is refused (section 40) |
-| `/api/previews` | public | `previews` | Token in the path is the capability; exempt from the general limit |
+| `/api/previews` | public | `previews` | Token in the path is the capability; exempt from the general limit, except that a draft's gameplay document has its own (section 6.5) |
 | `/api/public/developer-spec` | public | `developer-spec` | Any origin, `Cache-Control: no-cache` |
 
 The contract test (`src/shared/http/__tests__/contract.feature`) fails when this table, each route's security and its
@@ -421,6 +421,7 @@ Every limited response carries `RateLimit-Limit`, `RateLimit-Remaining`, `RateLi
 | Bucket | Default | Applies to |
 |---|---|---|
 | General | 300/IP | Every `/api` path except `/api/previews`, `/api/mcp`, `/api/oauth/register`, `/api/oauth/token`, `/api/oauth/revoke` |
+| Draft preview document | 60/IP, never more than the general limit | `GET /api/previews/<token>/cms-draft/content.json`, in any spelling of the path (Git Issue #57): each read resolves the whole document against the library |
 | Auth | 10/IP, one shared bucket | `POST /api/session`, `POST /api/mcp-tokens`, `POST /api/oauth/authorize` |
 | OAuth clients | 60/IP | `POST /api/oauth/register`, `/token`, `/revoke`; the 429 is an OAuth body `temporarily_unavailable` |
 | MCP refusals | 300/IP (sized like the general limit) | Refused `/api/mcp` credentials, counted after the lookup |
@@ -1402,7 +1403,8 @@ Folder `src/features/previews`. Created through `POST /api/content-items/:id/pre
   - `cms-draft/content.json` is worked out at each read by `apps`' `currentDocument`: the live gameplay version with
     its references resolved against the library again, and links that start at `/api/`. Nothing is stored: the public
     snapshot, the content store, the revisions and the CDN are not touched. Pending drafts of AI clients (media or
-    gameplay data) are not in it. It carries `X-Content-Schema-Version` and hides a pack file of that name.
+    gameplay data) are not in it. It carries `X-Content-Schema-Version` and hides a pack file of that name. Reads are
+    limited per IP address (section 6.5).
   - The row is a preview with `channel` `draft` and the document's id in `item_id` (text columns: no migration). An older
     image serves it as a plain preview, without the document.
   - The entry page also gets an in-memory `localStorage` and `sessionStorage`, only where the browser refuses the real

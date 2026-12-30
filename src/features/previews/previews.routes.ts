@@ -1,4 +1,4 @@
-import { Router, type Response } from 'express';
+import { Router, type RequestHandler, type Response } from 'express';
 import { CONTENT_SCHEMA_VERSION_HEADER } from '@/features/apps';
 import { languageAppParamsSchema } from '@/features/language-apps';
 import { requireSession } from '@/shared/auth/auth';
@@ -32,8 +32,11 @@ const tokenFrom = (value: unknown): string => {
   return value;
 };
 
-/** Mounted at /api/previews, public: the unguessable token is the capability. */
-export function createPreviewsRouter(service: PreviewsService): Router {
+/**
+ * Mounted at /api/previews, public: the unguessable token is the capability. `draftDocumentLimit` counts the reads of a
+ * draft's gameplay document: each one resolves the whole document against the library, so it is not free like a file.
+ */
+export function createPreviewsRouter(service: PreviewsService, draftDocumentLimit: RequestHandler): Router {
   // Strict routing tells "/:token" (redirect) apart from "/:token/" (entry).
   const router = Router({ strict: true });
 
@@ -55,7 +58,9 @@ export function createPreviewsRouter(service: PreviewsService): Router {
     const segments: unknown = req.params.path;
     const requested = Array.isArray(segments) ? segments.join('/') : String(segments);
     const file = safeEntryPath(requested);
-    // Git Issue #57: a draft's gameplay document, with the library as it is at this read.
+    // Git Issue #57: a draft's gameplay document, with the library as it is at this read. Counted here, on the decoded
+    // path, so no other spelling of it gets around the limit; over the limit this throws the 429.
+    if (file === DRAFT_CONTENT_FILE) draftDocumentLimit(req, res, () => undefined);
     const draft = file === DRAFT_CONTENT_FILE ? await service.draftDocument(token) : undefined;
     if (draft) {
       sandboxed(res);

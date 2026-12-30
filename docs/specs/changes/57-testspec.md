@@ -1,0 +1,1 @@
+- George Dzavashvili — `rate-limit.api.feature` gains the limit of a draft preview's gameplay document (Git Issue #57, after the security review).

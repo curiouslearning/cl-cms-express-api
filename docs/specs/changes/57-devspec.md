@@ -1,0 +1,1 @@
+- George Dzavashvili — Sections 6.2, 6.5 and 17: a draft preview's gameplay document is limited per IP address, 60 reads a minute (Git Issue #57, after the security review).

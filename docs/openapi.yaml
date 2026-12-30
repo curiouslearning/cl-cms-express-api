@@ -2795,7 +2795,8 @@ paths:
       summary: A file from the extracted package (last ZIP wins)
       description: >-
         In a draft preview (Git Issue #57), `cms-draft/content.json` is the gameplay document with the library as it is at
-        this read, with `X-Content-Schema-Version`; it answers the errors of `createDraftPreview` when it no longer resolves.
+        this read, with `X-Content-Schema-Version`; it answers the errors of `createDraftPreview` when it no longer
+        resolves. That one file is limited per IP address (60 reads a minute); the other files are not.
       security: []
       x-roles: []
       responses:
@@ -2816,6 +2817,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   # ── MCP endpoint (MCP token only) ──────────────────────────────────────────
   # GET and DELETE on this path answer 405 with `Allow: POST` (see the operation description).
