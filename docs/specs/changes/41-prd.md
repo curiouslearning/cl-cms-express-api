@@ -1,0 +1,1 @@
+- George Dzavashvili — R-63: recording in the browser is built, in the web app, on the audio routes as they are (Git Issue #41, slice 2, `specs/175-worklist-recording`); placeholders for the items a new game needs wait for a product decision.
