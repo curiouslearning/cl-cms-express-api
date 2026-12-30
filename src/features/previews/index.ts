@@ -1,5 +1,5 @@
 import type { Router } from 'express';
-import { createPreviewsRouter } from './previews.routes';
+import { createDraftPreviewsRouter, createPreviewsRouter } from './previews.routes';
 import { createPreviewsService, type PreviewsServiceDeps } from './previews.service';
 import type { Preview } from './previews.types';
 
@@ -15,10 +15,12 @@ export interface PreviewsModule {
   create: (itemId: string, channel: 'development' | 'production') => Promise<Preview>;
   /** Mounted at /api/previews (public). */
   router: Router;
+  /** Mounted at /api/languages (signed-in): a game with the library as it is now (Git Issue #57). */
+  drafts: Router;
 }
 
 /** Composition root for previews. */
 export function previewsModule(deps: PreviewsServiceDeps): PreviewsModule {
   const service = createPreviewsService(deps);
-  return { create: service.create, router: createPreviewsRouter(service) };
+  return { create: service.create, router: createPreviewsRouter(service), drafts: createDraftPreviewsRouter(service) };
 }

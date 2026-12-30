@@ -8,7 +8,7 @@ mode, in order.
 - [X] T002 [US1] A preview can hold a draft: `previews.schema.ts` and the repository contract (D6).
 - [X] T003 [US1] `createDraft`, `draftDocument` and the storage stand-in in `src/features/previews`; scenarios in
   `previews.draft.service.feature` (FR-002 to FR-005, D7).
-- [ ] T004 [US1] The route, its mount, the served document and `docs/openapi.yaml`; scenarios in
+- [X] T004 [US1] The route, its mount, the served document and `docs/openapi.yaml`; scenarios in
   `previews.draft.api.feature` (FR-001, FR-003, FR-006).
 - [ ] T005 [US1] One run in a real browser, and `npm run test:db`; findings in `spec.md`.
 - [ ] T006 PRD: R-20. Fragment `57-prd.md`.

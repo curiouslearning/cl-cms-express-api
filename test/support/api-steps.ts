@@ -468,6 +468,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(ctx.cdn.purges.at(-1)).toEqual(rows.map((row) => row.path));
   });
 
+  then('the CDN purger should not have been asked to clear anything', () => {
+    expect(ctx.cdn.purges).toEqual([]);
+  });
+
   /** Issue #111 review: one language's library reads fail (as a registry defect would), the others work. */
   given(/^the library of "(.*)" fails to list its assets$/, (lang: string) => {
     const library = ctx.repositories.library;
@@ -1545,6 +1549,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   given('I created a preview of the uploaded item', async () => {
     if (!uploadedId) throw new Error('Nothing was uploaded');
     await createPreview(uploadedId);
+  });
+
+  then('I keep the created preview', () => {
+    previewToken = (last().body as { token: string }).token;
   });
 
   when('I GET the preview entry without credentials', async () => {

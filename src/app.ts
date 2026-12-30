@@ -833,6 +833,8 @@ export function buildCms({
       access: 'signed-in',
       router: languageAppsModule(languageAppsDeps),
     },
+    // Git Issue #57: POST /api/languages/{code}/apps/{appKey}/previews, a game with the library as it is now.
+    { path: '/api/languages', access: 'signed-in', router: previews.drafts },
     // #121: manifests, each language's list of games with a pinned version of each part; editors change.
     { path: '/api/game-manifests', access: 'signed-in', router: gameManifestsModule(gameManifests) },
     // Git Issue #65 (F15): groups and the manifest each gets per language. Staff read, signed-in editors change; nothing

@@ -17,6 +17,7 @@ export { createLanguageAppsBuilder } from './language-apps.builder';
 export type { LanguageAppsBuilder, LanguageAppsBuilderDeps } from './language-apps.builder';
 export { loadLanguageAppsInputs } from './language-apps.inputs';
 export type { LanguageAppsDeps, LanguageAppsInputs } from './language-apps.inputs';
+export { languageAppParamsSchema } from './language-apps.validation';
 export { LIVE_VERSION_GUARDED_FOLDERS, pickLiveVersion } from './language-apps.live-version';
 export { APP_STATES } from './language-apps.types';
 export type {
