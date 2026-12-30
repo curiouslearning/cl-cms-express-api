@@ -363,7 +363,19 @@ Slices 2 to 4 get their requirements when George has answered Q4, Q6 and Q7; sto
 
 ## Choices made while building
 
-(Filled in as tasks are built; none is a product decision.)
+Smallest reasonable choices where this spec was silent; none is a product decision.
+
+- **A range past the end is cut off** at the last asset; only a selection that matches nothing is refused. A range spans
+  at most 500 places, also when fewer assets are there.
+- **An unchanged due date or reviewer does not block another change**: an overdue assignment, or one whose reviewer left,
+  can be renamed without a new date or person.
+- **Cancelling a Done assignment is allowed**, as FR-011 names no exception.
+- **A made title** says the state too, for example "Swahili words 1–200 (problem found)".
+- **Any staff member can open an item** (its text, recordings and answers), as they can in the library.
+- **A reviewer who lost their role cannot answer** any more (FR-008); the assignment says so and an editor reassigns.
+- **A deleted item's answer is a 409**, the same as for changed content, saying that it can only be skipped.
+- **An item's checks have a stored order** (`place`), so its text always comes before its recordings, on Postgres as in
+  the mock.
 
 ## Assumptions
 

@@ -59,7 +59,9 @@ screens sit on one service.
   read when an item is opened and checked again in the answer.
 - **A selection, not a list of ids**: the web and MCP send kind, state and range; the service resolves it in the library
   list's order. A 500-id body and row checkboxes in the library are not needed for "words 1 to 200".
-- **Reviewer by user id** (`users.id`, kept for life), shown through the `UsersById` port.
+- **Reviewer by user id** (`users.id`, kept for life), shown through a port of its own, `people(ids)`, over
+  `repos.users.findByIds`: the existing `UsersById` port has no role, and the assignment says whether the person can
+  still review.
 - **Read tools are `requires: read`** (the registry ties that to `readOnlyHint`), so names are hidden per caller, as in
   `library_list_reviews`.
 - **Due date without a time**, compared in UTC with the injected clock. A reviewer west of UTC sees Overdue some hours
@@ -73,10 +75,11 @@ screens sit on one service.
 
 ```text
 src/features/review-assignments/
-  index.ts, review-assignments.{routes,service,repository,repository.mock,repository.postgres}.ts
+  index.ts, review-assignments.library.ts                        # what it asks of the library services
+  review-assignments.{routes,service,repository,repository.mock,repository.postgres}.ts
   review-assignments.{schema,types,validation}.ts
-  mcp/review-assignments.{tools,tool-schemas}.ts
-  __tests__/review-assignments.{service,repository,api,mcp}.*
+  mcp/review-assignments.tools.ts
+  __tests__/review-assignments.{service,repository,api,mcp,lock.db}.*
 src/features/library/library.reviews.{repository,repository.mock,repository.postgres,service}.ts   # add() in a unit
 src/features/audit-log/audit-log.record-types.ts                 # the record kind `review-assignment`
 src/shared/data/repositories.ts, src/shared/db/{schema,copy/copy-plan}.ts, src/app.ts
