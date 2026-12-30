@@ -14,7 +14,7 @@
 
 ## Living documents (fragments in `docs/specs/changes/`)
 
-- [ ] T006 PRD R-65; fragment `62-prd.md`.
+- [X] T006 PRD R-65; fragment `62-prd.md`.
 - [ ] T007 DEVSPEC sections 31 and 44; fragment `62-devspec.md`.
 - [ ] T008 TESTSPEC sections 39 and 51; fragment `62-testspec.md`.
 
