@@ -1607,14 +1607,14 @@ the audit entries of each change and none for a change that changes nothing; on 
 manifest waiting for each other. Elsewhere: `game-manifests.service` (§46, the refused delete), `copy-plan.service`,
 `rollback.db` and `scripts.db` (§34). The Groups screen: web repo.
 
-## 51. Review assignments (R-65) · 69 scenarios [auto]
+## 51. Review assignments (R-65) · 70 scenarios [auto]
 
 Git Issue #62, `specs/062-review-assignments`, slice 1.
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `src/features/review-assignments/__tests__/review-assignments.repository.feature` | 11 | test, db | R-65 |
-| `src/features/review-assignments/__tests__/review-assignments.service.feature` | 33 (7 outlines) | test | R-61, R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.service.feature` | 34 (7 outlines) | test | R-61, R-65 |
 | `src/features/review-assignments/__tests__/review-assignments.api.feature` | 17 (1 outline) | test, db | R-02, R-05, R-54, R-61, R-65 |
 | `src/features/review-assignments/__tests__/review-assignments.mcp.feature` | 4 (2 outlines) | test, db | R-05, R-38, R-65 |
 | `src/features/review-assignments/__tests__/review-assignments.lock.db.feature` | 4 | db | R-61, R-65 |
@@ -1623,7 +1623,7 @@ Checks: the repository contract on the mock and on Postgres (the checks in their
 an answer that is undone with its unit, a language that is gone); the rules with fakes (what a range, a state and a
 checklist leave in, what cannot be assigned or changed, the state at a day in UTC, the list's order, names for editors
 only, the three verdicts and their comments, an answer about content that changed, a cancel or a new reviewer while an
-answer is on its way, the same answer twice, a skip that names a recording); over HTTP who may read, assign, change and answer
+answer is on its way, the same answer twice and from the next reviewer, a skip that names a recording); over HTTP who may read, assign, change and answer
 (contributors, tokens), who may filter by which reviewer, what a range selects against the library's own list (from a later
 place, by review state, words with and without a recording), an answer that shows as
 the asset's and the recording's review state in the library, and its audit entry found by the assignment, the asset and

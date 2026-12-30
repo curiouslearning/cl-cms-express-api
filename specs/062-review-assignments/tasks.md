@@ -106,7 +106,7 @@ Tests first and seen red, one commit each. M and L are the review's own numbers.
 ## Slice 1, second independent review (cl-cms-express-api)
 
 - [X] T033 Low 1: the same answer from another reviewer, after the assignment was given to them, is stored as theirs
-- [ ] T034 `develop` merged, what ran on the merged tree, and the documents of T033
+- [X] T034 `develop` merged, what ran on the merged tree, and the documents of T033
 
 ## Later slices: outline only, not to be started
 

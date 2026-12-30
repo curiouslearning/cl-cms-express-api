@@ -3135,7 +3135,7 @@ by a date. Its checks are fixed when it is made; an answer of Yes or Problem add
   reviewer's name; `skipped` sets nothing. `problem` and `skipped` need a comment (400). `contentMarker`, and
   `audioVersionId` for a recording, are required unless skipped (a skip may name the recording, which is checked too); when the content or the served recording is another one
   now, or the asset was deleted, the answer is 409 `REVIEW_CONTENT_CHANGED`, saying which, and nothing is stored. A check may
-  be answered again; the same answer again, while the state it set still stands, stores nothing. One that set a state cannot become `skipped` (409).
+  be answered again; the same answer again from the same person, while the state it set still stands, stores nothing. One that set a state cannot become `skipped` (409).
 - The review entry and the answer are written in one unit of work: `ReviewsService.prepare` reads and checks before the
   unit opens, `store` and the repository's `answer` write inside it. `answer` locks the assignment's row and checks the
   reviewer and the cancellation again, so a change that lands first refuses the answer and the entry goes too.
