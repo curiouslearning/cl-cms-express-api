@@ -129,9 +129,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const ctx = createTestContext({ extraMounts: [{ path: '/api/fake-references/content-items', access: 'signed-in', router }] });
     try {
       await ctx.ready;
-      answer = await as(ctx.app, 'editor').delete(`/api/fake-references/content-items/${itemId}?force=true`);
+      answer = await as(ctx.server, 'editor').delete(`/api/fake-references/content-items/${itemId}?force=true`);
     } finally {
-      ctx.dispose();
+      await ctx.dispose();
     }
   });
 

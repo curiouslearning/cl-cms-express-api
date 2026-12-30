@@ -6,6 +6,12 @@ import * as schema from '@/shared/db/schema';
 import { seedDatabase } from '@/shared/db/seed';
 import { scratchDatabasePrefix, TEST_DATABASE_ENV } from './database-env';
 
+/**
+ * A stalled Postgres (a loaded machine) must not fail the cleanup after a slow step and hide its cause; below
+ * `testTimeout` in jest.db.config.ts, so a dead one is still reported as a connection error (Git Issue #192).
+ */
+export const TEST_CONNECT_TIMEOUT_MS = 30_000;
+
 let handle: DatabaseHandle | undefined;
 
 /** True inside `npm run test:db` (the global setup created a throwaway database). */
@@ -20,7 +26,7 @@ export function testDatabaseUrl(): string {
 
 /** The test file's pool to the throwaway database (closed after the file by db-setup.ts). */
 export function testDatabase(): DatabaseHandle {
-  handle ??= createDatabase({ url: testDatabaseUrl(), poolMax: 4, idleMs: 10_000, connectTimeoutMs: 5_000 });
+  handle ??= createDatabase({ url: testDatabaseUrl(), poolMax: 4, idleMs: 10_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS });
   return handle;
 }
 
@@ -49,7 +55,7 @@ export async function createScratchDatabase(): Promise<ScratchDatabase> {
   const runDatabase = new URL(testDatabaseUrl()).pathname.slice(1);
   const name = `${scratchDatabasePrefix(runDatabase)}${randomBytes(6).toString('hex')}_scratch`;
   const run = async (statement: SQL): Promise<void> => {
-    const admin = createDatabase({ url: adminUrl, poolMax: 1, idleMs: 1_000, connectTimeoutMs: 5_000 });
+    const admin = createDatabase({ url: adminUrl, poolMax: 1, idleMs: 1_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS });
     try {
       await admin.db.execute(statement);
     } finally {

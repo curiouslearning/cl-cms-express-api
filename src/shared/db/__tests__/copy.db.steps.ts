@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import { createScratchDatabase, type ScratchDatabase } from '@test/support/database';
+import { createScratchDatabase, TEST_CONNECT_TIMEOUT_MS, type ScratchDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import { languagesTable } from '@/features/languages';
 import { createPostgresRequirementsRepository } from '@/features/requirements';
@@ -21,7 +21,7 @@ import { insertEveryMovedTable, SOURCE_API_BASE, sourceContentForRows, sourceUpl
 import { temporaryFolder } from './copy-fixtures';
 
 jest.setTimeout(120_000);
-const DROP_TIMEOUT_MS = 30_000;
+const DROP_TIMEOUT_MS = 120_000;
 
 const byJson = (rows: Row[]): string[] => rows.map((row) => JSON.stringify(row)).sort();
 
@@ -71,7 +71,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   given('a migrated scratch database with a row in every moved table', async () => {
     scratch = await createScratchDatabase();
-    handle = createDatabase({ url: scratch.url, poolMax: 3, idleMs: 1_000, connectTimeoutMs: 5_000 });
+    handle = createDatabase({ url: scratch.url, poolMax: 3, idleMs: 1_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS });
     await runMigrations(db());
     await insertEveryMovedTable(db());
     tables = createPostgresCopyTables(db());
@@ -169,7 +169,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     if (!/^[A-Za-z_]+\/[A-Za-z_]+$/.test(zone)) throw new Error(`not a zone name: ${zone}`);
     await db().execute(sql`alter database ${sql.identifier(scratch.name)} set timezone to ${sql.raw(`'${zone}'`)}`);
     // New connections take the database's default: read through a fresh pool.
-    zoneHandle = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: 5_000 });
+    zoneHandle = createDatabase({ url: scratch.url, poolMax: 2, idleMs: 1_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS });
     const shown = await zoneHandle.db.execute<{ zone: string }>(sql`select current_setting('TimeZone') as zone`);
     expect(shown.rows[0]?.zone).toBe(zone);
     tables = createPostgresCopyTables(zoneHandle.db);
@@ -190,7 +190,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   given(/^a second migrated scratch database marked "(.*)" is the target$/, async (deployment: string) => {
     targetScratch = await createScratchDatabase();
-    targetHandle = createDatabase({ url: targetScratch.url, poolMax: 3, idleMs: 1_000, connectTimeoutMs: 5_000 });
+    targetHandle = createDatabase({ url: targetScratch.url, poolMax: 3, idleMs: 1_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS });
     await runMigrations(targetDb());
     await markDeployment(targetDb(), deployment);
     folder = temporaryFolder();

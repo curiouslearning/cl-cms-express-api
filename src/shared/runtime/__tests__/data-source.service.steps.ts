@@ -2,9 +2,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Express } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import request, { type Response } from 'supertest';
+import type { Response } from 'supertest';
 import { parse } from 'yaml';
 import { featurePath } from '@test/support/test-app';
+import { withTestServer } from '@test/support/test-server';
 import { createApp, startCms } from '@/app';
 import { appOptionsFromEnv } from '@/config/app-options';
 import { loadEnv, type Env } from '@/config/env';
@@ -82,7 +83,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when(/^I GET "(.*)" from it$/, async (url: string) => {
-    response = await request(app).get(url);
+    response = await withTestServer(app, (agent) => agent.get(url));
   });
 
   then(/^the response status should be (\d+)$/, (status: string) => {

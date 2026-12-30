@@ -5,13 +5,14 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
-import request from 'supertest';
+import type { Test } from 'supertest';
 import { MOCK_USER_HEADER, MOCK_USERS } from '@/features/users';
 import { storedLanguageManifest } from './language-manifest';
 import { NOT_RECORDED_TOOLS, RECORDED_WHEN_STORED_TOOLS } from '@/features/audit-log';
 import { SAMPLE_UPLOADS, WRITE_SAMPLES } from './mcp-write-samples';
 import { eventually, testDatabase } from './database';
 import { as, createTestContext, featurePath, OWN_POOL_APPLICATION_NAME, type TestContext, type TestContextOptions } from './test-app';
+import { request } from './test-server';
 import { giveRole, removeUser } from './user-changes';
 import { randomUUID } from 'node:crypto';
 import type { ContentItemRecord } from '@/features/content-items';
@@ -78,8 +79,8 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     remembered.clear();
   });
 
-  afterEach(() => {
-    ctx.dispose();
+  afterEach(async () => {
+    await ctx.dispose();
     if (uploadTemp) rmSync(uploadTemp, { recursive: true, force: true });
     uploadTemp = undefined;
   });
@@ -105,7 +106,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   /** Recreates the app with its upload temp folder inside a folder the scenario can look into (before any token is minted). */
   given('the upload temp folder is watched', async () => {
-    ctx.dispose();
+    await ctx.dispose();
     uploadTemp = mkdtempSync(path.join(tmpdir(), 'cl-mcp-watch-'));
     ctx = createTestContext({ uploadLimits: { tempRoot: uploadTemp } });
     await ctx.ready;
@@ -168,7 +169,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   // ---- Applies at once, the gate and the import lock (spec 021 R19) ----
   given(/^the app is rebuilt with (\{.*\})$/, async (json: string) => {
-    ctx.dispose();
+    await ctx.dispose();
     ctx = createTestContext(JSON.parse(json) as TestContextOptions);
     await ctx.ready;
   });
@@ -207,7 +208,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     const hashes: unknown[] = [];
     for (const input of inputs) hashes.push(pick(((await ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: true })) as { structuredContent?: unknown }).structuredContent, 'planHash'));
     const started = Date.now();
-    const read = withRead ? as(ctx.app, 'admin').get('/api/languages').then((r) => r.status) : Promise.resolve(undefined);
+    const read = withRead ? as(ctx.server, 'admin').get('/api/languages').then((r) => r.status) : Promise.resolve(undefined);
     const results = await Promise.all(inputs.map((input, n) => ctx.mcp.callTool(c, 'library_upsert_assets', { ...input, dryRun: false, expectedPlanHash: hashes[n] })));
     batch = { inputs, before, results, ms: Date.now() - started, readStatus: await read };
   };
@@ -312,7 +313,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     repo.updateWords = async (updates, unit) => {
       if (updates.length > 0 && !started) {
         started = true;
-        restEdit = as(ctx.app, 'admin').patch(fill(url)).send(JSON.parse(fill(json)) as object).then((r) => r.status);
+        restEdit = as(ctx.server, 'admin').patch(fill(url)).send(JSON.parse(fill(json)) as object).then((r) => r.status);
         await eventually(async () => {
           const waiting = await testDatabase().db.execute<{ n: number }>(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`);
           expect(waiting.rows[0]?.n).toBeGreaterThan(0);
@@ -335,7 +336,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     unitOfWork.run = async (fn, options) => {
       if (!done) {
         done = true;
-        const response = await as(ctx.app, 'admin').patch(fill(url)).send(JSON.parse(fill(json)) as object);
+        const response = await as(ctx.server, 'admin').patch(fill(url)).send(JSON.parse(fill(json)) as object);
         expect(response.status).toBeLessThan(300);
       }
       return run(fn, options);
@@ -344,7 +345,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   // Data set up (or compared against) through the REST API, as an admin: the tools must agree with it.
   given(/^an admin sends (POST|PATCH) "(.*)" with (.*)$/, async (method: string, url: string, json: string) => {
-    const agent = as(ctx.app, 'admin');
+    const agent = as(ctx.server, 'admin');
     const call = (method === 'POST' ? agent.post : agent.patch)(fill(url));
     const response = await call.send(JSON.parse(fill(json)) as object);
     rest = { status: response.status, body: response.body as unknown };
@@ -353,7 +354,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   given(/^an admin uploads an MPEG audio file to "(.*)"$/, async (url: string) => {
     const bytes = Buffer.from([0x49, 0x44, 0x33, 0x04, 0, 0, 0, 0, 0, 0, 0, 0, ...Array.from({ length: 52 }, (_, i) => i)]);
-    const response = await request(ctx.app).put(fill(url)).set(MOCK_USER_HEADER, MOCK_USERS.admin).attach('file', bytes, { filename: 'a.mp3', contentType: 'audio/mpeg' });
+    const response = await request(ctx.server).put(fill(url)).set(MOCK_USER_HEADER, MOCK_USERS.admin).attach('file', bytes, { filename: 'a.mp3', contentType: 'audio/mpeg' });
     expect(response.status).toBeLessThan(300);
   });
 
@@ -366,27 +367,27 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the result equals the REST response of GET "(.*)"$/, async (url: string) => {
-    const response = await as(ctx.app, 'admin').get(fill(url));
+    const response = await as(ctx.server, 'admin').get(fill(url));
     expect(response.status).toBe(200);
     expect((result as { structuredContent?: unknown } | undefined)?.structuredContent).toEqual(response.body);
   });
 
   // CLT-131: a text (not JSON) REST answer, read without credentials, against a result field.
   then(/^the result "(.*)" is the text of GET "(.*)"$/, async (dotted: string, url: string) => {
-    const response = await request(ctx.app).get(fill(url));
+    const response = await request(ctx.server).get(fill(url));
     expect(response.status).toBe(200);
     expect(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)).toBe(response.text);
   });
 
   then(/^the result "(.*)" matches the REST response of GET "(.*)"$/, async (dotted: string, url: string) => {
-    const response = await as(ctx.app, 'admin').get(fill(url));
+    const response = await as(ctx.server, 'admin').get(fill(url));
     expect(response.status).toBe(200);
     expect(pick((result as { structuredContent?: unknown } | undefined)?.structuredContent, dotted)).toEqual(response.body);
   });
 
   /** Git Issue #85 review: revisions_get_status adds a total and a truncated flag to each list it caps; REST has none. */
   then(/^the result "(.*)" without its caps matches the REST response of GET "(.*)"$/, async (dotted: string, url: string) => {
-    const response = await as(ctx.app, 'admin').get(fill(url));
+    const response = await as(ctx.server, 'admin').get(fill(url));
     expect(response.status).toBe(200);
     const CAP = /^(?:[a-z]+(?:Total|Truncated))$/;
     const uncapped = (value: unknown): unknown =>
@@ -401,7 +402,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   /** Spec 086: requirements_list_missing keeps the REST check's rules that are not complete, each capped, and agrees on every count. */
   then(/^the gaps in the result agree with the REST check of GET "(.*)", capped at (\d+)$/, async (url: string, capText: string) => {
     const cap = Number(capText);
-    const response = await as(ctx.app, 'admin').get(fill(url));
+    const response = await as(ctx.server, 'admin').get(fill(url));
     expect(response.status).toBe(200);
     type Failure = { key: string; text: string; failed: unknown[] };
     type Rule = { key: string; assetType: string; status: string; short: number; failures: Failure[]; allMustPass: boolean; replaces: boolean; note: string | null };
@@ -459,12 +460,12 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     for (const key of [packManifestPath(enginePack.id), packManifestPath(langPack.id), iconPath(langPack.id)]) {
       await ctx.repositories.contentObjects.putBytes(key, Buffer.from('{}'), 'application/json');
     }
-    const response = await as(ctx.app, 'admin').post('/api/revisions');
+    const response = await as(ctx.server, 'admin').post('/api/revisions');
     expect(response.status).toBeLessThan(300);
   });
 
   given(/^an admin rolls back to revision (\d+)$/, async (number: string) => {
-    const response = await as(ctx.app, 'admin').post(`/api/revisions/${number}/rollback`);
+    const response = await as(ctx.server, 'admin').post(`/api/revisions/${number}/rollback`);
     expect(response.status).toBeLessThan(300);
   });
 
@@ -485,7 +486,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   /** REST parity for tools that add fields of their own (CLT-159's `newest`, `inLiveRevision`): those are left out first. */
   then(/^apart from "(.*)", the result(?: "(.*)")? matches the REST response of GET "(.*)"$/, async (fields: string, dotted: string | undefined, url: string) => {
-    const response = await as(ctx.app, 'admin').get(fill(url));
+    const response = await as(ctx.server, 'admin').get(fill(url));
     expect(response.status).toBe(200);
     const extra = new Set(fields.split(','));
     const strip = (value: unknown): unknown =>
@@ -506,7 +507,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   // ---- The rebuild a change schedules (CLT-159 FR-006, FR-011): the tools are built from the REST routes' deps ----
   const rebuildRequestId = async (): Promise<number> => {
-    const response = await as(ctx.app, 'admin').get('/api/publishing');
+    const response = await as(ctx.server, 'admin').get('/api/publishing');
     expect(response.status).toBe(200);
     return Number(pick(response.body, 'rebuild.requestId'));
   };
@@ -898,7 +899,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   const structured = (): unknown => (result as { structuredContent?: unknown } | undefined)?.structuredContent;
   /** The document (`data`) of a REST content detail. */
   const restDocument = async (url: string): Promise<unknown> => {
-    const response = await as(ctx.app, 'admin').get(fill(url));
+    const response = await as(ctx.server, 'admin').get(fill(url));
     expect(response.status).toBe(200);
     return (response.body as { data: unknown }).data;
   };
@@ -936,7 +937,7 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     const definition = ftmDefinitionFixture();
     definition.schemaVersion = version;
     definition.root.title = 'Feed The Monster content (retitled)';
-    const response = await as(ctx.app, 'admin')
+    const response = await as(ctx.server, 'admin')
       .post(`/api/apps/${FTM_APP_ID}/schema/versions`)
       .send({ definition, baseRevision: Number(revision) - 1 });
     expect(response.status).toBe(201);
@@ -950,14 +951,14 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the REST response of GET "(.*)" has (\d+) items?$/, async (url: string, count: string) => {
-    const response = await as(ctx.app, 'admin').get(fill(url));
+    const response = await as(ctx.server, 'admin').get(fill(url));
     expect(response.status).toBe(200);
     expect((response.body as unknown[]).length).toBe(Number(count));
   });
 
   /** REST parity for a result that leaves a REST field out (`data`) and adds its own (`bytes`). */
   then(/^the REST response of GET "(.*)" without "(.*)" matches the result apart from "(.*)"$/, async (url: string, left: string, extra: string) => {
-    const response = await as(ctx.app, 'admin').get(fill(url));
+    const response = await as(ctx.server, 'admin').get(fill(url));
     expect(response.status).toBe(200);
     const without = (value: unknown, keys: string[]): Record<string, unknown> =>
       Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([key]) => !keys.includes(key)));
@@ -965,16 +966,16 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the REST status of GET "(.*)" is (\d+)$/, async (url: string, status: string) => {
-    expect((await as(ctx.app, 'admin').get(fill(url))).status).toBe(Number(status));
+    expect((await as(ctx.server, 'admin').get(fill(url))).status).toBe(Number(status));
   });
 
   then(/^the REST status of POST "(.*)" with (.*) is (\d+)$/, async (url: string, json: string, status: string) => {
-    expect((await as(ctx.app, 'admin').post(fill(url)).send(JSON.parse(fill(json)) as object)).status).toBe(Number(status));
+    expect((await as(ctx.server, 'admin').post(fill(url)).send(JSON.parse(fill(json)) as object)).status).toBe(Number(status));
   });
 
   /** The tool's refusal carries REST's message (before its next step) and REST's details (PIN P11). */
   then(/^the REST answer to (POST|PATCH) "(.*)" with (.*) is a (\d+) with the error's message and details$/, async (method: string, url: string, json: string, status: string) => {
-    const agent = as(ctx.app, 'admin');
+    const agent = as(ctx.server, 'admin');
     const response = await (method === 'POST' ? agent.post : agent.patch)(fill(url)).send(JSON.parse(fill(json)) as object);
     expect(response.status).toBe(Number(status));
     const restError = (response.body as { error: { message: string; details?: unknown } }).error;
@@ -984,8 +985,8 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   // ---- The language app tools (spec 039, CLT-236): REST's PUT and DELETE twins, and the stored language manifest ----
-  const sendAsAdmin = (method: string, url: string, json: string): request.Test => {
-    const agent = request(ctx.app);
+  const sendAsAdmin = (method: string, url: string, json: string): Test => {
+    const agent = request(ctx.server);
     return (method === 'PUT' ? agent.put(fill(url)) : agent.delete(fill(url))).set(MOCK_USER_HEADER, MOCK_USERS.admin).send(JSON.parse(fill(json)) as object);
   };
 
@@ -1073,14 +1074,14 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
   });
 
   then(/^the REST response of GET "(.*)" has "(.*)" equal to (.*)$/, async (url: string, dotted: string, json: string) => {
-    const response = await as(ctx.app, 'admin').get(fill(url));
+    const response = await as(ctx.server, 'admin').get(fill(url));
     expect(response.status).toBe(200);
     expect(pick(response.body, dotted)).toEqual(JSON.parse(fill(json)));
   });
 
   /** REST with the scenario's own bearer token (not the admin test identity): what REST answers that token. */
   then(/^the same token is answered (\d+) by REST (POST|PATCH|DELETE) "(.*)" with (.*)$/, async (status: string, method: string, url: string, json: string) => {
-    const agent = request(ctx.app);
+    const agent = request(ctx.server);
     const call = method === 'POST' ? agent.post(fill(url)) : method === 'PATCH' ? agent.patch(fill(url)) : agent.delete(fill(url));
     const response = await call.set('Authorization', headers ?? '').send(JSON.parse(fill(json)) as object);
     expect(response.status).toBe(Number(status));
@@ -1088,14 +1089,14 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
 
   /** REST parity for a tool that stores nothing (a check, an import, a dry run): the same body to REST, as an admin. */
   then(/^the result equals the REST response of POST "(.*)" with (.*)$/, async (url: string, json: string) => {
-    const response = await as(ctx.app, 'admin').post(fill(url)).send(JSON.parse(fill(json)) as object);
+    const response = await as(ctx.server, 'admin').post(fill(url)).send(JSON.parse(fill(json)) as object);
     expect(response.status).toBe(200);
     expect(structured()).toEqual(response.body);
   });
 
   /** What the game reads: the public, credential-free document. */
   then(/^the public document of GET "(.*)" has (.*) at "(.*)"$/, async (url: string, json: string, pointer: string) => {
-    const response = await request(ctx.app).get(fill(url));
+    const response = await request(ctx.server).get(fill(url));
     expect(response.status).toBe(200);
     expect(getAt(response.body, pointer)).toEqual(JSON.parse(json));
   });
