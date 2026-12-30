@@ -117,6 +117,8 @@ Nothing to set up: no new dependency, setting or tool.
 - [X] T025 Second review, L: a scenario of `languages.write.mcp.feature` where the language deleted by a tool leaves a group, so
   the audit entry names the group. It fails without `ctx.touched(groupIds, …)` in `languages.tools.ts`.
 
+- [X] T026 Second review, L: the cutover runbook says 34 moved tables, as `MOVED_TABLES`, and names `library_reviews` in its example.
+
 ## Dependencies
 
 T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 to T012. Story 2 and story 3 each need only story 1.
