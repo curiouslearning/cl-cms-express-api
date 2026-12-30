@@ -46,3 +46,10 @@ export function uniqueViolationConstraint(error: unknown): string | undefined {
   }
   return undefined;
 }
+
+/** Ids per `IN` list, far below Postgres' 65,535 parameters. */
+const CHUNK = 1000;
+
+/** The items in parts of at most `CHUNK`, for reads by a list of ids that has no upper bound. */
+export const inChunks = <T>(items: readonly T[]): T[][] =>
+  Array.from({ length: Math.ceil(items.length / CHUNK) }, (_part, index) => items.slice(index * CHUNK, (index + 1) * CHUNK));

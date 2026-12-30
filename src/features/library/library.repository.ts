@@ -68,6 +68,8 @@ export interface TextAssetRepository<R extends { id: string; languageCode: strin
   /** A language's rows, by text (locale-aware, then id). */
   list: (languageCode: string) => Promise<R[]>;
   find: (id: string) => Promise<R | undefined>;
+  /** Which of the ids have a row, in any language; read a thousand at a time, never one by one (Git Issue #57). */
+  findExisting: (ids: readonly string[]) => Promise<Set<string>>;
   /** Locks the language, inserts, registers; `taken` leaves nothing behind. */
   insert: (row: R) => Promise<R | Taken | NoLanguage>;
   /** An empty patch returns the row unchanged; any other patch touches the registry row. */

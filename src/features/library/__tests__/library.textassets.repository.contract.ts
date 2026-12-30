@@ -84,6 +84,18 @@ export const textAssetContract =
       expect(outcome(await store().insert(row(languageCode, text)))).toBeUndefined();
     });
 
+    let asked: string[] = [];
+    let existing: Set<string> = new Set();
+
+    when(/^I ask which exist of "([^"]*)" in "([^"]*)" and "([^"]*)" in "([^"]*)", with (\d+) unknown ids$/, async (one: string, oneLanguage: string, two: string, twoLanguage: string, unknown: string) => {
+      asked = [(await named(one, oneLanguage)).id, (await named(two, twoLanguage)).id];
+      existing = await store().findExisting([...Array.from({ length: Number(unknown) }, () => randomUUID()), ...asked]);
+    });
+
+    then(/^exactly those \d+ should exist$/, () => {
+      expect([...existing].sort()).toEqual([...asked].sort());
+    });
+
     given(re(String.raw`^the apps feature says the NOUN "([^"]*)" in "([^"]*)" is referenced$`), async (text: string, languageCode: string) => {
       rig.referenced.add((await named(text, languageCode)).id);
     });

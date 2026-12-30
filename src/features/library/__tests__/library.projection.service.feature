@@ -26,6 +26,10 @@ Feature: Syllable and sentence references: projections and locks (Git Issue #114
     And "syllable missing" should be "not-found"
     And "sentence missing" should be "not-found"
 
+  Scenario: Missing rows are looked up together, once per kind (Git Issue #57)
+    When I project "sentence Le chat., syllable missing, sentence missing" in "en" with the base ""
+    Then the ids looked up should be "syllable 1, sentence 2"
+
   Scenario: A syllable id given as a sentence is not found
     When I project "sentence ka" in "en" with the base ""
     Then "sentence ka" should be "not-found"

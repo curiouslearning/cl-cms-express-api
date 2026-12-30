@@ -156,19 +156,15 @@ export async function projectReferences(
     return { type: 'sound', ...graphemeSound(sound), grapheme: { id: grapheme.id, text: grapheme.text } };
   };
 
-  /** Whether a target missing from the language exists in another one. */
-  const elsewhere = async (ref: ReferenceTarget): Promise<boolean> => {
-    if (ref.type === 'grapheme') return (await repository.findGrapheme(ref.id)) !== undefined;
-    if (ref.type === 'word') return (await repository.findWord(ref.id)) !== undefined;
-    const sound = await repository.findSound(ref.id);
-    return sound !== undefined && (await repository.findGrapheme(sound.graphemeId)) !== undefined;
-  };
-
+  const missing: ReferenceTarget[] = [];
   for (const ref of refs) {
     const key = referenceKey(ref);
     if (out.has(key)) continue;
     const projection = project(ref);
-    out.set(key, projection ? { projection } : { problem: (await elsewhere(ref)) ? 'wrong-language' : 'not-found' });
+    if (!projection) missing.push(ref);
+    out.set(key, projection ? { projection } : { problem: 'not-found' });
   }
+  // A target missing from the language but present in another one; asked for all of them together.
+  if (missing.length > 0) for (const key of await repository.findExisting(missing)) out.set(key, { problem: 'wrong-language' });
   return out;
 }

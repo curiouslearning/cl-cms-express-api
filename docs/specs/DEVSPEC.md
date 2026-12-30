@@ -1027,6 +1027,8 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   reading each kind's rows of the language once; `audioUrl` is `<base>/api/public/{syllables,sentences}/<id>/audio` or
   null without a recording (origin-relative with an empty base, the fingerprint form; a replaced recording keeps the
   URL). A missing row is `not-found`, a row of another language `wrong-language`. A gloss is not projected.
+  Both projectors look up the ids missing from the language together, a thousand per query (`findExisting`), so a document
+  that names thousands of rows the language does not have costs a few queries, not one each (Git Issue #57).
   `lockLibraryReferenceTargets` locks referenced rows `FOR SHARE` in id order inside the save
   (`mockLibraryReferenceLocker` on the mocks); `src/shared/data/repositories.ts` runs it after phonics' lock and
   unions the keys found. The reference-guard repository contract (`reference-guard.repository.feature`, mock and

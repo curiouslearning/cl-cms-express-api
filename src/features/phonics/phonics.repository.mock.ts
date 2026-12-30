@@ -222,6 +222,11 @@ export function createMockPhonicsRepository(
       return Promise.resolve(copy([...sounds.values()].filter((s) => wanted.has(s.graphemeId))).sort(bySortOrder));
     },
     findSound: (id) => Promise.resolve(copy(sounds.get(id))),
+    findExisting: (targets) => {
+      const exists = ({ type, id }: ReferenceTargetKey): boolean =>
+        type === 'grapheme' ? graphemes.has(id) : type === 'word' ? words.has(id) : graphemes.has(sounds.get(id)?.graphemeId ?? '');
+      return Promise.resolve(new Set(targets.filter(exists).map(({ type, id }) => `${type}:${id}`)));
+    },
     insertSound: (row: SoundRecord) =>
       write(async (unit) => {
         if (!graphemes.has(row.graphemeId) || !phonemes.has(row.phonemeId)) return 'missing';

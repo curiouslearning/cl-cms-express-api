@@ -22,5 +22,7 @@ Fixes after the security review of 31 December 2026:
 
 - [X] T011 [US1] The public read of `cms-draft/content.json` is limited per IP (60 a minute); scenario in
   `rate-limit.api.feature`.
+- [X] T012 [US1] References missing from the language are looked up together (`findExisting`), not one query each;
+  scenarios in the phonics and sentence repository contracts and both projection features.
 
 US2 is built in the web repo (`specs/057-library-preview` there).

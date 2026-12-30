@@ -1,7 +1,7 @@
 import { and, count, eq, inArray, max } from 'drizzle-orm';
 import { noRegistry, type AssetRegistryWriter, type DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
-import { insertMissing, isUniqueViolation, single } from '@/shared/db/rows';
+import { inChunks, insertMissing, isUniqueViolation, single } from '@/shared/db/rows';
 import { asTransaction, BatchError } from '@/shared/data/unit-of-work';
 import type { BatchRegistryFacts } from './phonics.batch';
 import { phonicsFixtures } from './phonics.fixtures';
@@ -314,6 +314,28 @@ export function createPostgresPhonicsRepository(
             bySortOrder,
           ),
     findSound,
+    findExisting: async (targets) => {
+      const found = new Set<string>();
+      for (const part of inChunks(targets)) {
+        const ids = (type: ReferenceTargetKey['type']): string[] => part.filter((target) => target.type === type).map((target) => target.id);
+        const [graphemeIds, wordIds, soundIds] = [ids('grapheme'), ids('word'), ids('sound')];
+        if (graphemeIds.length > 0) {
+          for (const { id } of await db.select({ id: graphemesTable.id }).from(graphemesTable).where(inArray(graphemesTable.id, graphemeIds))) found.add(`grapheme:${id}`);
+        }
+        if (wordIds.length > 0) {
+          for (const { id } of await db.select({ id: wordsTable.id }).from(wordsTable).where(inArray(wordsTable.id, wordIds))) found.add(`word:${id}`);
+        }
+        if (soundIds.length > 0) {
+          const rows = await db
+            .select({ id: graphemeSoundsTable.id })
+            .from(graphemeSoundsTable)
+            .innerJoin(graphemesTable, eq(graphemesTable.id, graphemeSoundsTable.graphemeId))
+            .where(inArray(graphemeSoundsTable.id, soundIds));
+          for (const { id } of rows) found.add(`sound:${id}`);
+        }
+      }
+      return found;
+    },
     insertSound: (row) =>
       db.transaction(async (tx): Promise<SoundRecord | Taken | Missing> => {
         // The grapheme lock is `update` (not `share`): syncGrapheme needs it, and upgrading a share lock deadlocks.
