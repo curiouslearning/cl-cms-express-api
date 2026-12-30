@@ -3,8 +3,8 @@
 **Input**: [spec.md](spec.md), [plan.md](plan.md), [data-model.md](data-model.md),
 [contracts/review-assignments.md](contracts/review-assignments.md). Issue #62.
 
-**Do not start before George has answered Q1, Q2, Q3, Q5 and Q8 to Q12 of the spec.** The tasks assume the recommended
-answers; the spec's table says which change otherwise.
+George accepted the recommended answers to Q1, Q2, Q3, Q5 and Q9 to Q12 on 30 Dec 2026, so slice 1 can start. Q8 (UI
+text) stays open: slice 1 leaves UI text out, as recommended.
 
 Each task writes its scenarios first, sees them fail, then implements. One task, one commit (constitution VIII), fast
 mode; T001 and T002 also run their Postgres suites. No task is `[P]`: each needs the one before it.

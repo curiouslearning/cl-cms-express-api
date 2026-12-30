@@ -4,8 +4,8 @@
 
 **Created**: 2026-12-30
 
-**Status**: Draft, waiting for George. Nothing is built until the decisions below are read. The recommendations are the
-agent's, not decisions.
+**Status**: Slice 1 decided and being built. On 30 Dec 2026 George accepted the recommended option of every question
+slice 1 relies on (see "Decided on 30 Dec 2026"). Q4, Q6, Q7 and Q8 stay open and belong to later slices.
 
 **Input**: GitHub issue #62 in curiouslearning/cl-cms-express-api, "F17 · Review assignments and checklists" (CMS Product
 Features, Staged plan, Stage 3; it also covers Stage 3's "F20 Review status extended to games and activities").
@@ -27,6 +27,23 @@ off), **R-63** (recording worklist), **R-05** and **R-58** (what a token may do)
 - #41: the worklist stores nothing and is worked out at each read; reviewers do not see it.
 
 ## Decisions for George
+
+### Decided on 30 Dec 2026
+
+George accepted the recommended option of each question slice 1 relies on:
+
+| Question | Decided |
+|---|---|
+| Q1 | B: three fixed checklists (text and audio, audio only, text only) |
+| Q2 | A: no AI first pass until #42 |
+| Q3 | A: an overdue assignment is marked and listed first; no emails |
+| Q5 | A: only admins and editors can be assigned, and their Yes counts as Native reviewed |
+| Q9 | The list opens on "Assigned to me"; no messages |
+| Q10 | Skip, with a comment, is a third answer |
+| Q11 | A: a range only, no hand-picked assets |
+| Q12 | B: the list of people to assign goes to signed-in editors only; a token names the reviewer by email |
+
+Q4, Q6, Q7 and Q8 are not part of slice 1 and stay open. The options below are kept as they were written.
 
 The first four are the issue's "To decide" list. The others were found while writing this. "Slice 1" says whether the
 first slice relies on the answer.
@@ -343,6 +360,10 @@ Slices 2 to 4 get their requirements when George has answered Q4, Q6 and Q7; sto
   no one has to copy a result into the library by hand.
 - **SC-003**: Anyone on staff can say which assignments are late from the first page of the list.
 - **SC-004**: The published files of a language are byte for byte the same before and after a review.
+
+## Choices made while building
+
+(Filled in as tasks are built; none is a product decision.)
 
 ## Assumptions
 

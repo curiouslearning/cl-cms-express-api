@@ -2,8 +2,7 @@
 
 **Branch**: `62-review-assignments` | **Date**: 2026-12-30 | **Spec**: [spec.md](spec.md) | **Issue**: #62
 
-This plans slice 1 in full, under the recommended answers, and slices 2 to 4 in outline. Not to be built before George has
-read "Decisions for George".
+This plans slice 1 in full, under the answers George accepted on 30 Dec 2026, and slices 2 to 4 in outline.
 
 ## Summary
 
