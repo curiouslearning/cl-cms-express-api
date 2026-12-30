@@ -3,7 +3,7 @@
 **Input**: [spec.md](spec.md), [plan.md](plan.md). Issue #57. Scenarios first, seen failing. One commit per task, fast
 mode, in order.
 
-- [ ] T001 [US1] `playableContents` and `currentDocument` in `src/features/apps/apps.service.ts`; scenarios in
+- [X] T001 [US1] `playableContents` and `currentDocument` in `src/features/apps/apps.service.ts`; scenarios in
   `apps.current-document.service.feature` (FR-003, FR-004, FR-006).
 - [ ] T002 [US1] A preview can hold a draft: `previews.schema.ts` and the repository contract (D6).
 - [ ] T003 [US1] `createDraft`, `draftDocument` and the storage stand-in in `src/features/previews`; scenarios in
