@@ -110,6 +110,8 @@ Nothing to set up: no new dependency, setting or tool.
 
 - [X] T022 The lock scenario of a language's delete expects the answer T020 gave the delete: the groups it was taken from.
 
+- [X] T023 Merge `develop` (#183); no conflict.
+
 ## Dependencies
 
 T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008 → T009 to T012. Story 2 and story 3 each need only story 1.

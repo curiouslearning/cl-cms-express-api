@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.60 (Git Issue #41) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.40 · DEVSPEC v0.56 · UISPEC v0.1
+**Status:** v0.61 (Git Issue #183) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.40 · DEVSPEC v0.57 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
@@ -43,7 +43,7 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`) |
 | Feature files | 323 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3795, of which 514 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 3796, of which 515 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 355 `*.steps.ts`: 306 run in `npm test`, 173 run in `npm run test:db` (some run in both) |
 | MCP tools | 72 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
@@ -212,11 +212,11 @@ Sections 7 to 38 list every feature file. Where a table gives a bare file name, 
 Firebase tokens use the test key and fake key server (`test/support/firebase-tokens.ts`); other scenarios sign in with
 the mock strategy (`x-mock-user`).
 
-## 8. Users and the allowlist (R-01, R-02, R-03, R-05) · 113 scenarios [auto]
+## 8. Users and the allowlist (R-01, R-02, R-03, R-05) · 114 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `users.api.feature` | 38 | test, db | R-02, R-03, R-05 |
+| `users.api.feature` | 39 (1 outline) | test, db | R-02, R-03, R-05 |
 | `users.directory.service.feature` | 2 | test | R-03 |
 | `users.repository.feature` | 30 (1 outline) | test, db | R-03 |
 | `users.service.feature` | 40 (1 outline) | test | R-03, R-42 |
@@ -237,7 +237,9 @@ taken from every reviewer, and one created again under its code giving nobody ac
 (section 33's `language-references`, both data sources, 20 races). Two admins who demote or remove each other at once leave
 one (repository, both data sources, 20 races each), the last admin stays, and someone no longer an admin changes, adds
 and brings back nobody (an admin removed while their add is in flight included). A change sent with a role or languages the
-user no longer has is a 409, also when the languages are taken away at the same moment. A manifest's users moved to
+user no longer has is a 409, also when the languages are taken away at the same moment. One that does not say which role
+the admin saw is a 400 naming the field, and changes nothing, for a role, a note, languages and a manifest (Git Issue #183,
+`users.api`); the service's steps send the role the user has unless a scenario says what the admin saw. A manifest's users moved to
 another while some of them are changed (201 users, 20 times): every write succeeds, where Postgres refused one before.
 
 A change of access for the audit log (Git Issue #178): the repository contract shows the row a change replaced and the
@@ -1058,6 +1060,8 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 ## 42. Current pass count [auto]
 
+**A change of a user says which role the admin saw, after the independent review (Git Issue #183, branch `183-expected-role`), 2026-12-30.** In the gate container (`node:22-bookworm-slim`, `git` installed, a fresh `node_modules`) with a throwaway `postgres:16`: fast mode at each commit (typecheck, lint, the touched folders' tests), then the full test once on `cfefb422`, after the review's three findings (T005 to T007) and with `develop` merged in: `npm ci`, typecheck and lint pass; `test:coverage` (2 workers) 303 of 303 suites, 5681 of 5681 tests (95.75%, 88.48%, 94.26%, 97.35%); `test:db` (in band) 171 of 171 suites, 3106 of 3106 tests (96.93%, 88.26%, 97.23%, 98.55%); `npm run specs:check` ok. The branch adds one outline of 4 rows, which runs on the mocks and on Postgres, and removes no test. `npm run build` was left to CI.
+
 **The recording worklist, the API (Git Issue #41, branch `41-recording-worklist`), 2026-12-30.** In the gate container (`node:22-bookworm-slim`, `git` installed for the spec-documents tests) with a throwaway `postgres:16`: fast mode at each commit (typecheck, lint, the touched folders' tests), then the full gates on `71ddfb97` (both reviews' findings fixed, `develop` at `d528468f` merged in): `npm ci`, typecheck and lint pass; `test:coverage` (2 workers) 306 of 306 suites, 5712 of 5712 tests (95.76%, 88.52%, 94.28%, 97.37%); `test:db` 173 of 173 suites, 3114 of 3114 tests (96.93%, 88.26%, 97.23%, 98.55%); `npm run specs:check` ok (the TESTSPEC fragment is pending, so the counts are left to the stamp). All pass. Earlier runs had failed: the worklist's first API scenario read a game title `db:seed` does not load (T009), and on `fc94541e`, on a machine under heavy load, two scenarios of `apps.api` ran out of the 20 seconds of their set-up in `test:db`; that run was repeated and passed. The branch adds 35 tests to `npm test` and removes none; it has no migration.
 
 **Rolling back to the live revision after a later attempt (Git Issue #182, branch `182-rollback-after-failed-publish`), 2026-12-30.** On `f554791e`, after the review's fixes (T007, T008) and the merge of `develop` (Git Issue #178), in the gate container (`node:22-bookworm-slim`, `git` installed, `node_modules` in a volume) with a throwaway `postgres:16`: fast mode at each commit, then the full gates: typecheck and lint pass; `test:coverage` (2 workers) 298 of 298 suites, 5609 of 5609 tests (95.71%, 88.34%, 94.22%, 97.34%); `test:db` (in band) 168 of 168 suites, 3058 of 3058 tests (96.93%, 88.2%, 97.19%, 98.53%). All pass. Before the review, on `074c8c00`, the first complete `test:db` run failed 3 scenarios this branch does not touch (2 in `developer-spec.api.feature`, 1 in `game-manifests.api.feature`) on a busy machine; their messages were not kept, so the cause is not known. They passed in both complete runs since. The commit after `f554791e` changes documents only.
@@ -1734,3 +1738,5 @@ manifest waiting for each other. Elsewhere: `game-manifests.service` (§46, the 
 - 2026-12-30 — George Dzavashvili — The recording worklist (Git Issue #41, `specs/173-recording-worklist`): new section 49 (its service, API and MCP scenarios), one scenario each in `library.service` (§13) and `language-assets.service` (§20), R-63 in section 39, and 72 MCP tools.
 - 2026-12-30 — George Dzavashvili — The recording worklist's full gates (Git Issue #41): new entry in section 42.
 - 2026-12-30 — George Dzavashvili — The recording worklist after the review (Git Issue #41): section 49's checks cover rules already met, texts too long, waiting recordings, the paging and the refused parameters.
+- 2026-12-30 — George Dzavashvili — A change of a user says which role the admin saw (Git Issue #183): section 8 describes the outline for a change without `expectedRole`.
+- 2026-12-30 — George Dzavashvili — Section 42 has the full test of the branch `183-expected-role` (Git Issue #183).
