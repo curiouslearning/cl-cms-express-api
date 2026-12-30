@@ -13,7 +13,7 @@ Features, Staged plan, Stage 3; it also covers Stage 3's "F20 Review status exte
 **Issue**: #62. The folder has the issue's number. The web tasks are in this folder's `tasks.md` until the web work
 starts; then they move to `specs/062-review-assignments` in cl-cms-react-app.
 
-**Requirements touched**: new **R-65** (review assignments; in the PRD since T021. R-64 is #65's).
+**Requirements touched**: new **R-65** (review assignments; in the PRD since T010. R-64 is #65's).
 Read, not changed by slice 1: **R-61** (review states), **R-60** (recording versions), **R-59** (reviewers, switched
 off), **R-63** (recording worklist), **R-05** and **R-58** (what a token may do), **R-54** (audit log), **R-38** (MCP).
 
