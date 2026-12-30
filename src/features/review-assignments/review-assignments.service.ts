@@ -26,7 +26,7 @@ export interface SelectedAsset {
 }
 
 /** A live asset as a reviewer looks at it. */
-export type LiveItem = Pick<AssignmentItemDetail, 'text' | 'gloss' | 'imageUrl' | 'recordings'> & { contentMarker: string };
+export type LiveItem = Pick<AssignmentItemDetail, 'text' | 'gloss' | 'imageUrl' | 'changedSince' | 'recordings'> & { contentMarker: string };
 
 /** What the feature asks of the library (wired in src/app.ts). */
 export interface AssignmentLibrary {
@@ -304,7 +304,7 @@ export function createReviewAssignmentsService({
       const texts = live ? new Map([[assetId, { text: live.text, deleted: false }]]) : await library.texts(assignment.languageCode);
       const [item] = itemsOf(checks, texts, viewer.names);
       if (!item) throw new NotFoundError(`"${assetId}" is not in this review assignment`);
-      return live ? { ...item, ...live } : { ...item, deleted: true, gloss: null, imageUrl: null, contentMarker: null, recordings: [] };
+      return live ? { ...item, ...live } : { ...item, deleted: true, gloss: null, imageUrl: null, contentMarker: null, changedSince: false, recordings: [] };
     },
 
     answer: async (id, checkId, input, by) => {

@@ -66,7 +66,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       gloss: `gloss of ${id}`,
       imageUrl: one.type === 'grapheme' ? `/image/${id}` : null,
       contentMarker: markerOf(one),
-      recordings: [...one.recordings].map(([sound, version]) => ({ soundId: sound === '-' ? null : sound, label: sound === '-' ? null : `/${sound}/`, audioVersionId: version, fileUrl: `/file/${version}` })),
+      changedSince: false,
+      recordings: [...one.recordings].map(([sound, version]) => ({ soundId: sound === '-' ? null : sound, label: sound === '-' ? null : `/${sound}/`, audioVersionId: version, fileUrl: `/file/${version}`, changedSince: false })),
     };
   };
   const person = (id: string) => ({ id, email: `${id}@example.org` });
@@ -337,7 +338,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   then(/^the item "(.*)" should be deleted, with no content, no recordings and the checks "(.*)"$/, async (id: string, checks: string) => {
     const item = await service.item(current, id, EDITOR);
-    expect(item).toMatchObject({ text: id, deleted: true, gloss: null, imageUrl: null, contentMarker: null, recordings: [] });
+    expect(item).toMatchObject({ text: id, deleted: true, changedSince: false, gloss: null, imageUrl: null, contentMarker: null, recordings: [] });
     expect(namesOf([item])).toBe(checks);
   });
   when(/^the item "(.*)" is read$/, (id: string) => attempt(() => service.item(current, id, EDITOR)));

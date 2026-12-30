@@ -8583,22 +8583,24 @@ components:
       allOf:
         - $ref: '#/components/schemas/ReviewAssignmentItem'
         - type: object
-          required: [gloss, imageUrl, contentMarker, recordings]
+          required: [gloss, imageUrl, contentMarker, changedSince, recordings]
           properties:
             gloss: { type: [string, 'null'] }
             imageUrl: { type: [string, 'null'] }
             contentMarker: { type: [string, 'null'], description: 'Opaque: names the content an answer is about; null for a deleted asset.' }
+            changedSince: { type: boolean, description: 'Whether the content changed since the asset''s last review, whoever made it (#40); an answer about the content now ends it. False for a deleted asset.' }
             recordings:
               type: array
               description: What it serves now, a letter's in the order of its sounds.
               items:
                 type: object
-                required: [soundId, label, audioVersionId, fileUrl]
+                required: [soundId, label, audioVersionId, fileUrl, changedSince]
                 properties:
                   soundId: { type: [string, 'null'] }
                   label: { type: [string, 'null'], description: The phoneme of a letter's sound. }
                   audioVersionId: { type: string, format: uuid }
                   fileUrl: { type: string }
+                  changedSince: { type: boolean, description: Whether the asset's content changed since this recording's own last review. }
     GroupStatus:
       type: string
       enum: [open, closed]
