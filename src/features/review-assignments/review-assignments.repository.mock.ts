@@ -49,6 +49,7 @@ export function createMockReviewAssignmentsRepository({ languageExists = () => P
       const row = rows.get(id);
       if (!row) return Promise.resolve('not-found');
       if (row.assignment.cancelledAt !== null) return Promise.resolve('cancelled');
+      if (change.cancelledAt && row.checks.every(({ verdict }) => verdict !== null)) return Promise.resolve('done');
       row.assignment = { ...row.assignment, ...change };
       return Promise.resolve('updated');
     },

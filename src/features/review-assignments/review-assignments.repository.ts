@@ -60,8 +60,8 @@ export interface ReviewAssignmentsRepository {
   findById: (id: string) => Promise<StoredAssignment | undefined>;
   /** An assignment's checks by position, then place. */
   checksOf: (id: string) => Promise<CheckRecord[]>;
-  /** Changes an assignment that is not cancelled, holding its row. */
-  update: (id: string, change: AssignmentChange) => Promise<'updated' | 'not-found' | 'cancelled'>;
+  /** Changes an assignment that is not cancelled, holding its row; `done`: it was to be cancelled, and every check is answered. */
+  update: (id: string, change: AssignmentChange) => Promise<'updated' | 'not-found' | 'cancelled' | 'done'>;
   /**
    * Stores an answer in the caller's unit, over an earlier one. It decides (`answerOutcome`) holding the assignment, to the
    * end of the unit, so cancelling, reassigning and answering run one after the other. Anything but `answered` stored

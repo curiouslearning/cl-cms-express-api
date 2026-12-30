@@ -2,7 +2,7 @@
 
 **Input**: [spec.md](spec.md), [plan.md](plan.md). Issue #62. Scenarios first, seen failing. One commit per task, light mode.
 
-- [ ] T001 [US1] A done assignment is not cancelled (FR-001): `review-assignments.repository.*` (outcome `done`), the service,
+- [X] T001 [US1] A done assignment is not cancelled (FR-001): `review-assignments.repository.*` (outcome `done`), the service,
   `docs/openapi.yaml`. Scenarios in the repository contract, `.service.feature` and `.lock.db.feature`.
 - [ ] T002 [US2] The selection takes `changed` (FR-002): validation, the made title, the MCP tool's description,
   `docs/openapi.yaml`, `docs/mcp-tools.md`. Scenarios in `.service.feature` and `.api.feature`.

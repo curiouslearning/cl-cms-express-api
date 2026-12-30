@@ -107,3 +107,12 @@ Feature: Review assignment repository (Git Issue #62)
     Then it should report "cancelled"
     And the progress of "a1" should be 1 of 2, 0 with a problem
     And the assignment "a1" should be cancelled by "ed@example.org", its reviewer still "ann"
+
+  Scenario: An assignment with every check answered is not cancelled, and still takes another change
+    Given "a1" is assigned to "ann" in "sw" with the checks "w1, w2"
+    When "ann" answers "w1" of "a1" with "skipped"
+    And "ann" answers "w2" of "a1" with "ok"
+    And "a1" is cancelled
+    Then it should report "done"
+    When the reviewer of "a1" is changed to "bob"
+    Then it should report "updated"

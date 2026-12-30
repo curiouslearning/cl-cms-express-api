@@ -106,6 +106,15 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
     When an assignment that does not exist is changed
     Then it should be refused with 404
 
+  Scenario: A done assignment is not cancelled, and a request that asks for it changes nothing else
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    And the check "w1" was answered
+    When the assignment is changed with {"title":"New","cancelled":true}
+    Then it should be refused with 409
+    And the refusal should say "is done"
+    And it should be "done"
+    And its title should be "Swahili words 1–1"
+
   # Reading (T004)
 
   Scenario Outline: An assignment's state follows its checks and the day in UTC

@@ -1785,7 +1785,8 @@ paths:
       summary: "#62: change the title, due date or reviewer, or cancel"
       description: >-
         The answers so far stay, whoever answers next. A new due date must not have passed and a new reviewer must be an
-        active admin or editor (400). A cancelled assignment takes no change (409); there is no way back. Session only.
+        active admin or editor (400). A cancelled assignment takes no change (409); there is no way back. One that is done
+        cannot be cancelled (409), whatever else the request changes. Session only.
       x-roles: [admin, user]
       security: [{ cookieAuth: [] }]
       requestBody:
@@ -1812,7 +1813,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/ReviewAssignmentsNotFound' }
         '409':
-          description: '`CONFLICT`: the assignment was cancelled.'
+          description: '`CONFLICT`: the assignment was cancelled, or it is done and was to be cancelled.'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }

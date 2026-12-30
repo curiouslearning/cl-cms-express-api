@@ -69,7 +69,7 @@ export interface AnsweredCheck {
 
 export interface ReviewAssignmentsService {
   create: (input: CreateAssignmentInput, by: { email: string }) => Promise<CreatedAssignment>;
-  /** Title, due date and reviewer, and cancelling; the answers so far stay. */
+  /** Title, due date and reviewer, and cancelling one that is not done (409); the answers so far stay. */
   update: (id: string, input: UpdateAssignmentInput, by: { email: string }) => Promise<Assignment>;
   /** A viewer without names filters by no reviewer but `me` (403). */
   list: (query: ListAssignmentsQuery, viewer: Viewer) => Promise<AssignmentPage>;
@@ -275,6 +275,7 @@ export function createReviewAssignmentsService({
       });
       if (outcome === 'not-found') throw missing(id);
       if (outcome === 'cancelled') throw cancelled();
+      if (outcome === 'done') throw new ConflictError('This review assignment is done, so it cannot be cancelled');
       return view(id);
     },
 
