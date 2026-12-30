@@ -63,25 +63,26 @@ except that answers need a signed-in session.
 
 ## Slice 1, web (cl-cms-react-app)
 
-Moved to that repo's own `specs/062-review-assignments/` when the work starts, numbered from T001 there. It starts when
-the API part is in `develop`, and is released after it.
+Done in that repo's own `specs/062-review-assignments/tasks.md`, on its branch `62-review-assignments`, numbered from T001
+there: T012 is its T001 and T002, T013 its T003, T014 its T004, T015 its T005, T016 part of its T001, T002 and T004, T017 to T020
+its T006 to T009, T021 its T010. It is released after the API part.
 
-- [ ] T012 [US3] The client and its mock (`src/shared/api/http/reviewAssignments.ts`, `mock/reviewAssignments.ts`), and the
+- [X] T012 [US3] The client and its mock (`src/shared/api/http/reviewAssignments.ts`, `mock/reviewAssignments.ts`), and the
   list page S42 at `/review-assignments`: the "Assigned to me" and state filters in the address, progress in words,
   Overdue not by colour alone; the route and the menu item; specs first
-- [ ] T013 [US1] The "New assignment" form on S42 (editors): language, kind, state, range with its count, checklist,
+- [X] T013 [US1] The "New assignment" form on S42 (editors): language, kind, state, range with its count, checklist,
   reviewer, due date; what the API refuses is said at the field
-- [ ] T014 [US2] The checklist page S43 at `/review-assignments/:id`: the item list, the current item with its recordings,
+- [X] T014 [US2] The checklist page S43 at `/review-assignments/:id`: the item list, the current item with its recordings,
   Yes, Problem, Skip, the required comment, "Save and next"; on 409 it loads the item again and keeps the comment; read
   only for everyone but the reviewer
-- [ ] T015 [US4] Change and cancel on S43 (editors), with a confirmation for cancelling
-- [ ] T016 The audit log page names the new kind of record; both addresses join the accessibility sweep
+- [X] T015 [US4] Change and cancel on S43 (editors), with a confirmation for cancelling
+- [X] T016 The audit log page names the new kind of record; both addresses join the accessibility sweep
   (`src/test/a11y.tsx`)
-- [ ] T017 `docs/specs/UISPEC.md`: S42, S43, sections 3.2, 7.1, 9.1, 9.2; fragment `62-uispec.md`
-- [ ] T018 `docs/specs/PRD.md`: the web row of R-65; fragment `62-prd.md`
-- [ ] T019 `docs/specs/DEVSPEC.md`: the feature and its client; fragment `62-devspec.md`
-- [ ] T020 `docs/specs/TESTSPEC.md`; fragment `62-testspec.md`
-- [ ] T021 `CHANGELOG.md` and `specs/062-review-assignments/test-plan.md`
+- [X] T017 `docs/specs/UISPEC.md`: S42, S43, sections 3.2, 7.1, 9.1, 9.2; fragment `62-uispec.md`
+- [X] T018 `docs/specs/PRD.md`: the web row of R-65; fragment `62-prd.md`
+- [X] T019 `docs/specs/DEVSPEC.md`: the feature and its client; fragment `62-devspec.md`
+- [X] T020 `docs/specs/TESTSPEC.md`; fragment `62-testspec.md`
+- [X] T021 `CHANGELOG.md` and `specs/062-review-assignments/test-plan.md`
 
 **Checkpoint**: slice 1 done. The issue stays open.
 
