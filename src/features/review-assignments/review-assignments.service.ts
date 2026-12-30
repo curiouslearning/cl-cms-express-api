@@ -88,6 +88,7 @@ const STATE_NAMES: Record<NonNullable<AssignmentSelection['review']>, string> = 
   aiChecked: 'AI checked',
   nativeReviewed: 'native reviewed',
   problemFound: 'problem found',
+  changed: 'changed since review',
 };
 
 const invalid = (field: string, message: string): ValidationError => new ValidationError(message, [{ path: field.split('.'), message }]);

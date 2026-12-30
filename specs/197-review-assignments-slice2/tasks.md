@@ -4,7 +4,7 @@
 
 - [X] T001 [US1] A done assignment is not cancelled (FR-001): `review-assignments.repository.*` (outcome `done`), the service,
   `docs/openapi.yaml`. Scenarios in the repository contract, `.service.feature` and `.lock.db.feature`.
-- [ ] T002 [US2] The selection takes `changed` (FR-002): validation, the made title, the MCP tool's description,
+- [X] T002 [US2] The selection takes `changed` (FR-002): validation, the made title, the MCP tool's description,
   `docs/openapi.yaml`, `docs/mcp-tools.md`. Scenarios in `.service.feature` and `.api.feature`.
 - [ ] T003 [US2] The item says what changed since its review (FR-003): `.library.ts`, types, `docs/openapi.yaml`. Scenarios in
   `.service.feature` and `.api.feature`.

@@ -19,6 +19,7 @@ interface FakeAsset {
   marker: number;
   /** By sound id, or '-' for a word's one: the version it serves. */
   recordings: Map<string, string>;
+  /** What the library lists it by: a review state, or `changed`. */
   state?: string;
 }
 interface FakeReview {
@@ -190,8 +191,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   when(/^the word "(.*)" is added after "(.*)"$/, (id: string, after: string) => {
     assets.splice(assets.findIndex((one) => one.id === after) + 1, 0, { id, type: 'word', text: id, deleted: false, marker: 1, recordings: new Map() });
   });
-  given(/^"(.*)" and "(.*)" are the words with a problem$/, (...both: string[]) => {
-    for (const id of both.slice(0, 2)) asset(id).state = 'problemFound';
+  given(/^"(.*)" and "(.*)" are the words (with a problem|that changed since their review)$/, (first: string, second: string, what: string) => {
+    for (const id of [first, second]) asset(id).state = what === 'with a problem' ? 'problemFound' : 'changed';
   });
   when(/^a review is assigned with (.*)$/, async (change: string) => {
     const [, from, to] = /^words (\d+) to (\d+)/u.exec(change) ?? [];

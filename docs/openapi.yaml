@@ -1719,7 +1719,10 @@ paths:
                   required: [type, from, to]
                   properties:
                     type: { type: string, enum: [grapheme, syllable, word, sentence] }
-                    review: { $ref: '#/components/schemas/ReviewState' }
+                    review:
+                      type: string
+                      enum: [notReviewed, aiChecked, nativeReviewed, problemFound, changed]
+                      description: 'Only assets in this review state, or (`changed`) those whose content changed since their review, whatever the state, as in the library list. A state holds the changed ones too.'
                     from: { type: integer, minimum: 1, maximum: 1000000 }
                     to: { type: integer, minimum: 1, maximum: 1000000, description: 'Included; at most 500 assets.' }
                 checklist: { $ref: '#/components/schemas/ReviewChecklist' }

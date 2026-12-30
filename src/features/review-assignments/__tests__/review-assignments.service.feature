@@ -36,6 +36,12 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
     Then the assignment should hold "w1, w5"
     And its title should be "Swahili words 1–2 (problem found)"
 
+  Scenario: The assets that changed since their review can be asked for alone, and the title says so
+    Given "w2" and "w5" are the words that changed since their review
+    When words 1 to 100 of "sw" in the state "changed" are assigned to "ann" with the checklist "text"
+    Then the assignment should hold "w2, w5"
+    And its title should be "Swahili words 1–2 (changed since review)"
+
   Scenario: A title given is kept, a blank one is made
     When words 1 to 1 of "sw" are assigned to "ann" with the title "  First words "
     Then its title should be "First words"

@@ -71,6 +71,22 @@ Feature: Review assignments through the API (Git Issue #62, R-65)
     And I GET "/api/review-assignments/{{found}}"
     Then the response field "items" should be a list whose "text" values are "c"
 
+  Scenario: A range of the assets that changed since their review holds what the library lists as such
+    When I send POST "/api/library/assets/10000000-0000-4000-8000-000000000003/reviews" with the body {"state":"nativeReviewed"}
+    And I send POST "/api/library/assets/10000000-0000-4000-8000-000000000002/reviews" with the body {"state":"nativeReviewed"}
+    And I send PATCH "/api/graphemes/10000000-0000-4000-8000-000000000003" with the body {"text":"ç"}
+    And I GET "/api/library/assets?language=en&type=grapheme&review=changed"
+    Then the response field "items" should be a list whose "text" values are "ç"
+    When I POST "/api/review-assignments" with:
+      """
+      { "language": "en", "selection": { "type": "grapheme", "review": "changed", "from": 1, "to": 10 }, "checklist": "text",
+        "reviewerId": "b1000000-0000-4000-8000-000000000002", "dueOn": "2099-01-15" }
+      """
+    Then the response status should be 201
+    When I remember the response field "assignment.id" as "changed"
+    And I GET "/api/review-assignments/{{changed}}"
+    Then the response field "items" should be a list whose "text" values are "ç"
+
   Scenario: Asked about its audio only, a word without a recording is left out
     When I send POST "/api/words" with the body {"languageCode":"en","text":"bat","segments":[]}
     And I remember the response field "id" as "bat"

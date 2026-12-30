@@ -16,8 +16,8 @@ const place = z.number().int().min(1).max(1_000_000);
 export const selectionSchema = z
   .object({
     type: z.enum(RECORDED_TYPES),
-    /** Only assets in this review state; the range is of the assets it leaves. */
-    review: z.enum(REVIEW_STATES).optional(),
+    /** Only assets in this review state, or (`changed`) those that changed since their review; the range is of the assets it leaves. */
+    review: z.enum([...REVIEW_STATES, 'changed']).optional(),
     /** A range of the library list's order, from 1, both ends included. */
     from: place,
     to: place,

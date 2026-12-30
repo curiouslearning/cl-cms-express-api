@@ -836,8 +836,9 @@ for any other.
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=false, idempotent=false
 
-Input `{ language, selection { type (grapheme|syllable|word|sentence), review? (a review state), from, to }, checklist
-(text-audio|audio|text), reviewerEmail, dueOn (YYYY-MM-DD, UTC), title? }`. As `POST /api/review-assignments`, with the
+Input `{ language, selection { type (grapheme|syllable|word|sentence), review? (a review state, or changed), from, to },
+checklist (text-audio|audio|text), reviewerEmail, dueOn (YYYY-MM-DD, UTC), title? }`. `changed` picks the assets whose content
+changed since their review, as `library_list_assets` does. As `POST /api/review-assignments`, with the
 reviewer's email in place of an id. `from` and `to` count in the library list's order (by text) after the `review`
 filter, both included, at most 500 assets; what is added later does not join. Returns `{ assignment, leftOut }`;
 `leftOut` counts assets without a recording when only audio is asked about. An email that is not an active admin or
