@@ -56,6 +56,7 @@ Feature: Content uploads API
                   "uploadedBy": "editor@curiouslearning.org" },
         "deduped": false }
       """
+    And the response should not mention "autoAddedTo"
     When I GET the returned location
     Then the response status should be 200
     And the response field "version" should equal 3
@@ -429,6 +430,7 @@ Feature: Content uploads API
       | icon       | @png  |
     Then the response status should be 200
     And the response field "deduped" should equal true
+    And the response should not mention "autoAddedTo"
     And the response field "item.version" should equal 3
     When I GET "/api/content-items?engineSlug=ftm&langCode=fr"
     Then the response should be a list of 3 items

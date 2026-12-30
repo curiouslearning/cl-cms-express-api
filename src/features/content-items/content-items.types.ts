@@ -72,8 +72,6 @@ export type SchemaNotice =
 /** Answer to an upload. `deduped` = an earlier upload with the same Idempotency-Key was replayed. */
 export interface UploadResult {
   item: ContentItem;
-  /** Manifest the language tile was added to, or null. */
-  autoAddedTo: string | null;
   deduped: boolean;
   /** POC (CLT-129): an engine or book ZIP's requirements file; null for a language pack or a replay. */
   requirements: RequirementsNotice | null;

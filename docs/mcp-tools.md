@@ -155,7 +155,7 @@ filled in from a changelog, a commit message or an AI agent's request could send
   optionally `bookSlug`); `versionNotes` is optional for every kind. A language pack needs its PNG `icon` (at most
   2 MB); an engine or a book has none. Reserve a new engine's or book's slug first (`engine_slugs_create`,
   `core_slugs_create`).
-- **The answer.** `201` with `{ item, autoAddedTo, deduped: false, requirements }`: `item` is the new version (it shows
+- **The answer.** `201` with `{ item, deduped: false, requirements }`: `item` is the new version (it shows
   in `content_items_list` as `newest`), and `requirements` says what became of an engine or book ZIP's
   `asset-requirements.json`.
 - **Retries.** Send an `Idempotency-Key` (1 to 200 visible ASCII characters), a new one for each new upload; keys are

@@ -8,7 +8,7 @@ mode, in order.
 - [X] T002 [US2] `games` on language answers, REST and MCP, with `docs/openapi.yaml` and `docs/mcp-tools.md` (FR-004).
 - [X] T003 [US3] Users: `autoAddManifest` neither accepted nor answered; the ports and `reassignAutoAddManifest` go
   (FR-005).
-- [ ] T004 [US3] Uploads: `autoAddedTo` goes from the answer (FR-006).
+- [X] T004 [US3] Uploads: `autoAddedTo` goes from the answer (FR-006).
 - [ ] T005 [US1] The `onChange` port goes from `languages`, `engines` and `content-items`, with the scenarios of the
   rebuild it scheduled (FR-003).
 - [ ] T006 [US1] `/api/publishing` goes, with its service, repository, fixtures and seed; its table definition stays

@@ -1973,8 +1973,8 @@ paths:
         invalid entry, files differing only by case, or over `PACK_MAX_FILES` / `PACK_MAX_BYTES` is refused (400) before
         anything is stored. At most 2 extractions run at once per API instance; further uploads wait their turn.
         An upload changes no manifest and schedules no rebuild (spec 028): new versions reach devices through Publish.
-        `autoAddedTo` is always null (kept for compatibility). The extraction at upload time, before any Publish, is an
-        accepted risk (Git Issue #83, decided 22 Dec 2026): the files are reachable only by their content item id.
+        The extraction at upload time, before any Publish, is an accepted risk (Git Issue #83, decided 22 Dec 2026): the
+        files are reachable only by their content item id.
       x-roles: [admin, user, contributor]
       parameters:
         - name: Idempotency-Key
@@ -9834,10 +9834,9 @@ components:
         bookTitle: { type: string, description: '`core` only. Defaults to the book slug.' }
     UploadResult:
       type: object
-      required: [item, autoAddedTo, deduped]
+      required: [item, deduped]
       properties:
         item: { $ref: '#/components/schemas/ContentItem' }
-        autoAddedTo: { type: [string, 'null'], description: 'Always null since spec 028 (uploads no longer auto-add to a manifest); kept for compatibility.' }
         deduped: { type: boolean, description: True when an earlier upload with the same Idempotency-Key was replayed. }
         requirements:
           type: [object, 'null']
