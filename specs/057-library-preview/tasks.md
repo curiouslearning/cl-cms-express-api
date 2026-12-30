@@ -1,0 +1,19 @@
+# Tasks: Play a game with the language's library as it is now
+
+**Input**: [spec.md](spec.md), [plan.md](plan.md). Issue #57. Scenarios first, seen failing. One commit per task, fast
+mode, in order.
+
+- [ ] T001 [US1] `playableContents` and `currentDocument` in `src/features/apps/apps.service.ts`; scenarios in
+  `apps.current-document.service.feature` (FR-003, FR-004, FR-006).
+- [ ] T002 [US1] A preview can hold a draft: `previews.schema.ts` and the repository contract (D6).
+- [ ] T003 [US1] `createDraft`, `draftDocument` and the storage stand-in in `src/features/previews`; scenarios in
+  `previews.draft.service.feature` (FR-002 to FR-005, D7).
+- [ ] T004 [US1] The route, its mount, the served document and `docs/openapi.yaml`; scenarios in
+  `previews.draft.api.feature` (FR-001, FR-003, FR-006).
+- [ ] T005 [US1] One run in a real browser, and `npm run test:db`; findings in `spec.md`.
+- [ ] T006 PRD: R-20. Fragment `57-prd.md`.
+- [ ] T007 DEVSPEC: sections 6.2, 17, 19. Fragment `57-devspec.md`.
+- [ ] T008 TESTSPEC: sections 16, 18, 41. Fragment `57-testspec.md`.
+- [ ] T009 UISPEC: the pack preview row. Fragment `57-uispec.md`.
+
+US2 is built in the web repo (`specs/057-library-preview` there).
