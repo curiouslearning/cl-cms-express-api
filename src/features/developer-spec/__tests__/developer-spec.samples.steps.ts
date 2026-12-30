@@ -81,7 +81,7 @@ const publishFixtures = (): Promise<Map<string, Uint8Array>> => {
       });
       const failed = report.items.filter((item) => item.outcome !== 'done');
       if (failed.length > 0) throw new Error(`The pack backfill did not complete: ${JSON.stringify(failed)}`);
-      const response = await as(ctx.app, 'editor').post('/api/revisions');
+      const response = await as(ctx.server, 'editor').post('/api/revisions');
       if (response.status !== 201) throw new Error(`The publish answered ${String(response.status)}: ${JSON.stringify(response.body)}`);
       const files = new Map<string, Uint8Array>();
       for (const bucketPath of SAMPLE_PATHS) {
@@ -91,7 +91,7 @@ const publishFixtures = (): Promise<Map<string, Uint8Array>> => {
       }
       return files;
     } finally {
-      ctx.dispose();
+      await ctx.dispose();
     }
   })();
   return published;

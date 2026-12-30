@@ -19,10 +19,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   const READ = 'readOnly=true, destructive=false, idempotent=true';
 
-  given('the app is built with its real tool modules', () => {
+  given('the app is built with its real tool modules', async () => {
     const ctx = createTestContext();
     tools = [...ctx.mcp.tools()];
-    ctx.dispose();
+    await ctx.dispose();
   });
   given('no fixture tools', () => undefined);
   given(/^a fixture tool "(.*)" that requires "(read|upload|edit|admin)"$/, (name: string, requires: Requires) => {
