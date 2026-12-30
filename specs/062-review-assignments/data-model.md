@@ -37,7 +37,8 @@ Indexes: `language_code`; `reviewer_id`.
 Unique: `assignment_id`, `asset_id`, `subject`, `sound_id` (nulls not distinct). Index: `assignment_id`, `position`.
 
 An item is all checks of one asset in one assignment. Answering again overwrites the row; an earlier Yes or Problem is in
-`library_reviews`, an earlier Skip is not kept.
+`library_reviews`, an earlier Skip is not kept. `ok` and `problem` never go back to `skipped`, so a check never says
+Skipped while the state it set stands.
 
 ## Worked out, never stored
 

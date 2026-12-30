@@ -185,9 +185,11 @@ An editor picks Swahili, Words, items 1 to 200, "Text and audio", a colleague an
 5. **Given** the asset's content changed, or the recording was replaced, since the page showed it, **When** they answer,
    **Then** it is refused (409) and nothing is stored, neither the answer nor a state.
 6. **Given** an answered check, **When** they answer it again, **Then** the new answer counts and #40's history keeps both.
-7. **Given** the last open check, **When** it is answered, **Then** the assignment is Done.
-8. **Given** anyone but the assigned reviewer, or any token, **When** they answer, **Then** it is refused.
-9. **Given** a cancelled assignment, **When** an answer is sent, **Then** it is refused and no state changes.
+7. **Given** a check answered Yes or Problem, **When** they skip it, **Then** it is refused: the state it set stays, so
+   they answer Yes or Problem instead. A skipped check can still be answered.
+8. **Given** the last open check, **When** it is answered, **Then** the assignment is Done.
+9. **Given** anyone but the assigned reviewer, or any token, **When** they answer, **Then** it is refused.
+10. **Given** a cancelled assignment, **When** an answer is sent, **Then** it is refused and no state changes.
 
 ### User Story 3 - See every assignment and its progress (Priority: P1, slice 1)
 
@@ -274,7 +276,8 @@ An editor picks Swahili, Words, items 1 to 200, "Text and audio", a colleague an
 - **FR-005**: A check MUST be answered Yes, Problem (comment required) or Skip (comment required); comments follow #40's
   (trimmed, at most 500 characters).
 - **FR-006**: Yes and Problem MUST add one entry to #40's history (`nativeReviewed`, `problemFound` with the comment) on
-  the asset or the recording version, under all of #40's rules, in one unit with the answer. Skip MUST add none.
+  the asset or the recording version, under all of #40's rules, in one unit with the answer. Skip MUST add none, and be
+  refused (409) on a check already answered Yes or Problem.
 - **FR-007**: An answer MUST name the content it is about (the asset's marker; for a recording also its version) and be
   refused (409) when that is no longer current.
 - **FR-008**: Only the assigned reviewer, signed in, MUST be able to answer, while they are an admin or editor.

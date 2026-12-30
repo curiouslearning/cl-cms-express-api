@@ -35,7 +35,8 @@ mode; T001 and T002 also run their Postgres suites. No task is `[P]`: each needs
 - [ ] T004 [US3] Reading: progress, state from an injected clock, names for editors only, a deleted asset, a reviewer who
   can no longer review
 - [ ] T005 [US2] Answering: the three verdicts, the comment rule, the reviewer only, the marker and the recording version,
-  the review prepared before the unit opens, its insert and the answer in one unit, answering again
+  the review prepared before the unit opens, its insert and the answer in one unit, answering again,
+  no Skip after Yes or Problem (refused under the row's lock too)
 - [ ] T006 [US1] [US3] [US4] `GET /`, `GET /reviewers`, `POST /`, `GET /{id}`, `PATCH /{id}`:
   `review-assignments.routes.ts`, `index.ts`, the mount in `src/app.ts`, `docs/openapi.yaml`, the audit log's kind
   `review-assignment` (`audit-log.record-types.ts`); `review-assignments.api.feature`

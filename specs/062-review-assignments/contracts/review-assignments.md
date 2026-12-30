@@ -15,7 +15,8 @@ for a contributor and for an `upload` token.
 
 - `reviewer`: a user id or `me`. `state`: `open`, `overdue`, `done`, `cancelled`. `limit` 1 to 200 (default 50).
 - Order: overdue, open, done, cancelled; in the first two by due date, in the others newest first.
-- 409 on an answer: `REVIEW_CONTENT_CHANGED` (the content or the recording is another one now), or `CONFLICT` (cancelled).
+- 409 on an answer: `REVIEW_CONTENT_CHANGED` (the content or the recording is another one now), or `CONFLICT` (cancelled,
+  or `skipped` on a check already answered `ok` or `problem`).
 
 ```jsonc
 // POST /
