@@ -34,17 +34,17 @@ per task; no new abstraction beyond one service function per feature. Pass, befo
   `audioVersions.listByLanguage`.
 - **Revisions**: `Producer` answers a `provenance` step that `attempt` runs after the files were found and before the first
   write. `findShipping(itemId, number?)` finds the newest published revision whose files list the version.
-- **Content items**: `content-items.provenance.ts` joins the row, the revision (port `publishedIn`), the snapshot's
+- **Content items**: `content-items.provenance.ts` joins the row, the revision (port `shippedIn`), the snapshot's
   fingerprints (port `audioFingerprints`) and the uploader's id (port `userIdOf`); `GET /:id/provenance` and the tool
   `content_items_get_provenance` share it.
 
 ## Contract
 
-`GET /api/content-items/{id}/provenance?revision=n` → 200 `ContentItemProvenance`, 400, 401, 404 (unknown version, or a
+`GET /api/content-items/{id}/provenance?revision=n&langCode=xx` → 200 `ContentItemProvenance`, 400, 401, 404 (unknown version, or a
 revision that does not ship it):
 `{ itemId, origin: { kind: 'upload', snapshotId: null, uploadedAt, uploadedBy: { userId | null, role | null } | null, sha256 | null },
 published: null | { revision, publishedAt, rollbackOf, live, languages: [{ langCode, apps, record: null | { snapshotId,
-assets: [{ key, audioFingerprint, review, recordings }] } }] } }`.
+assetsTotal, reviewStates, assets: null | [{ key, audioFingerprint, review, recordings }] } }] } }`.
 `RevisionWarning.code` gains `PROVENANCE_NOT_RECORDED`, with `langCode`.
 
 ## Complexity Tracking

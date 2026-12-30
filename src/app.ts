@@ -15,7 +15,7 @@ import {
   startUpSync,
   type SchemaFetcher,
 } from '@/features/apps';
-import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
+import { contentItemsModule, createContentItemProvenance, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
 import { DEVELOPER_SPEC_PATH, developerSpecModule, developerSpecTools, loadDeveloperSpec } from '@/features/developer-spec';
 import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features/engines';
 import { requirementsModule, requirementsTools, requirementsWriteTools } from '@/features/requirements';
@@ -72,6 +72,7 @@ import { previewsModule } from '@/features/previews';
 import { publishingModule } from '@/features/publishing';
 import {
   createRevisionPackReferences,
+  createShippedVersionReader,
   createRevisionsService,
   createV2SnapshotLoader,
   revisionsModule,
@@ -713,6 +714,13 @@ export function buildCms({
     languages: repos.languages,
     // Spec 035 (CLT-213): deletes keep what the live and the last 10 revisions use.
     packReferences: createRevisionPackReferences(repos.revisions, revisionsDeps?.now ?? (() => new Date())),
+    // Git Issue #58: which Publish shipped a version, and what the library was then. People as user ids.
+    provenance: createContentItemProvenance({
+      repository: repos.contentItems,
+      shippedIn: createShippedVersionReader(repos.revisions),
+      audioFingerprints: async (snapshotId) => new Map((await library.services.snapshots.get(snapshotId, false)).items.map((item) => [item.key, item.audioFingerprint])),
+      userIdOf: async (email) => (await repos.users.findByEmail(email))?.id,
+    }),
     // #121: a version a manifest pins is never deleted, forced or not, nor superseded.
     pinnedBy: (ids) => gameManifests.pinnedBy(ids),
     pendingDeletions: repos.pendingPackDeletions,

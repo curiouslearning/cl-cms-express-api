@@ -9,7 +9,7 @@
 - [X] T011 The migration takes number `0050`, which no other branch needs any more (done before T004).
 - [X] T004 [US1] A Publish records its provenance, a rollback copies it, a failure warns (FR-001, FR-002, FR-004); `findShipping`.
 - [X] T005 [US2] An upload records its checksum and role (FR-005).
-- [ ] T006 [US3] `GET /api/content-items/{id}/provenance` with `docs/openapi.yaml` (FR-006, FR-007).
+- [X] T006 [US3] `GET /api/content-items/{id}/provenance` with `docs/openapi.yaml` (FR-006, FR-007).
 - [ ] T007 [US3] The tool `content_items_get_provenance` with `docs/mcp-tools.md`.
 - [ ] T008 PRD: R-66, section 5, traceability; fragment `58-prd.md`.
 - [ ] T009 DEVSPEC: sections 6.3.1, 8.2, 14.2, 16, 22, 25, 28.5, 33; fragment `58-devspec.md`.

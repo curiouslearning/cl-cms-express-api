@@ -2085,6 +2085,31 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /api/content-items/{id}/provenance:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [content]
+      operationId: getContentItemProvenance
+      summary: Where a version came from and what its Publish was made from (#58)
+      description: |
+        `origin` is the upload: who (user id and role), when, and the ZIP's SHA-256. `published` is the Publish or
+        rollback that shipped the version last, or `revision`: per language, the library snapshot and the review states
+        as they were then. A part that was not recorded is null, never guessed. No name or email is answered.
+        A version that shipped in several languages lists assets only when `langCode` names one.
+      x-roles: [admin, user, contributor]
+      parameters:
+        - { name: revision, in: query, required: false, description: 'This revision instead of the newest; 404 when it did not publish the version.', schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+        - { name: langCode, in: query, required: false, description: Only this language., schema: { type: string, minLength: 1 } }
+      responses:
+        '200':
+          description: The provenance.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContentItemProvenance' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/content-items/{id}/icon:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -9328,6 +9353,90 @@ components:
               id: { type: string }
               name: { type: string }
               langCode: { type: string }
+    ContentItemProvenance:
+      type: object
+      description: "#58: where an uploaded version came from, and what the Publish that shipped it was made from."
+      required: [itemId, origin, published]
+      properties:
+        itemId: { type: string, format: uuid }
+        origin:
+          type: object
+          required: [kind, snapshotId, uploadedAt, uploadedBy, sha256]
+          properties:
+            kind: { type: string, enum: [upload] }
+            snapshotId: { type: 'null', description: An uploaded ZIP is not built from a snapshot. }
+            uploadedAt: { type: string, format: date-time }
+            uploadedBy:
+              type: [object, 'null']
+              description: Null when the version has no uploader.
+              required: [userId, role]
+              properties:
+                userId: { type: [string, 'null'], description: Null when the CMS has no such user. }
+                role: { type: [string, 'null'], description: 'The role the upload was made with (an `upload` token acts as a contributor). Null: not recorded, uploaded before #58.' }
+            sha256: { type: [string, 'null'], pattern: '^[0-9a-f]{64}$', description: 'SHA-256 of the uploaded ZIP. Null: not recorded, uploaded before #58.' }
+        published:
+          type: [object, 'null']
+          description: Null when no Publish shipped the version.
+          required: [revision, publishedAt, rollbackOf, live, languages]
+          properties:
+            revision: { type: integer, minimum: 1 }
+            publishedAt: { type: string, format: date-time }
+            rollbackOf: { type: [integer, 'null'], description: The revision a rollback put back; its record is that revision's. }
+            live: { type: boolean }
+            languages:
+              type: array
+              items: { $ref: '#/components/schemas/PublishedProvenance' }
+    PublishedProvenance:
+      type: object
+      required: [langCode, apps, record]
+      properties:
+        langCode: { type: string }
+        apps: { type: array, items: { type: string }, description: The games that used the version there. }
+        record:
+          type: [object, 'null']
+          description: 'Null: not recorded (published before #58, or it could not be worked out then).'
+          required: [snapshotId, assetsTotal, reviewStates, assets]
+          properties:
+            snapshotId: { type: [string, 'null'], description: 'The library snapshot; null when these games used no library asset.' }
+            assetsTotal: { type: integer, minimum: 0 }
+            reviewStates:
+              type: object
+              description: How many of the assets were in each state.
+              required: [notReviewed, aiChecked, nativeReviewed, problemFound]
+              properties:
+                notReviewed: { type: integer }
+                aiChecked: { type: integer }
+                nativeReviewed: { type: integer }
+                problemFound: { type: integer }
+            assets:
+              type: [array, 'null']
+              description: 'By key. Null when the version shipped in several languages: name one with `langCode`.'
+              items: { $ref: '#/components/schemas/AssetProvenance' }
+    AssetProvenance:
+      type: object
+      required: [key, audioFingerprint, review, recordings]
+      properties:
+        key: { type: string }
+        audioFingerprint: { type: [string, 'null'], description: 'The audio the asset had, as in the snapshot; null without audio.' }
+        review: { $ref: '#/components/schemas/RecordedReview' }
+        recordings:
+          type: array
+          description: 'The recordings it served: one, or one per sound of a letter.'
+          items:
+            allOf:
+              - $ref: '#/components/schemas/RecordedReview'
+              - type: object
+                required: [soundId, version]
+                properties:
+                  soundId: { type: [string, 'null'] }
+                  version: { type: [integer, 'null'], description: Null when no version was kept of the recording. }
+    RecordedReview:
+      type: object
+      description: "#58: a review state as it was at the Publish."
+      required: [state, changedSince]
+      properties:
+        state: { $ref: '#/components/schemas/ReviewState' }
+        changedSince: { type: boolean, description: The asset had changed since that review. }
     PromotionResult:
       type: object
       required: [item, replaced]

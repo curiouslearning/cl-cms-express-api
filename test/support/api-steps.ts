@@ -1760,6 +1760,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(list()).toContainEqual(expect.objectContaining(JSON.parse(json) as object));
   });
 
+  then(/^the response should not mention "(.*)"$/, (text: string) => {
+    expect(JSON.stringify(last().body)).not.toContain(text);
+  });
+
   then('the response list should not contain an item matching:', (json: string) => {
     expect(list()).not.toContainEqual(expect.objectContaining(JSON.parse(json) as object));
   });

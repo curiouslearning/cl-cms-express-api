@@ -59,7 +59,8 @@ review state they were then, whatever changed since.
   `PROVENANCE_NOT_RECORDED` warning on the revision and one log line.
 - **FR-005**: An upload MUST store the ZIP's SHA-256 and the role it was made with.
 - **FR-006**: The read route is signed-in, any staff role; `?revision=n` picks an older Publish; without it, the newest
-  published revision that ships the version answers.
+  published revision that ships the version answers. A version that shipped in several languages (an engine, a book)
+  lists the assets of one, named with `?langCode=`; without it, each language has its counts by review state.
 - **FR-007**: No name or email in the provenance answer. Published files, public routes and the revision routes do not
   carry it.
 - **FR-008**: The migration only adds nullable columns, with a guarded down. Nothing is backfilled.
@@ -88,4 +89,6 @@ review state they were then, whatever changed since.
   afterwards.
 - A language whose games use no library asset records no snapshot (null) and no assets: it used none.
 - A failed revision keeps no provenance.
+- When one of the games that use a version could not be recorded, the version's record in that language is null as a
+  whole: a list that leaves assets out without saying so would be wrong.
 - The migration is `0050` (first built as `0051`, while another branch held that number; renumbered in T011).

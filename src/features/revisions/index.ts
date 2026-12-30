@@ -18,6 +18,8 @@ export { createV2SnapshotLoader } from './revisions.snapshot';
 export type { V2SnapshotLoader, V2SnapshotLoaderDeps } from './revisions.snapshot';
 export { createRevisionPackReferences, RECENT_REVISIONS } from './revisions.references';
 export type { RevisionPackReferences } from './revisions.references';
+export { createShippedVersionReader } from './revisions.provenance';
+export type { ShippedLanguage, ShippedVersion } from './revisions.provenance';
 export { createRevisionsService, STALE_AFTER_MS } from './revisions.service';
 export type { GeneratedFile, Publisher, RevisionsService, RevisionsServiceDeps } from './revisions.service';
 export type { LiveRevision, MissingFile, Revision, RunningRevision } from './revisions.types';
