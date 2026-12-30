@@ -90,6 +90,22 @@ const envShape = z.object({
     )
     // Stored normalised (QA T004): lower-case host, default port dropped, dot segments resolved; one trailing slash.
     .transform((value) => (value === undefined ? undefined : `${new URL(value).href.replace(/\/+$/, '')}/`)),
+  /**
+   * The CDN purge (Git Issue #49): Publish and rollback purge their files at Cloudflare only when the zone id, the token
+   * and CONTENT_PUBLIC_BASE_URL are all set. The token is a secret. Empty means unset.
+   */
+  CLOUDFLARE_ZONE_ID: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value === '' ? undefined : value))
+    // It becomes part of the path of a request that carries the token. The message never repeats the value.
+    .refine((value) => value === undefined || /^[A-Za-z0-9]+$/.test(value), 'must be letters and digits only (the Zone ID)'),
+  CLOUDFLARE_CACHE_PURGE_TOKEN: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value === '' ? undefined : value)),
   /** Where CMS data comes from; see src/shared/data/repositories.ts. */
   DATA_SOURCE: z.enum(DATA_SOURCES).default('mock'),
   /** Comma-separated browser origins allowed to call the API with credentials. */

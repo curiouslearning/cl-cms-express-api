@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.46 (Git Issue #200) · **Last updated:** 2026-12-30
-**Trace targets:** DEVSPEC v0.64 · UISPEC v0.1 · TESTSPEC v0.67
+**Status:** v0.47 (Git Issue #49, merged with #200) · **Last updated:** 2026-12-31
+**Trace targets:** DEVSPEC v0.65 · UISPEC v0.1 · TESTSPEC v0.69
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -181,7 +181,7 @@ hidden or read-only in the web app).
 | ID | Requirement | Delivered by |
 |---|---|---|
 | R-31 | Published files must follow the v2 format (index of languages, one file per language, per-pack manifests with size and MD5, icons), be validated against its JSON Schema before writing, and list languages alphabetically by English name ignoring case and accents. | API `v2-format`, `v2-publish`; published files |
-| R-32 | An editor with a session must be able to publish: the CMS generates the files from current data (only `active` languages with at least one visible app whose language manifest is in QA or Production, never Development; each language's file from its language manifest, with the versions it pins; other manifests are not published), records which manifest and manifest version each language file came from, checks that every pack and icon they point to exists, writes the language files then the index, asks the CDN to purge, and records a numbered revision with its files, after which every manifest it wrote that is still in QA at the version it wrote is in Production (R-55); one publish runs at a time. **Partly built:** the CDN purge does nothing yet (CLT-216); files carry a 60-second cache time. | API `revisions`; web `publish` |
+| R-32 | An editor with a session must be able to publish: the CMS generates the files from current data (only `active` languages with at least one visible app whose language manifest is in QA or Production, never Development; each language's file from its language manifest, with the versions it pins; other manifests are not published), records which manifest and manifest version each language file came from, checks that every pack and icon they point to exists, writes the language files then the index, asks the CDN to purge, and records a numbered revision with its files, after which every manifest it wrote that is still in QA at the version it wrote is in Production (R-55); one publish runs at a time. The purge is for Cloudflare and is switched off until its settings exist (Git Issue #49); a failed purge leaves the publish done, with one fixed warning. **Partly built:** no CDN is applied yet (Git Issue #48); files carry a 60-second cache time. | API `revisions`; web `publish` |
 | R-33 | Staff must be able to preview what a publish would change against the live revision, language by language and app by app, with the problems that keep apps out and why a language would leave (deleted, not active, no visible app, or its language manifest is in Development), without writing anything. When the live revision is a rollback, the preview warns that publishing sends the manifests' current pins again and names each app whose pins differ from the live files; it never stops a Publish. An AI client can read the same, with the live revision, through a read-only MCP tool. | API `revisions`; web `publish`; MCP |
 | R-34 | Staff must be able to see the live revision and the revision history, and an editor with a session must be able to roll back to an earlier published revision, or to the live revision itself once a later Publish or rollback was attempted, since that attempt may have left other files live (Git Issue #182). A rollback puts that revision's files back and removes none: a language file only the failed attempt wrote stays in the bucket, and the restored index does not list it. Each Publish and each rollback is recorded in the audit log (R-54). | API `revisions`, `audit-log`; web `publish` |
 
@@ -251,7 +251,7 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 
 - **Two publish models.** The old model (channels, manifests, delivery status) still runs next to v2, and some wording
   and counts (for example languages' games "in production") still use old-model terms. Removal is tracked as CLT-221.
-- **No CDN purge yet.** App users may see files up to 60 seconds old after Publish or rollback (CLT-216).
+- **No CDN purge in use yet.** The Cloudflare purge is built but switched off, and no CDN is applied (Git Issues #48, #49). App users may see files up to 60 seconds old after Publish or rollback.
 - **Asset checks do not gate Publish.** A language can be published with apps that fail their requirements.
 - **No production environment.** Behaviour under production load and data is untested.
 - **Shared AI traffic.** Claude's calls come from shared addresses, so MCP and OAuth limits are per owner or per
@@ -403,3 +403,4 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-30 — George Dzavashvili — Review assignments, slice 1 (Git Issue #62, roadmap F17, `specs/062-review-assignments`): new R-65 (an editor asks a person to review a range of the library by a date, and the answers set the review states of R-61; games, an AI first pass and outside reviewers follow) with its traceability row; R-05 names what needs a session, and section 5 counts 75 MCP tools.
 - 2026-12-30 — George Dzavashvili — R-65 is off until `REVIEWERS_ENABLED` is switched on (Git Issue #62, `specs/196-review-assignments-gate`, decided by the product owner on 30 Dec 2026): the page, the routes and the three MCP tools, for every role; section 5 gives the 72 MCP tools of that state.
 - 2026-12-30 — George Dzavashvili — R-54 (Git Issue #200): an admin reading the audit log sees the email of each person an entry names, looked up as it is read; the stored entry still holds their user id alone.
+- 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): R-32 and the risk say the Cloudflare purge is built and switched off until its settings exist, and that a failed purge leaves the publish done with one fixed warning.
