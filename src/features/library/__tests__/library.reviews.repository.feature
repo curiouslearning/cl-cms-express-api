@@ -68,3 +68,10 @@ Feature: Review repository (Git Issue #40)
     Then the current state of each should be "nativeReviewed"
     When a recording of each of the 20 assets is set to "nativeReviewed" while it is set to "aiChecked" unless it is "nativeReviewed"
     Then the current state of each recording should be "nativeReviewed"
+
+  Scenario: An entry added in a unit of work is stored or undone with it (Git Issue #62)
+    Given "w1" is set to "aiChecked"
+    When "w1" is set to "nativeReviewed" in a unit that fails
+    Then the entries of "w1" should be "aiChecked"
+    When "w1" is set to "nativeReviewed" in a unit that finishes
+    Then the entries of "w1" should be "nativeReviewed, aiChecked"

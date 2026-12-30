@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { autoBindSteps, loadFeature } from 'jest-cucumber';
+import { createPostgresUnitOfWork } from '@/shared/data/unit-of-work';
 import { resetTestDatabase, testDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import { createPostgresReviewsRepository } from '../library.reviews.repository.postgres';
@@ -21,6 +22,7 @@ autoBindSteps(
       );
       return {
         repository: createPostgresReviewsRepository(db),
+        unitOfWork: createPostgresUnitOfWork(db),
         retire: async (id) => {
           await db.update(libraryAssetsTable).set({ retiredAt: at }).where(eq(libraryAssetsTable.id, id));
         },

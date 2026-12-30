@@ -13,7 +13,7 @@ mode; T001 and T002 also run their Postgres suites. No task is `[P]`: each needs
 
 ### Phase 1: Foundation
 
-- [ ] T001 `ReviewsService.add` becomes `prepare` (every read and check, before any unit) and `store` (the insert only);
+- [X] T001 `ReviewsService.add` becomes `prepare` (every read and check, before any unit) and `store` (the insert only);
   `store` and `ReviewsRepository.add` take an optional unit of work and then use nothing but its transaction
   (`src/features/library/library.reviews.*`), so another write can commit with a review. Scenarios: a unit that fails
   leaves no entry (`library.reviews.repository.feature`); more units at once than the pool has connections all finish (a
