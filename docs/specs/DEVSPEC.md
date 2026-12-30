@@ -868,7 +868,9 @@ Folder `src/features/languages`, plus `src/workflows/seed-language-from-template
   transaction. Creating a language makes its empty language manifest (port `onCreated`, section 39.4) before the
   rebuild is asked.
 - A Publish takes a snapshot of each language whose games use its library (25.2 step 5), and snapshots are never deleted. So such a
-  language can no longer be deleted once published, even emptied; it can be retired (Git Issue #58).
+  language can no longer be deleted once published, even emptied; it can only be retired (Git Issue #58; decided by the owner,
+  2026-12-31). Snapshots are checked last, so when they are the only reason the 409 says so: `Language "<code>" has library
+  snapshots, which are never deleted (a Publish takes one), so it can only be retired, not deleted; retire it instead`.
 - Seed from template (`SeedLanguageFromTemplate.run('en', code)`): the target must be `draft` (checked before and
   between steps). It copies English words (gloss = text; tags plus `template` unless already present or at 20 tags)
   and sentences (gloss = text), skipping texts the target already has, so a second run creates nothing. Graphemes,
@@ -1037,7 +1039,9 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
 - **Snapshots**: one transaction with a per-language advisory lock. The digest covers the live rows' ids and
   fingerprints; if it equals the latest snapshot's, that snapshot is returned with `unchanged: true` and nothing is
   stored. Id `<lang>-<YYYY-MM-DD>.<n>` (UTC day, never before the latest snapshot's day; `n` counts within the day).
-  Items are copies of the registry rows sorted by type and key. Snapshots are immutable. `createdBy` is shown only to
+  Items are copies of the registry rows sorted by type and key. Snapshots are immutable. A Publish does the same in two steps
+  (Git Issue #58): `capture` reads the rows and stores nothing; `keep` stores them inside the caller's unit of work, under the
+  same locks and rules, with `created_at` the moment they were read and the id given when stored. `createdBy` is shown only to
   editors: on REST to the editor roles, and on MCP by the registry's rule, to an `edit` token whose owner has an
   editor role (never an `upload` token, nor an `edit` token owned by a contributor) (Git Issue #70 review).
 - Counts: `liveCounts` (used by languages) counts graphemes, phonemes, words and sentences from the registry;
@@ -1159,9 +1163,10 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   - The service does not decide roles; the routes do (`requireRole(EDITOR_ROLES)`), so the reviewer routes (section 41, Git
     Issue #61) can call it for a reviewer's languages later. Nothing does today: `/api/library` refuses reviewers.
 - **Provenance** (Git Issue #58, R-66; `library.provenance.service.ts`): `services.provenance.record(language, keys, by)`
-  takes a snapshot in `by`'s name (the latest one when nothing changed) and answers `{ snapshotId, assets }`: per key its
+  captures what a snapshot would hold and answers `{ assets, keepSnapshot }`: `keepSnapshot(unit)` stores the snapshot in
+  `by`'s name (the latest one when nothing changed) in the caller's unit and answers its id; `assets` has per key its
   review state (`{ state, changedSince }`) and its served recordings, each with its sound, version number and own state.
-  Fingerprints are not copied: the snapshot holds them and never changes. No keys: no snapshot is taken and `snapshotId`
+  Fingerprints are not copied: the snapshot holds them and never changes. No keys: nothing is captured and `keepSnapshot`
   is null. An asset deleted since its key was read is left out. Publish is its only caller.
 - **Bulk import** (`library_upsert_assets`, MCP only, R-15): see section 28.5. One type per call, 1 to 500 items. A dry
   run (default) returns `{ created, changed, unchanged, conflicts, planHash }` and takes no locks. Apply needs
@@ -1881,7 +1886,7 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
    packId}`. `assets` are not checked.
 5. **Write**: first, a publish works out what each language was made from (Git Issue #58): `recordProvenance(langCode, keys,
    by)` (14.2) over the assets its games use. A language or a game it cannot be worked out for adds the warning
-   `PROVENANCE_NOT_RECORDED` `{ langCode, message }` and the publish goes on. Then: fence (shutdown aborted: 503 `PUBLISH_INTERRUPTED`; revision no longer held: 409 `PUBLISH_TAKEN_OVER`),
+   `PROVENANCE_NOT_RECORDED` `{ langCode, message }` and the publish goes on. No snapshot is stored yet (step 7). Then: fence (shutdown aborted: 503 `PUBLISH_INTERRUPTED`; revision no longer held: 409 `PUBLISH_TAKEN_OVER`),
    write every language file, fence again, write `index.json` last. Each file is `application/json` with
    `Cache-Control: public, max-age=60`. A failed write is 503 `PUBLISH_WRITE_FAILED`; language files already written
    stay.
@@ -1891,7 +1896,10 @@ Folder `src/features/revisions`. Mount `/api/revisions` (signed-in).
    `manifests` (`[{ langCode, manifestId, version }]`, the manifest each written language file came from, in file
    order; null when the lists were not built from manifests; a rollback copies its target's), `provenance` (step 5; a
    rollback copies its target's, null included),
-   conditioned on still `running` (else 409 `PUBLISH_TAKEN_OVER`). Once recorded, a publish (never a rollback) with
+   conditioned on still `running` (else 409 `PUBLISH_TAKEN_OVER`). The library snapshots are stored in the same transaction
+   (`unitOfWork`), so a publish that fails at any step, is taken over or cannot be recorded leaves none (Git Issue #58). A
+   snapshot that cannot be stored undoes itself alone: its language is left out of `provenance` with the warning of step 5.
+   Once recorded, a publish (never a rollback) with
    manifests calls `onPublished({ manifests, by, at })` (Git Issue #122: `markPublished`, 39.6, moves those
    still in QA at the version written to Production); its failure is logged as `the published manifests could not be moved to production` and the publish
    still answers 201. Any error during the attempt records `failed` with
@@ -1958,7 +1966,7 @@ problems }`.
 
 `repository`, `contentObjects` (`exists`, `putBytes`), `bucket`, `purger`, `loadSnapshot`, `now`, `shutdownSignal`,
 `logger`, `validator`, `languages.findAll`, `packVersion(id)`, `audit` (the audit log's `record` port, required;
-section 40), `onPublished` (optional, Git Issue #122), `recordProvenance` (optional, Git Issue #58). Exports `createShippedVersionReader` (which Publish sent a version and what it was made from, 16.3), `createRevisionPackReferences` (live set and
+section 40), `onPublished` (optional, Git Issue #122), `recordProvenance` (optional, Git Issue #58), `unitOfWork` (step 7 of 25.2). Exports `createShippedVersionReader` (which Publish sent a version and what it was made from, 16.3), `createRevisionPackReferences` (live set and
 the 10 highest revisions plus live, used by content-item deletes) and `createV2SnapshotLoader`. `buildCms` builds one
 deps object (with one shared `createV2Validator()`) for the routes and the MCP tool.
 

@@ -53,7 +53,8 @@ review state they were then, whatever changed since.
 - **FR-001**: A Publish MUST store, per language file it writes, the snapshot id, the keys each game uses, and per asset its
   review state and those of the recordings it served. A rollback copies its target's.
 - **FR-002**: A snapshot is taken through the library's own rule (reused when nothing changed), only once every file the
-  Publish needs was found, and only for a language whose games use at least one library asset.
+  Publish needs was found, and only for a language whose games use at least one library asset. It is stored with the
+  published revision, in one transaction: a Publish that fails leaves none.
 - **FR-003**: Audio fingerprints are read from the snapshot, which is immutable; they are not stored twice.
 - **FR-004**: Working provenance out MUST never stop or fail a Publish; a language left out gives a
   `PROVENANCE_NOT_RECORDED` warning on the revision and one log line.
@@ -86,7 +87,11 @@ review state they were then, whatever changed since.
 
 - **A Publish may take a snapshot** in the name of the person who publishes. A language that has a snapshot cannot be
   deleted, only retired (already so, section 14), so a language published with library assets now cannot be deleted
-  afterwards.
+  afterwards. The owner decided on 2026-12-31 that it stays so: a published language is retired, never deleted. The refusal
+  says it when snapshots are the only reason.
+- The snapshot holds the library as it was read before the files were written, and is stored when the revision is recorded.
+  Two Publishes never overlap; a snapshot taken by hand in between gets the lower number, and is reused when identical.
+- A snapshot that cannot be stored leaves its language out of the record with the usual warning; the Publish stands.
 - A language whose games use no library asset records no snapshot (null) and no assets: it used none.
 - A failed revision keeps no provenance.
 - When one of the games that use a version could not be recorded, the version's record in that language is null as a
