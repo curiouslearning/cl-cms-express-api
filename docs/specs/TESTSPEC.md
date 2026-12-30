@@ -4,7 +4,7 @@
 **Trace targets:** PRD v0.45 · DEVSPEC v0.63 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
-how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
+how to run them, which requirement (R-01 to R-65, defined in the PRD) each test group checks, which checks are done by
 hand, and what counts as passing. It introduces no behaviour: behaviour is in the DEVSPEC, requirements in the PRD.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the tests or the app, except where a
