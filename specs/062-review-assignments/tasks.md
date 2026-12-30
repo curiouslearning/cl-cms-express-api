@@ -41,7 +41,9 @@ mode; T001 and T002 also run their Postgres suites. No task is `[P]`: each needs
   `review-assignments.routes.ts`, `index.ts`, the mount in `src/app.ts`, `docs/openapi.yaml`, the audit log's kind
   `review-assignment` (`audit-log.record-types.ts`); `review-assignments.api.feature`
 - [ ] T007 [US2] `GET /{id}/items/{assetId}` and `PUT /{id}/checks/{checkId}/answer` (session only), `docs/openapi.yaml`;
-  one API scenario that an answer shows as the asset's and the recording's state in the library
+  the answer's audit entry also names the asset and the recording version (`addStoredRecords`), as #40's routes do;
+  API scenarios: an answer shows as the asset's and the recording's state in the library, and its entry is found by the
+  asset's id and by the version's
 
 ### Phase 3: User Story 5 - MCP (P2)
 

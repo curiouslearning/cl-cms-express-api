@@ -287,7 +287,8 @@ An editor picks Swahili, Words, items 1 to 200, "Text and audio", a colleague an
   and answers; names are for editors only.
 - **FR-011**: Editors MUST be able to change title, due date and reviewer, and cancel. Nothing is deleted.
 - **FR-012**: MCP MUST offer creating (`edit`), listing and reading (any token); no tool answers a check.
-- **FR-013**: Every write MUST be in the audit log as a change of its own kind of record (R-54).
+- **FR-013**: Every write MUST be in the audit log as a change of its own kind of record (R-54); an answer's entry MUST name the
+  asset too, and the recording version it is about, so it is in their history as a review made in the library is.
 - **FR-014**: The reviewer roles MUST be refused every one of these routes.
 - **FR-015**: What the apps are served, Publish, snapshots and requirement checks MUST NOT depend on an assignment.
 - **FR-016**: The stored change MUST be expand-only with a guarded down. The content copy leaves assignments behind (their
