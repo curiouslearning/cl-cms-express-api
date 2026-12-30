@@ -1,1 +1,0 @@
-- George Dzavashvili — CDN purge (Git Issue #49): R-32 and the risk say the Cloudflare purge is built and switched off until its settings exist, and that a failed purge leaves the publish done with one fixed warning.

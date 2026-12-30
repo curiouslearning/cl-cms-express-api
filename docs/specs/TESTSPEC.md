@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.66 (Git Issue #62) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.45 · DEVSPEC v0.63 · UISPEC v0.1
+**Status:** v0.67 (Git Issue #49) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.46 · DEVSPEC v0.64 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`), served on 127.0.0.1 only (section 3) |
-| Feature files | 337 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3948, of which 537 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 371 `*.steps.ts`: 317 run in `npm test`, 183 run in `npm run test:db` (some run in both) |
+| Feature files | 338 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3961, of which 544 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 372 `*.steps.ts`: 318 run in `npm test`, 183 run in `npm run test:db` (some run in both) |
 | MCP tools | 75 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -604,7 +604,7 @@ All pure module checks.
 | `v2-publish.errors.service.feature` | 9 (3 outlines) | test | R-31 |
 | `v2-publish.generate.service.feature` | 31 (5 outlines) | test | R-28, R-31, R-32 |
 
-## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 175 scenarios [auto]
+## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 184 scenarios [auto]
 
 The v2 (current) publish model.
 
@@ -623,7 +623,7 @@ The v2 (current) publish model.
 | `revisions.snapshot.service.feature` | 4 | test | R-32 |
 | `revisions.start.service.feature` | 5 | test | R-32 |
 | `revisions.tools.service.feature` | 7 | test | R-32, R-33, R-38 |
-| `src/shared/cdn/__tests__/cloudflare-cdn-purger.service.feature` | 0 | test | R-32 |
+| `src/shared/cdn/__tests__/cloudflare-cdn-purger.service.feature` | 9 (5 outlines) | test | R-32 |
 
 The publish and rollback scenarios use the recording purger in `test-app.ts` (what was asked, and a failure switch). The
 Cloudflare purger (Git Issue #49) is checked in `src/shared/cdn/__tests__/` with a fake HTTP function: a missing
@@ -784,13 +784,13 @@ name and codes in its fields and in any log field it is placed in; the older sce
 `media-types.service.feature` checks the picture signatures (PNG, JPEG, WebP) next to the audio ones (Git Issue #149);
 the 415 is wired once in `phonics.api.feature` and once in `library.image.mcp.feature` (a row of its refusal outline).
 
-## 32. Configuration and environment (R-01, R-45) · 86 scenarios in `src/config/__tests__/` [auto]
+## 32. Configuration and environment (R-01, R-45) · 90 scenarios in `src/config/__tests__/` [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `app-options.service.feature` | 12 (3 outlines) | test | R-45 |
-| `env-docs.feature` | 11 | test | R-45 |
-| `env.service.feature` | 63 (25 outlines) | test | R-01, R-45 |
+| `env-docs.feature` | 12 | test | R-45 |
+| `env.service.feature` | 66 (27 outlines) | test | R-01, R-45 |
 
 `env-docs.feature` is a guard: every variable the server reads must be in `.env.example` and annotated, nothing
 active there may be unread, and the documented local setup must use containers on local-only ports.
@@ -1816,3 +1816,5 @@ in both states. The test app has the setting on, the server's default is off. Th
 - 2026-12-30 — George Dzavashvili — Review assignments in the API, slice 1 (Git Issue #62, `specs/062-review-assignments`): new section 51 (`review-assignments.repository`, `.service`, `.api`, `.mcp` and `.lock.db`) and the traceability row of R-65; section 13 adds `library.reviews.unit.db.feature`, section 33's `language-references.repository` expects a deleted language to take its assignments; section 27 counts 75 tools; and section 34's `rollback.db` proves the down of 0049.
 - 2026-12-30 — George Dzavashvili — Section 51 after the review of Git Issue #62 (70 scenarios, 13 added): what a range selects against the library's list, the same answer twice and from the next reviewer, a skip that names a recording, who may filter by reviewer, who answered, and which 409 it is; `review-assignments.lock.db` holds the repository's own insert open.
 - 2026-12-30 — George Dzavashvili — Review assignments while `REVIEWERS_ENABLED` is off (Git Issue #62, `specs/196-review-assignments-gate`): the new `review-assignments.switch.api.feature` and an outline of the MCP file (section 51), the permission (section 7), and the contract and the tool catalogue in both states (sections 27 and 31).
+- 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): section 24 lists the Cloudflare purger scenarios and what the recording purger still covers; sections 39 and 41 say the purge was never tried on a real zone.
+- 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): the zone id rule and the start-up warning are tested.
