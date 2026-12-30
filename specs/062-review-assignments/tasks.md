@@ -96,7 +96,7 @@ Tests first and seen red, one commit each. M and L are the review's own numbers.
 - [X] T024 L1: an answer that is sent again unchanged adds no second entry to the history
 - [X] T025 L2: who sees no names can only filter `reviewer=me` (403); `docs/openapi.yaml`
 - [X] T026 L3: `answeredBy` on a check, for editors only; `docs/openapi.yaml`
-- [ ] T027 L5: the 409 says whether the asset was deleted or its recording is another one
+- [X] T027 L5: the 409 says whether the asset was deleted or its recording is another one
 - [ ] T028 L6: the lock scenario holds the repository's own insert open
 - [ ] T029 L4: `spec.md` records the small window against FR-007
 - [ ] T030 L7: a stray ",;" in the TESTSPEC fragment; `spec.md` on R-65

@@ -234,6 +234,18 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
       | deleted                      | w1/-  |
       | deleted as the answer stores | w1    |
 
+  Scenario Outline: A refused answer says what went: <change>
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text-audio"
+    When the library changes: <change>
+    And "ann" answers "w1/-" with Yes
+    Then it should be refused with 409 as "REVIEW_CONTENT_CHANGED"
+    And the refusal should say "<why>"
+
+    Examples:
+      | change                             | why                                   |
+      | deleted as the answer stores       | This item was deleted from the library |
+      | no recording as the answer stores  | The recording was replaced or removed |
+
   Scenario: A Skip names only the recording its check serves
     Given words 1 to 2 of "sw" are assigned to "ann" with the checklist "text-audio"
     When "ann" answers "w1/-" with Skip, naming the recording of "w2"

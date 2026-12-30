@@ -43,7 +43,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let service: ReviewAssignmentsService;
   let languageGone: boolean;
   let onReviewStored: (() => Promise<unknown>) | undefined;
-  let deletedOnStore: boolean;
+  let goneOnStore: 'asset' | 'recording' | undefined;
   let ids: number;
   let current: string;
   let leftOut: number;
@@ -83,7 +83,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     reviews = [];
     languageGone = false;
     onReviewStored = undefined;
-    deletedOnStore = false;
+    goneOnStore = undefined;
     ids = 0;
     current = '';
     leftOut = -1;
@@ -134,9 +134,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
           },
           store: async ({ review }, unit) => {
             expect(unit).toBeDefined();
-            if (deletedOnStore) {
-              asset(review.assetId).deleted = true;
-              throw new NotFoundError('no asset');
+            if (goneOnStore !== undefined) {
+              if (goneOnStore === 'asset') asset(review.assetId).deleted = true;
+              else asset(review.assetId).recordings.clear();
+              throw new NotFoundError(`no ${goneOnStore}`);
             }
             reviews.push({ target: review.audioVersionId === null ? review.assetId : `${review.assetId}/${review.audioVersionId}`, state: review.state ?? '', comment: review.comment, by: review.createdBy, marker: review.contentFingerprint });
             await onReviewStored?.();
@@ -238,6 +239,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
   then(/^it should be refused with (\d+) as "(.*)"$/, (status: string, code: string) => {
     expect(problemOf(raised)).toMatchObject({ status: Number(status), code });
+  });
+
+  then(/^the refusal should say "(.*)"$/, (why: string) => {
+    expect(raised).toMatchObject({ message: expect.stringContaining(why) as string });
   });
 
   const change = (input: unknown, id = current): Promise<void> => attempt(() => service.update(id, updateAssignmentSchema.parse(input), ED).then(() => undefined));
@@ -370,7 +375,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     if (change === 'another recording') one.recordings.set('-', version());
     if (change === 'no recording') one.recordings.clear();
     if (change === 'deleted') one.deleted = true;
-    if (change === 'deleted as the answer stores') deletedOnStore = true;
+    if (change.endsWith('as the answer stores')) goneOnStore = change.startsWith('deleted') ? 'asset' : 'recording';
     if (change === 'a problem found by "bob"') reviews.push({ target: 'w1', state: 'problemFound', comment: 'typo', by: person('bob').email, marker: markerOf(one) });
   });
   given(/^the assignment is (cancelled|given to "bob") as soon as a review is stored$/, (how: string) => {

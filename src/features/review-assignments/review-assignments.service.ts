@@ -135,6 +135,7 @@ const missing = (id: string): NotFoundError => new NotFoundError(`Review assignm
 const cancelled = (): ConflictError => new ConflictError('This review assignment was cancelled: it takes no more answers or changes');
 const contentChanged = (message: string): CodedConflictError => new CodedConflictError('REVIEW_CONTENT_CHANGED', message);
 
+const DELETED = 'This item was deleted from the library. It can only be skipped';
 const OTHER_RECORDING = 'The recording was replaced or removed since it was heard. Load the item again';
 /** Whether a check's recording is this version now. */
 const serves = (live: LiveItem | undefined, soundId: string | null, audioVersionId: string | undefined): boolean =>
@@ -230,7 +231,7 @@ export function createReviewAssignmentsService({
     if (contentMarker === undefined) throw invalid('contentMarker', 'Say which content the answer is about');
     if (subject === 'recording' && audioVersionId === undefined) throw invalid('audioVersionId', 'Say which recording the answer is about');
     const live = await library.item(assetId);
-    if (!live) throw contentChanged('This item was deleted from the library. It can only be skipped');
+    if (!live) throw contentChanged(DELETED);
     if (subject === 'recording' && !serves(live, soundId, audioVersionId)) throw contentChanged(OTHER_RECORDING);
     return library.reviews.prepare(
       subject === 'recording' && audioVersionId !== undefined ? { audioVersionId } : { assetId },
@@ -329,8 +330,8 @@ export function createReviewAssignmentsService({
           if (outcome !== 'answered') throw refusal(outcome, id);
         });
       } catch (error: unknown) {
-        // The asset went between the reads and the write, or with its language.
-        if (error instanceof NotFoundError && (await repository.findById(id))) throw contentChanged('This item was deleted from the library. It can only be skipped');
+        // The asset or its recording went between the reads and the write, or both with their language.
+        if (error instanceof NotFoundError && (await repository.findById(id))) throw contentChanged((await library.item(check.assetId)) ? OTHER_RECORDING : DELETED);
         throw error;
       }
       return { assignment: await view(id), about };
