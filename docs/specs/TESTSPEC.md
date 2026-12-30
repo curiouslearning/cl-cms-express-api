@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.63 (Git Issue #192) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.42 · DEVSPEC v0.60 · UISPEC v0.1
+**Status:** v0.64 (Git Issue #41) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.43 · DEVSPEC v0.61 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
@@ -43,7 +43,7 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`), served on 127.0.0.1 only (section 3) |
 | Feature files | 330 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3857, of which 522 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 3865, of which 523 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 363 `*.steps.ts`: 312 run in `npm test`, 177 run in `npm run test:db` (some run in both) |
 | MCP tools | 72 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
@@ -549,12 +549,12 @@ REST answers (`GET /api/requirements/<slug>`, `.../check`, one admin `POST`); it
 scenarios (spec 086) check the gaps against the REST check, the cap included. `requirements.gaps.service.feature`
 runs that tool on a fake check (per-type sums, the cap, a book's app entry).
 
-## 20. Language asset sets (R-28) · 33 scenarios [auto]
+## 20. Language asset sets (R-28) · 34 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `language-assets.api.feature` | 11 | test, db | R-28, R-61 (a problem found in a letter changes neither the check nor the set) |
-| `language-assets.service.feature` | 22 | test | R-28 |
+| `language-assets.service.feature` | 23 | test | R-28 |
 
 ## 21. Language app lists (R-29, R-30) · 97 scenarios [auto]
 
@@ -1083,6 +1083,8 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 **The one-off test failures stop (Git Issue #192, branch `192-test-reliability`), 2026-12-30.** On `9ead3d2d` (`develop` merged, with the dependency updates of Git Issue #184), after the independent review's fixes, in the gate container (`node:22-bookworm-slim`, `git` installed) with a throwaway `postgres:16`: typecheck, lint, `npm run specs:check` and `npm run build` pass; `test:coverage` (2 workers) 312 of 312 suites, 5816 of 5816 tests (95.8%, 88.59%, 94.32%, 97.37%); `test:db` (in band) 177 of 177 suites, 3163 of 3163 tests (96.93%, 88.25%, 97.19%, 98.54%). Before the review, on a macOS host (Node 26): a run on `7f4d6ae8` failed one test (a 401 to a 9 MB body lost to `ECONNRESET`), and the run on `d3ea9f78`, which fixes it, passed, 5804 of 5804; and by hand, with the throwaway Postgres paused for 27 s, `session.firebase.api` passed (the scenario it hit took 28.7 s). The branch adds 9 scenarios (29 tests, in `npm test` only) and removes none.
 
+**What is to be created on the recording worklist, slice 3 (Git Issue #41, branch `41-worklist-slice3`), 2026-12-30.** On `3d13da25`, in the gate container (`node:22-bookworm-slim`, `git` installed, `node_modules` in a volume) with a throwaway `postgres:16`: typecheck, lint and `specs:check` pass; `test:coverage` (2 workers) 310 of 310 suites, 5799 of 5799 tests (95.8%, 88.61%, 94.32%, 97.38%); `test:db` (in band) 177 of 177 suites, 3165 of 3165 tests (96.93%, 88.25%, 97.19%, 98.54%). The branch adds seven scenarios and one outline of five rows, and removes none. The commit after this run changes documents only.
+
 **Groups in the API, slice 1 (Git Issue #65, branch `65-group-access-slice1`), 2026-12-30.** On `41e9f21a`, with `develop` merged (#178, #40, #182, #41, #183) and after the fixes of both reviews, in the gate container (`node:22-bookworm-slim`, `git` installed, `node_modules` in a volume) with a throwaway `postgres:16`: typecheck, lint and `specs:check` pass; `test:coverage` (2 workers) 310 of 310 suites, 5787 of 5787 tests (95.8%, 88.59%, 94.32%, 97.37%); `test:db` (in band) 177 of 177 suites, 3163 of 3163 tests (96.93%, 88.25%, 97.19%, 98.54%). An earlier full run, on `01042f7b`, had one failure in `test:db`: a stale expectation in this branch's own manifest-lock scenario, corrected in T022. The commit after this run changes documents only.
 
 **A change of a user says which role the admin saw, after the independent review (Git Issue #183, branch `183-expected-role`), 2026-12-30.** In the gate container (`node:22-bookworm-slim`, `git` installed, a fresh `node_modules`) with a throwaway `postgres:16`: fast mode at each commit (typecheck, lint, the touched folders' tests), then the full test once on `cfefb422`, after the review's three findings (T005 to T007) and with `develop` merged in: `npm ci`, typecheck and lint pass; `test:coverage` (2 workers) 303 of 303 suites, 5681 of 5681 tests (95.75%, 88.48%, 94.26%, 97.35%); `test:db` (in band) 171 of 171 suites, 3106 of 3106 tests (96.93%, 88.26%, 97.23%, 98.55%); `npm run specs:check` ok. The branch adds one outline of 4 rows, which runs on the mocks and on Postgres, and removes no test. `npm run build` was left to CI.
@@ -1566,20 +1568,20 @@ the games of the live revision only (an edit since the Publish is not seen, nor 
 restored titles; nothing live, or a language retired since, is an empty list; a game with a part that no longer exists is
 left out; a stored file that cannot be read is an error), and the wiring over the seeded library and games.
 
-## 49. Recording worklist (R-63) · 27 scenarios [auto]
+## 49. Recording worklist (R-63) · 34 scenarios [auto]
 
-Git Issue #41, `specs/173-recording-worklist`.
+Git Issue #41, `specs/173-recording-worklist` and `specs/191-worklist-placeholders`.
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `src/features/recording-worklist/__tests__/recording-worklist.api.feature` | 7 (1 outline) | test, db | R-63 |
-| `src/features/recording-worklist/__tests__/recording-worklist.mcp.feature` | 4 | test, db | R-63, R-38 |
-| `src/features/recording-worklist/__tests__/recording-worklist.service.feature` | 16 (1 outline) | test | R-63 |
+| `src/features/recording-worklist/__tests__/recording-worklist.api.feature` | 8 (1 outline) | test, db | R-63 |
+| `src/features/recording-worklist/__tests__/recording-worklist.mcp.feature` | 5 | test, db | R-63, R-38 |
+| `src/features/recording-worklist/__tests__/recording-worklist.service.feature` | 21 (2 outlines) | test | R-63 |
 
 Checks: the order (equal texts by id), who needs an item (a phoneme's need falls on its letters; another failed rule is no
-need, nor a rule already met or a text too long; two failed rules of one game count once), which games count, a check that cannot run, the filters, paging and whole-list counts, one library read (service, with fakes); the
+need, nor a rule already met or a text too long; two failed rules of one game count once), which games count, a check that cannot run, the filters, paging and whole-list counts, one library read; what is to be created: the rule's words, one line for the same need, a text too long for the rule, no line where a new item cannot help, the filters but not the page (service, with fakes); the
 route over the seeded library and games, an editor's upload that takes a letter or a word off the list and a token's draft that
-does not, 400 naming the parameter, 401 and 404 (API); the tool answers what the route answers, in any case of the code,
+does not, a created word that takes one off what is to be created and is listed, 400 naming the parameter, 401 and 404 (API); the tool answers what the route answers, with what is to be created for a game switched on, in any case of the code,
 at most 100 items a page (MCP). What an opened library lists, with the recordings (not
 pictures) waiting for review, and that it works a list out once are in `library.service` (§13), a check on a library its caller opened in `language-assets.service` (§20), and the refusal of
 reviewers in `reviewer-access.api` (§10).
@@ -1769,3 +1771,4 @@ manifest waiting for each other. Elsewhere: `game-manifests.service` (§46, the 
 - 2026-12-30 — George Dzavashvili — Section 42 has the gates' results for groups in the API, slice 1 (Git Issue #65).
 - 2026-12-30 — George Dzavashvili — The one-off test failures stop (Git Issue #192): sections 1 and 3 say that every test's app is served on 127.0.0.1 only and how the server is started and closed, section 4 gives the Postgres suite's new limits (60 s for each scenario and each hook, 30 s for a connection), and section 38 lists the two feature files that check both.
 - 2026-12-30 — George Dzavashvili — Section 42 has the full test of the branch `192-test-reliability` (Git Issue #192).
+- 2026-12-30 — George Dzavashvili — What is to be created on the recording worklist (Git Issue #41, slice 3, `specs/191-worklist-placeholders`): section 49 adds its service scenarios and one API scenario, and `language-assets.service` (§20) one on what `checkMany` tells of a rule; no test is removed.
