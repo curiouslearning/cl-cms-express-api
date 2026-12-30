@@ -13,7 +13,7 @@ const createInput = z
     ...assignmentShape,
     language: assignmentShape.language.describe('The language code, as languages_list gives it (any case).'),
     selection: assignmentShape.selection.describe(
-      'Which assets: a type, optionally only those in one review state, and a range (from, to, both included, at most 500) of library_list_assets sorted by text, counted from 1 after the review filter. A range past the end stops at the end.',
+      'Which assets: a type, optionally only those in one review state or (changed) those whose content changed since their review, and a range (from, to, both included, at most 500) of library_list_assets sorted by text, counted from 1 after the review filter. A range past the end stops at the end.',
     ),
     checklist: assignmentShape.checklist.describe('What is asked about each asset. text: is the text right; audio: is each recording right; text-audio: both.'),
     dueOn: assignmentShape.dueOn.describe('The last day for the review, YYYY-MM-DD, in UTC; today or later.'),

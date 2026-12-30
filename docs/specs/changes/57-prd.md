@@ -1,0 +1,1 @@
+- George Dzavashvili — R-20 says that a draft preview holds recordings and assets that are not yet reviewed, and says so (Git Issue #57, after the security review).

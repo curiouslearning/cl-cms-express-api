@@ -1769,7 +1769,10 @@ paths:
                   required: [type, from, to]
                   properties:
                     type: { type: string, enum: [grapheme, syllable, word, sentence] }
-                    review: { $ref: '#/components/schemas/ReviewState' }
+                    review:
+                      type: string
+                      enum: [notReviewed, aiChecked, nativeReviewed, problemFound, changed]
+                      description: 'Only assets in this review state, or (`changed`) those whose content changed since their review, whatever the state, as in the library list. A state holds the changed ones too.'
                     from: { type: integer, minimum: 1, maximum: 1000000 }
                     to: { type: integer, minimum: 1, maximum: 1000000, description: 'Included; at most 500 assets.' }
                 checklist: { $ref: '#/components/schemas/ReviewChecklist' }
@@ -1835,7 +1838,9 @@ paths:
       summary: "#62: change the title, due date or reviewer, or cancel"
       description: >-
         The answers so far stay, whoever answers next. A new due date must not have passed and a new reviewer must be an
-        active admin or editor (400). A cancelled assignment takes no change (409); there is no way back. Session only.
+        active admin or editor (400). A cancelled assignment takes no change (409); there is no way back. One that is done
+        cannot be cancelled, and nothing else of that request is stored (409). A due date or reviewer that is not valid is
+        refused first (400). Session only.
       x-roles: [admin, user]
       security: [{ cookieAuth: [] }]
       requestBody:
@@ -1862,7 +1867,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/ReviewAssignmentsNotFound' }
         '409':
-          description: '`CONFLICT`: the assignment was cancelled.'
+          description: '`CONFLICT`: the assignment was cancelled, or it is done and was to be cancelled.'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -8652,22 +8657,24 @@ components:
       allOf:
         - $ref: '#/components/schemas/ReviewAssignmentItem'
         - type: object
-          required: [gloss, imageUrl, contentMarker, recordings]
+          required: [gloss, imageUrl, contentMarker, changedSince, recordings]
           properties:
             gloss: { type: [string, 'null'] }
             imageUrl: { type: [string, 'null'] }
             contentMarker: { type: [string, 'null'], description: 'Opaque: names the content an answer is about; null for a deleted asset.' }
+            changedSince: { type: boolean, description: 'Whether the content changed since the asset''s last review, whoever made it (#40); an answer about the content now ends it. False for a deleted asset.' }
             recordings:
               type: array
               description: What it serves now, a letter's in the order of its sounds.
               items:
                 type: object
-                required: [soundId, label, audioVersionId, fileUrl]
+                required: [soundId, label, audioVersionId, fileUrl, changedSince]
                 properties:
                   soundId: { type: [string, 'null'] }
                   label: { type: [string, 'null'], description: The phoneme of a letter's sound. }
                   audioVersionId: { type: string, format: uuid }
                   fileUrl: { type: string }
+                  changedSince: { type: boolean, description: Whether the asset's content changed since this recording's own last review. }
     GroupStatus:
       type: string
       enum: [open, closed]

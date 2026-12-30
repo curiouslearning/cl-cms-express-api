@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.70 (Git Issue #57) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.48 · DEVSPEC v0.66 · UISPEC v0.2
+**Status:** v0.70 (Git Issue #62) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.48 · DEVSPEC v0.66 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-65, defined in the PRD) each test group checks, which checks are done by
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`), served on 127.0.0.1 only (section 3) |
-| Feature files | 341 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3985, of which 548 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 375 `*.steps.ts`: 321 run in `npm test`, 184 run in `npm run test:db` (some run in both) |
+| Feature files | 338 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3977, of which 546 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 372 `*.steps.ts`: 318 run in `npm test`, 183 run in `npm run test:db` (some run in both) |
 | MCP tools | 75 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -1626,30 +1626,30 @@ the audit entries of each change and none for a change that changes nothing; on 
 manifest waiting for each other. Elsewhere: `game-manifests.service` (§46, the refused delete), `copy-plan.service`,
 `rollback.db` and `scripts.db` (§34). The Groups screen: web repo.
 
-## 51. Review assignments (R-65) · 76 scenarios [auto]
+## 51. Review assignments (R-65) · 86 scenarios [auto]
 
-Git Issue #62, `specs/062-review-assignments`, slice 1.
+Git Issue #62, `specs/062-review-assignments` and `specs/197-review-assignments-slice2`.
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `src/features/review-assignments/__tests__/review-assignments.repository.feature` | 11 | test, db | R-65 |
-| `src/features/review-assignments/__tests__/review-assignments.service.feature` | 34 (7 outlines) | test | R-61, R-65 |
-| `src/features/review-assignments/__tests__/review-assignments.api.feature` | 17 (1 outline) | test, db | R-02, R-05, R-54, R-61, R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.repository.feature` | 13 | test, db | R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.service.feature` | 39 (7 outlines) | test | R-61, R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.api.feature` | 19 (1 outline) | test, db | R-02, R-05, R-54, R-61, R-65 |
 | `src/features/review-assignments/__tests__/review-assignments.switch.api.feature` | 5 (2 outlines) | test, db | R-02, R-65 |
 | `src/features/review-assignments/__tests__/review-assignments.mcp.feature` | 5 (3 outlines) | test, db | R-05, R-38, R-65 |
-| `src/features/review-assignments/__tests__/review-assignments.lock.db.feature` | 4 | db | R-61, R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.lock.db.feature` | 5 | db | R-61, R-65 |
 
 Checks: the repository contract on the mock and on Postgres (the checks in their order, progress, who may still answer,
-an answer that is undone with its unit, a language that is gone); the rules with fakes (what a range, a state and a
+an answer that is undone with its unit, one that was stored since its check was read, a done assignment that is not cancelled, a language that is gone); the rules with fakes (what a range, a state and a
 checklist leave in, what cannot be assigned or changed, the state at a day in UTC, the list's order, names for editors
-only, the three verdicts and their comments, an answer about content that changed, a cancel or a new reviewer while an
-answer is on its way, the same answer twice and from the next reviewer, a skip that names a recording); over HTTP who may read, assign, change and answer
+only, the three verdicts and their comments, an item answered in part, a done assignment that is to be cancelled (and a due date that passed, which is refused first), an answer about content that changed, a cancel or a new reviewer while an
+answer is on its way, the same answer twice, twice at once and from the next reviewer, a skip that names a recording); over HTTP who may read, assign, change and answer
 (contributors, tokens), who may filter by which reviewer, what a range selects against the library's own list (from a later
-place, by review state, words with and without a recording), an answer that shows as
+place, by review state, those that changed since their review, words with and without a recording), what an item says changed until it is answered again, an answer that shows as
 the asset's and the recording's review state in the library, and its audit entry found by the assignment, the asset and
 the recording version; the three tools; with `REVIEWERS_ENABLED` off (`review-assignments.switch.api`, and one outline of
 the MCP file) a 404 on every route for an admin, an editor, a contributor, a token and nobody, no tools, and the review
-states still working; on Postgres an answer against a cancel and against a new reviewer, and a new
+states still working; on Postgres an answer against a cancel (and a cancel against the last answer), against its own copy and against a new reviewer, and a new
 assignment against the delete of its language, each waiting for the other. Elsewhere: `library.reviews.unit.db` (§13, a
 review stored in another write's unit), `language-references.repository` (§33), `copy-plan.service`, `rollback.db` and
 `scripts.db` (§34), `session.service` (§7, who gets `canUseReviewAssignments`), `contract` (§31) and `mcp.contract` (§27)
@@ -1829,4 +1829,5 @@ in both states. The test app has the setting on, the server's default is off. Th
 - 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): section 24 lists the Cloudflare purger scenarios and what the recording purger still covers; sections 39 and 41 say the purge was never tried on a real zone.
 - 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): the zone id rule and the start-up warning are tested.
 - 2026-12-31 — George Dzavashvili — Merge of `develop` (Git Issues #199 and #200) into the CDN purge (Git Issue #49): the counts recounted on the merged tree.
+- 2026-12-30 — George Dzavashvili — Section 51 (Git Issue #62, `specs/197-review-assignments-slice2`): 10 scenarios added and none removed: a done assignment is not cancelled, what changed since its review is assigned and says so, an item answered in part, and the same answer twice at once, on the mock and on Postgres; the lock scenario of a cancel after the last answer now expects the refusal.
 - 2026-12-30 — George Dzavashvili — Draft previews (Git Issue #57): sections 16 and 18 list the two new preview files, the repository scenario and `apps.current-document.service`; section 41 says what was seen once in a real browser.
