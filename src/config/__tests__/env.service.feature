@@ -137,6 +137,23 @@ Feature: Environment configuration
     When the server loads its configuration
     Then nothing should be logged and the server should not exit
 
+  Scenario Outline: A CDN purge setting is trimmed, and empty means unset (Git Issue #49)
+    Given the environment variable "<variable>" is set to "<value>"
+    When the configuration is loaded
+    Then the CDN purge setting "<variable>" should be "<read>"
+
+    Examples:
+      | variable                     | value      | read       |
+      | CLOUDFLARE_ZONE_ID           | zone123    | zone123    |
+      | CLOUDFLARE_ZONE_ID           |            | (unset)    |
+      | CLOUDFLARE_CACHE_PURGE_TOKEN | test-token | test-token |
+      | CLOUDFLARE_CACHE_PURGE_TOKEN |            | (unset)    |
+
+  Scenario: A CDN purge setting loses the space around it (Git Issue #49)
+    Given the environment variable "CLOUDFLARE_CACHE_PURGE_TOKEN" is set to "  test-token  "
+    When the configuration is loaded
+    Then the CDN purge setting "CLOUDFLARE_CACHE_PURGE_TOKEN" should be "test-token"
+
   Scenario: The GCS object store driver needs its bucket (spec 009)
     Given the environment variable "OBJECT_STORE_DRIVER" is set to "gcs"
     When the configuration is loaded

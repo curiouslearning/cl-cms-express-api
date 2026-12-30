@@ -4,6 +4,7 @@ import { contentConfigOf, loadEnvOrExit, objectStoreConfigOf, warnIfPoolIsTight 
 import { contentItemBlobs } from '@/features/content-items';
 import { DeveloperSpecLoadError } from '@/features/developer-spec';
 import { assertContentKey } from '@/features/v2-format';
+import { createCdnPurger } from '@/shared/cdn/cloudflare-cdn-purger';
 import { createRepositories } from '@/shared/data/repositories';
 import { closeDatabase, openDatabase, type DatabaseHandle } from '@/shared/db/client';
 import { describeDatabaseError, markDatabaseDeployment } from '@/shared/db/startup';
@@ -56,7 +57,15 @@ try {
     logger,
     shutdownSignal: shutdown.signal,
     // Recorded on each revision (spec 032 research R12): the GCS content bucket's name, or `local` for the folder.
-    revisions: { contentTarget: contentTargetOf(contentConfigOf(env).storeConfig) },
+    revisions: {
+      contentTarget: contentTargetOf(contentConfigOf(env).storeConfig),
+      // Git Issue #49: does nothing until the three settings are set.
+      purger: createCdnPurger({
+        zoneId: env.CLOUDFLARE_ZONE_ID,
+        token: env.CLOUDFLARE_CACHE_PURGE_TOKEN,
+        publicBaseUrl: env.CONTENT_PUBLIC_BASE_URL,
+      }),
+    },
     // Postgres mode: readiness also runs `select 1` (within the 2 s readiness timeout).
     readiness: { isDraining: () => draining, checks: database ? { database: database.ping } : {} },
   });
