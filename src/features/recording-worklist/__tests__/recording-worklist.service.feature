@@ -149,6 +149,21 @@ Feature: The recording worklist of a language (Git Issue #41, F5)
       | word | 4    | ftm | 8            | ftm::en               |
       | word | 9    | ftm |              | ftm::en, crwp:cat::en |
 
+  Scenario: An item whose text is too long for a rule does not count for it, so its replacement is to be created; where every item must pass, it has to be shortened instead
+    Given the games ask for, with so many in the library:
+      | app | type | needed | matching | counts  | longest text  | too long | every item must pass |
+      | ftm | word | 10     | 7        | tag "a" | 8             | 3        |                      |
+      | ftm | word | 10     | 10       | tag "b" | 8             | 3        |                      |
+      | ftm | word | 10     | 10       | tag "c" | 8 (a warning) | 3        |                      |
+      | ftm | word | 10     | 7        | tag "d" | 8             | 3        | yes                  |
+      | ftm | word | 10     | 10       | tag "e" | 8             | 3        | yes                  |
+    When the worklist is read
+    Then what is to be created should be:
+      | type | upTo | tag | longest text | needed by |
+      | word | 6    | a   | 8            | ftm::en   |
+      | word | 3    | b   | 8            | ftm::en   |
+      | word | 3    | d   | 8            | ftm::en   |
+
   Scenario: No line where creating an item cannot help: a rule that counts what an app uses, or phonemes; the game still counts them
     Given the games ask for, with so many in the library:
       | app | type    | needed | matching | counts   | longest text |

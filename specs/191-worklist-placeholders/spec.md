@@ -46,9 +46,13 @@ library has none.
 2. **Given** a rule for a tag and a longest text, **Then** the line names both.
 3. **Given** two games that ask for the same thing, **Then** one line names both games, with the larger number, as one new
    item serves both.
-4. **Given** as many items as the rule asks for, recorded or not, **Then** there is no line.
+4. **Given** as many items as the rule asks for, recorded or not, and none with a text too long for it, **Then** there is no
+   line.
 5. **Given** a filter by kind or by game, **Then** the lines follow it; paging does not change them.
 6. **Given** a game that is not switched on, or whose check cannot run, **Then** it adds no line.
+7. **Given** a rule for 10 words with a blocking longest text, **When** 7 words match and 3 of them are too long, **Then** the
+   line says up to 6; with 10 of which 3 are too long, up to 3. When every matching item must pass, the 3 count as in the
+   library: up to 3, and no line.
 
 ### User Story 2 - The created item takes the line's place (Priority: P1)
 
@@ -72,7 +76,8 @@ library has none.
 ## Requirements *(mandatory)*
 
 - **FR-001**: The worklist MUST answer `toCreate`: for each kind of item (type, tag, longest text) that the rules of the games
-  switched on ask for beyond the library's matching items, the type, how many (an upper bound), the tag, the longest text
+  switched on ask for beyond the library's matching items (without those over a blocking longest text, unless every matching
+  item must pass), the type, how many (an upper bound), the tag, the longest text
   and the games.
 - **FR-002**: The same need of several rules or games MUST be one line with the largest number.
 - **FR-003**: `toCreate` MUST follow the `type` and `neededBy` filters and MUST NOT count in `items`, `total` or `counts`.
@@ -83,7 +88,8 @@ library has none.
 ## Success Criteria *(mandatory)*
 
 - **SC-001**: Every need that a new letter, syllable, word or sentence can meet has a line, and no line asks for something
-  that creating an item cannot meet.
+  that creating an item cannot meet. A line's number is never below what the games are short of because of items that do not
+  exist or, unless every matching item must pass, are too long.
 - **SC-002**: No migration, no new route, no new role.
 
 ## Clarifications
@@ -101,6 +107,12 @@ library has none.
 
 - No line for phonemes, or for rules that count only used items (Edge Cases): a line whose "Add" cannot shorten it would
   mislead. The game's row still counts them.
+
+- **Texts that are too long (review, M1).** `upTo` is an upper bound, so an item over a blocking longest text does not count
+  as in the library: a new item can stand in for it. With "every matching item must pass" it cannot: the long item has to be
+  shortened, however many are added. So there the line says only what the minimum count
+  lacks, and shortening is not asked for by a line. The game's `notInLibrary` keeps its meaning (items matched by type and
+  filter), so it can be smaller than the lines.
 
 ### Analyze, 2026-12-30 (the agent's answers)
 

@@ -8509,14 +8509,16 @@ components:
           minimum: 0
           description: >-
             How many items its rules ask for beyond the library items that match them (type and filter), summed over the
-            rules. An upper bound: one new item can count for several rules. The worklist's `toCreate` says what they are.
+            rules. An upper bound: one new item can count for several rules. The worklist's `toCreate` says what to create:
+            fewer without phonemes and items an app must already use, or more where a text is too long for a rule.
     WorklistToCreate:
       type: object
       description: >-
         #41: so many new items of one kind that games switched on in the language ask for beyond the library items that
         match. Worked out at each read: it is no library item, nothing is stored, and it is never published. A rule about
         phonemes, or one that counts only items an app uses (`usedBy`), has none, as creating an item would not meet it;
-        `notInLibrary` still counts it.
+        `notInLibrary` still counts it. An item whose text is over the rule's blocking longest text does not count as in
+        the library here, as a new one can replace it, unless every matching item must pass: then it has to be shortened.
       required: [type, upTo, tag, maxTextLength, neededBy]
       properties:
         type: { $ref: '#/components/schemas/RecordedAssetType' }

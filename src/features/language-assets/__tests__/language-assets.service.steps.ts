@@ -202,14 +202,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(many?.find((check) => check.appId === appId)).toMatchObject({ status: 'check-failed', message, rules: [] });
   });
 
-  then(/^the word rule among them should count the tag "(.+)" and check a longest text of (\d+)$/, (tag: string, max: string) => {
+  then(/^the word rule among them should count the tag "(.+)", check a longest text of (\d+) and ask every item to pass$/, (tag: string, max: string) => {
     expect(many?.[0]?.rules).toMatchObject([
-      { key: 'word', filter: { tag }, validations: [{ type: 'maxTextLength', severity: 'blocking', max: Number(max) }] },
+      { key: 'word', allMustPass: true, filter: { tag }, validations: [{ type: 'maxTextLength', severity: 'blocking', max: Number(max) }] },
     ]);
   });
 
   then("that check's rules should not say what they count or check", () => {
     expect(one?.rules).toHaveLength(1);
+    expect(one?.rules[0]).not.toHaveProperty('allMustPass');
     expect(one?.rules[0]).not.toHaveProperty('filter');
     expect(one?.rules[0]).not.toHaveProperty('validations');
   });

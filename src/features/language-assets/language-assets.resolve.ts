@@ -54,7 +54,7 @@ export function crossCheck(entry: CheckedApp): AppAssetCheck {
 /** The same check, each rule with what it counts and checks, for the features that ask for several apps at once. */
 export const detailedCheck = (entry: CheckedApp): DetailedAppCheck => ({
   ...crossCheck(entry),
-  rules: 'error' in entry ? [] : entry.check.rules.map((checked) => ({ ...ruleOf(checked), filter: checked.rule.filter, validations: checked.rule.validations })),
+  rules: 'error' in entry ? [] : entry.check.rules.map((checked) => ({ ...ruleOf(checked), allMustPass: checked.allMustPass, filter: checked.rule.filter, validations: checked.rule.validations })),
 });
 
 /**

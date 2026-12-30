@@ -22,13 +22,17 @@ export interface RecordingWorklistService {
   get: (languageCode: string, query: WorklistQuery) => Promise<RecordingWorklist>;
 }
 
+type FailingItem = DetailedAppCheck['rules'][number]['failing'][number];
+
+/** Its text is too long for the rule, which takes another text. */
+const isTooLong = ({ failed }: FailingItem): boolean => failed.some(({ type, severity }) => type === 'maxTextLength' && severity === 'blocking');
+
 /**
  * A recording can make the item pass: the missing one blocks it (a rule that only warns passes the item without), and its
  * text is not too long too, which takes another text.
  */
-const recordingHelps = ({ failed }: DetailedAppCheck['rules'][number]['failing'][number]): boolean =>
-  failed.some(({ type, severity }) => type === 'audioRequired' && severity === 'blocking') &&
-  !failed.some(({ type, severity }) => type === 'maxTextLength' && severity === 'blocking');
+const recordingHelps = (item: FailingItem): boolean =>
+  item.failed.some(({ type, severity }) => type === 'audioRequired' && severity === 'blocking') && !isTooLong(item);
 
 /**
  * The keys of the items a game needs recorded: those that fail a rule it is short of for their recording. A rule already
@@ -53,13 +57,15 @@ const isRecorded = (type: string): type is RecordedType => (RECORDED_TYPES as re
 /**
  * What the games' rules ask for beyond the library items that match them, where a new item can help: not a rule that counts
  * what an app uses, as nothing uses a new item yet, nor one about phonemes, which this list never has. The same need (type,
- * tag and longest text) is one line with the largest number, as one new item serves every rule that has it.
+ * tag and longest text) is one line with the largest number, as one new item serves every rule that has it. An item whose
+ * text is too long for the rule does not count, as a new one can stand in for it; where every matching item must pass it
+ * cannot, so there the item counts and has to be shortened.
  */
 function toCreateFor(checks: readonly DetailedAppCheck[]): WorklistToCreate[] {
   const lines = new Map<string, WorklistToCreate>();
   for (const { appId, title, rules } of checks) {
-    for (const { assetType: type, filter, validations, needed, matching } of rules) {
-      const missing = needed - matching;
+    for (const { assetType: type, filter, validations, needed, matching, allMustPass, failing } of rules) {
+      const missing = needed - matching + (allMustPass ? 0 : failing.filter(isTooLong).length);
       if (missing <= 0 || !isRecorded(type) || (filter.usedBy ?? 'none') !== 'none') continue;
       const tag = filter.tag ?? null;
       const maxTextLength = validations.find((validation) => validation.type === 'maxTextLength')?.max ?? null;

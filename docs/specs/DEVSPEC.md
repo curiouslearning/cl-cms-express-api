@@ -1729,7 +1729,7 @@ Folder `src/features/language-assets`. Mount `/api/languages` (signed-in, second
   library) and `checkMany(apps, code)` (several apps, whatever their state, in the given order; the manifests of
   section 39 and the recording worklist of section 42, which passes the library it has already opened). Each opens the
   language's library once (`checkMany` not at all for no apps, or when given one); an app error is
-  `check-failed`, any other error is thrown. `checkMany`'s rules also carry their `filter` and `validations` (Git Issue
+  `check-failed`, any other error is thrown. `checkMany`'s rules also carry `allMustPass`, `filter` and `validations` (Git Issue
   #41), which no route answers.
 
 ## 23. v2 format (R-31)
@@ -3022,7 +3022,8 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
 - **`toCreate`** (`specs/191-worklist-placeholders`): what those rules ask for beyond the matching items, where a new item can
   help, as lines `{ type, upTo, tag, maxTextLength, neededBy }`. The same need (type, tag and longest text) of several rules or
   games is one line, with the largest number and every game, as one new item serves them all; `maxTextLength` is the rule's,
-  also when it only warns. No line for a rule about phonemes, nor for one with `usedBy` `any` or an app id, as nothing uses
+  also when it only warns. An item that fails a blocking `maxTextLength` is taken off `matching`, as a new one can stand in for it;
+  with `allMustPass` it is not, as it has to be shortened. No line for a rule about phonemes, nor for one with `usedBy` `any` or an app id, as nothing uses
   a new item yet: `notInLibrary` still counts both. By type, tag, then longest text; `type` and `neededBy` narrow the lines, the
   page does not, and `counts` and `total` leave them out. A line is worked out at each read: it has no id, nothing stores it, and
   no check, asset set or published file knows it. The item is created with its own route (`POST /api/words`, …, sections 13 and

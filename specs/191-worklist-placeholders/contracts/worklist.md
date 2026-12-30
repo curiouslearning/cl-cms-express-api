@@ -10,7 +10,8 @@
 ]
 ```
 
-- `upTo`: how many items to create at most; one new item can count for several lines. Never 0.
+- `upTo`: how many items to create at most; one new item can count for several lines. Never 0. An item
+  over a blocking longest text does not count as in the library, unless every matching item must pass.
 - `tag`: the tag a word needs to count (words only); null when any item of the type does.
 - `maxTextLength`: the longest text, in characters as a reader sees them; null without a limit.
 - Creating: `POST /api/words`, `/api/syllables`, `/api/sentences`, `/api/graphemes`, unchanged.

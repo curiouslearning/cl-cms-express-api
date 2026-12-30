@@ -26,7 +26,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let thrown: unknown;
 
   const addRule = (app: string, rule: Partial<RuleCheck>): void => {
-    const base: RuleCheck = { key: 'k', label: 'k', assetType: 'word', needed: 0, matching: 0, passing: 0, short: 0, status: 'blocking', note: null, failing: [], filter: {}, validations: [] };
+    const base: RuleCheck = { key: 'k', label: 'k', assetType: 'word', needed: 0, matching: 0, passing: 0, short: 0, status: 'blocking', note: null, failing: [], allMustPass: false, filter: {}, validations: [] };
     rules.set(app, [...(rules.get(app) ?? []), { ...base, ...rule }]);
   };
   const failing = (key: string, type: RuleCheck['failing'][number]['failed'][number]['type']): RuleCheck['failing'][number] => ({
@@ -126,6 +126,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     for (const row of rows) {
       const [needed, matching] = [Number(row['needed']), Number(row['matching'])];
       const [max, warns] = (row['longest text'] ?? '').split(' (');
+      const severity = warns === undefined ? 'blocking' : 'warning';
       const tag = /^tag "(.+)"$/.exec(row['counts'] ?? '')?.[1];
       addRule(row['app'] ?? '', {
         assetType: row['type'] as RuleCheck['assetType'],
@@ -133,7 +134,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         matching,
         short: needed,
         filter: tag === undefined ? (filters[row['counts'] ?? ''] ?? {}) : { tag },
-        validations: max ? [{ type: 'maxTextLength', severity: warns === undefined ? 'blocking' : 'warning', max: Number(max) }] : [],
+        validations: max ? [{ type: 'maxTextLength', severity, max: Number(max) }] : [],
+        allMustPass: row['every item must pass'] === 'yes',
+        failing: Array.from({ length: Number(row['too long'] ?? 0) }, (_, i) => ({ key: keyOf(`long${String(i)}`), text: 'too long', failed: [{ type: 'maxTextLength', severity, measured: null }] })),
       });
     }
   });

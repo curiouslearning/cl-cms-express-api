@@ -23,7 +23,8 @@ export interface WorklistItem extends Omit<AssetToRecord, 'sounds'> {
 
 /**
  * What games ask for that the library does not have, worked out at each read and never stored: so many new items of one
- * kind. Not an item: which ones is for the person who creates them. It leaves the list once the library has as many.
+ * kind. Not an item: which ones is for the person who creates them. It leaves the list once the library has as many, not
+ * counting an item whose text is too long for the rule (unless every matching item must pass).
  */
 export interface WorklistToCreate {
   type: RecordedType;
