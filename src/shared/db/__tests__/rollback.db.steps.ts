@@ -386,6 +386,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`insert into group_manifests (group_id, lang_code, manifest_id, given_at, given_by) values ('g-1', 'sw', 'm-1', now(), 'system')`);
   });
 
+  // Git Issue #58: what a Publish was made from, and where an upload came from.
+  and('a Publish with its provenance and an upload with its checksum and role are stored', async () => {
+    await db().execute(
+      sql`insert into revisions (number, state, started_by, bucket, started_at, warnings, provenance) values (1, 'published', 'editor@curiouslearning.org', 'memory', now(), '[]', '[]')`,
+    );
+    await db().execute(sql`update content_items set sha256 = repeat('a', 64), uploaded_role = 'user' where kind = 'engine'`);
+  });
+
   // Git Issue #62: a review assignment with its check.
   and(/^a review assignment in "(.*)" with one check is stored$/, async (languageCode: string) => {
     await db().execute(
