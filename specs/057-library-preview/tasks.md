@@ -27,5 +27,7 @@ Fixes after the security review of 31 December 2026:
 - [X] T013 [US1] The audit log no longer holds a preview's token (packs' previews too); scenarios in
   `previews.draft.api.feature`.
 - [X] T014 [US1] Storing a preview removes every expired one; scenario in `previews.repository.feature`.
+- [X] T015 [US1] "Nothing reaches the apps" compares both object stores whole, the public document and its versions, the
+  revisions, the snapshots and the purges, before and after (seen failing with a write put elsewhere in the store).
 
 US2 is built in the web repo (`specs/057-library-preview` there).

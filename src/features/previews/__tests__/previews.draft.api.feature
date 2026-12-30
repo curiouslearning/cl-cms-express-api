@@ -27,11 +27,15 @@ Feature: Playing a language's game with the library as it is now (Git Issue #57)
     And I remember the response field "id" as "content"
 
   Scenario: A changed letter plays in the preview, and nothing reaches the apps
+    Given the language "en" can be published with the app "ftm"
+    When I POST "/api/revisions"
+    Then the response status should be 201
     When I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000003" with:
       """
       { "text": "ch" }
       """
     Then the response status should be 200
+    And I remember everything the apps can read, with the gameplay document "{{content}}"
     Given I am signed in as a contributor
     When I POST "/api/languages/en/apps/ftm/previews"
     Then the response status should be 201
@@ -55,12 +59,7 @@ Feature: Playing a language's game with the library as it is now (Git Issue #57)
     And the response body should contain "['localStorage','sessionStorage']"
     When I GET "/api/public/contents/{{content}}" without credentials
     Then the response field "letter.text" should equal "c"
-    And the content store should hold nothing under "static/v2/"
-    And the CDN purger should not have been asked to clear anything
-    When I GET "/api/revisions"
-    Then the response field "total" should equal 0
-    When I GET "/api/apps/{{app}}/contents/{{content}}/versions"
-    Then the response should be a list of 1 item
+    And everything the apps can read should be as remembered
 
   Scenario: The audit log records the start of a preview, never its token
     When I POST "/api/languages/en/apps/ftm/previews"

@@ -1,3 +1,4 @@
 - George Dzavashvili — `rate-limit.api.feature` gains the limit of a draft preview's gameplay document (Git Issue #57, after the security review).
 - George Dzavashvili — Section 16's `previews.draft.api` checks that no audit entry holds a preview's token, and sections 12 and 13 gain the scenarios of references looked up together (Git Issue #57, after the security review).
 - George Dzavashvili — Section 16's `previews.repository` checks that storing a preview removes the expired ones (Git Issue #57, after the security review).
+- George Dzavashvili — Section 16's `previews.draft.api` compares everything the apps can read before and after a preview (Git Issue #57, after the security review).

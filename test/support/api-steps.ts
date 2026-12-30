@@ -468,10 +468,6 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(ctx.cdn.purges.at(-1)).toEqual(rows.map((row) => row.path));
   });
 
-  then('the CDN purger should not have been asked to clear anything', () => {
-    expect(ctx.cdn.purges).toEqual([]);
-  });
-
   /** Issue #111 review: one language's library reads fail (as a registry defect would), the others work. */
   given(/^the library of "(.*)" fails to list its assets$/, (lang: string) => {
     const library = ctx.repositories.library;
@@ -613,6 +609,40 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     }
     return files;
   };
+
+  // Git Issue #57: all that a preview must leave alone. Both object stores whole (every key, type and content), so a write
+  // anywhere in them shows, then the public gameplay document and its versions, the revisions, the snapshots, the purges.
+  let appsRead: { documentId: string; state: Record<string, unknown> } | undefined;
+  const readByApps = async (documentId: string): Promise<Record<string, unknown>> => {
+    const contentsOf = async (store: typeof ctx.repositories.objects): Promise<unknown[]> =>
+      Promise.all(
+        (await store.list('')).map(async (key) => {
+          const object = await store.get(key);
+          return [key, object?.contentType, createHash('sha256').update(object?.bytes ?? new Uint8Array()).digest('hex')];
+        }),
+      );
+    return {
+      contentStore: await contentsOf(ctx.repositories.contentObjects),
+      uploads: await contentsOf(ctx.repositories.objects),
+      publicDocument: (await request(ctx.server).get(`/api/public/contents/${documentId}`).expect(200)).text,
+      documentVersions: await ctx.repositories.apps.listContentVersions(documentId),
+      revisions: await ctx.repositories.revisions.findPage({ limit: 200, offset: 0 }),
+      snapshots: await ctx.repositories.library.snapshots.list('en', 200, 0),
+      purges: [...ctx.cdn.purges],
+    };
+  };
+
+  given(/^I remember everything the apps can read, with the gameplay document "(.*)"$/, async (document: string) => {
+    const documentId = fill(document);
+    const state = await readByApps(documentId);
+    expect(state['contentStore']).not.toHaveLength(0);
+    appsRead = { documentId, state };
+  });
+
+  then('everything the apps can read should be as remembered', async () => {
+    if (!appsRead) throw new Error('Nothing was remembered');
+    expect(await readByApps(appsRead.documentId)).toEqual(appsRead.state);
+  });
 
   given('I remember the published files', async () => {
     const files = await publishedFiles();
