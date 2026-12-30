@@ -2528,8 +2528,9 @@ them when a branch is brought up to date for merging.
 - Device-facing API beyond the public files and public routes in section 32.
 - A real CDN purge (CLT-216): the purger is a no-op; files carry a 60-second cache time.
 - Asset checks gating Publish (R-28): informational only.
-- The rest of Git Issue #41 (R-63, its slice 2): "to be created" placeholders for the items a new game needs and the
-  library does not have, and recording in the browser.
+- The rest of Git Issue #41 (R-63): "to be created" placeholders for the items a new game needs and the library does not
+  have. They wait for a product decision; the options are in `specs/175-worklist-recording/spec.md`. Until then nothing stores,
+  lists or publishes one: section 42's `notInLibrary` only counts them.
 - Publishing, promoting, demoting, uploading packs, managing users or tokens, schema versions or requirements versions
   through MCP, and approving UI text.
 - Delivering UI text to phones: the export is a file a developer adds to the parent app (R-49).
@@ -3007,7 +3008,8 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
   400 on `neededBy`. A page is of the list as it is at that read: a client that uploads reads again from offset 0, or it
   skips the items that moved up.
 - **Upload**: through the item's own audio route (`PUT /api/words/:id/audio`, `/api/syllables/:id/audio`,
-  `/api/sentences/:id/audio`, `/api/graphemes/:id/sounds/:soundId/audio`, with a `note`), under those routes' rules. A
+  `/api/sentences/:id/audio`, `/api/graphemes/:id/sounds/:soundId/audio`, with a `note`), under those routes' rules. What the web app records in the browser comes the same way, as `audio/webm` or
+  `audio/ogg` (13; MP4, all that Safari before 18.4 records, stays 415). A
   person's upload takes the item off the list at the next read; a token's is a draft (R-58), so its item stays, with
   `pendingDraft`, until a person accepts it. Only a waiting recording counts, not a picture: `pendingDraft` is on the item,
   or, for a letter (where the item's is null), on each unrecorded sound.
