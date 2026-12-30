@@ -1,0 +1,205 @@
+import { randomUUID } from 'node:crypto';
+import type { RecordedType } from '@/features/library';
+import { ConflictError, NotFoundError, ValidationError } from '@/shared/http/errors';
+import type { CheckRecord, NewCheck, ReviewAssignmentsRepository, StoredAssignment } from './review-assignments.repository';
+import type {
+  Assignment,
+  AssignmentCheck,
+  AssignmentItem,
+  AssignmentState,
+  AssignmentWithItems,
+  Checklist,
+  CreatedAssignment,
+  ReviewerRef,
+} from './review-assignments.types';
+import type { AssignmentSelection, CreateAssignmentInput, UpdateAssignmentInput } from './review-assignments.validation';
+
+/** An asset of a selection: what an assignment needs of it. */
+export interface SelectedAsset {
+  id: string;
+  type: RecordedType;
+  /** Its recordings: a letter's by sound, in the order of its sounds; `null` for any other asset's one. */
+  recordings: (string | null)[];
+}
+
+/** What the feature asks of the library (wired in src/app.ts). */
+export interface AssignmentLibrary {
+  /** A range of the library list, in its order. */
+  select: (language: string, selection: AssignmentSelection) => Promise<SelectedAsset[]>;
+  /** Every asset a language ever had, with its text now or, for a deleted one, its last. */
+  texts: (language: string) => Promise<Map<string, { text: string; deleted: boolean }>>;
+}
+
+export interface ReviewAssignmentsDeps {
+  repository: ReviewAssignmentsRepository;
+  library: AssignmentLibrary;
+  language: (code: string) => Promise<{ displayName: string } | undefined>;
+  /** Who can be assigned: the active admins and editors, by email. */
+  assignable: () => Promise<ReviewerRef[]>;
+  /** The people with these ids, removed ones too. */
+  people: (ids: readonly string[]) => Promise<(ReviewerRef & { canReview: boolean })[]>;
+  now?: () => Date;
+  generateId?: () => string;
+}
+
+/** Who reads: `names` says whether they see who reviews and who assigned (editors only). */
+export interface Viewer {
+  id: string;
+  names: boolean;
+}
+
+export interface ReviewAssignmentsService {
+  create: (input: CreateAssignmentInput, by: { email: string }) => Promise<CreatedAssignment>;
+  /** Title, due date and reviewer, and cancelling; the answers so far stay. */
+  update: (id: string, input: UpdateAssignmentInput, by: { email: string }) => Promise<Assignment>;
+  get: (id: string, viewer: Viewer) => Promise<AssignmentWithItems>;
+  /** Who can be assigned. */
+  reviewers: () => Promise<ReviewerRef[]>;
+}
+
+const KIND_NAMES: Record<RecordedType, string> = { grapheme: 'letters', syllable: 'syllables', word: 'words', sentence: 'sentences' };
+const STATE_NAMES: Record<NonNullable<AssignmentSelection['review']>, string> = {
+  notReviewed: 'not reviewed',
+  aiChecked: 'AI checked',
+  nativeReviewed: 'native reviewed',
+  problemFound: 'problem found',
+};
+
+const invalid = (field: string, message: string): ValidationError => new ValidationError(message, [{ path: field.split('.'), message }]);
+
+/** The day in UTC, as `dueOn` is written. */
+const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
+
+const stateOf = ({ assignment, progress }: StoredAssignment, today: string): AssignmentState => {
+  if (assignment.cancelledAt !== null) return 'cancelled';
+  if (progress.done === progress.items) return 'done';
+  return assignment.dueOn < today ? 'overdue' : 'open';
+};
+
+/** The checks a checklist asks about an asset; none when it has nothing to ask about. */
+const checksFor = (checklist: Checklist, { recordings }: SelectedAsset): Pick<NewCheck, 'subject' | 'soundId'>[] => [
+  ...(checklist === 'audio' ? [] : [{ subject: 'text' as const, soundId: null }]),
+  ...(checklist === 'text' ? [] : recordings.map((soundId) => ({ subject: 'recording' as const, soundId }))),
+];
+
+const checkView = ({ id, subject, soundId, verdict, comment, answeredAt }: CheckRecord): AssignmentCheck => ({
+  id,
+  subject,
+  soundId,
+  verdict,
+  comment,
+  answeredAt: answeredAt?.toISOString() ?? null,
+});
+
+const missing = (id: string): NotFoundError => new NotFoundError(`Review assignment "${id}" not found`);
+const cancelled = (): ConflictError => new ConflictError('This review assignment was cancelled: it takes no more answers or changes');
+/** Review assignments (R-65, Git Issue #62): who reviews which assets by when, and what they answered. */
+export function createReviewAssignmentsService({
+  repository,
+  library,
+  language,
+  assignable,
+  people,
+  now = () => new Date(),
+  generateId = randomUUID,
+}: ReviewAssignmentsDeps): ReviewAssignmentsService {
+  const views = async (rows: readonly StoredAssignment[], names: boolean): Promise<Assignment[]> => {
+    const today = dayOf(now());
+    const reviewers = new Map((names && rows.length > 0 ? await people([...new Set(rows.map(({ assignment }) => assignment.reviewerId))]) : []).map((person) => [person.id, person]));
+    return rows.map((stored) => {
+      const { id, kind, languageCode, title, checklist, reviewerId, dueOn, createdAt, createdBy } = stored.assignment;
+      return {
+        id,
+        kind,
+        language: languageCode,
+        title,
+        checklist,
+        reviewer: reviewers.get(reviewerId) ?? null,
+        dueOn,
+        state: stateOf(stored, today),
+        progress: stored.progress,
+        createdAt: createdAt.toISOString(),
+        createdBy: names ? createdBy : null,
+      };
+    });
+  };
+  const find = async (id: string): Promise<StoredAssignment> => {
+    const stored = await repository.findById(id);
+    if (!stored) throw missing(id);
+    return stored;
+  };
+  const view = async (id: string, names = true): Promise<Assignment> => {
+    const [assignment] = await views([await find(id)], names);
+    if (!assignment) throw missing(id);
+    return assignment;
+  };
+
+  const checkDue = (dueOn: string): void => {
+    if (dueOn < dayOf(now())) throw invalid('dueOn', 'The due date has passed');
+  };
+  /** The person a reviewer is named by, when they can be assigned. */
+  const reviewerNamed = async (reviewer: CreateAssignmentInput['reviewer']): Promise<ReviewerRef> => {
+    const all = await assignable();
+    const found = all.find((person) => ('id' in reviewer ? person.id === reviewer.id : person.email.toLowerCase() === reviewer.email.toLowerCase()));
+    if (!found) throw invalid('id' in reviewer ? 'reviewerId' : 'reviewerEmail', 'Only an admin or editor of the CMS can be assigned');
+    return found;
+  };
+
+  /** An assignment's checks by asset, in order. */
+  const itemsOf = (checks: readonly CheckRecord[], texts: Awaited<ReturnType<AssignmentLibrary['texts']>>): AssignmentItem[] => {
+    const items = new Map<string, AssignmentItem>();
+    for (const check of checks) {
+      const { text, deleted } = texts.get(check.assetId) ?? { text: '', deleted: true };
+      const item = items.get(check.assetId) ?? { assetId: check.assetId, type: check.assetType as RecordedType, text, deleted, checks: [] };
+      item.checks.push(checkView(check));
+      items.set(check.assetId, item);
+    }
+    return [...items.values()];
+  };
+
+  return {
+    create: async ({ language: code, selection, checklist, reviewer, dueOn, title }, by) => {
+      const known = await language(code);
+      if (!known) throw new NotFoundError(`Unknown language "${code}"`);
+      checkDue(dueOn);
+      const { id: reviewerId } = await reviewerNamed(reviewer);
+      const selected = await library.select(code, selection);
+      const asked = selected.map((asset) => ({ asset, checks: checksFor(checklist, asset) })).filter(({ checks }) => checks.length > 0);
+      if (asked.length === 0) throw invalid('selection', selected.length === 0 ? 'Nothing in the library matches this selection' : 'Nothing in this selection has a recording to review');
+      const { type, review, from } = selection;
+      const made = `${known.displayName} ${KIND_NAMES[type]} ${String(from)}–${String(from + selected.length - 1)}${review === undefined ? '' : ` (${STATE_NAMES[review]})`}`;
+      const id = generateId();
+      const outcome = await repository.insert(
+        { id, kind: 'asset', languageCode: code, title: title ? title : made.slice(0, 200), checklist, reviewerId, dueOn, createdAt: now(), createdBy: by.email },
+        asked.flatMap(({ asset, checks }, index) =>
+          checks.map((check, place) => ({ id: generateId(), position: index + 1, place, assetId: asset.id, assetType: asset.type, ...check })),
+        ),
+      );
+      if (outcome === 'no-language') throw new NotFoundError(`Unknown language "${code}"`);
+      return { assignment: await view(id), leftOut: selected.length - asked.length };
+    },
+
+    update: async (id, { title, dueOn, reviewerId, cancelled: cancel }, by) => {
+      const { assignment } = await find(id);
+      if (assignment.cancelledAt !== null) throw cancelled();
+      if (dueOn !== undefined && dueOn !== assignment.dueOn) checkDue(dueOn);
+      if (reviewerId !== undefined && reviewerId !== assignment.reviewerId) await reviewerNamed({ id: reviewerId });
+      const outcome = await repository.update(id, {
+        ...(title === undefined ? {} : { title }),
+        ...(dueOn === undefined ? {} : { dueOn }),
+        ...(reviewerId === undefined ? {} : { reviewerId }),
+        ...(cancel === undefined ? {} : { cancelledAt: now(), cancelledBy: by.email }),
+      });
+      if (outcome === 'not-found') throw missing(id);
+      if (outcome === 'cancelled') throw cancelled();
+      return view(id);
+    },
+
+    get: async (id, viewer) => {
+      const assignment = await view(id, viewer.names);
+      return { ...assignment, items: itemsOf(await repository.checksOf(id), await library.texts(assignment.language)) };
+    },
+
+    reviewers: assignable,
+  };
+}

@@ -30,7 +30,7 @@ mode; T001 and T002 also run their Postgres suites. No task is `[P]`: each needs
 
 **Independent test**: `npx jest src/features/review-assignments`.
 
-- [ ] T003 [US1] [US4] Creating and changing (`review-assignments.service.ts`, `.types.ts`, `.validation.ts`): the
+- [X] T003 [US1] [US4] Creating and changing (`review-assignments.service.ts`, `.types.ts`, `.validation.ts`): the
   selection, the checklist's checks, what is left out, the made title, who can be assigned, the due date, cancelling
   (`review-assignments.service.feature`)
 - [ ] T004 [US3] Reading: progress, state from an injected clock, names for editors only, a deleted asset, a reviewer who
