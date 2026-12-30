@@ -13,9 +13,11 @@ mode; T001 and T002 also run their Postgres suites. No task is `[P]`: each needs
 
 ### Phase 1: Foundation
 
-- [ ] T001 `ReviewsRepository.add` and `ReviewsService.add` take an optional unit of work
-  (`src/features/library/library.reviews.*`), so another write can commit with a review; scenario in
-  `library.reviews.repository.feature`: a unit that fails leaves no entry. Nothing changes for today's callers
+- [ ] T001 `ReviewsService.add` becomes `prepare` (every read and check, before any unit) and `store` (the insert only);
+  `store` and `ReviewsRepository.add` take an optional unit of work and then use nothing but its transaction
+  (`src/features/library/library.reviews.*`), so another write can commit with a review. Scenarios: a unit that fails
+  leaves no entry (`library.reviews.repository.feature`); more units at once than the pool has connections all finish (a
+  Postgres-only `library.reviews.unit.db.feature`). `add` stays for today's callers, unchanged
 - [ ] T002 The two tables (`src/features/review-assignments/review-assignments.schema.ts`), migration
   `drizzle/0049_review-assignments.sql` with its guarded down and `docs/migrations.md` row; the repository, mock and
   Postgres under one contract (`review-assignments.repository.feature`: create with checks, list with counts, filters and
@@ -33,7 +35,7 @@ mode; T001 and T002 also run their Postgres suites. No task is `[P]`: each needs
 - [ ] T004 [US3] Reading: progress, state from an injected clock, names for editors only, a deleted asset, a reviewer who
   can no longer review
 - [ ] T005 [US2] Answering: the three verdicts, the comment rule, the reviewer only, the marker and the recording version,
-  the review and the answer in one unit, answering again
+  the review prepared before the unit opens, its insert and the answer in one unit, answering again
 - [ ] T006 [US1] [US3] [US4] `GET /`, `GET /reviewers`, `POST /`, `GET /{id}`, `PATCH /{id}`:
   `review-assignments.routes.ts`, `index.ts`, the mount in `src/app.ts`, `docs/openapi.yaml`, the audit log's kind
   `review-assignment` (`audit-log.record-types.ts`); `review-assignments.api.feature`

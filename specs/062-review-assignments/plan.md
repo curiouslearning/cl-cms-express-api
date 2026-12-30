@@ -39,9 +39,16 @@ screens sit on one service.
 
 - **Answers write #40's history, they do not replace it.** Alternative: a state of the assignment's own, copied on
   completion. Two truths, and a problem would reach the library only at the end.
-- **One unit of work.** `ReviewsRepository.add` opens its own transaction today. It gets an optional `UnitHandle`
-  (`src/shared/data/unit-of-work.ts`), as other batch writes have (T001). Alternative: review first, answer second; a
-  failure between them leaves a state whose check is still open, and the retry doubles the history entry.
+- **One unit of work, one connection.** `ReviewsRepository.add` opens its own transaction today, and `ReviewsService.add`
+  reads the asset, the version and the marker through the pool before it. Called inside a unit, those reads would each
+  need a second connection, and as many answers at once as the pool has connections (`PG_POOL_MAX`) would block each
+  other. So T001 splits the service's `add` in two: `prepare` does every read and check and opens nothing; `store` only
+  inserts, and takes an optional `UnitHandle` (`src/shared/data/unit-of-work.ts`). An answer prepares first, then opens the
+  unit, which holds only the review's insert and the answer, both on the unit's transaction. Alternative: review first,
+  answer second, without a unit; a failure between them leaves a state whose check is still open, and the retry doubles
+  the history entry.
+- **What the split leaves open**: an edit or a new recording can land between the check and the insert, as in #40. The
+  entry then holds the marker that was checked, so the state shows as changed, or belongs to the earlier recording version.
 - **Lock order**: language row, asset row, the review's advisory lock (all as #40 takes them), then the assignment row.
   Cancelling and reassigning take the assignment row only; deleting a language takes the language row first.
 - **Checks are stored at creation**, so progress is a count and needs no library read. What the current recording is, is
