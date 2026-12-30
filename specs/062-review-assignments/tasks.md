@@ -93,7 +93,7 @@ Tests first and seen red, one commit each. M and L are the review's own numbers.
 - [X] T022 M1: a Skip that names a recording the check does not serve is refused (409), so its id is not stored or audited
 - [X] T023 M2: scenarios for what a range selects: the list's order from a place after the first, the `review` filter, and
   words with and without a recording
-- [ ] T024 L1: an answer that is sent again unchanged adds no second entry to the history
+- [X] T024 L1: an answer that is sent again unchanged adds no second entry to the history
 - [ ] T025 L2: who sees no names can only filter `reviewer=me` (403); `docs/openapi.yaml`
 - [ ] T026 L3: `answeredBy` on a check, for editors only; `docs/openapi.yaml`
 - [ ] T027 L5: the 409 says whether the asset was deleted or its recording is another one

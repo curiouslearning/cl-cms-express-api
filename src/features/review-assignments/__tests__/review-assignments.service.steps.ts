@@ -26,6 +26,7 @@ interface FakeReview {
   state: string;
   comment: string | null;
   by: string;
+  marker: string | null;
 }
 
 const ED = { email: 'ed@example.org' };
@@ -114,6 +115,11 @@ const steps: StepDefinitions = ({ given, when, then }) => {
           ),
         texts: () => Promise.resolve(new Map(assets.map(({ id, text, deleted }) => [id, { text, deleted }]))),
         item: (id) => Promise.resolve(live(id)),
+        stands: (assetId, audioVersionId, state) => {
+          const sound = audioVersionId === null ? undefined : [...asset(assetId).recordings].find(([, id]) => id === audioVersionId)?.[0];
+          const last = reviews.filter(({ target }) => target === (sound === undefined ? assetId : `${assetId}/${sound}`)).at(-1);
+          return Promise.resolve(last?.state === state && last.marker === markerOf(asset(assetId)));
+        },
         reviews: {
           prepare: (target, { state, comment, contentMarker }, by) => {
             const one = 'assetId' in target ? asset(target.assetId) : assets.find(({ recordings }) => [...recordings.values()].includes(target.audioVersionId));
@@ -122,7 +128,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
             const sound = 'assetId' in target ? undefined : [...one.recordings].find(([, id]) => id === target.audioVersionId)?.[0];
             expect(by.credential).toBe('session');
             return Promise.resolve({
-              review: { id: '', assetId: one.id, languageCode: 'sw', audioVersionId: sound ?? null, state: state ?? null, comment: comment ?? null, contentFingerprint: null, via: 'session', createdAt: () => clock, createdBy: by.email },
+              review: { id: '', assetId: one.id, languageCode: 'sw', audioVersionId: sound ?? null, state: state ?? null, comment: comment ?? null, contentFingerprint: contentMarker, via: 'session', createdAt: () => clock, createdBy: by.email },
               unlessState: [],
             });
           },
@@ -132,7 +138,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
               asset(review.assetId).deleted = true;
               throw new NotFoundError('no asset');
             }
-            reviews.push({ target: review.audioVersionId === null ? review.assetId : `${review.assetId}/${review.audioVersionId}`, state: review.state ?? '', comment: review.comment, by: review.createdBy });
+            reviews.push({ target: review.audioVersionId === null ? review.assetId : `${review.assetId}/${review.audioVersionId}`, state: review.state ?? '', comment: review.comment, by: review.createdBy, marker: review.contentFingerprint });
             await onReviewStored?.();
             return { ...review, createdAt: clock.toISOString() };
           },
@@ -352,12 +358,17 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     if (change === 'no recording') one.recordings.clear();
     if (change === 'deleted') one.deleted = true;
     if (change === 'deleted as the answer stores') deletedOnStore = true;
+    if (change === 'a problem found by "bob"') reviews.push({ target: 'w1', state: 'problemFound', comment: 'typo', by: person('bob').email, marker: markerOf(one) });
   });
   given(/^the assignment is (cancelled|given to "bob") as soon as a review is stored$/, (how: string) => {
     onReviewStored = () => repository.update(current, how === 'cancelled' ? { cancelledAt: clock, cancelledBy: ED.email } : { reviewerId: 'bob' });
   });
   then(/^the review states should be "(.*)"$/, (expected: string) => {
     expect(reviews.map(({ target, state, comment, by }) => `${target} ${state}${comment === null ? '' : ` (${comment})`} by ${by}`).join(', ')).toBe(expected);
+  });
+  then(/^the checks "(.*)" should have been answered at "(.*)"$/, async (names: string, at: string) => {
+    const checks = (await get()).items.flatMap(({ assetId, checks: all }) => all.map((check) => ({ name: nameOf(assetId, check), at: check.answeredAt })));
+    for (const name of names.split(', ')) expect(checks).toContainEqual({ name, at });
   });
   then(/^(\d+) items? should have a problem$/, async (count: string) => {
     expect((await get()).progress.problems).toBe(Number(count));

@@ -23,6 +23,10 @@ export function createAssignmentLibrary({ services: { read, audioVersions, revie
       );
       return items.map(({ id, audioState }) => ({ id, type, recordings: type === 'grapheme' ? (recorded.get(id) ?? []) : audioState === 'linked' ? [null] : [] }));
     },
+    stands: async (assetId, audioVersionId, state) => {
+      const review = audioVersionId === null ? (await read.detail(assetId)).review : (await audioVersions.list(assetId, false)).find(({ id }) => id === audioVersionId)?.review;
+      return review?.state === state && !review.changedSince;
+    },
     texts: async (language) => new Map((await listAssets(language)).map(({ id, text, retiredAt }) => [id, { text, deleted: retiredAt !== null }])),
     item: async (assetId) => {
       try {

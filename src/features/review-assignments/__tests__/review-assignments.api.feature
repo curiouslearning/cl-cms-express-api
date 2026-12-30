@@ -220,6 +220,27 @@ Feature: Review assignments through the API (Git Issue #62, R-65)
     Then the response field "items.0.checks.0.verdict" should equal null
     And the response field "items.0.text" should equal "á"
 
+  Scenario: The same answer sent twice is in the history once, and again once the content changed
+    When I GET "/api/review-assignments/{{id}}/items/10000000-0000-4000-8000-000000000001"
+    And I remember the response field "contentMarker" as "marker"
+    And I remember the response field "recordings.0.audioVersionId" as "version"
+    And I remember the response field "checks.0.id" as "text"
+    And I remember the response field "checks.1.id" as "sound"
+    And I send PUT "/api/review-assignments/{{id}}/checks/{{text}}/answer" with the body {"verdict":"ok","contentMarker":"{{marker}}"}
+    And I send PUT "/api/review-assignments/{{id}}/checks/{{text}}/answer" with the body {"verdict":"ok","contentMarker":"{{marker}}"}
+    Then the response status should be 200
+    When I send PUT "/api/review-assignments/{{id}}/checks/{{sound}}/answer" with the body {"verdict":"ok","contentMarker":"{{marker}}","audioVersionId":"{{version}}"}
+    And I send PUT "/api/review-assignments/{{id}}/checks/{{sound}}/answer" with the body {"verdict":"ok","contentMarker":"{{marker}}","audioVersionId":"{{version}}"}
+    Then the response status should be 200
+    When I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews"
+    Then the response field "total" should equal 2
+    When I send PATCH "/api/graphemes/10000000-0000-4000-8000-000000000001" with the body {"text":"á"}
+    And I GET "/api/review-assignments/{{id}}/items/10000000-0000-4000-8000-000000000001"
+    And I remember the response field "contentMarker" as "marker"
+    And I send PUT "/api/review-assignments/{{id}}/checks/{{text}}/answer" with the body {"verdict":"ok","contentMarker":"{{marker}}"}
+    And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews"
+    Then the response field "total" should equal 3
+
   Scenario: A Skip about a recording the letter does not serve is refused, and is on record under no such recording
     When I GET "/api/review-assignments/{{id}}"
     And I remember the response field "items.0.checks.1.id" as "sound"

@@ -237,6 +237,31 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
     And 0 items should have a problem
     And it should be "done"
 
+  Scenario: The same answer given again stores nothing new while the state it set stands
+    Given words 1 to 2 of "sw" are assigned to "ann" with the checklist "text-audio"
+    When "ann" answers "w1/-" with Problem and the comment "quiet"
+    And "ann" answers "w2" with Skip and the comment "hm"
+    And it is "2026-12-30T11:00:00Z"
+    And "ann" answers "w1/-" with Problem and the comment "quiet"
+    And "ann" answers "w2" with Skip and the comment "hm"
+    Then the review states should be "w1/- problemFound (quiet) by ann@example.org"
+    And the checks "w1/-, w2" should have been answered at "2026-12-30T10:00:00.000Z"
+    When "ann" answers "w1/-" with Problem and the comment "too quiet"
+    Then the review states should be "w1/- problemFound (quiet) by ann@example.org, w1/- problemFound (too quiet) by ann@example.org"
+    And the checks "w1/-" should have been answered at "2026-12-30T11:00:00.000Z"
+
+  Scenario Outline: The same answer given again sets the state again when <what>
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    When "ann" answers "w1" with Yes
+    And the library changes: <change>
+    And "ann" answers "w1" with Yes
+    Then the review states should be "<states>"
+
+    Examples:
+      | what                          | change                    | states                                                                                                            |
+      | the content is another one    | another text              | w1 nativeReviewed by ann@example.org, w1 nativeReviewed by ann@example.org                                        |
+      | someone set another state     | a problem found by "bob"  | w1 nativeReviewed by ann@example.org, w1 problemFound (typo) by bob@example.org, w1 nativeReviewed by ann@example.org |
+
   Scenario: A check that set a state is not skipped; a skipped one can still be answered
     Given words 1 to 2 of "sw" are assigned to "ann" with the checklist "text"
     When "ann" answers "w1" with Yes

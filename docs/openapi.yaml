@@ -1843,7 +1843,8 @@ paths:
         recording, to `nativeReviewed`, `problem` to `problemFound` (#40), and both are in its history; `skipped` sets
         none. `problem` and `skipped` need a comment. `contentMarker`, and `audioVersionId` for a recording, name what was
         checked and are required unless the check is skipped; a skip that names a recording must name the one the check
-        serves now (409). An answer may be given again; one that set a state cannot become `skipped`.
+        serves now (409). An answer may be given again; the same one, while the state it
+        set still stands, stores nothing new, and one that set a state cannot become `skipped`.
       x-roles: [admin, user]
       security: [{ cookieAuth: [] }]
       requestBody:

@@ -36,6 +36,8 @@ export interface AssignmentLibrary {
   texts: (language: string) => Promise<Map<string, { text: string; deleted: boolean }>>;
   /** Undefined for a deleted asset. */
   item: (assetId: string) => Promise<LiveItem | undefined>;
+  /** Whether a live asset (or its recording, when a version is given) still has this state, set on the content it has now. */
+  stands: (assetId: string, audioVersionId: string | null, state: PreparedReview['review']['state']) => Promise<boolean>;
   /** Git Issue #40's rules: `prepare` checks everything before the unit opens, `store` adds the entry inside it. */
   reviews: Pick<ReviewsService, 'prepare' | 'store'>;
 }
@@ -306,13 +308,18 @@ export function createReviewAssignmentsService({
       if (!check) throw new NotFoundError(`Check "${checkId}" is not in this review assignment`);
       if (input.verdict === 'skipped' && check.verdict !== null && check.verdict !== 'skipped') throw refusal('state-set', id);
       const audioVersionId = (check.subject === 'recording' ? input.audioVersionId : undefined) ?? null;
+      const comment = input.comment ?? null;
+      const about = [check.assetId, ...(audioVersionId === null ? [] : [audioVersionId])];
       try {
         // Every read before the unit opens: inside it only its own connection is used (plan.md, "One unit of work").
         const review = await reviewOf(check, input, by.email);
+        const same = check.verdict === input.verdict && check.comment === comment && check.audioVersionId === audioVersionId;
+        // Sent twice: the answer and the state it set are there, so the history gets no second entry.
+        if (same && (review === undefined || (await library.stands(check.assetId, audioVersionId, review.review.state)))) return { assignment: await view(id), about };
         await unitOfWork.run(async (unit) => {
           if (review) await library.reviews.store(review, unit);
           const outcome = await repository.answer(
-            { assignmentId: id, checkId, reviewerId: by.id, verdict: input.verdict, comment: input.comment ?? null, audioVersionId, answeredAt: now(), answeredBy: by.email },
+            { assignmentId: id, checkId, reviewerId: by.id, verdict: input.verdict, comment, audioVersionId, answeredAt: now(), answeredBy: by.email },
             unit,
           );
           if (outcome !== 'answered') throw refusal(outcome, id);
@@ -322,7 +329,7 @@ export function createReviewAssignmentsService({
         if (error instanceof NotFoundError && (await repository.findById(id))) throw contentChanged('This item was deleted from the library. It can only be skipped');
         throw error;
       }
-      return { assignment: await view(id), about: [check.assetId, ...(audioVersionId === null ? [] : [audioVersionId])] };
+      return { assignment: await view(id), about };
     },
 
     reviewers: assignable,
