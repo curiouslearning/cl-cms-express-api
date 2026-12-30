@@ -24,6 +24,6 @@
 - [X] T009 One start-up warning when only one of the two `CLOUDFLARE_` settings is set: `src/shared/cdn`,
   `src/server.ts`.
 - [X] T010 `docs/deploy.md`: how to purge again.
-- [ ] T011 `docs/deploy.md`: the cache rule respects the origin's `max-age=60`.
+- [X] T011 `docs/deploy.md`: the cache rule respects the origin's `max-age=60`.
 - [ ] T012 DEVSPEC for T008 and T009; fragment `49-devspec.md`.
 - [ ] T013 TESTSPEC for T008 and T009; fragment `49-testspec.md`.

@@ -125,6 +125,8 @@ front of the content bucket is Cloudflare (Git Issue #48, not decided for certai
    must serve the content bucket (#48). Changing the base changes every public content link.
 2. The infra repo does not pass the two `CLOUDFLARE_` settings to the VM yet; that is part of switching on.
 3. Cloudflare does not cache JSON by default: the zone needs a cache rule for the content, or there is nothing to purge.
+   The rule must respect the origin's `Cache-Control` (`max-age=60` on the v2 files), not set a longer edge TTL: with a
+   longer one, a failed purge leaves app users on the old files for that long.
 4. Publish once, then request `static/v2/index.json` through the CDN: `CF-Cache-Status` should be `MISS`, and the
    publish should carry no `CDN_PURGE_FAILED` warning. A warning's reason is the log line
    `the CDN cache could not be cleared` (HTTP status and Cloudflare error codes).
