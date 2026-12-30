@@ -99,6 +99,29 @@ export const phonicsRepositoryContract =
       outcomes = [];
     });
 
+    // Which rows exist (Git Issue #57) -----------------------------------------------------------------------------
+
+    let asked: string[] = [];
+    let existing: Set<string> = new Set();
+
+    when(
+      /^I ask which exist of the grapheme "([^"]*)", its sound "([^"]*)" and the word "([^"]*)" in "([^"]*)", with (\d+) unknown ids of each kind$/,
+      async (text: string, label: string, wordText: string, languageCode: string, unknown: string) => {
+        const known = [
+          { type: 'grapheme' as const, id: (await graphemeNamed(text, languageCode)).id },
+          { type: 'sound' as const, id: (await soundNamed(label, text, languageCode)).id },
+          { type: 'word' as const, id: (await wordNamed(wordText, languageCode)).id },
+        ];
+        asked = known.map(({ type, id }) => `${type}:${id}`);
+        const others = (['grapheme', 'sound', 'word'] as const).flatMap((type) => Array.from({ length: Number(unknown) }, () => ({ type, id: randomUUID() })));
+        existing = await repo.findExisting([...others, ...known]);
+      },
+    );
+
+    then(/^exactly those \d+ should exist$/, () => {
+      expect([...existing].sort()).toEqual([...asked].sort());
+    });
+
     // Lists and counts ---------------------------------------------------------------------------------------------
 
     then(/^the "([^"]*)" grapheme texts should be "([^"]*)"$/, async (languageCode: string, texts: string) => {

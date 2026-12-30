@@ -20,6 +20,12 @@ Feature: Sentence repository (spec 019)
     Then the write should return the sentence "I eat"
     And the registry should hold 1 row for "fr"
 
+  Scenario: Which rows exist, in any language, is one question (Git Issue #57)
+    Given the sentence "I eat" in "sw"
+    And the sentence "Je mange" in "fr"
+    When I ask which exist of "I eat" in "sw" and "Je mange" in "fr", with 1500 unknown ids
+    Then exactly those 2 should exist
+
   Scenario: An unknown language is refused and registers nothing
     When I insert the sentence "I eat" in "zz"
     Then the write should report "no-language"

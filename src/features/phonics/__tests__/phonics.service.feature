@@ -135,6 +135,13 @@ Feature: Phonics service
     When I project the references [{"type":"grapheme","id":"10000000-0000-4000-8000-000000000001"},{"type":"grapheme","id":"10000000-0000-4000-8000-000000000002"},{"type":"sound","id":"30000000-0000-4000-8000-000000000003"},{"type":"word","id":"aaaaaaaa-0000-4000-8000-000000000001"},{"type":"grapheme","id":"10000000-0000-4000-8000-000000000001"}] in "en" with the base ""
     Then each list of "en" should have been read once and nothing looked up one by one
 
+  Scenario: Missing references are looked up together, however many there are (Git Issue #57)
+    Given new ids are "aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002", "aaaaaaaa-0000-4000-8000-000000000003", "aaaaaaaa-0000-4000-8000-000000000004"
+    And the French grapheme "é" with a sound, and the French word "é" made of it
+    And the repository reads are counted
+    When I project the references [{"type":"grapheme","id":"10000000-0000-4000-8000-0000000000ff"},{"type":"word","id":"40000000-0000-4000-8000-0000000000ff"},{"type":"grapheme","id":"aaaaaaaa-0000-4000-8000-000000000001"},{"type":"sound","id":"aaaaaaaa-0000-4000-8000-000000000003"}] in "en" with the base ""
+    Then the missing references should have been looked up once, together
+
   Scenario: The repository's atomic reference guard maps to REFERENCED (spec 017, contract §8.5; spec 019 R6a)
     Given the apps feature says the grapheme "c" is referenced
     When I try to delete the grapheme "c"

@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.68 (Git Issue #58) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.49 (R-01…R-66) · UISPEC v0.1 · TESTSPEC v0.72
+**Status:** v0.69 (Git Issue #57) · **Last updated:** 2026-12-31
+**Trace targets:** PRD v0.50 (R-01…R-66) · UISPEC v0.2 · TESTSPEC v0.73
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -266,7 +266,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/engines` | signed-in | `engines` | |
 | `/api/engine-slugs` | signed-in | `engines` | |
 | `/api/core-slugs` | signed-in | `engines` | |
-| `/api/languages` | signed-in | `languages` | Four routers share this path, in order: languages, language assets, the recording worklist (section 42), language apps |
+| `/api/languages` | signed-in | `languages` | Five routers share this path, in order: languages, language assets, the recording worklist (section 42), language apps, draft previews (section 17) |
 | `/api/game-manifests` | signed-in | `game-manifests` | Writes for editors (section 39) |
 | `/api/groups` | signed-in | `groups` | Writes for editors with a session (section 43) |
 | `/api/review-assignments` | signed-in | `review-assignments` | A change and an answer need a session (section 44); off (404) until `REVIEWERS_ENABLED` |
@@ -296,7 +296,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/publishing` | signed-in | `publishing` | Old model |
 | `/api/revisions` | signed-in | `revisions` | Publish and rollback are session-only on the route |
 | `/api/audit-log` | session | `audit-log` | Read only, admins; a bearer token is refused (section 40) |
-| `/api/previews` | public | `previews` | Token in the path is the capability; exempt from the general limit |
+| `/api/previews` | public | `previews` | Token in the path is the capability; exempt from the general limit, except that a draft's gameplay document has its own (section 6.5) |
 | `/api/public/developer-spec` | public | `developer-spec` | Any origin, `Cache-Control: no-cache` |
 
 The contract test (`src/shared/http/__tests__/contract.feature`) fails when this table, each route's security and its
@@ -421,6 +421,7 @@ Every limited response carries `RateLimit-Limit`, `RateLimit-Remaining`, `RateLi
 | Bucket | Default | Applies to |
 |---|---|---|
 | General | 300/IP | Every `/api` path except `/api/previews`, `/api/mcp`, `/api/oauth/register`, `/api/oauth/token`, `/api/oauth/revoke` |
+| Draft preview document | 60/IP, never more than the general limit | `GET /api/previews/<token>/cms-draft/content.json`, in any spelling of the path (Git Issue #57): each read resolves the whole document against the library |
 | Auth | 10/IP, one shared bucket | `POST /api/session`, `POST /api/mcp-tokens`, `POST /api/oauth/authorize` |
 | OAuth clients | 60/IP | `POST /api/oauth/register`, `/token`, `/revoke`; the 429 is an OAuth body `temporarily_unavailable` |
 | MCP refusals | 300/IP (sized like the general limit) | Refused `/api/mcp` credentials, counted after the lookup |
@@ -1030,6 +1031,8 @@ case-insensitive NFC substring); `tag` (max 40, exact, words only); `audio` (`mi
   reading each kind's rows of the language once; `audioUrl` is `<base>/api/public/{syllables,sentences}/<id>/audio` or
   null without a recording (origin-relative with an empty base, the fingerprint form; a replaced recording keeps the
   URL). A missing row is `not-found`, a row of another language `wrong-language`. A gloss is not projected.
+  Both projectors look up the ids missing from the language together, a thousand per query (`findExisting`), so a document
+  that names thousands of rows the language does not have costs a few queries, not one each (Git Issue #57).
   `lockLibraryReferenceTargets` locks referenced rows `FOR SHARE` in id order inside the save
   (`mockLibraryReferenceLocker` on the mocks); `src/shared/data/repositories.ts` runs it after phonics' lock and
   unions the keys found. The reference-guard repository contract (`reference-guard.repository.feature`, mock and
@@ -1411,7 +1414,7 @@ Folder `src/features/previews`. Created through `POST /api/content-items/:id/pre
 | GET | `/:token/*path` | 200 file, `Access-Control-Allow-Origin: *` | 404 "No such file in this preview" |
 
 - Token: 32 random bytes base64url (43 characters); any other shape is 404. TTL 30 minutes; an expired row is deleted
-  on read (404 "This preview does not exist or has expired").
+  on read (404 "This preview does not exist or has expired"), and every expired row when a preview is stored.
 - Create: only for language packs (400 otherwise); 404 unknown item; 409 when the engine is not initialized or the
   channel has no engine or book pack. The ZIP set (engine, book, language) is chosen by the **old channel model**
   (`activeItems(channel)`, default `development`): production version, or the highest development version.
@@ -1421,6 +1424,24 @@ Folder `src/features/previews`. Created through `POST /api/content-items/:id/pre
 - Serving reads the private ZIPs and extracts them in memory (later ZIPs overwrite earlier ones; at most 512 MiB and
   20000 files, else 409), rewrites `index.html` (root paths, a console bridge posting `cr-preview-log` messages to the
   parent), and caches up to 8 packages per process. It does not use the extracted public packs.
+- **Draft preview** (Git Issue #57): a game of a language with the library as it is now, before Publish.
+  `POST /api/languages/:code/apps/:appKey/previews` `{contentId?}`, any staff role, session only (a bearer token: 403).
+  It layers the packs the language's app list names (the manifest's pins, as Publish does; not the old channel model) and
+  adds `content=/api/previews/<token>/cms-draft/content.json` to the engine's query. 201, `Location`, `DraftPreview` =
+  `Preview` without `channel`, plus `content {id, name}` (the gameplay document that plays: `contentId`, else the first
+  by name whose references resolve) and `contents` (each it could). 404 unknown language, app or document; 409 a part has no pack, the engine is
+  not initialized, or the game has no gameplay document in the language; 422 `CONTENT_INVALID` when a reference no
+  longer resolves.
+  - `cms-draft/content.json` is worked out at each read by `apps`' `currentDocument`: the live gameplay version with
+    its references resolved against the library again, and links that start at `/api/`. Nothing is stored: the public
+    snapshot, the content store, the revisions and the CDN are not touched. Pending drafts of AI clients (media or
+    gameplay data) are not in it. It carries `X-Content-Schema-Version` and hides a pack file of that name. Reads are
+    limited per IP address (section 6.5).
+  - The row is a preview with `channel` `draft` and the document's id in `item_id` (text columns: no migration). An older
+    image serves it as a plain preview, without the document.
+  - The entry page also gets an in-memory `localStorage` and `sessionStorage`, only where the browser refuses the real
+    ones: the sandbox does, and Feed The Monster stops without them. What a game saves is gone with the page.
+  - A game that does not read `content` plays its own packed content, so it shows no library change.
 - Headers: `Content-Security-Policy: sandbox allow-scripts allow-pointer-lock allow-popups; default-src 'self'
   'unsafe-inline' 'unsafe-eval' data: blob:; frame-ancestors 'self'`, `X-Frame-Options: SAMEORIGIN`,
   `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. The sandbox gives an opaque origin, so cookies are not
@@ -3013,7 +3034,8 @@ so a new route or tool is recorded without feature code.
   entry holds the caller (`currentUser`: the person, or a bearer token's owner), `via` (`session` or `bearer`, from the
   credential), `operation` (`<METHOD> <mount path><route path>` with `{param}`s, the contract's name for it), `path`
   (the request path without its query, at most 2048 characters), `records` (the path parameters' values, then the last
-  segment of a 201's `Location`, left out when it cannot be decoded), `status` and `tokenId` (a bearer token's id,
+  segment of a 201's `Location`, left out when it cannot be decoded and for a preview's, `/api/previews/<token>/`, whose
+  token is a live capability; Git Issue #57), `status` and `tokenId` (a bearer token's id,
   `CurrentUser.tokenId`, never its value; null for a session). Reads, 4xx and 5xx answers and unmatched routes add
   nothing. A path mounted more than once (`/api/languages`, three mounts) is wrapped by the first mount only
   (`res.locals`), so a request is one entry. While the answer is held, a second answer (a handler that answered and
@@ -3399,3 +3421,5 @@ tests' app has the setting on, so every other scenario of this section runs agai
 - 2026-12-30 — George Dzavashvili — Section 44, review assignments (Git Issue #62, `specs/197-review-assignments-slice2`): a done one is not cancelled (409), the selection takes `changed`, an item and its recordings carry `changedSince`, progress of a half-answered item, and the same answer twice at once adds one review.
 - 2026-12-30 — George Dzavashvili — Merge of `develop` (Git Issues #200, #49 and #62, slice 2) into build provenance (Git Issue #58): the CDN purge stays after every file is written and before the transaction that records the revision with its library snapshots (25.2), and the requirement range reads R-01 to R-66.
 - 2026-12-30 — George Dzavashvili — Build provenance, after the second review (Git Issue #58): the latest library snapshot is the one whose library was read last, whatever its number (14.2).
+- 2026-12-31 — George Dzavashvili — Draft previews (Git Issue #57): section 17 gives `POST /api/languages/:code/apps/:appKey/previews`, the gameplay document worked out at each read and the storage stand-in; section 6.2 names the router.
+- 2026-12-31 — George Dzavashvili — After the security review of Git Issue #57: a draft preview's gameplay document is limited to 60 reads a minute per IP address (sections 6.2, 6.5 and 17), references missing from the language are looked up together (section 14), storing a preview removes the expired ones (section 17), and a change entry never holds a preview's token (section 40.3).

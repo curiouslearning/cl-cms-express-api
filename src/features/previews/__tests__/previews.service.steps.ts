@@ -29,6 +29,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       engines: createMockEnginesRepository(),
       languages: createMockLanguagesRepository(),
       objects: createMemoryObjectStore(),
+      drafts: { apps: () => Promise.resolve([]), contents: () => Promise.resolve([]), document: () => Promise.reject(new Error('no draft here')) },
       now: () => clock,
     });
   });

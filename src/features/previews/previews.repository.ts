@@ -17,7 +17,10 @@ export type PreviewRecord = typeof previewsTable.$inferSelect;
  * `previews.repository.postgres.ts`; both pass `__tests__/previews.repository.feature`.
  */
 export interface PreviewsRepository {
-  /** Stores the preview; an existing preview with the same token is replaced. */
+  /**
+   * Stores the preview; an existing preview with the same token is replaced. Every preview that ended by its `createdAt`
+   * is removed first, so the table does not grow without bound.
+   */
   insert: (row: PreviewRecord) => Promise<PreviewRecord>;
   /** Undefined when unknown or expired at `now`; an expired preview is removed. */
   findByToken: (token: string, now: Date) => Promise<PreviewRecord | undefined>;

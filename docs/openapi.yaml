@@ -891,6 +891,56 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /api/languages/{code}/apps/{appKey}/previews:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/LanguageCode' }
+      - $ref: '#/components/parameters/AppKey'
+    post:
+      tags: [languages]
+      operationId: createDraftPreview
+      summary: Play a game with the language's library as it is now, before it is published (30 minutes)
+      description: |
+        Layers the packs the language's app list names (the versions its manifest pins) and starts the game with
+        `content` naming one of its gameplay documents, answered inside the preview with its references resolved against
+        the library at each read. Pending drafts of AI clients (media or gameplay data) are not in it. Nothing is
+        published or stored but the preview itself.
+
+        Load `entryUrl` in a sandboxed iframe; it needs no session. 409 `CONFLICT` when a part of the game has no pack or
+        the game has no gameplay document in the language; 422 `CONTENT_INVALID` when a reference no longer resolves.
+        Creating one is session only: a bearer token gets 403 `FORBIDDEN`.
+      security:
+        - cookieAuth: []
+      x-roles: [admin, user, contributor]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                contentId: { type: string, format: uuid, description: 'The gameplay document to play; without it, the first by name whose references resolve.' }
+      responses:
+        '201':
+          description: Preview ready.
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DraftPreview' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422':
+          description: '`CONTENT_INVALID`: a reference of the gameplay document no longer resolves (`details` names each).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/languages/{code}/apps/{appKey}/state:
     parameters:
       - name: code
@@ -2750,6 +2800,9 @@ paths:
         It sends one message per `console.*` call, per `error` event (`[window.error] …`) and per
         `unhandledrejection` (`[unhandledrejection] …`), plus boot milestones `[CR-load] script running…`,
         `[CR-load] DOMContentLoaded` and `[CR-load] window.load`.
+
+        The page of a draft preview (Git Issue #57) also gets an in-memory `localStorage` and `sessionStorage`, only where
+        the browser refuses the real ones, as it does in the sandbox.
       security: []
       x-roles: []
       responses:
@@ -2773,6 +2826,10 @@ paths:
       tags: [preview]
       operationId: getPreviewAsset
       summary: A file from the extracted package (last ZIP wins)
+      description: >-
+        In a draft preview (Git Issue #57), `cms-draft/content.json` is the gameplay document with the library as it is at
+        this read, with `X-Content-Schema-Version`; it answers the errors of `createDraftPreview` when it no longer
+        resolves. That one file is limited per IP address (60 reads a minute); the other files are not.
       security: []
       x-roles: []
       responses:
@@ -2788,6 +2845,12 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: '`CONTENT_INVALID`: a reference of a draft preview''s gameplay document no longer resolves.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
 
   # ── MCP endpoint (MCP token only) ──────────────────────────────────────────
   # GET and DELETE on this path answer 405 with `Allow: POST` (see the operation description).
@@ -9808,6 +9871,41 @@ components:
             properties:
               name: { type: string }
               size: { type: integer }
+    DraftPreview:
+      type: object
+      description: 'A game of a language with the library as it is now (Git Issue #57): a `Preview` without a channel.'
+      required: [token, title, engineTitle, bookSlug, langCode, orientation, entryQuery, entryUrl, expiresAt, zips, content, contents]
+      properties:
+        token: { type: string }
+        title: { type: string }
+        engineTitle: { type: string }
+        bookSlug: { type: [string, 'null'] }
+        langCode: { type: string }
+        orientation: { $ref: '#/components/schemas/Orientation' }
+        entryQuery: { type: string, description: 'Query string from the engine''s urlTemplate, with `content` naming the gameplay document inside the preview.' }
+        entryUrl: { type: string, description: '`/api/previews/{token}/` + `entryQuery`; load it in an iframe.' }
+        expiresAt: { $ref: '#/components/schemas/DateTime' }
+        zips:
+          type: array
+          description: Ordered ZIP set (engine, optional book, language).
+          items:
+            type: object
+            required: [name, size]
+            properties:
+              name: { type: string }
+              size: { type: integer }
+        content: { $ref: '#/components/schemas/DraftPreviewContent' }
+        contents:
+          type: array
+          description: Every gameplay document the game can play in the language, by name.
+          items: { $ref: '#/components/schemas/DraftPreviewContent' }
+    DraftPreviewContent:
+      type: object
+      description: A gameplay document of the game.
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
 
     McpToken:
       type: object

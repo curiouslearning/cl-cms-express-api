@@ -191,7 +191,18 @@ const OAUTH_CLIENT_PATHS = ['/api/oauth/register', '/api/oauth/token', '/api/oau
 /** Paths under /api (relative to it) that the general per-IP limit skips: they have limits of their own. */
 const GENERAL_LIMIT_EXEMPT = ['/previews', '/mcp', ...OAUTH_CLIENT_PATHS.map((path) => path.slice('/api'.length))];
 
-/** Mounts the limiters before the resources. Previews are exempt: a game loads many assets through its capability URL. */
+/** Reads per IP and window of a draft preview's gameplay document (Git Issue #57), never more than the general limit. */
+const DRAFT_DOCUMENT_MAX = 60;
+
+function createDraftDocumentLimit({ enabled, max, windowMs = 60_000, now }: RateLimits): RequestHandler {
+  if (!enabled) return (_req, _res, next) => { next(); };
+  return createRateLimiter({ max: Math.min(max, DRAFT_DOCUMENT_MAX), windowMs, ...(now ? { now } : {}) });
+}
+
+/**
+ * Mounts the limiters before the resources. Previews are exempt: a game loads many assets through its capability URL.
+ * Their one expensive read has its own limit, in the previews router (`createDraftDocumentLimit`).
+ */
 function mountRateLimits(app: Express, { enabled, max, authMax, oauthMax = 60, windowMs = 60_000, now }: RateLimits): void {
   if (!enabled) return;
   const clock = now ? { now } : {};
@@ -295,6 +306,7 @@ export type CmsDeps = Pick<
   | 'testIdentity'
   | 'secureCookies'
   | 'uploadLimits'
+  | 'rateLimits'
   | 'logger'
   | 'readiness'
   | 'schemaFetcher'
@@ -353,6 +365,7 @@ export function buildCms({
   testIdentity,
   secureCookies = false,
   uploadLimits,
+  rateLimits = DEFAULT_RATE_LIMITS,
   logger = createLogger(),
   readiness = { isDraining: () => false },
   schemaFetcher = createHttpSchemaFetcher(),
@@ -437,6 +450,14 @@ export function buildCms({
     engines: repos.engines,
     languages: repos.languages,
     objects: repos.objects,
+    // Git Issue #57: a game with the library as it is now. Both features are built below; the ports are only called once
+    // they exist. They only read.
+    drafts: {
+      apps: async (langCode) => (await languageApps.build(langCode)).apps,
+      contents: (engineSlug, langCode) => apps.service.playableContents(engineSlug, langCode),
+      document: (contentId) => apps.service.currentDocument(contentId),
+    },
+    draftDocumentLimit: createDraftDocumentLimit(rateLimits),
   });
   // The REST routes and the MCP tools share these deps, so an engine change through either schedules the same rebuild.
   const enginesDeps: EnginesServiceDeps = {
@@ -844,6 +865,8 @@ export function buildCms({
       access: 'signed-in',
       router: languageAppsModule(languageAppsDeps),
     },
+    // Git Issue #57: POST /api/languages/{code}/apps/{appKey}/previews, a game with the library as it is now.
+    { path: '/api/languages', access: 'signed-in', router: previews.drafts },
     // #121: manifests, each language's list of games with a pinned version of each part; editors change.
     { path: '/api/game-manifests', access: 'signed-in', router: gameManifestsModule(gameManifests) },
     // Git Issue #65 (F15): groups and the manifest each gets per language. Staff read, signed-in editors change; nothing
