@@ -90,6 +90,11 @@ Feature: Languages and the phonics rows and app contents that refer to them stay
     Then it should have been taken from the reviewer
     And the reviewer should cover "en"
 
+  Scenario: Deleting a language answers the groups it was taken from (Git Issue #65)
+    Given a group that lists a manifest of "zu"
+    When the language "zu" is deleted
+    Then it should have been taken from the group
+
   Scenario: A language deleted while it is given to reviewers stays with none of them (Git Issue #61)
     A later language with the same code would otherwise be theirs.
     Given a removed reviewer

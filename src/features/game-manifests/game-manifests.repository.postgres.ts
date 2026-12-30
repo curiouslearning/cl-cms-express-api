@@ -10,6 +10,7 @@ import {
   type GameManifestEntryRecord,
   type GameManifestRecord,
   type GameManifestsRepository,
+  type ManifestGroup,
   type StoredGameManifest,
 } from './game-manifests.repository';
 import { gameManifestEntriesTable, gameManifestStepsTable, gameManifestsTable } from './game-manifests.schema';
@@ -68,19 +69,36 @@ export async function deleteGameManifestsOfLanguage(tx: DbTx | Queries, langCode
   return deleted.length;
 }
 
+/**
+ * Locks a manifest FOR KEY SHARE inside the caller's transaction and says whether it exists: a group that lists it and
+ * its delete wait for each other (Git Issue #65).
+ */
+export async function lockGameManifestIn(tx: DbTx, id: string): Promise<boolean> {
+  const rows = await tx.select({ id: gameManifestsTable.id }).from(gameManifestsTable).where(eq(gameManifestsTable.id, id)).for('key share');
+  return rows.length > 0;
+}
+
 export interface PostgresGameManifestsOptions {
   /**
    * Locks the content items a write newly pins inside its transaction and answers those that exist (#121 review;
    * content items' `lockContentItemsIn`, wired in repositories.ts). Not wired: nothing is locked or checked.
    */
   lockPins?: (tx: DbTx, itemIds: readonly string[]) => Promise<ReadonlySet<string>>;
+  /**
+   * The groups that list a manifest, read inside its delete's transaction once its row is locked (Git Issue #65; the
+   * groups' `groupsListingIn`, wired in repositories.ts). Not wired: none does.
+   */
+  groupsListing?: (tx: DbTx, manifestId: string) => Promise<ManifestGroup[]>;
 }
 
 const pinsOf = (entries: readonly GameManifestEntryRecord[]): string[] =>
   entries.flatMap(({ engineItemId, coreItemId, langItemId }) => [engineItemId, coreItemId, langItemId]).filter((id): id is string => id !== null && id !== '');
 
 /** Postgres implementation of GameManifestsRepository; behaves like the mock (game-manifests.repository.feature). */
-export function createPostgresGameManifestsRepository(db: Database, { lockPins }: PostgresGameManifestsOptions = {}): GameManifestsRepository {
+export function createPostgresGameManifestsRepository(
+  db: Database,
+  { lockPins, groupsListing = () => Promise.resolve([]) }: PostgresGameManifestsOptions = {},
+): GameManifestsRepository {
   /**
    * Locks the versions `entries` pin that `before` did not (#121 review), so a version's delete cannot come between
    * this write and its commit; a version already gone is UNKNOWN_VERSION, as a pin to an unknown version is, and the
@@ -171,7 +189,7 @@ export function createPostgresGameManifestsRepository(db: Database, { lockPins }
       db.transaction(async (tx) => {
         const current = await locked(tx, id);
         if (!current) return false;
-        check(current);
+        check(current, await groupsListing(tx, id));
         await tx.delete(gameManifestEntriesTable).where(eq(gameManifestEntriesTable.manifestId, id));
         await tx.delete(gameManifestsTable).where(eq(gameManifestsTable.id, id));
         return true;
