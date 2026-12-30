@@ -1,1 +1,0 @@
-- George Dzavashvili — Small fixes from the 30 December release review (Git Issue #200): `db migrate` gives up on a lock after `MIGRATE_LOCK_TIMEOUT_MS` (sections 4 and 33), the audit log's read names the people among an entry's records (40.1 and 40.3), a switched-off mount's 404 names the path as an unknown path does (28 and 44), and the requirement range reads R-01 to R-65.
