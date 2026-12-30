@@ -284,6 +284,7 @@ An editor picks Swahili, Words, items 1 to 200, "Text and audio", a colleague an
 - Cancelling and answering at the same moment: either the answer and its state are both stored, or neither.
 - Reassigning and answering at the same moment: the answer of someone who is no longer the reviewer is refused, and no
   state is set.
+- The language is deleted while an assignment is made: it is refused (404) and nothing is stored.
 - The language is deleted: its assignments go with it, as its reviews do.
 - The previous release ignores the new tables.
 

@@ -54,6 +54,8 @@ screens sit on one service.
 - **The answer is decided under the assignment row's lock**: the repository reads `reviewer_id` and `cancelled_at` again
   there and refuses (`not-reviewer`, `cancelled`), which undoes the unit and its review. The service's earlier check only
   gives a quick answer.
+- **Creating locks the language** (`lockLanguageForShare`, as #40's writes do) in the transaction that stores the
+  assignment and its checks, so a language deleted meanwhile leaves none behind: outcome `no-language`, answered 404.
 - **Checks are stored at creation**, so progress is a count and needs no library read. What the current recording is, is
   read when an item is opened and checked again in the answer.
 - **A selection, not a list of ids**: the web and MCP send kind, state and range; the service resolves it in the library
