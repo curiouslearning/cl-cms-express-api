@@ -118,18 +118,6 @@ Feature: Users (allowlist) repository contract
     When I change the role of "nobody@example.org" to "admin"
     Then the update should return nothing
 
-  Scenario: Auto-add targets are reassigned when a manifest goes away
-    When I reassign the auto-add target "a0000000-0000-4000-8000-000000000004" to "a0000000-0000-4000-8000-000000000001"
-    Then "contributor@curiouslearning.org" should auto-add to "a0000000-0000-4000-8000-000000000001"
-    When I reassign the auto-add target "a0000000-0000-4000-8000-000000000001" to nothing
-    Then "contributor@curiouslearning.org" should auto-add to nothing
-    And "admin@curiouslearning.org" should auto-add to nothing
-
-  Scenario: A manifest going away and changes of its users at the same time all succeed (Git Issue #61)
-    Given 200 users and then an admin auto-add to "a0000000-0000-4000-8000-000000000004"
-    When that target is reassigned while users are changed, 20 times
-    Then every change should have succeeded and every user should have the last target
-
   Scenario: Users are found by id, in any state, by email; unknown ids are left out (CLT-185)
     When I deactivate "editor@curiouslearning.org" at "2026-12-02T10:00:00.000Z" by "b1000000-0000-4000-8000-000000000001"
     And I look up the ids "b1000000-0000-4000-8000-000000000002, ffffffff-0000-4000-8000-000000000000, b1000000-0000-4000-8000-000000000001, b1000000-0000-4000-8000-000000000002"

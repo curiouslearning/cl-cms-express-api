@@ -175,13 +175,6 @@ Feature: Manifests API
     When I DELETE "/api/manifests/a0000000-0000-4000-8000-000000000001"
     Then the response status should be 409
 
-  Scenario: Deleting a manifest repoints users who auto-add to it
-    Given I am signed in as an admin
-    When I DELETE "/api/manifests/a0000000-0000-4000-8000-000000000004"
-    Then the response status should be 204
-    When I GET "/api/users/contributor@curiouslearning.org"
-    Then the response field "autoAddManifest" should equal "a0000000-0000-4000-8000-000000000001"
-
   Scenario: Validating unsaved entries without saving them
     Given I am signed in as a contributor
     When I POST "/api/manifests/validation" with:

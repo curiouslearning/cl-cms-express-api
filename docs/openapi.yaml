@@ -3229,9 +3229,6 @@ paths:
                 email: { type: string, format: email }
                 role: { $ref: '#/components/schemas/Role' }
                 note: { type: [string, 'null'], maxLength: 500, description: '`""` is stored as null.' }
-                autoAddManifest:
-                  type: [string, 'null']
-                  description: Manifest id. Omitted means the all-development manifest; `null` or `""` means none.
                 reviewLanguages:
                   type: array
                   maxItems: 200
@@ -3276,7 +3273,7 @@ paths:
     patch:
       tags: [users]
       operationId: updateUser
-      summary: Change role, note, auto-add manifest or review languages (admins cannot demote themselves)
+      summary: Change role, note or review languages (admins cannot demote themselves)
       description: >-
         While the server's `REVIEWERS_ENABLED` is off (the default), 400 for a change to a reviewer role and for a
         language the reviewer does not have yet; a reviewer can still be changed to staff, lose some or all of their
@@ -3295,7 +3292,6 @@ paths:
               properties:
                 role: { $ref: '#/components/schemas/Role' }
                 note: { type: [string, 'null'], maxLength: 500 }
-                autoAddManifest: { type: [string, 'null'], description: '`null` or `""` clears it.' }
                 reviewLanguages:
                   type: array
                   maxItems: 200
@@ -9942,14 +9938,13 @@ components:
 
     User:
       type: object
-      required: [id, email, role, note, addedBy, autoAddManifest, reviewLanguages, createdAt, status, deactivatedAt]
+      required: [id, email, role, note, addedBy, reviewLanguages, createdAt, status, deactivatedAt]
       properties:
         id: { type: string, format: uuid, description: 'Stable id (spec 037-user-ids); a removed user who is added again keeps it.' }
         email: { type: string, format: email }
         role: { $ref: '#/components/schemas/Role' }
         note: { type: [string, 'null'] }
         addedBy: { type: [string, 'null'], description: Email of the admin who added (or added again) this user. }
-        autoAddManifest: { type: [string, 'null'], description: Manifest that receives this user's language uploads. }
         reviewLanguages:
           type: array
           items: { type: string }

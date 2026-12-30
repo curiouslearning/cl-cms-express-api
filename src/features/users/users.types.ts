@@ -11,8 +11,6 @@ export interface User {
   role: Role;
   note: string | null;
   addedBy: string | null;
-  /** Manifest that receives this user's language uploads automatically; null = the default. */
-  autoAddManifest: string | null;
   /** The codes of the languages a reviewer covers (Git Issue #61); empty for staff. */
   reviewLanguages: string[];
   createdAt: string;

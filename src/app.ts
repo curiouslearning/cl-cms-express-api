@@ -437,7 +437,6 @@ export function buildCms({
     engines: repos.engines,
     languages: repos.languages,
     contentItems: repos.contentItems,
-    onDeleted: (deletedId, fallbackId) => repos.users.reassignAutoAddManifest(deletedId, fallbackId),
     onChange: (reason) => publishing.scheduleRebuild(reason),
     publicBaseUrl: publishing.publicBaseUrl,
   });
@@ -574,9 +573,7 @@ export function buildCms({
   const users = usersModule({
     repository: repos.users,
     reviewersEnabled,
-    manifestExists: manifests.exists,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
-    defaultAutoAddManifest: manifests.allDevelopmentId,
     // A removed user's tokens and sessions are deleted, so nothing from before a removal comes back on a re-add.
     onRemoved: async (email) => {
       await repos.mcpTokens.deleteByOwner(email);

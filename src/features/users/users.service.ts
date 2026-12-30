@@ -32,8 +32,6 @@ export interface UsersService {
 
 export interface UsersServiceDeps {
   repository: UsersRepository;
-  /** Supplied by the manifests feature. */
-  manifestExists: (id: string) => Promise<boolean>;
   /** Supplied by the languages feature: whether the CMS has a language with this code. */
   languageExists: (code: string) => Promise<boolean>;
   /**
@@ -41,8 +39,6 @@ export interface UsersServiceDeps {
    * stays: a reviewer from before it was switched off keeps their reads, and can be changed to staff or removed.
    */
   reviewersEnabled?: boolean;
-  /** Auto-add target for new users who do not name one (the all-development manifest). */
-  defaultAutoAddManifest?: () => Promise<string | null>;
   /**
    * Deletes what a user signs in or calls with (their tokens and sessions). Runs after a user is deactivated, and again
    * after a removed user is reactivated, to tidy what is left from before (it is refused anyway, research R6).
@@ -70,7 +66,6 @@ const toUser = (row: UserRecord): User => ({
   role: row.role,
   note: row.note,
   addedBy: row.addedBy,
-  autoAddManifest: row.autoAddManifest,
   reviewLanguages: row.reviewLanguages ?? [],
   createdAt: row.createdAt.toISOString(),
   status: isActive(row) ? 'active' : 'deactivated',
@@ -94,20 +89,14 @@ const listed: Record<UserListStatus, (row: UserRecord) => boolean> = {
 
 export function createUsersService({
   repository,
-  manifestExists,
   languageExists,
   reviewersEnabled = false,
-  defaultAutoAddManifest = () => Promise.resolve(null),
   onRemoved = () => Promise.resolve(),
   deleteTokens = () => Promise.resolve(),
   onCleanupFailed = () => undefined,
   now = () => new Date(),
   generateId = randomUUID,
 }: UsersServiceDeps): UsersService {
-  const assertManifest = async (id: string | null | undefined): Promise<void> => {
-    if (id && !(await manifestExists(id))) throw new BadRequestError(`Unknown manifest ${id}`);
-  };
-
   /** Refuses to give a reviewer anything while reviewer accounts are switched off (Git Issue #61). */
   const assertReviewersEnabled = (): void => {
     if (!reviewersEnabled) throw new BadRequestError('Reviewer accounts are not switched on in this environment');
@@ -183,12 +172,12 @@ export function createUsersService({
 
     create: async (input, by) => {
       if (isReviewer(input.role)) assertReviewersEnabled();
-      const autoAddManifest =
-        input.autoAddManifest === undefined ? await defaultAutoAddManifest() : input.autoAddManifest;
-      await assertManifest(autoAddManifest);
       const reviewLanguages = await reviewLanguagesFor(input.role, input.reviewLanguages);
-      const entry = { role: input.role, note: input.note, autoAddManifest, reviewLanguages, addedBy: by.email, createdAt: now() };
-      const added = await repository.insert({ ...entry, id: generateId(), email: input.email, deactivatedAt: null, deactivatedBy: null }, by.id);
+      const entry = { role: input.role, note: input.note, reviewLanguages, addedBy: by.email, createdAt: now() };
+      const added = await repository.insert(
+        { ...entry, id: generateId(), email: input.email, autoAddManifest: null, deactivatedAt: null, deactivatedBy: null },
+        by.id,
+      );
       const row = assertLanguagesStayed(assertAdminsStayed(added)) ?? (await reactivate(input.email, entry, by));
       if (!row) throw new ConflictError(`${input.email} is already allowlisted`);
       // Someone new, or removed until now: they had no access.
@@ -207,11 +196,9 @@ export function createUsersService({
       const held = current.reviewLanguages ?? [];
       const adds = role !== current.role || (input.reviewLanguages ?? []).some((code) => !held.includes(code));
       if (isReviewer(role) && adds) assertReviewersEnabled();
-      await assertManifest(input.autoAddManifest);
       const patch: UserPatch = {};
       if (input.role !== undefined) patch.role = input.role;
       if (input.note !== undefined) patch.note = input.note;
-      if (input.autoAddManifest !== undefined) patch.autoAddManifest = input.autoAddManifest;
       if (input.role !== undefined || input.reviewLanguages !== undefined) {
         // A reviewer whose request names no languages keeps theirs: they are left out of the write, so what a language
         // delete takes away meanwhile stays away. Only a reviewer's: an older image may have left a list on staff.

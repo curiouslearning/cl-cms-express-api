@@ -45,7 +45,7 @@ export const usersFixtures = (): UserRecord[] => [
     role: 'contributor',
     note: 'French translation partner',
     addedBy: MOCK_USERS.admin,
-    autoAddManifest: 'a0000000-0000-4000-8000-000000000004',
+    autoAddManifest: null,
     reviewLanguages: null,
     createdAt: new Date('2026-04-10T08:00:00.000Z'),
     deactivatedAt: null,

@@ -228,34 +228,6 @@ Feature: Content uploads API
     When I GET "/api/publishing"
     Then the response field "rebuild.requestId" should equal 3
 
-  Scenario Outline: An upload adds the tile to no manifest (spec 028, AC12)
-    Given I am signed in as an admin
-    When I PATCH "/api/users/<uploader>" with:
-      """
-      { "autoAddManifest": "<manifest>", "expectedRole": "<stored role>" }
-      """
-    And I GET "/api/manifests/<manifest>"
-    And I remember the response field "entries" as the JSON "before"
-    And I am signed in as <role>
-    And I upload to "/api/content-items" with:
-      | field      | value       |
-      | kind       | lang        |
-      | engineSlug | <engine>    |
-      | bookSlug   | <book>      |
-      | langCode   | <lang>      |
-      | file       | @zip        |
-      | icon       | @png        |
-    Then the response status should be 201
-    And the response field "autoAddedTo" should equal null
-    When I GET "/api/manifests/<manifest>"
-    Then the response field "entries" should be exactly the remembered JSON "before"
-
-    Examples:
-      | uploader                          | role          | stored role | manifest                             | engine | book    | lang |
-      | admin@curiouslearning.org         | an admin      | admin       | a0000000-0000-4000-8000-000000000004 | ftm    |         | en   |
-      | editor@curiouslearning.org        | an editor     | user        | a0000000-0000-4000-8000-000000000001 | crwp   | the-cat | sw   |
-      | editor@curiouslearning.org        | an editor     | user        | a0000000-0000-4000-8000-000000000002 | ftm    |         | sw   |
-
   Scenario: The first engine upload initializes a reserved slug
     Given I am signed in as an editor
     When I upload to "/api/content-items" with:

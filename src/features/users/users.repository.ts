@@ -4,7 +4,7 @@ import type { usersTable } from './users.schema';
 /** An allowlisted user: the table row (constitution II). */
 export type UserRecord = typeof usersTable.$inferSelect;
 
-export type UserPatch = Partial<Pick<UserRecord, 'role' | 'note' | 'autoAddManifest' | 'reviewLanguages'>>;
+export type UserPatch = Partial<Pick<UserRecord, 'role' | 'note' | 'reviewLanguages'>>;
 
 /** A written change: the row it replaced, as the write itself found it (Git Issue #178), and the row it stored. */
 export interface UserUpdate {
@@ -19,7 +19,7 @@ export interface Deactivation {
 }
 
 /** The allowlist entry a re-added user gets; their id and email stay. */
-export type Reactivation = Pick<UserRecord, 'role' | 'note' | 'autoAddManifest' | 'reviewLanguages' | 'addedBy' | 'createdAt'>;
+export type Reactivation = Pick<UserRecord, 'role' | 'note' | 'reviewLanguages' | 'addedBy' | 'createdAt'>;
 
 /** A write named a review language the CMS does not have (Git Issue #61); nothing was written. */
 export const NO_LANGUAGE = 'no-language';
@@ -94,6 +94,4 @@ export interface UsersRepository {
    * Answers the ids, in order, of the active users it was taken from: a removed one had no access to lose (Git Issue #178).
    */
   removeReviewLanguage: (code: string) => Promise<string[]>;
-  /** Points every user whose auto-add target is `fromId` at `toId`. */
-  reassignAutoAddManifest: (fromId: string, toId: string | null) => Promise<void>;
 }
