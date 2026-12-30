@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.70 (Git Issue #62) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.48 · DEVSPEC v0.66 · UISPEC v0.1
+**Status:** v0.71 (Git Issue #57) · **Last updated:** 2026-12-31
+**Trace targets:** PRD v0.49 · DEVSPEC v0.67 · UISPEC v0.2
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-65, defined in the PRD) each test group checks, which checks are done by
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`), served on 127.0.0.1 only (section 3) |
-| Feature files | 338 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3977, of which 546 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 372 `*.steps.ts`: 318 run in `npm test`, 183 run in `npm run test:db` (some run in both) |
+| Feature files | 341 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 4003, of which 548 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 375 `*.steps.ts`: 321 run in `npm test`, 184 run in `npm run test:db` (some run in both) |
 | MCP tools | 75 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -310,7 +310,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `languages.write.mcp.feature` | 19 (1 outline) | test, db | R-06, R-08, R-09, R-38, R-64 |
 | `src/workflows/__tests__/seed-language-from-template.service.feature` | 9 (1 outline) | test | R-08 |
 
-## 12. Phonics: graphemes, phonemes, sounds and words (R-10, R-11, R-12) · 164 scenarios [auto]
+## 12. Phonics: graphemes, phonemes, sounds and words (R-10, R-11, R-12) · 166 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -318,13 +318,13 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `phonics.library-source.service.feature` | 3 (1 outline) | test | R-10, R-61 (one letter, phoneme or word is read without its whole language, and answers as the language's list does) |
 | `phonics.public-audio.api.feature` | 23 (6 outlines) | test, db | R-11 |
 | `phonics.registry.repository.feature` | 6 (1 outline) | test, db | R-10 |
-| `phonics.repository.feature` | 22 | test, db | R-10 |
+| `phonics.repository.feature` | 23 | test, db | R-10 |
 | `phonics.seed-ftm.service.feature` | 9 | test | none (the `db:seed:ftm` developer seeder; no PRD requirement) |
-| `phonics.service.feature` | 14 (2 outlines) | test | R-10 |
+| `phonics.service.feature` | 15 (2 outlines) | test | R-10 |
 | `phonics.template.service.feature` | 3 | test | R-08 |
 | `phonics.usages.api.feature` | 7 | test, db | R-12, R-24 |
 
-## 13. Language library (R-10 to R-15, R-47 to R-49, R-57, R-58) · 510 scenarios [auto]
+## 13. Language library (R-10 to R-15, R-47 to R-49, R-57, R-58) · 512 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -342,7 +342,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `library.media-drafts.service.feature` | 15 (2 outlines) | test | R-58 (propose, supersede, accept in one unit after checking the asset and the file again, discard, forget; no orphaned file or unreachable draft; the file kept when the commit is in doubt, seen or not) |
 | `library.match.service.feature` | 14 (1 outline) | test | R-57 (a reference matched in another language by library key, a sound by its letter and phoneme, missing ones labelled with one pair of slashes around a phoneme, each language's registry and sounds read once; the review: both texts of a pairing, a collision suffix on either side or a slug several target items share needing a choice with its candidates, a choice taken as given; Git Issue #55) |
 | `library.module.service.feature` | 2 | test | R-38 |
-| `library.projection.service.feature` | 6 | test | R-24, R-12 (syllable and sentence projections and the mock lock, Git Issue #114) |
+| `library.projection.service.feature` | 7 | test | R-24, R-12 (syllable and sentence projections and the mock lock, Git Issue #114) |
 | `library.public-audio.api.feature` | 6 (2 outlines) | test, db | R-11 (public syllable and sentence audio, Git Issue #114) |
 | `library.read.api.feature` | 11 (1 outline) | test, db | R-13 |
 | `library.read.mcp.feature` | 11 | test, db | R-13, R-38 |
@@ -355,7 +355,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `library.reviews.unit.db.feature` | 1 | db | R-61, R-65 (more reviews at once, each in another write's unit, than the pool has connections) |
 | `library.sentences.api.feature` | 12 (1 outline) | test, db | R-10 |
 | `library.sentences.audio.api.feature` | 11 (2 outlines) | test, db | R-11, R-12 |
-| `library.sentences.repository.feature` | 12 (1 outline) | test, db | R-10 |
+| `library.sentences.repository.feature` | 13 (1 outline) | test, db | R-10 |
 | `library.sentences.service.feature` | 2 | test | R-10 |
 | `library.service.feature` | 15 | test | R-13, R-61 (a check's reads never ask for reviews, a detail's only for its own asset's; no marker for an asset deleted meanwhile) |
 | `library.snapshots.api.feature` | 11 (1 outline) | test, db | R-14, R-42 |
@@ -454,7 +454,7 @@ Promote and demote are the old publish model (R-35).
 | `content-items.uploads.api.feature` | 51 (6 outlines) | test, db | R-18, R-42, R-05 (a contributor signed in gets 403 before the body is read; editors, admins and every `upload` token upload, Git Issue #83) |
 | `content-items.uploads.service.feature` | 8 (1 outline) | test | R-18 |
 
-## 16. Previews (R-20) · 37 scenarios [auto]
+## 16. Previews (R-20) · 40 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -1830,3 +1830,5 @@ in both states. The test app has the setting on, the server's default is off. Th
 - 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): the zone id rule and the start-up warning are tested.
 - 2026-12-31 — George Dzavashvili — Merge of `develop` (Git Issues #199 and #200) into the CDN purge (Git Issue #49): the counts recounted on the merged tree.
 - 2026-12-30 — George Dzavashvili — Section 51 (Git Issue #62, `specs/197-review-assignments-slice2`): 10 scenarios added and none removed: a done assignment is not cancelled, what changed since its review is assigned and says so, an item answered in part, and the same answer twice at once, on the mock and on Postgres; the lock scenario of a cancel after the last answer now expects the refusal.
+- 2026-12-31 — George Dzavashvili — Draft previews (Git Issue #57): sections 16 and 18 list the two new preview files, the repository scenario and `apps.current-document.service`; section 41 says what was seen once in a real browser.
+- 2026-12-31 — George Dzavashvili — After the security review of Git Issue #57: section 16 checks that no audit entry holds a preview's token, that storing a preview removes the expired ones, and that everything the apps can read is the same before and after a preview; sections 12 and 13 gain the references looked up together, and `rate-limit.api` the limit of a draft preview's gameplay document.

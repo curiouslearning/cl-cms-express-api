@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.66 (Git Issue #62) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.48 (R-01…R-65) · UISPEC v0.1 · TESTSPEC v0.70
+**Status:** v0.67 (Git Issue #57) · **Last updated:** 2026-12-31
+**Trace targets:** PRD v0.49 (R-01…R-65) · UISPEC v0.2 · TESTSPEC v0.71
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -3373,3 +3373,5 @@ tests' app has the setting on, so every other scenario of this section runs agai
 - 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): the Cloudflare purger, its three settings, the request and its limits, and the fixed `CDN_PURGE_FAILED` message with the reason in the log.
 - 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): a zone id that is not letters and digits stops start-up, and one warning says when only one of the two Cloudflare settings is set.
 - 2026-12-30 — George Dzavashvili — Section 44, review assignments (Git Issue #62, `specs/197-review-assignments-slice2`): a done one is not cancelled (409), the selection takes `changed`, an item and its recordings carry `changedSince`, progress of a half-answered item, and the same answer twice at once adds one review.
+- 2026-12-31 — George Dzavashvili — Draft previews (Git Issue #57): section 17 gives `POST /api/languages/:code/apps/:appKey/previews`, the gameplay document worked out at each read and the storage stand-in; section 6.2 names the router.
+- 2026-12-31 — George Dzavashvili — After the security review of Git Issue #57: a draft preview's gameplay document is limited to 60 reads a minute per IP address (sections 6.2, 6.5 and 17), references missing from the language are looked up together (section 14), storing a preview removes the expired ones (section 17), and a change entry never holds a preview's token (section 40.3).
