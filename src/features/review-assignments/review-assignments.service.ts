@@ -75,7 +75,7 @@ export interface ReviewAssignmentsService {
   list: (query: ListAssignmentsQuery, viewer: Viewer) => Promise<AssignmentPage>;
   get: (id: string, viewer: Viewer) => Promise<AssignmentWithItems>;
   /** One asset as it is now, with its checks (404 when it is not in the assignment). */
-  item: (id: string, assetId: string) => Promise<AssignmentItemDetail>;
+  item: (id: string, assetId: string, viewer: Viewer) => Promise<AssignmentItemDetail>;
   /** Stores the reviewer's answer and, for Yes and Problem, the review state it sets, both or neither. */
   answer: (id: string, checkId: string, input: AnswerInput, by: { id: string; email: string }) => Promise<AnsweredCheck>;
   /** Who can be assigned. */
@@ -121,13 +121,14 @@ const checksFor = (checklist: Checklist, { recordings }: SelectedAsset): Pick<Ne
   ...(checklist === 'text' ? [] : recordings.map((soundId) => ({ subject: 'recording' as const, soundId }))),
 ];
 
-const checkView = ({ id, subject, soundId, verdict, comment, answeredAt }: CheckRecord): AssignmentCheck => ({
+const checkView = ({ id, subject, soundId, verdict, comment, answeredAt, answeredBy }: CheckRecord, names: boolean): AssignmentCheck => ({
   id,
   subject,
   soundId,
   verdict,
   comment,
   answeredAt: answeredAt?.toISOString() ?? null,
+  answeredBy: names ? answeredBy : null,
 });
 
 const missing = (id: string): NotFoundError => new NotFoundError(`Review assignment "${id}" not found`);
@@ -207,12 +208,12 @@ export function createReviewAssignmentsService({
   };
 
   /** An assignment's checks by asset, in order. */
-  const itemsOf = (checks: readonly CheckRecord[], texts: Awaited<ReturnType<AssignmentLibrary['texts']>>): AssignmentItem[] => {
+  const itemsOf = (checks: readonly CheckRecord[], texts: Awaited<ReturnType<AssignmentLibrary['texts']>>, names: boolean): AssignmentItem[] => {
     const items = new Map<string, AssignmentItem>();
     for (const check of checks) {
       const { text, deleted } = texts.get(check.assetId) ?? { text: '', deleted: true };
       const item = items.get(check.assetId) ?? { assetId: check.assetId, type: check.assetType as RecordedType, text, deleted, checks: [] };
-      item.checks.push(checkView(check));
+      item.checks.push(checkView(check, names));
       items.set(check.assetId, item);
     }
     return [...items.values()];
@@ -290,15 +291,15 @@ export function createReviewAssignmentsService({
 
     get: async (id, viewer) => {
       const assignment = await view(id, viewer.names);
-      return { ...assignment, items: itemsOf(await repository.checksOf(id), await library.texts(assignment.language)) };
+      return { ...assignment, items: itemsOf(await repository.checksOf(id), await library.texts(assignment.language), viewer.names) };
     },
 
-    item: async (id, assetId) => {
+    item: async (id, assetId, viewer) => {
       const { assignment } = await find(id);
       const checks = (await repository.checksOf(id)).filter((check) => check.assetId === assetId);
       const live = await library.item(assetId);
       const texts = live ? new Map([[assetId, { text: live.text, deleted: false }]]) : await library.texts(assignment.languageCode);
-      const [item] = itemsOf(checks, texts);
+      const [item] = itemsOf(checks, texts, viewer.names);
       if (!item) throw new NotFoundError(`"${assetId}" is not in this review assignment`);
       return live ? { ...item, ...live } : { ...item, deleted: true, gloss: null, imageUrl: null, contentMarker: null, recordings: [] };
     },

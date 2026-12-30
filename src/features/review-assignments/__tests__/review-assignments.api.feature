@@ -258,6 +258,20 @@ Feature: Review assignments through the API (Git Issue #62, R-65)
     When I GET "/api/audit-log?record=c0000000-0000-4000-8000-0000000000ff"
     Then the response field "total" should equal 0
 
+  Scenario: Editors read who answered, and a contributor does not
+    When I GET "/api/review-assignments/{{id}}"
+    And I remember the response field "items.0.checks.0.id" as "text"
+    And I send PUT "/api/review-assignments/{{id}}/checks/{{text}}/answer" with the body {"verdict":"skipped","comment":"c"}
+    And I GET "/api/review-assignments/{{id}}"
+    Then the response field "items.0.checks.0.answeredBy" should equal "editor@curiouslearning.org"
+    When I GET "/api/review-assignments/{{id}}/items/10000000-0000-4000-8000-000000000001"
+    Then the response field "checks.0.answeredBy" should equal "editor@curiouslearning.org"
+    Given I am signed in as a contributor
+    When I GET "/api/review-assignments/{{id}}"
+    Then the response field "items.0.checks.0.answeredBy" should equal null
+    When I GET "/api/review-assignments/{{id}}/items/10000000-0000-4000-8000-000000000001"
+    Then the response field "checks.0.answeredBy" should equal null
+
   Scenario: Another editor cannot answer for the reviewer
     When I GET "/api/review-assignments/{{id}}"
     And I remember the response field "items.0.checks.0.id" as "text"

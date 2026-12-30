@@ -8544,7 +8544,7 @@ components:
           type: array
           items:
             type: object
-            required: [id, subject, soundId, verdict, comment, answeredAt]
+            required: [id, subject, soundId, verdict, comment, answeredAt, answeredBy]
             properties:
               id: { type: string, format: uuid }
               subject: { type: string, enum: [text, recording] }
@@ -8552,6 +8552,7 @@ components:
               verdict: { type: [string, 'null'], enum: [ok, problem, skipped, null], description: Null while the check is open. }
               comment: { type: [string, 'null'] }
               answeredAt: { type: [string, 'null'], format: date-time }
+              answeredBy: { type: [string, 'null'], description: 'Email of who gave the answer; null for a caller who is not an editor.' }
     ReviewAssignmentWithItems:
       allOf:
         - $ref: '#/components/schemas/ReviewAssignment'

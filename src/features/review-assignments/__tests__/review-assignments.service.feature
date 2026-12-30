@@ -145,6 +145,14 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
     Then an editor should read the reviewer "ann" and the author "ed@example.org", in the list and in the assignment
     And anyone else should read neither, in the list and in the assignment
 
+  Scenario: Who answered is told with the answer, to editors only
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    Then nobody should be named as having answered "w1"
+    When "ann" answers "w1" with Yes
+    And the assignment is changed with {"reviewerId":"bob"}
+    Then an editor should read that "ann@example.org" answered "w1", in the assignment and in the item
+    And anyone else should read no name there
+
   Scenario: Whoever sees no names lists by a reviewer only for themselves
     Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
     When someone who is not an editor lists with {"reviewer":"ann"}

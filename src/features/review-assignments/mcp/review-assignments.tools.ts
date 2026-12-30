@@ -66,6 +66,7 @@ const getOutput = assignment.extend({
           verdict: z.enum(VERDICTS).nullable().describe('Null while open. ok set the review state nativeReviewed, problem problemFound; skipped set none.'),
           comment: z.string().nullable().describe(TYPED_TEXT),
           answeredAt: z.string().nullable(),
+          answeredBy: z.string().nullable().describe('The email of who gave the answer. Null as reviewer is.'),
         }),
       ),
     }),

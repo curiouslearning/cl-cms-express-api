@@ -289,6 +289,18 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     const page = await list(JSON.parse(query), { id: reader ?? 'ed', names: true });
     expect({ titles: titles(page.items), total: page.total }).toEqual({ titles: expected, total: Number(total) });
   });
+  /** `answeredBy` of a word's text check, in the assignment and in the item. */
+  const answeredBy = async (assetId: string, viewer: typeof EDITOR) =>
+    [...(await get(viewer)).items, await service.item(current, assetId, viewer)].map(({ checks }) => checks[0]?.answeredBy);
+  then(/^nobody should be named as having answered "(.*)"$/, async (assetId: string) => {
+    expect(await answeredBy(assetId, EDITOR)).toEqual([null, null]);
+  });
+  then(/^an editor should read that "(.*)" answered "(.*)", in the assignment and in the item$/, async (email: string, assetId: string) => {
+    expect(await answeredBy(assetId, EDITOR)).toEqual([email, email]);
+  });
+  then('anyone else should read no name there', async () => {
+    expect(await answeredBy('w1', READER)).toEqual([null, null]);
+  });
   when(/^someone who is not an editor lists with (.*)$/, (query: string) => attempt(() => list(JSON.parse(query), READER)));
   then(/^an editor should read the reviewer "(.*)" and the author "(.*)", in the list and in the assignment$/, async (reviewer: string, createdBy: string) => {
     const names = { reviewer: { ...person(reviewer), canReview: true }, createdBy };
@@ -312,29 +324,29 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect((await get()).items.map(({ text, deleted }) => `${text}${deleted ? ' (deleted)' : ''}`).join(', ')).toBe(expected);
   });
   then(/^the item "(.*)" should show its content, the recordings "(.*)" and the checks "(.*)"$/, async (id: string, recordings: string, checks: string) => {
-    const item = await service.item(current, id);
+    const item = await service.item(current, id, EDITOR);
     expect(item).toMatchObject({ assetId: id, type: asset(id).type, deleted: false, ...live(id) });
     expect(item.recordings.map(({ soundId }) => soundId)).toEqual(words(recordings));
     expect(namesOf([item])).toBe(checks);
   });
   then(/^the item "(.*)" should be deleted, with no content, no recordings and the checks "(.*)"$/, async (id: string, checks: string) => {
-    const item = await service.item(current, id);
+    const item = await service.item(current, id, EDITOR);
     expect(item).toMatchObject({ text: id, deleted: true, gloss: null, imageUrl: null, contentMarker: null, recordings: [] });
     expect(namesOf([item])).toBe(checks);
   });
-  when(/^the item "(.*)" is read$/, (id: string) => attempt(() => service.item(current, id)));
+  when(/^the item "(.*)" is read$/, (id: string) => attempt(() => service.item(current, id, EDITOR)));
 
   // Answering (T005)
 
   const VERDICTS: Record<string, string> = { Yes: 'ok', Problem: 'problem', Skip: 'skipped' };
   given(/^"ann" has "(.*)" open$/, async (id: string) => {
-    opened = await service.item(current, id);
+    opened = await service.item(current, id, EDITOR);
   });
   /** What the page sends: the content and the recording it shows. */
   const answer = (who: string, name: string, answered: string, comment?: string, leave?: string): Promise<void> =>
     attempt(async () => {
       const [assetId = '', sound] = name.split('/');
-      const shown = opened ?? (await service.item(current, assetId));
+      const shown = opened ?? (await service.item(current, assetId, EDITOR));
       const audioVersionId = sound === undefined ? undefined : shown.recordings.find(({ soundId }) => (soundId ?? '-') === sound)?.audioVersionId;
       const input = answerSchema.parse({
         verdict: VERDICTS[answered],

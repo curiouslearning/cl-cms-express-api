@@ -58,6 +58,8 @@ export interface AssignmentCheck {
   verdict: Verdict | null;
   comment: string | null;
   answeredAt: string | null;
+  /** Email of who gave the answer, who need not be the reviewer any more; for editors only. */
+  answeredBy: string | null;
 }
 
 /** One asset of an assignment with its checks. */

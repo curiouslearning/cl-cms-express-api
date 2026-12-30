@@ -47,7 +47,7 @@ export function createReviewAssignmentsRouter(service: ReviewAssignmentsService)
 
   router.get('/:id/items/:assetId', async (req, res) => {
     const { id, assetId } = itemParamsSchema.parse(req.params);
-    res.json(await service.item(id, assetId));
+    res.json(await service.item(id, assetId, viewerOf(req)));
   });
 
   router.put('/:id/checks/:checkId/answer', ...signedInEditor, async (req, res) => {
