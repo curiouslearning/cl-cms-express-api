@@ -1,12 +1,13 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import type { SoundAudio } from '@/shared/data/asset-registry';
+import type { UnitHandle } from '@/shared/data/unit-of-work';
 import { featurePath } from '@test/support/test-app';
 import type { AudioVersionRecord } from '../library.audio-versions.repository';
-import { createProvenanceService, type LibraryProvenance } from '../library.provenance.service';
+import { createProvenanceService, type LibraryProvenanceDraft } from '../library.provenance.service';
 import { contentMarkerOf } from '../library.reviews.marker';
 import type { ReviewState, StateReview } from '../library.reviews.repository';
 import type { SourceItem } from '../library.source';
-import type { LibrarySnapshotDetail, SnapshotItem } from '../library.types';
+import type { SnapshotItem } from '../library.types';
 
 const itemOf = (id: string, type: 'word' | 'grapheme', text = id): SourceItem =>
   ({ asset: { id, type, text, gloss: null, pronunciation: null }, detail: type === 'word' ? { type, segments: [] } : { type, sounds: [] } }) as unknown as SourceItem;
@@ -19,7 +20,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let own: Map<string, StateReview>;
   let recordings: Map<string, StateReview>;
   let taken: string[];
-  let record: LibraryProvenance | undefined;
+  let record: LibraryProvenanceDraft | undefined;
 
   const reviewOf = (assetId: string, audioVersionId: string | null, state: string): StateReview => {
     const item = items.get(assetId);
@@ -69,10 +70,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   when(/^the assets "(.*)" are recorded by "(.*)"$/, async (keys: string, by: string) => {
     const service = createProvenanceService({
       snapshots: {
-        create: (languageCode, createdBy) => {
-          taken.push(createdBy);
+        capture: (languageCode, createdBy) => {
           const held = [...items.values()].map(({ asset }) => ({ assetId: asset.id, type: asset.type, key: `en.${asset.type}.${asset.id}`, audioFingerprint: audio.get(asset.id) ?? null }) as SnapshotItem);
-          return Promise.resolve({ snapshot: { id: `${languageCode}-snapshot`, items: held } as LibrarySnapshotDetail, created: true });
+          return Promise.resolve({
+            items: held,
+            keep: () => {
+              taken.push(createdBy);
+              return Promise.resolve(`${languageCode}-snapshot`);
+            },
+          });
         },
       },
       items: () => Promise.resolve([...items.values()]),
@@ -83,8 +89,9 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     record = await service.record('en', keys === '' ? [] : keys.split(', '), by);
   });
 
-  then(/^the record should name the snapshot "(.*)", taken by "(.*)"$/, (id: string, by: string) => {
-    expect(record?.snapshotId).toBe(id);
+  then(/^the record should name the snapshot "(.*)", kept only when asked, by "(.*)"$/, async (id: string, by: string) => {
+    expect(taken).toEqual([]);
+    expect(await record?.keepSnapshot?.({} as UnitHandle)).toBe(id);
     expect(taken).toEqual([by]);
   });
   then('the recorded assets should be:', (rows: Record<string, string>[]) => {
@@ -98,7 +105,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     ).toEqual(rows);
   });
   then('the record should name no snapshot and no asset', () => {
-    expect(record).toEqual({ snapshotId: null, assets: [] });
+    expect(record).toEqual({ assets: [], keepSnapshot: null });
   });
   then('no snapshot should have been taken', () => {
     expect(taken).toEqual([]);

@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { StepDefinitions } from 'jest-cucumber';
-import type { LibraryRepository, SnapshotRecord, SyllableRecord } from '../library.repository';
+import type { UnitOfWork } from '@/shared/data/unit-of-work';
+import type { LibraryRepository, SnapshotDraft, SnapshotRecord, SyllableRecord } from '../library.repository';
 
 export interface SnapshotRig {
   repo: LibraryRepository;
+  /** The unit of work over the same store. */
+  unitOfWork: UnitOfWork;
   /** While true, storing a snapshot's items throws (after the snapshot row is written) to prove the rollback. */
   failItems: { on: boolean };
 }
@@ -33,6 +36,11 @@ export const snapshotsContract =
     let pair: Awaited<ReturnType<LibraryRepository['snapshots']['create']>>[] = [];
     let raced: Awaited<ReturnType<LibraryRepository['snapshots']['create']>> | undefined;
     let failed = false;
+    let draft: SnapshotDraft | undefined;
+    const captured = (): SnapshotDraft => {
+      if (!draft) throw new Error('Nothing was captured');
+      return draft;
+    };
 
     const syllableNamed = async (text: string): Promise<SyllableRecord> => {
       const found = (await rig.repo.syllables.list('sw')).find((row) => row.text === text);
@@ -64,6 +72,28 @@ export const snapshotsContract =
     });
     given('the snapshot items store again', () => {
       rig.failItems.on = false;
+    });
+
+    when(/^I capture the library of "([^"]*)" at "([^"]*)" by "([^"]*)"$/, async (language: string, at: string, by: string) => {
+      draft = await rig.repo.snapshots.capture(language, () => new Date(at), by);
+    });
+    when('I keep what was captured', async () => {
+      result = await rig.unitOfWork.run((unit) => rig.repo.snapshots.keep(captured(), unit));
+    });
+    when('I keep what was captured in a unit that fails afterwards', async () => {
+      const unit = rig.unitOfWork.run(async (handle) => {
+        expect(await rig.repo.snapshots.keep(captured(), handle)).toMatchObject({ unchanged: false });
+        throw new Error('the unit failed');
+      });
+      await expect(unit).rejects.toThrow('the unit failed');
+    });
+    when('I keep what was captured in a unit where the first try fails and the second does not', async () => {
+      result = await rig.unitOfWork.run(async (handle) => {
+        rig.failItems.on = true;
+        await expect(rig.repo.snapshots.keep(captured(), handle)).rejects.toThrow('Storing the snapshot items failed');
+        rig.failItems.on = false;
+        return rig.repo.snapshots.keep(captured(), handle);
+      });
     });
 
     when(/^I create a snapshot of "([^"]*)" at "([^"]*)" by "([^"]*)"$/, async (language: string, at: string, by: string) => {

@@ -21,6 +21,6 @@
 - [X] T013 A scenario over HTTP: publish, empty the language, delete it: refused (the owner decided on 2026-12-31 that it stays so).
 - [X] T014 The refusal to delete a language names snapshots, and says so when they are the only reason; `docs/openapi.yaml`,
   `languages_delete` and `docs/mcp-tools.md`.
-- [ ] T015 A Publish keeps its snapshot in the transaction that records it as published, so a failed one leaves none.
+- [X] T015 A Publish keeps its snapshot in the transaction that records it as published, so a failed one leaves none.
 - [ ] T016 DEVSPEC 12.2, 14.2, 25.2 and `spec.md`; fragment `58-devspec.md`.
 - [ ] T017 TESTSPEC: the new scenarios; fragment `58-testspec.md`.

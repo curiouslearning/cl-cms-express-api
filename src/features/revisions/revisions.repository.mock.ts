@@ -1,3 +1,4 @@
+import { asMockUnit } from '@/shared/data/unit-of-work';
 import { revisionsFixtures } from './revisions.fixtures';
 import { packIdsOf } from './revisions.files';
 import {
@@ -57,8 +58,11 @@ export function createMockRevisionsRepository(seed: RevisionRecord[] = revisions
 
     holds: (number) => Promise.resolve(rows.get(number)?.state === 'running'),
 
-    finish: (number, { finishedAt, files, summary, warnings, manifests, provenance }) =>
-      update(number, { state: 'published', finishedAt, files, summary, warnings, manifests, provenance }),
+    finish: (number, { finishedAt, files, summary, warnings, manifests, provenance }, unit) => {
+      const before = rows.get(number);
+      if (before !== undefined) asMockUnit(unit).undo.push(() => rows.set(number, before));
+      return update(number, { state: 'published', finishedAt, files, summary, warnings, manifests, provenance });
+    },
 
     fail: (number, { finishedAt, error, files, summary }) => update(number, { state: 'failed', finishedAt, error, files, summary }),
 

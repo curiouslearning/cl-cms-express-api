@@ -815,6 +815,60 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
       | es       | The language "es" was published, but what it was made from could not be recorded.            |
       | fr       | The game "crw::fr" was published, but what it was made from could not be recorded.           |
 
+  # Snapshots are never deleted and keep their language from being deleted, so only a recorded Publish may leave one.
+  Scenario: A publish whose files cannot all be written leaves no snapshot behind (Git Issue #58)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps | uses      |
+      | en   | active | ftm  | en.word.a |
+      | es   | active | ftm  | es.word.a |
+    And the library records what is used
+    And the content bucket fails its 3rd write
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 503 "PUBLISH_WRITE_FAILED"
+    And the library should have kept no snapshot
+
+  Scenario: A publish taken over before it is recorded leaves no snapshot behind (Git Issue #58)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps | uses      |
+      | en   | active | ftm  | en.word.a |
+      | es   | active | ftm  | es.word.a |
+    And the library records what is used
+    And the publish is taken over after index.json is written
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 409 "PUBLISH_TAKEN_OVER"
+    And the library should have kept no snapshot
+
+  Scenario: A publish that cannot be recorded leaves no snapshot behind (Git Issue #58)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps | uses      |
+      | en   | active | ftm  | en.word.a |
+      | es   | active | ftm  | es.word.a |
+    And the library records what is used
+    And recording the outcome fails with a database error
+    When "editor@curiouslearning.org" publishes
+    Then the publish should be refused with 503 "PUBLISH_NOT_RECORDED"
+    And the library should have kept no snapshot
+
+  Scenario: A snapshot that cannot be kept leaves its language out, with a warning; the publish stands (Git Issue #58)
+    Given no revision exists
+    And the CMS has the languages:
+      | code | status | apps | uses      |
+      | en   | active | ftm  | en.word.a |
+      | es   | active | ftm  | es.word.a |
+    And the library records what is used
+    And the library cannot keep the snapshot of "es"
+    When "editor@curiouslearning.org" publishes
+    Then the library should have kept the snapshot "snap-en"
+    And revision 1 should hold the provenance:
+      | langCode | snapshotId | apps    | assets    |
+      | en       | snap-en    | ftm::en | en.word.a |
+    And the answer should warn that provenance is missing for:
+      | langCode | message                                                                           |
+      | es       | The language "es" was published, but what it was made from could not be recorded. |
+
   Scenario: A refused publish asks the library for nothing (Git Issue #58)
     Given no revision exists
     And the CMS has the languages:

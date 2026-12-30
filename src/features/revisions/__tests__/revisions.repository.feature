@@ -62,6 +62,12 @@ Feature: Revisions repository contract
     And revision 1 should record the manifest "m-sw" at version 7 for "sw"
     And revision 1 should record what "es" was made from
 
+  Scenario: A finish in a unit that fails leaves the revision running (Git Issue #58)
+    Given a revisions repository holding no revision
+    And a publish by "editor@curiouslearning.org" to "memory" starts at 09:30 with stale before 09:20
+    When revision 1 finishes at 09:31 in a unit that fails
+    Then revision 1 should be "running" by "editor@curiouslearning.org" to "memory", started at 09:30 and not finished
+
   Scenario: The revision that shipped a pack last is the newest published one that lists it (Git Issue #58)
     Given a revisions repository holding:
       | number | state     | startedAt | packs   |

@@ -791,6 +791,7 @@ export function buildCms({
     validator: createV2Validator(),
     // Git Issue #58: which snapshot of the library a published language was made from, and its review states then.
     recordProvenance: (code, keys, by) => library.services.provenance.record(code, keys, by),
+    unitOfWork: repos.unitOfWork,
     audit: auditLog.recorder,
   };
   // One service on the routes' deps for the reads outside the routes: the publish status tool and the Home summary.

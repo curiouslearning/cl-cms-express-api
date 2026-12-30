@@ -4,6 +4,7 @@ import { generateV2Files } from '@/features/v2-publish';
 import type { AuditEntryInput } from '@/features/audit-log';
 import { AppError } from '@/shared/http/errors';
 import { createMemoryObjectStore, type ObjectStore, type PutOptions } from '@/shared/storage/object-store';
+import { asMockUnit, createMockUnitOfWork, type UnitHandle } from '@/shared/data/unit-of-work';
 import { featurePath } from '@test/support/test-app';
 import { TIMED_OUT_ERROR, type RevisionRecord, type RevisionsRepository } from '../revisions.repository';
 import { createMockRevisionsRepository } from '../revisions.repository.mock';
@@ -43,6 +44,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let failExists: boolean;
   let purgeError: string | undefined;
   let loaderError: string | undefined;
+  let kept: string[];
+  let keepFails: string | undefined;
   let loseAt: 'first-write' | 'index' | 'finish' | undefined;
   let shutdownAt: 'first-write' | 'after-language-files' | undefined;
   /** How recording the outcome fails (Git Issue #71): before the write, after it, or after a take-over. */
@@ -80,6 +83,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     purgeError = undefined;
     loaderError = undefined;
     loseAt = undefined;
+    kept = [];
+    keepFails = undefined;
     shutdownAt = undefined;
     finishFails = undefined;
     failFails = false;
@@ -133,12 +138,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         if (loseAt === 'index' && fenceChecks >= 2) return false;
         return base.holds(number);
       },
-      finish: async (number, outcome) => {
-        if (finishFails === 'after-recorded') await base.finish(number, outcome);
+      finish: async (number, outcome, unit) => {
         if (finishFails === 'after-taken-over') await base.fail(number, { finishedAt: outcome.finishedAt, error: TIMED_OUT_ERROR, files: null, summary: null });
-        if (finishFails !== undefined) throw new Error('connection to the database was lost');
+        if (finishFails !== undefined && finishFails !== 'after-recorded') throw new Error('connection to the database was lost');
         if (loseAt === 'finish') return undefined;
-        return base.finish(number, outcome);
+        return base.finish(number, outcome, unit);
       },
       fail: async (number, outcome) => {
         if (failFails) throw new Error('connection to the database was lost again');
@@ -195,6 +199,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
             snapshotRows.map((row) => ({ code: row['code'] ?? '', status: (row['status'] ?? 'active') as 'active' | 'draft' | 'retired' })),
           ),
       },
+      // "after the record was written": the unit committed, and its answer was lost.
+      unitOfWork: {
+        run: async (work) => {
+          const result = await createMockUnitOfWork().run(work);
+          if (finishFails === 'after-recorded') throw new Error('connection to the database was lost');
+          return result;
+        },
+      },
       loadSnapshot: (meta) => {
         loads.push(meta);
         if (loaderError !== undefined) return Promise.reject(new Error(loaderError));
@@ -212,7 +224,15 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
               asked.push(`${by} ${langCode}:${keys.map((key) => ` ${key}`).join('')}`);
               if (recordFails?.langCode === langCode) return Promise.reject(new Error(recordFails.message));
               return Promise.resolve({
-                snapshotId: keys.length === 0 ? null : `snap-${langCode}`,
+                keepSnapshot:
+                  keys.length === 0
+                    ? null
+                    : (unit: UnitHandle) => {
+                        if (keepFails === langCode) return Promise.reject(new Error('database down'));
+                        kept.push(`snap-${langCode}`);
+                        asMockUnit(unit).undo.push(() => kept.pop());
+                        return Promise.resolve(`snap-${langCode}`);
+                      },
                 assets: keys.map((key) => ({ key, review: { state: 'notReviewed' as const, changedSince: false }, recordings: [] })),
               });
             },
@@ -403,6 +423,15 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
   then(/^the library should have been asked for "(.*)" and "(.*)" by "(.*)"$/, (first: string, second: string, by: string) => {
     expect(asked).toEqual([`${by} ${first}`, `${by} ${second}`]);
+  });
+  given(/^the library cannot keep the snapshot of "(.*)"$/, (langCode: string) => {
+    keepFails = langCode;
+  });
+  then(/^the library should have kept the snapshot "(.*)"$/, (id: string) => {
+    expect(kept).toEqual([id]);
+  });
+  then('the library should have kept no snapshot', () => {
+    expect(kept).toEqual([]);
   });
   then('the library should not have been asked', () => {
     expect(asked).toEqual([]);

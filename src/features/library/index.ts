@@ -82,7 +82,7 @@ export type { TemplateSentence, TemplateSentences } from './library.template';
 export type { LibraryAssetSummary, LibraryPage, LibrarySummary } from './library.types';
 export { RECORDED_TYPES } from './library.read.service';
 export type { AssetToRecord, LibraryReadService, LibraryReferences, OpenedLibrary, RecordedType, UsageLike } from './library.read.service';
-export type { AssetProvenance, LibraryProvenance, ProvenanceService } from './library.provenance.service';
+export type { AssetProvenance, LibraryProvenance, LibraryProvenanceDraft, ProvenanceService } from './library.provenance.service';
 export type { SnapshotsService } from './library.snapshots.service';
 export type { SentencesService, SyllablesService } from './library.service';
 export type { UiTextsService } from './library.uitexts.service';

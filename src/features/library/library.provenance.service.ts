@@ -1,3 +1,4 @@
+import type { UnitHandle } from '@/shared/data/unit-of-work';
 import type { AudioVersionsRepository } from './library.audio-versions.repository';
 import type { LibraryRepository } from './library.repository';
 import { contentMarkerOf } from './library.reviews.marker';
@@ -32,8 +33,15 @@ export interface LibraryProvenance {
   assets: AssetProvenance[];
 }
 
+/** The same before its snapshot is stored: `keepSnapshot` stores it in the caller's unit and answers its id. */
+export interface LibraryProvenanceDraft {
+  assets: AssetProvenance[];
+  /** Null when no asset was used. */
+  keepSnapshot: ((unit: UnitHandle) => Promise<string>) | null;
+}
+
 export interface ProvenanceServiceDeps {
-  snapshots: Pick<SnapshotsService, 'create'>;
+  snapshots: Pick<SnapshotsService, 'capture'>;
   /** Every item of a language, as the sources report it. */
   items: (languageCode: string) => Promise<SourceItem[]>;
   reviews: Pick<ReviewsRepository, 'currentByLanguage' | 'currentRecordingsByLanguage'>;
@@ -43,11 +51,11 @@ export interface ProvenanceServiceDeps {
 
 export interface ProvenanceService {
   /**
-   * Takes a snapshot of the language (the latest one when nothing changed) in `by`'s name, and reads the review state of
+   * Reads what a snapshot of the language holds now, to be kept in `by`'s name when what was made from it is recorded, and the review state of
    * the assets with these keys and of the recordings they serve. An asset deleted since its key was read is left out, as
    * the snapshot does not hold it.
    */
-  record: (languageCode: string, keys: readonly string[], by: string) => Promise<LibraryProvenance>;
+  record: (languageCode: string, keys: readonly string[], by: string) => Promise<LibraryProvenanceDraft>;
 }
 
 export function createProvenanceService({ snapshots, items, reviews, audioVersions, soundAudioOf }: ProvenanceServiceDeps): ProvenanceService {
@@ -59,8 +67,8 @@ export function createProvenanceService({ snapshots, items, reviews, audioVersio
 
   return {
     record: async (languageCode, keys, by) => {
-      if (keys.length === 0) return { snapshotId: null, assets: [] };
-      const { snapshot } = await snapshots.create(languageCode, by);
+      if (keys.length === 0) return { assets: [], keepSnapshot: null };
+      const snapshot = await snapshots.capture(languageCode, by);
       const [sourceItems, ownStates, recordingStates, versions] = await Promise.all([
         items(languageCode),
         reviews.currentByLanguage(languageCode),
@@ -84,7 +92,7 @@ export function createProvenanceService({ snapshots, items, reviews, audioVersio
           return { key: item.key, review: stateOf(ownStates.get(item.assetId)), recordings };
         }),
       );
-      return { snapshotId: snapshot.id, assets };
+      return { assets, keepSnapshot: snapshot.keep };
     },
   };
 }

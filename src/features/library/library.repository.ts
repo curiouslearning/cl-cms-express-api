@@ -24,6 +24,14 @@ export interface SnapshotCreated {
   unchanged: boolean;
 }
 
+/** The live registry rows of a language at one moment, for a snapshot kept later (Git Issue #58). */
+export interface SnapshotDraft {
+  languageCode: string;
+  rows: LibraryAssetRecord[];
+  at: Date;
+  createdBy: string;
+}
+
 /**
  * Snapshots (spec 019, research R8): immutable, no update or delete method. `create` is one transaction over the
  * language's live registry rows (serialised per language by an advisory lock on Postgres, the keyed lock on the mock).
@@ -35,6 +43,13 @@ export interface SnapshotRepository {
    * day is never earlier than the day of the language's latest snapshot.
    */
   create: (languageCode: string, now: () => Date, createdBy: string) => Promise<SnapshotCreated | NoLanguage>;
+  /** Reads what a snapshot would hold and stores nothing. */
+  capture: (languageCode: string, now: () => Date, createdBy: string) => Promise<SnapshotDraft>;
+  /**
+   * Stores a captured draft as `create` does, inside the caller's unit (`UnitOfWork.run`): it is there only once the unit
+   * commits. A failure here undoes this snapshot alone, so the caller may go on with its unit.
+   */
+  keep: (draft: SnapshotDraft, unit: UnitHandle) => Promise<SnapshotCreated | NoLanguage>;
   /** The newest snapshot of a language (highest day, then number). */
   latest: (languageCode: string) => Promise<SnapshotRecord | undefined>;
   /** Newest first. */

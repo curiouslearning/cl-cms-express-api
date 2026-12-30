@@ -1,6 +1,6 @@
 import type { AuditKind, AuditRecorder } from '@/features/audit-log';
 import type { LanguageRecord } from '@/features/languages';
-import type { LibraryProvenance } from '@/features/library';
+import type { LibraryProvenanceDraft } from '@/features/library';
 import {
   createV2Validator,
   indexPath,
@@ -14,6 +14,7 @@ import {
 import { generateV2Files, V2GenerateError, type V2Snapshot, type V2SnapshotLanguage } from '@/features/v2-publish';
 import { SESSION_ONLY_MESSAGE, type CurrentUser } from '@/shared/auth/auth';
 import type { CdnPurger } from '@/shared/cdn/cdn-purger';
+import type { UnitHandle, UnitOfWork } from '@/shared/data/unit-of-work';
 import { AppError, CodedConflictError, NotFoundError, UnprocessableEntityError } from '@/shared/http/errors';
 import { errorFields, type Logger } from '@/shared/http/logging';
 import type { ObjectStore } from '@/shared/storage/object-store';
@@ -117,11 +118,13 @@ export interface RevisionsServiceDeps {
    */
   onPublished?: (published: { manifests: readonly RevisionManifestRef[]; by: string; at: Date }) => Promise<void>;
   /**
-   * Git Issue #58: the library snapshot of a language (taken in `by`'s name when anything changed since its latest) and
-   * the review states of the assets with these keys. Whatever fails here never stops a publish. Without it, nothing is
+   * Git Issue #58: the library snapshot of a language (kept in `by`'s name when anything changed since its latest, and
+   * only with the published revision) and the review states of the assets with these keys. Whatever fails here never stops a publish. Without it, nothing is
    * recorded.
    */
-  recordProvenance?: (languageCode: string, keys: readonly string[], by: string) => Promise<LibraryProvenance>;
+  recordProvenance?: (languageCode: string, keys: readonly string[], by: string) => Promise<LibraryProvenanceDraft>;
+  /** The transaction that records a published revision and keeps its snapshots (Git Issue #58). */
+  unitOfWork: UnitOfWork;
   /** Git Issue #63: the audit log's port; every Publish and rollback records one entry through it. */
   audit: AuditRecorder;
 }
@@ -183,9 +186,12 @@ interface Produced {
   provenance: () => Promise<ProducedProvenance>;
 }
 
+/** What one language file was made from: `snapshotId` is known already (a rollback), or once `keepSnapshot` has run. */
+type ProvenanceDraft = RevisionProvenance & Partial<Pick<LibraryProvenanceDraft, 'keepSnapshot'>>;
+
 /** What each language file was made from (null: not recorded), and a warning for each that is not known. */
 interface ProducedProvenance {
-  provenance: RevisionProvenance[] | null;
+  provenance: ProvenanceDraft[] | null;
   warnings: RevisionWarning[];
 }
 
@@ -235,7 +241,7 @@ const byLanguageAppPath = (a: MissingFile, b: MissingFile): number =>
   a.langCode.localeCompare(b.langCode) || a.appId.localeCompare(b.appId) || a.path.localeCompare(b.path);
 
 export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsService {
-  const { repository, contentObjects, bucket, purger, loadSnapshot, now, shutdownSignal, logger, packVersion, languages, onPublished, recordProvenance, audit } = deps;
+  const { repository, contentObjects, bucket, purger, loadSnapshot, now, shutdownSignal, logger, packVersion, languages, onPublished, recordProvenance, unitOfWork, audit } = deps;
   const validator = deps.validator ?? createV2Validator();
   const encoder = new TextEncoder();
 
@@ -353,6 +359,16 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     });
   };
 
+  const notRecordedWarning = (langCode: string, what: string): RevisionWarning => ({
+    code: 'PROVENANCE_NOT_RECORDED',
+    langCode,
+    message: `${what} published, but what it was made from could not be recorded.`,
+  });
+  const languageNotRecorded = (langCode: string, error: unknown): RevisionWarning => {
+    logger.warn('the provenance of a published language could not be recorded', { langCode, error: messageOf(error) });
+    return notRecordedWarning(langCode, `The language "${langCode}" was`);
+  };
+
   /**
    * #58: what each written language file was made from, one language at a time. A language it cannot be worked out for,
    * and a game whose asset check could not run, is left out and named in a warning; the publish goes on.
@@ -362,9 +378,6 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     const byCode = new Map(snapshot.languages.map((entry) => [entry.language.code, entry]));
     const provenance: RevisionProvenance[] = [];
     const warnings: RevisionWarning[] = [];
-    const notRecorded = (langCode: string, what: string): void => {
-      warnings.push({ code: 'PROVENANCE_NOT_RECORDED', langCode, message: `${what} published, but what it was made from could not be recorded.` });
-    };
     for (const file of files) {
       const langCode = LANGUAGE_FILE.exec(file.path)?.[1];
       if (langCode === undefined) continue;
@@ -372,14 +385,31 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
       try {
         if (uses === undefined) throw new Error('its asset set could not be worked out');
         const keys = [...new Set(uses.flatMap((use) => use.keys))].sort();
-        provenance.push({ langCode, apps: [...uses], ...(await recordProvenance(langCode, keys, by)) });
+        provenance.push({ langCode, apps: [...uses], snapshotId: null, ...(await recordProvenance(langCode, keys, by)) });
       } catch (error: unknown) {
-        logger.warn('the provenance of a published language could not be recorded', { langCode, error: messageOf(error) });
-        notRecorded(langCode, `The language "${langCode}" was`);
+        warnings.push(languageNotRecorded(langCode, error));
         continue;
       }
       const unknown = (file.json as V2LanguageFile).apps.filter((app) => !uses.some((use) => use.appId === app.id));
-      for (const app of unknown) notRecorded(langCode, `The game "${app.id}" was`);
+      for (const app of unknown) warnings.push(notRecordedWarning(langCode, `The game "${app.id}" was`));
+    }
+    return { provenance, warnings };
+  };
+
+  /**
+   * #58: stores the snapshots in the unit that records the revision, so a publish that fails leaves none. A language whose
+   * snapshot cannot be stored is left out and named in a warning.
+   */
+  const keepSnapshots = async (drafts: ProvenanceDraft[] | null, unit: UnitHandle): Promise<{ provenance: RevisionProvenance[] | null; warnings: RevisionWarning[] }> => {
+    if (drafts === null) return { provenance: null, warnings: [] };
+    const provenance: RevisionProvenance[] = [];
+    const warnings: RevisionWarning[] = [];
+    for (const { keepSnapshot, ...known } of drafts) {
+      try {
+        provenance.push(keepSnapshot ? { ...known, snapshotId: await keepSnapshot(unit) } : known);
+      } catch (error: unknown) {
+        warnings.push(languageNotRecorded(known.langCode, error));
+      }
     }
     return { provenance, warnings };
   };
@@ -621,21 +651,31 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     }
     const files = outcome.files.map(({ path, json }) => ({ path, json }));
     const written = outcome.files.slice(0, -1).map((file) => file.path);
-    let head: RevisionHead | undefined;
+    let head: RevisionHead;
     try {
-      head = await repository.finish(number, {
-        finishedAt: now(),
-        files,
-        summary: outcome.summary,
-        warnings: outcome.warnings,
-        manifests: outcome.manifests,
-        provenance: outcome.provenance,
+      head = await unitOfWork.run(async (unit) => {
+        const kept = await keepSnapshots(outcome.provenance, unit);
+        const finished = await repository.finish(
+          number,
+          {
+            finishedAt: now(),
+            files,
+            summary: outcome.summary,
+            warnings: [...outcome.warnings, ...kept.warnings],
+            manifests: outcome.manifests,
+            provenance: kept.provenance,
+          },
+          unit,
+        );
+        // Thrown inside, so that the snapshots go with the unit.
+        if (finished === undefined) throw new PublishTakenOverError(number, written, true);
+        return finished;
       });
     } catch (error: unknown) {
+      if (error instanceof PublishTakenOverError) throw error;
       logger.error('a publish wrote its files but its revision could not be recorded', { revision: number, ...errorFields(error, false) });
       return notRecorded(number, written, record, rollbackOf);
     }
-    if (head === undefined) throw new PublishTakenOverError(number, written, true);
     // #122: the live files now hold these manifests. A rollback puts old files back and moves no manifest.
     if (onPublished !== undefined && rollbackOf === null && outcome.manifests !== null && outcome.manifests.length > 0) {
       try {

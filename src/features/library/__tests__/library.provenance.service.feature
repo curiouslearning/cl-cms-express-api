@@ -8,7 +8,7 @@ Feature: What a language's library was when something was made from it (Git Issu
   Scenario: The record names the snapshot and the assets used, with their states
     Given "w1" is in the state "nativeReviewed"
     When the assets "en.word.w1, en.word.w2" are recorded by "ed@example.org"
-    Then the record should name the snapshot "en-snapshot", taken by "ed@example.org"
+    Then the record should name the snapshot "en-snapshot", kept only when asked, by "ed@example.org"
     And the recorded assets should be:
       | key        | state          | changed | recordings |
       | en.word.w1 | nativeReviewed | no      |            |
@@ -44,7 +44,7 @@ Feature: What a language's library was when something was made from it (Git Issu
       | key        | state          | changed | recordings |
       | en.word.w1 | nativeReviewed | yes     |            |
 
-  Scenario: Nothing used, no snapshot taken
+  Scenario: Nothing used, no snapshot to keep
     When the assets "" are recorded by "ed@example.org"
     Then the record should name no snapshot and no asset
     And no snapshot should have been taken

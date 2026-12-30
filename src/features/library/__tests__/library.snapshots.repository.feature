@@ -84,3 +84,36 @@ Feature: Snapshot repository (spec 019, research R8)
     Given the snapshot items store again
     When I create a snapshot of "sw" at "2026-11-06T09:30:00Z" by "ed@example.org"
     Then the snapshot id should be "sw-2026-11-06.1" and it should be new
+
+  # A Publish reads the library before it writes its files and keeps the snapshot with its revision (Git Issue #58).
+  Scenario: What was captured is stored only when it is kept, as it was when captured
+    When I capture the library of "sw" at "2026-11-06T09:00:00Z" by "ed@example.org"
+    Then "sw" should have 0 snapshots
+    When I rename the syllable "ba" to "be"
+    And I keep what was captured
+    Then the snapshot id should be "sw-2026-11-06.1" and it should be new
+    And the snapshot should hold 3 assets, of day "2026-11-06" and number 1, created by "ed@example.org"
+    And the snapshot "sw-2026-11-06.1" should still hold the text "ba" for the syllable key "sw.syllable.ba"
+
+  Scenario: Keeping what the latest snapshot already holds stores nothing
+    When I capture the library of "sw" at "2026-11-06T09:00:00Z" by "ed@example.org"
+    And I create a snapshot of "sw" at "2026-11-06T09:01:00Z" by "other@example.org"
+    And I keep what was captured
+    Then the snapshot id should be "sw-2026-11-06.1" and it should be unchanged
+    And "sw" should have 1 snapshot
+
+  Scenario: A unit that fails after keeping a snapshot leaves none
+    When I capture the library of "sw" at "2026-11-06T09:00:00Z" by "ed@example.org"
+    And I keep what was captured in a unit that fails afterwards
+    Then "sw" should have 0 snapshots
+
+  Scenario: A snapshot that fails to store undoes itself alone, and its unit goes on
+    When I capture the library of "sw" at "2026-11-06T09:00:00Z" by "ed@example.org"
+    And I keep what was captured in a unit where the first try fails and the second does not
+    Then the snapshot id should be "sw-2026-11-06.1" and it should be new
+    And "sw" should have 1 snapshot
+
+  Scenario: What was captured of an unknown language is refused
+    When I capture the library of "zz" at "2026-11-06T09:00:00Z" by "ed@example.org"
+    And I keep what was captured
+    Then the snapshot should be refused as "no-language"

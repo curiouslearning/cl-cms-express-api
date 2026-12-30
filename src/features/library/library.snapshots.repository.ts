@@ -1,5 +1,6 @@
 import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { atomic, type DbTx, type MockUnit } from '@/shared/data/asset-registry';
+import { asMockUnit, asTransaction } from '@/shared/data/unit-of-work';
 import { snapshotDigest } from '@/shared/data/fingerprint';
 import type { Database } from '@/shared/db/client';
 import {
@@ -8,6 +9,7 @@ import {
   type LibraryAssetRecord,
   type NoLanguage,
   type SnapshotCreated,
+  type SnapshotDraft,
   type SnapshotItemRecord,
   type SnapshotRecord,
   type SnapshotRepository,
@@ -63,34 +65,43 @@ export function createPostgresSnapshots(db: Database, { lockLanguage, beforeSnap
         .limit(1)
     )[0];
 
-  return {
-    create: (languageCode, now, createdBy) =>
-      db.transaction(async (tx): Promise<SnapshotCreated | NoLanguage> => {
-        // Two creates for one language run one after the other; an asset write that commits meanwhile is wholly in or out.
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`library-snapshot:${languageCode}`}))`);
-        if (!(await lockLanguage(tx, languageCode))) return 'no-language';
-        const at = now();
-        const rows = await tx
-          .select()
-          .from(libraryAssetsTable)
-          .where(and(eq(libraryAssetsTable.languageCode, languageCode), isNull(libraryAssetsTable.retiredAt)));
-        const digest = digestOf(rows);
-        const latest = await latestIn(tx, languageCode);
-        if (latest?.digest === digest) return { snapshot: latest, items: await itemsOf(tx, latest.id), unchanged: true };
+  const capture = async (tx: Pick<Database, 'select'>, languageCode: string, now: () => Date, createdBy: string): Promise<SnapshotDraft> => {
+    const at = now();
+    const rows = await tx
+      .select()
+      .from(libraryAssetsTable)
+      .where(and(eq(libraryAssetsTable.languageCode, languageCode), isNull(libraryAssetsTable.retiredAt)));
+    return { languageCode, rows, at, createdBy };
+  };
+  /** Stores what `draftOf` reads once the language's lock is held. */
+  const store = async (tx: DbTx, languageCode: string, draftOf: () => Promise<SnapshotDraft>): Promise<SnapshotCreated | NoLanguage> => {
+    // Two creates for one language run one after the other; an asset write that commits meanwhile is wholly in or out.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`library-snapshot:${languageCode}`}))`);
+    if (!(await lockLanguage(tx, languageCode))) return 'no-language';
+    const { rows, at, createdBy } = await draftOf();
+    const digest = digestOf(rows);
+    const latest = await latestIn(tx, languageCode);
+    if (latest?.digest === digest) return { snapshot: latest, items: await itemsOf(tx, latest.id), unchanged: true };
 
-        const day = dayOf(at, latest);
-        const n = latest?.day === day ? latest.n + 1 : 1;
-        const id = idOf(languageCode, day, n);
-        const [snapshot] = await tx
-          .insert(librarySnapshotsTable)
-          .values({ id, languageCode, day, n, digest, assetCount: rows.length, createdAt: at, createdBy })
-          .returning();
-        if (!snapshot) throw new Error('The snapshot was not stored');
-        await beforeSnapshotItems();
-        const items = itemsFor(id, rows);
-        for (let i = 0; i < items.length; i += CHUNK) await tx.insert(librarySnapshotItemsTable).values(items.slice(i, i + CHUNK));
-        return { snapshot, items, unchanged: false };
-      }),
+    const day = dayOf(at, latest);
+    const n = latest?.day === day ? latest.n + 1 : 1;
+    const id = idOf(languageCode, day, n);
+    const [snapshot] = await tx
+      .insert(librarySnapshotsTable)
+      .values({ id, languageCode, day, n, digest, assetCount: rows.length, createdAt: at, createdBy })
+      .returning();
+    if (!snapshot) throw new Error('The snapshot was not stored');
+    await beforeSnapshotItems();
+    const items = itemsFor(id, rows);
+    for (let i = 0; i < items.length; i += CHUNK) await tx.insert(librarySnapshotItemsTable).values(items.slice(i, i + CHUNK));
+    return { snapshot, items, unchanged: false };
+  };
+
+  return {
+    create: (languageCode, now, createdBy) => db.transaction((tx) => store(tx, languageCode, () => capture(tx, languageCode, now, createdBy))),
+    capture: (languageCode, now, createdBy) => capture(db, languageCode, now, createdBy),
+    // The inner transaction is a savepoint of the unit's.
+    keep: (draft, unit) => asTransaction(unit).transaction((tx) => store(tx, draft.languageCode, () => Promise.resolve(draft))),
     latest: (languageCode) => latestIn(db, languageCode),
     list: async (languageCode, limit, offset) => {
       const where = eq(librarySnapshotsTable.languageCode, languageCode);
@@ -138,29 +149,34 @@ export function createMockSnapshots({ liveRows, languageExists, lockLanguage, be
   const copy = <T>(value: T): T => structuredClone(value);
   const inLanguage = (languageCode: string): SnapshotRecord[] => [...snapshots.values()].filter((s) => s.languageCode === languageCode).sort(newestFirst);
 
+  const capture = (languageCode: string, now: () => Date, createdBy: string): SnapshotDraft => ({ languageCode, rows: liveRows(languageCode), at: now(), createdBy });
+  const store = (languageCode: string, draftOf: () => SnapshotDraft, outer?: MockUnit): Promise<SnapshotCreated | NoLanguage> =>
+    lockLanguage(languageCode, () =>
+      atomic(async (unit: MockUnit): Promise<SnapshotCreated | NoLanguage> => {
+        if (!(await languageExists(languageCode))) return 'no-language';
+        const { rows, at, createdBy } = draftOf();
+        const digest = digestOf(rows);
+        const latest = inLanguage(languageCode)[0];
+        if (latest?.digest === digest) return { snapshot: copy(latest), items: copy(items.get(latest.id) ?? []), unchanged: true };
+        const day = dayOf(at, latest);
+        const n = latest?.day === day ? latest.n + 1 : 1;
+        const id = idOf(languageCode, day, n);
+        const snapshot: SnapshotRecord = { id, languageCode, day, n, digest, assetCount: rows.length, createdAt: at, createdBy };
+        snapshots.set(id, snapshot);
+        unit.undo.push(() => snapshots.delete(id));
+        await beforeSnapshotItems();
+        const stored = itemsFor(id, rows);
+        items.set(id, stored);
+        unit.undo.push(() => items.delete(id));
+        outer?.undo.push(...unit.undo);
+        return { snapshot: copy(snapshot), items: copy(stored), unchanged: false };
+      }),
+    );
+
   return {
-    create: (languageCode, now, createdBy) =>
-      lockLanguage(languageCode, () =>
-        atomic(async (unit: MockUnit): Promise<SnapshotCreated | NoLanguage> => {
-          if (!(await languageExists(languageCode))) return 'no-language';
-          const at = now();
-          const rows = liveRows(languageCode);
-          const digest = digestOf(rows);
-          const latest = inLanguage(languageCode)[0];
-          if (latest?.digest === digest) return { snapshot: copy(latest), items: copy(items.get(latest.id) ?? []), unchanged: true };
-          const day = dayOf(at, latest);
-          const n = latest?.day === day ? latest.n + 1 : 1;
-          const id = idOf(languageCode, day, n);
-          const snapshot: SnapshotRecord = { id, languageCode, day, n, digest, assetCount: rows.length, createdAt: at, createdBy };
-          snapshots.set(id, snapshot);
-          unit.undo.push(() => snapshots.delete(id));
-          await beforeSnapshotItems();
-          const stored = itemsFor(id, rows);
-          items.set(id, stored);
-          unit.undo.push(() => items.delete(id));
-          return { snapshot: copy(snapshot), items: copy(stored), unchanged: false };
-        }),
-      ),
+    create: (languageCode, now, createdBy) => store(languageCode, () => capture(languageCode, now, createdBy)),
+    capture: (languageCode, now, createdBy) => Promise.resolve(capture(languageCode, now, createdBy)),
+    keep: (draft, unit) => store(draft.languageCode, () => draft, asMockUnit(unit)),
     latest: (languageCode) => Promise.resolve(copy(inLanguage(languageCode)[0])),
     list: (languageCode, limit, offset) => {
       const all = inLanguage(languageCode);

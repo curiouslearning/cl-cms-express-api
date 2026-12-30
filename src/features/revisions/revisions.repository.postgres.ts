@@ -1,4 +1,5 @@
 import { and, count, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import { asTransaction } from '@/shared/data/unit-of-work';
 import type { Database } from '@/shared/db/client';
 import { isUniqueViolation } from '@/shared/db/rows';
 import { TIMED_OUT_ERROR, type RevisionHead, type RevisionsRepository, type StartInput, type StartResult } from './revisions.repository';
@@ -44,9 +45,9 @@ export function createPostgresRevisionsRepository(db: Database): RevisionsReposi
       return { started: true, revision: row };
     });
 
-  const update = async (number: number, patch: Partial<typeof revisions.$inferInsert>): Promise<RevisionHead | undefined> =>
+  const update = async (number: number, patch: Partial<typeof revisions.$inferInsert>, on: Pick<Database, 'update'> = db): Promise<RevisionHead | undefined> =>
     (
-      await db
+      await on
         .update(revisions)
         .set(patch)
         .where(and(eq(revisions.number, number), isRunning))
@@ -60,8 +61,8 @@ export function createPostgresRevisionsRepository(db: Database): RevisionsReposi
     holds: async (number) =>
       (await db.select({ number: revisions.number }).from(revisions).where(and(eq(revisions.number, number), isRunning))).length > 0,
 
-    finish: (number, { finishedAt, files, summary, warnings, manifests, provenance }) =>
-      update(number, { state: 'published', finishedAt, files, summary, warnings, manifests, provenance }),
+    finish: (number, { finishedAt, files, summary, warnings, manifests, provenance }, unit) =>
+      update(number, { state: 'published', finishedAt, files, summary, warnings, manifests, provenance }, asTransaction(unit)),
 
     fail: (number, { finishedAt, error, files, summary }) => update(number, { state: 'failed', finishedAt, error, files, summary }),
 

@@ -1,9 +1,10 @@
 import type { StepDefinitions } from 'jest-cucumber';
+import type { UnitHandle, UnitOfWork } from '@/shared/data/unit-of-work';
 import type { RevisionHead, RevisionPage, RevisionRecord, RevisionsRepository, StartResult } from '../revisions.repository';
 import type { RevisionFile, RevisionProvenance, RevisionState } from '../revisions.types';
 
 /** Builds a fresh repository holding exactly these rows. */
-export type RevisionsRepositoryFactory = (rows: RevisionRecord[]) => Promise<RevisionsRepository>;
+export type RevisionsRepositoryFactory = (rows: RevisionRecord[]) => Promise<{ repo: RevisionsRepository; unitOfWork: UnitOfWork }>;
 
 /** `09:30` → 2026-11-20T09:30:00.000Z. */
 export const at = (time: string): Date => new Date(`2026-11-20T${time}:00.000Z`);
@@ -54,6 +55,7 @@ export const revisionsRepositoryContract =
   (factory: RevisionsRepositoryFactory): StepDefinitions =>
   ({ given, when, then, and }) => {
     let repo: RevisionsRepository;
+    let unitOfWork: UnitOfWork;
     let started: StartResult | undefined;
     let pair: StartResult[] = [];
     let answer: RevisionHead | undefined;
@@ -97,11 +99,11 @@ export const revisionsRepositoryContract =
     });
 
     given('a revisions repository holding no revision', async () => {
-      repo = await factory([]);
+      ({ repo, unitOfWork } = await factory([]));
     });
 
     given('a revisions repository holding:', async (table: Record<string, string>[]) => {
-      repo = await factory(table.map(seedRow));
+      ({ repo, unitOfWork } = await factory(table.map(seedRow)));
     });
 
     // Bound once: auto-binding refuses a step text that two definitions match (used as Given and as When).
@@ -135,19 +137,32 @@ export const revisionsRepositoryContract =
       );
     });
 
-    when(
-      /^revision (\d+) finishes at (\S+) with two files, (\d+) languages, (\d+) apps and a "(.*)" warning$/,
-      async (number: string, time: string, languages: string, apps: string, code: string) => {
-        answer = await repo.finish(Number(number), {
+    const finish = (number: string, time: string, languages: string, apps: string, code: string, unit: UnitHandle) =>
+      repo.finish(
+        Number(number),
+        {
           finishedAt: at(time),
           files: TWO_FILES,
           summary: { languageCount: Number(languages), appCount: Number(apps) },
           warnings: [{ code: code as 'CDN_PURGE_FAILED', message: 'The CDN cache could not be cleared: boom' }],
           manifests: [{ langCode: 'sw', manifestId: 'm-sw', version: 7 }],
           provenance: PROVENANCE,
-        });
+        },
+        unit,
+      );
+    when(
+      /^revision (\d+) finishes at (\S+) with two files, (\d+) languages, (\d+) apps and a "(.*)" warning$/,
+      async (number: string, time: string, languages: string, apps: string, code: string) => {
+        answer = await unitOfWork.run((unit) => finish(number, time, languages, apps, code, unit));
       },
     );
+    when(/^revision (\d+) finishes at (\S+) in a unit that fails$/, async (number: string, time: string) => {
+      const unit = unitOfWork.run(async (handle) => {
+        expect(await finish(number, time, '2', '3', 'CDN_PURGE_FAILED', handle)).toMatchObject({ state: 'published' });
+        throw new Error('the unit failed');
+      });
+      await expect(unit).rejects.toThrow('the unit failed');
+    });
 
     then(/^revision (\d+) should record the manifest "(.*)" at version (\d+) for "(.*)"$/, async (number: string, id: string, version: string, lang: string) => {
       expect((await repo.findByNumber(Number(number)))?.manifests).toEqual([{ langCode: lang, manifestId: id, version: Number(version) }]);

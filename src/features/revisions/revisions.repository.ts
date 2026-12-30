@@ -1,3 +1,4 @@
+import type { UnitHandle } from '@/shared/data/unit-of-work';
 import type { revisionsTable } from './revisions.schema';
 import type { RevisionError, RevisionFile, RevisionManifestRef, RevisionProvenance, RevisionSummary, RevisionWarning } from './revisions.types';
 
@@ -51,8 +52,8 @@ export interface RevisionsRepository {
   start: (input: StartInput) => Promise<StartResult>;
   /** True while revision `number` is `running` (the write fence, FR-017). */
   holds: (number: number) => Promise<boolean>;
-  /** Marks a running revision `published`; undefined when it is no longer running (never overwrites it). */
-  finish: (number: number, outcome: FinishOutcome) => Promise<RevisionHead | undefined>;
+  /** Marks a running revision `published`, inside the caller's unit; undefined when it is no longer running (never overwrites it). */
+  finish: (number: number, outcome: FinishOutcome, unit: UnitHandle) => Promise<RevisionHead | undefined>;
   /** Marks a running revision `failed`; undefined when it is no longer running (never overwrites it). */
   fail: (number: number, outcome: FailOutcome) => Promise<RevisionHead | undefined>;
   /** The published revision with the highest number. */
