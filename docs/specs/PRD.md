@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.47 (Git Issue #49, merged with #200) · **Last updated:** 2026-12-31
-**Trace targets:** DEVSPEC v0.65 · UISPEC v0.1 · TESTSPEC v0.69
+**Status:** v0.48 (Git Issue #62) · **Last updated:** 2026-12-30
+**Trace targets:** DEVSPEC v0.66 · UISPEC v0.1 · TESTSPEC v0.70
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -404,3 +404,4 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-30 — George Dzavashvili — R-65 is off until `REVIEWERS_ENABLED` is switched on (Git Issue #62, `specs/196-review-assignments-gate`, decided by the product owner on 30 Dec 2026): the page, the routes and the three MCP tools, for every role; section 5 gives the 72 MCP tools of that state.
 - 2026-12-30 — George Dzavashvili — R-54 (Git Issue #200): an admin reading the audit log sees the email of each person an entry names, looked up as it is read; the stored entry still holds their user id alone.
 - 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): R-32 and the risk say the Cloudflare purge is built and switched off until its settings exist, and that a failed purge leaves the publish done with one fixed warning.
+- 2026-12-30 — George Dzavashvili — R-65 after the product owner's decisions of 30 Dec 2026 (Git Issue #62, `specs/197-review-assignments-slice2`): a finished assignment cannot be cancelled, what changed since its review can be assigned and says so, and an item can be left half answered.

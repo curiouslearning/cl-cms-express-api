@@ -1,1 +1,0 @@
-- George Dzavashvili — R-65 after the product owner's decisions of 30 Dec 2026 (Git Issue #62, `specs/197-review-assignments-slice2`): a finished assignment cannot be cancelled, what changed since its review can be assigned and says so, and an item can be left half answered.
