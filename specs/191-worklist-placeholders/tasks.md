@@ -27,6 +27,6 @@ scenarios first and sees them fail. One commit per task, `<type>(191-worklist-pl
 
 ## Phase 4: The checks
 
-- [ ] T006 The full gates; the TESTSPEC section 42 entry (fragment `41-testspec-42.md`).
+- [X] T006 The full gates; the TESTSPEC section 42 entry (fragment `41-testspec-42.md`).
 
 UISPEC: unchanged (screens are in the web repository). T001 → T002 → T003 to T005 → T006.
