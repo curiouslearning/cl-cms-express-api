@@ -1,0 +1,1 @@
+- George Dzavashvili — Build provenance, after the second review (Git Issue #58): 3 scenarios added to `library.snapshots.repository.feature`, none removed: the newest library stays the latest, a clock that steps back within a day, and a snapshot the database refuses.

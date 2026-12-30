@@ -655,7 +655,8 @@ part-way, and keeps the scenario of the refused live target.
 No snapshot after a failed publish (Git Issue #58): `revisions.service.feature` fails a write, takes the publish over before it
 is recorded and fails the record, and each time the library keeps no snapshot; one that cannot be kept leaves its language
 out with a warning. `library.snapshots.repository.feature` holds `capture` and `keep` on the mock and on Postgres (nothing
-stored before `keep`, nothing left by a unit that fails, a failed `keep` undone alone), and `revisions.repository.feature` a
+stored before `keep`, nothing left by a unit that fails, a failed `keep` undone alone, also when the insert itself is
+refused, and a newer library taken by hand meanwhile staying the latest), and `revisions.repository.feature` a
 finish undone with its unit. That a published language stays undeletable once emptied, with the refusal's wording, is in
 `content-items.provenance.api.feature` (section 15) and `languages.service.feature` (section 11).
 
