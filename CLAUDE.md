@@ -13,7 +13,7 @@ relevant sections before a task and update them in the same pull request (see "S
   the four spec documents → Spec Kit plan → Spec Kit implement → update the spec documents →
   review and fix → pull request into `develop` → merge (bring the branch up to date with
   `develop`, stamp (`npm run specs:stamp`) when the branch has fragments, let CI run, merge;
-  alone or not). Assign
+  alone or not). A person approves each push and each merge into `develop`. Assign
   the issue when work starts. Update
   the feature map at the merge: the card says merged, waiting for release. Ask the user when you
   cannot reach the roadmap or the feature map. Small changes follow the CMS flow without the Spec
@@ -66,7 +66,7 @@ relevant sections before a task and update them in the same pull request (see "S
   the issue in the commit body and still update `docs/specs/` when they change what it says.
 - Commit spec artifacts as `docs(<feature>): ...`, then one commit per task: its code, its
   tests and its `[X]` in `tasks.md`. Write the scenarios first and see them fail (red) before
-  implementing. Fast mode (below) runs before every commit, as its own step. No squashing, rebasing or `--no-verify`.
+  implementing. Light mode (below) runs before every commit, as its own step. No squashing, rebasing or `--no-verify`.
   Subject `<type>(<feature>): <TaskID> <summary>`, body `Spec: specs/<feature>/tasks.md#<TaskID>`
   (the stamp commit, below, is not a task and has no TaskID).
 - A change that removes code removes that code's tests in the same commit; no test stays for code
@@ -78,17 +78,22 @@ relevant sections before a task and update them in the same pull request (see "S
   one scenario per connection between features. The wiring of an MCP tool is one scenario per tool showing it returns
   what the REST route returns (and its access check where the tool has one); business rules are not repeated there. Do not
   repeat a rule at every layer. This applies to new tests only; never remove the only test of a behaviour, and never cut by coverage figures.
-- Fast mode, the default: before each commit run typecheck, lint and the tests for the files the
-  commit touches, and add `Gates (fast mode): <what was run>` to the commit body. The touched files' tests are the tests of each touched file's own folder: `npx jest <folder>`
+- Light mode, the default: a branch runs the fast checks locally, before each commit: `npm run typecheck`,
+  `npm run lint`, `npm run specs:check`, and the tests of the files the commit touches plus the contract
+  (`src/shared/http/__tests__/contract.steps.ts`), architecture (`architecture`) and document (`env-docs`,
+  `developer-spec.service`) tests; add `Gates (light mode): <what was run>` to the commit body. The touched files'
+  tests are the tests of each touched file's own folder: `npx jest <folder>`
   for every `src/features/<name>` touched (its `__tests__`), and for a file under `src/shared/<area>`,
   `scripts/` or `test/`, that area's own tests. Never `--findRelatedTests`: every API steps file
-  imports the whole app, so it runs the full suite; effects across features are CI's to catch. A change to a
-  `*.postgres.ts` file or under `src/shared/db/` also runs its `*.db.steps.ts` files with
+  imports the whole app, so it runs the full suite; effects across features are CI's to catch. Postgres only for
+  a feature whose repository or migration changed (a `*.postgres.ts` file, a `*.schema.ts`, anything under
+  `drizzle/`, or under `src/shared/db/`): its `*.db.steps.ts` files, in a throwaway `postgres:16`, with
   `npm run test:db -- <paths> --coverageThreshold='{}'` (a subset cannot meet the global threshold). A commit
-  that changes only documents runs lint and the tests that read those documents
+  that changes only documents runs lint, `specs:check` and the tests that read those documents
   (`env-docs`, `developer-spec.service`, `architecture`); one that changes `docs/openapi.yaml` also
-  runs the contract test (`src/shared/http/__tests__/contract.steps.ts`). There is no full local run at the end of
-  the branch: CI on the pull request is the full run. Full local mode, only when a person asks for
+  runs the contract test. CI on the pull request is the full run; the full local run (`test:coverage`, `test:db`,
+  the migration round trip and the previous release on the new schema) happens once, at release (the release
+  workflow's step 2). Full local mode, only when a person asks for
   it (for example when CI is down): the full gates (`npm run typecheck`, `npm run lint`,
   `npm run test:coverage` (≥ 80%), `npm run build`, `npm run test:db`) run locally at every commit.
 - CI runs on pull requests into `develop` and into `main`, and is a branch's one full test run. A
@@ -96,13 +101,12 @@ relevant sections before a task and update them in the same pull request (see "S
   on either branch). A red check is fixed on the branch, one commit per failure, and pushed again.
   When the same check is still red after two fix pushes, or the failure is flaky or in the
   infrastructure, stop and tell the person.
-  A branch that adds or changes a migration (anything under `drizzle/`, or any `*.schema.ts`) runs `npm run test:db`
-  locally once before its push. Nothing is published or deployed from `develop`.
+  Nothing is published or deployed from `develop`.
 - Review before the pull request: once the branch's commits, living-document updates included, are in, a reviewer separate from
   the author reviews the branch locally, before it is pushed; the session that started the work starts
   the review. Each finding becomes a task with its own commit on the same branch. The pull request
-  description lists the findings and the commits that fixed them. Then the branch is pushed, and
-  CI runs: one push for the reviewed work, rather than before and after the review; further
+  description lists the findings and the commits that fixed them. Then, once a person approves the push,
+  the branch is pushed, and CI runs: one push for the reviewed work, rather than before and after the review; further
   pushes only fix CI, carry a person's review findings, or are the stamp push at merge time
   (below). A person also reviews the pull request
   before it merges (constitution, "Development Workflow & Quality Gates"). Findings from the
@@ -129,8 +133,8 @@ relevant sections before a task and update them in the same pull request (see "S
 - Machine load: up to five agents at once. Each runs one test, typecheck, lint or build process at
   a time, in the foreground, with Jest at two workers (for example
   `npm run test:coverage -- --maxWorkers=2`; `npm run test:db` runs in band, so pass it no worker
-  flag). A full local suite (a migration branch's `test:db`,
-  the release check, full local mode) is a heavy job: at most two run at once. Count them as the
+  flag). A full local suite (the release check,
+  full local mode) is a heavy job: at most two run at once. Count them as the
   running `cl-cms-gates-pg-*` containers (name each heavy job's throwaway Postgres
   `cl-cms-gates-pg-<issue>`; `docker ps --format '{{.Names}}'`) and wait while two are up. Documents-only work
   never waits for a heavy-job slot.
@@ -154,7 +158,7 @@ relevant sections before a task and update them in the same pull request (see "S
   it in `gates`, with `--require-stamped` (no fragment left, counts always checked) when the base is `main`. Both
   count only the files git tracks (`git ls-files`), so a new feature file counts once it is added (`git add`)
 - `npm run test:db` — repository contracts and every API scenario on Postgres, in a throwaway database it creates
-  and drops (needs the local Postgres; not part of `npm test`; CI runs it as the `test-db` job). Run it locally once before the push of a branch that changes anything under `drizzle/` or any `*.schema.ts`.
+  and drops (needs the local Postgres; not part of `npm test`; CI runs it as the `test-db` job). Locally, run only the scenarios of a feature whose repository or migration changed (light mode, "Workflow"); the whole suite runs at release.
 - `npm run db:migrate` / `db:seed` / `db:reset` — apply migrations, load the fixtures (idempotent), or return the
   local database to the seeded state (seed and reset refuse a non-local `DATABASE_URL`)
 - `npm run db:generate -- --name <change>` — generate a migration from the schema code; commit it under `drizzle/`.
@@ -239,9 +243,10 @@ Wiring it in:
    (`src/shared/http/__tests__/contract.feature`) fails until the mounted routes, their security and their roles
    all match the document.
 4. **Test it**: write the scenarios first, run them and see them fail (red), then implement. Run
-   `npm run typecheck`, `npm run lint` and the tests for the files you touched before committing (fast mode); CI on
-   the pull request runs `npm run test:coverage` (≥ 80%), `npm run build` and `npm run test:db`. A new migration also runs
-   `npm run test:db` locally once before the push.
+   `npm run typecheck`, `npm run lint`, `npm run specs:check` and the tests for the files you touched plus the
+   contract, architecture and document tests before committing (light mode), with `test:db` for this feature's
+   `*.db.steps.ts` when its repository or migration changed; CI on
+   the pull request runs `npm run test:coverage` (≥ 80%), `npm run build` and `npm run test:db`.
 
 Jest only picks up `*.steps.ts`; load the sibling `.feature` with
 `loadFeature(featurePath(__dirname, '<name>.feature'))`. API steps live in `test/support/api-steps.ts`.
