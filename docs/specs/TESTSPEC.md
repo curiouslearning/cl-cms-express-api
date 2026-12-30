@@ -105,7 +105,7 @@ Three scenarios for one rule (service, API, MCP) is what this section stops.
 
 | File | What it gives the scenarios |
 |---|---|
-| `test-app.ts` | `createTestContext`: a fully wired app on mock repositories, or on Postgres when `test:db` set up a database; a stub schema server for app schema URLs, a fake Firebase key server, a recording CDN purger, captured JSON logs, `restart()` and `drain()`; the app's own HTTP server (`server`), which listens once `ready` has resolved and is closed by `dispose()`, which every scenario awaits; object store `memory` (default), `local` (temp directory) or `gcs` (the GCS driver on a fake bucket); fixed clocks such as `REVISIONS_TEST_NOW` |
+| `test-app.ts` | `createTestContext`: a fully wired app on mock repositories, or on Postgres when `test:db` set up a database; a stub schema server for app schema URLs, a fake Firebase key server, a recording CDN purger, captured JSON logs, `restart()` and `drain()`; the app's own HTTP server (`server`), which listens once `ready` has resolved and is closed by `dispose()`, which every scenario awaits (it then closes the context's own pool and removes the local store directory, the latter also when the close fails: `releaseStores`); object store `memory` (default), `local` (temp directory) or `gcs` (the GCS driver on a fake bucket); fixed clocks such as `REVISIONS_TEST_NOW` |
 | `test-server.ts` | The tests' only HTTP servers for an app, and the only import of `supertest`: `request(server)`, and `withTestServer(app, use)` for a small app without a context |
 | `api-steps.ts` | The shared HTTP step library (`apiSteps`, `bindApiFeature`): sign in as a mock user (`x-mock-user` header), send requests, check status, body, headers, JSON Schema validity |
 | `mcp-steps.ts`, `mcp-http-steps.ts` | Step libraries for MCP tool calls, through the registry and through `POST /api/mcp`; `probeRouter` for probe tools |
@@ -123,7 +123,8 @@ Three scenarios for one rule (service, API, MCP) is what this section stops.
 and then connects to 127.0.0.1; macOS can hand out a port another program already holds there, and that program
 answers instead of the app (`socket hang up`, or a wrong status). Linux refuses such a port. `request` refuses a server
 that is not listening on 127.0.0.1, and `test-server.service.feature` (section 38) fails when a test file loads
-`supertest` or `superagent` (an import, re-export, `require` or `jest.requireActual`, a file inside them too) other
+`supertest` or `superagent` (an import, re-export, `require` or `jest.requireActual`, also with a type argument, a file
+inside them too) other
 than for their types, or calls `listen` without naming 127.0.0.1; the failure says what to use. `request` also asks to keep the
 connection, as browsers do: without it, on macOS, an answer sent before a large body was read (a 401) could be lost to
 `ECONNRESET`.
@@ -150,7 +151,10 @@ Details that matter:
   `jest.db.config.ts` 60000. The test pool waits 30 s for a connection (`TEST_CONNECT_TIMEOUT_MS` in
   `test/support/database.ts`), so a Postgres that stalls for some seconds slows a scenario instead of failing it, and
   does not fail the cleanup after it (Git Issue #192). A test file that sets its own limit, with `jest.setTimeout` or
-  a `…_TIMEOUT_MS` constant for a hook, sets 60 s or more (`test-limits.service.feature`, section 38).
+  a `…_TIMEOUT_MS` constant for a hook, sets 60 s or more (`test-limits.service.feature`, section 38). Only
+  `CONNECT_TIMEOUT_MS` and `…_CONNECT_TIMEOUT_MS` are waits for a connection and left out.
+- `eventually()` (`test/support/database.ts`, for effects the server applies asynchronously) gives up after 3 s, and
+  after 30 s under `test:db`, so a stall of Postgres does not fail it (Git Issue #199).
 - `test:db` runs in band (one shared database), refuses a non-local
   `DATABASE_URL`, and only creates and drops its own database next to it.
 - In `test:db` the API scenarios reuse the `npm test` feature files; `createTestContext` switches to Postgres and
@@ -969,14 +973,14 @@ image (the `gates` job does).
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `src/features/__tests__/architecture.feature` | 4 (2 outlines) | test | none (constitution Principle I; serves PRD goal G5) |
-| `test/support/__tests__/test-server.service.feature` | 8 (1 outline) | test | none (test support; Git Issue #192) |
-| `test/support/__tests__/test-limits.service.feature` | 1 | test | none (test support; Git Issue #192) |
+| `test/support/__tests__/test-server.service.feature` | 9 (1 outline) | test | none (test support; Git Issues #192, #199) |
+| `test/support/__tests__/test-limits.service.feature` | 3 (1 outline) | test | none (test support; Git Issues #192, #199) |
 
 Checks: a composition root per feature; no imports of another feature's internals, from code, shared files or tests.
 `test-server.service.feature` checks the tests' own servers: a context's server listens on 127.0.0.1 only and is
 closed once the context is disposed of, a port another program holds on 127.0.0.1 is refused and not shared, an
 app without a context is served for one exchange, a 401 sent before a 9 MB body is read arrives, and no test file goes around the shared server (section 3).
-`test-limits.service.feature` checks the Postgres suite's time limits (section 4).
+`test-limits.service.feature` checks the Postgres suite's time limits and `eventually()`'s (section 4).
 
 ## 39. Requirement coverage [auto]
 
