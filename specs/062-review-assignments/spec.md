@@ -280,6 +280,8 @@ An editor picks Swahili, Words, items 1 to 200, "Text and audio", a colleague an
 - An asset is deleted after it was assigned: the item stays, marked deleted; it can only be skipped.
 - A recording is replaced before it is answered: the current one is asked about. After it was answered: the answer stays,
   and the new recording is Not reviewed (R-61).
+- The text is edited after it was answered: the answer stays and the item stays done; the asset shows "changed since its
+  review" in the library (#40). Checking it again is a new assignment, or a new answer by the same reviewer.
 - A recording is added to an item that had none: it is not asked about; its state says Not reviewed.
 - The same asset is in two assignments: allowed; the later answer is the state, the history has both.
 - Cancelling and answering at the same moment: either the answer and its state are both stored, or neither.
