@@ -1,0 +1,117 @@
+Feature: Review assignments through the API (Git Issue #62, R-65)
+  The rules are in `review-assignments.service.feature`; this suite checks the HTTP wiring, who may call what, and that an
+  answer shows in the library. Seed: grapheme "a" 10000000-…01 with sound 30000000-…01, the first letter of "en".
+
+  Background:
+    Given I am signed in as an editor
+    When I PUT a "audio/mpeg" file of 1000 bytes to "/api/graphemes/10000000-0000-4000-8000-000000000001/sounds/30000000-0000-4000-8000-000000000001/audio"
+    And I POST "/api/review-assignments" with:
+      """
+      { "language": "en", "selection": { "type": "grapheme", "from": 1, "to": 1 }, "checklist": "text-audio",
+        "reviewerId": "b1000000-0000-4000-8000-000000000002", "dueOn": "2099-01-15" }
+      """
+    Then the response status should be 201
+    And the response header "Location" should match "^/api/review-assignments/[0-9a-f-]{36}$"
+    And I remember the response field "assignment.id" as "id"
+
+  # T006
+
+  Scenario: An editor assigns a review; it is read and listed, its creation on record
+    Then the response should match:
+      """
+      { "leftOut": 0, "assignment": { "kind": "asset", "language": "en", "checklist": "text-audio", "dueOn": "2099-01-15", "state": "open",
+        "reviewer": { "id": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org", "canReview": true },
+        "progress": { "items": 1, "done": 0, "problems": 0 }, "createdBy": "editor@curiouslearning.org" } }
+      """
+    And the audit log should hold one change "POST /api/review-assignments" whose records include "{{id}}"
+    When I GET "/api/review-assignments/{{id}}"
+    Then the response status should be 200
+    And the response field "items" should be a list of 1 item
+    And the response field "items.0.assetId" should equal "10000000-0000-4000-8000-000000000001"
+    And the response field "items.0.text" should equal "a"
+    And the response field "items.0.checks.0.subject" should equal "text"
+    And the response field "items.0.checks.1.soundId" should equal "30000000-0000-4000-8000-000000000001"
+    When I GET "/api/review-assignments?language=en&reviewer=me&state=open&limit=5"
+    Then the response field "items" should be a list of 1 item
+    And the response field "items.0.items" should be absent
+    And the response field "total" should equal 1
+    And the response field "limit" should equal 5
+    Given I am signed in as an admin
+    When I GET "/api/audit-log?recordType=review-assignment"
+    Then the response field "total" should equal 1
+
+  Scenario: An editor changes an assignment and cancels it
+    When I PATCH "/api/review-assignments/{{id}}" with:
+      """
+      { "title": " First letter ", "reviewerId": "b1000000-0000-4000-8000-000000000001" }
+      """
+    Then the response status should be 200
+    And the response field "title" should equal "First letter"
+    And the response field "reviewer.email" should equal "admin@curiouslearning.org"
+    When I PATCH "/api/review-assignments/{{id}}" with:
+      """
+      { "cancelled": true }
+      """
+    Then the response field "state" should equal "cancelled"
+    When I PATCH "/api/review-assignments/{{id}}" with:
+      """
+      { "title": "Again" }
+      """
+    Then the response status should be 409
+    And the error code should be "CONFLICT"
+
+  Scenario: The people who can be assigned are the active admins and editors
+    Given "admin@curiouslearning.org" is removed from the allowlist
+    When I GET "/api/review-assignments/reviewers"
+    Then the response status should be 200
+    And the response list should have "email" values "editor@curiouslearning.org, second-admin@example.org"
+
+  Scenario: A contributor reads without names and changes nothing
+    Given I am signed in as a contributor
+    When I GET "/api/review-assignments/{{id}}"
+    Then the response status should be 200
+    And the response field "reviewer" should equal null
+    And the response field "createdBy" should equal null
+    When I GET "/api/review-assignments"
+    Then the response field "items.0.reviewer" should equal null
+    When I GET "/api/review-assignments/reviewers"
+    Then the response status should be 403
+    When I send POST "/api/review-assignments" with the body {}
+    Then the response status should be 403
+    When I send PATCH "/api/review-assignments/{{id}}" with the body {}
+    Then the response status should be 403
+
+  Scenario: An editor's token assigns, but neither lists people nor changes
+    Given I use a bearer "edit" token owned by "editor@curiouslearning.org"
+    When I GET "/api/review-assignments/{{id}}"
+    Then the response field "reviewer.email" should equal "editor@curiouslearning.org"
+    When I POST "/api/review-assignments" with:
+      """
+      { "language": "en", "selection": { "type": "grapheme", "from": 2, "to": 3 }, "checklist": "text",
+        "reviewerId": "b1000000-0000-4000-8000-000000000002", "dueOn": "2099-01-15" }
+      """
+    Then the response status should be 201
+    When I GET "/api/review-assignments/reviewers"
+    Then the response status should be 403
+    When I send PATCH "/api/review-assignments/{{id}}" with the body {"title":"New"}
+    Then the response status should be 403
+
+  Scenario: An upload token reads without names and assigns nothing
+    Given I use a bearer "upload" token owned by "editor@curiouslearning.org"
+    When I GET "/api/review-assignments/{{id}}"
+    Then the response status should be 200
+    And the response field "reviewer" should equal null
+    When I send POST "/api/review-assignments" with the body {}
+    Then the response status should be 403
+
+  Scenario Outline: A list that does not fit is refused
+    When I GET "/api/review-assignments?<query>"
+    Then the response status should be 400
+
+    Examples:
+      | query      |
+      | limit=0    |
+      | limit=201  |
+      | offset=-1  |
+      | state=late |
+      | person=me  |

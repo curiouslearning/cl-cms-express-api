@@ -21,6 +21,7 @@ export const RECORD_TYPES = {
   'content-item': { kinds: [], mounts: ['content-items'], tools: ['content_items_'] },
   manifest: { kinds: ['promote', 'demote'], mounts: ['game-manifests', 'manifests'], tools: [] },
   group: { kinds: [], mounts: ['groups'], tools: [] },
+  'review-assignment': { kinds: [], mounts: ['review-assignments'], tools: [] },
   requirements: { kinds: [], mounts: ['requirements'], tools: ['requirements_'] },
   publish: { kinds: ['publish', 'rollback'], mounts: ['publishing'], tools: [] },
   user: { kinds: [], mounts: ['users'], tools: [] },
