@@ -100,7 +100,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   then(/^the language "(.*)" and the manifest "(.*)" should be gone$/, async (code: string, id: string) => {
     expect(await deleting).toBeUndefined();
-    expect(deletedLanguage).toBe(true);
+    expect(deletedLanguage).toEqual({ reviewerIds: [], groupIds: ['g-1'] });
     expect(await repos.languages.findByCode(code)).toBeUndefined();
     expect(await repos.gameManifests.findById(id)).toBeUndefined();
   });
