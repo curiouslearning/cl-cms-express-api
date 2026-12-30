@@ -2,7 +2,7 @@ import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { loadContentStoreConfig, loadDatabaseConfig, loadObjectStoreConfig, loadPackLimits } from '@/config/env';
+import { loadContentStoreConfig, loadDatabaseConfig, loadMigrateLockTimeout, loadObjectStoreConfig, loadPackLimits } from '@/config/env';
 import { createPostgresRegistryWriter, LIBRARY_OBJECT_PREFIXES } from '@/features/library';
 import { createPostgresLanguagesRepository, lockLanguageForShare } from '@/features/languages';
 import {
@@ -22,7 +22,7 @@ import { copyExportCommand, copyLoadCommand, copyVerifyCommand } from './copy-co
 import { deploymentNameProblem, deploymentOf as markedDeploymentOf, markDeployment } from './deployment';
 import { DB_EXIT, DbCommandError, exitCodeOf, outcomeOf } from './exit-codes';
 import { assertLocalDatabase, describeDatabase, MIGRATIONS_ONLY } from './local';
-import { runMigrations } from './migrate';
+import { MIGRATIONS_FOLDER, runMigrations } from './migrate';
 import { resetDatabase } from './reset';
 import { formatRollback, migrationStatus, rollbackMigrations, type MigrationStatus } from './rollback';
 import { NO_MIGRATION, type RollbackTarget } from './rollback-plan';
@@ -68,7 +68,7 @@ export function clearLocalPhonicsFiles(config: ObjectStoreConfig): string {
 }
 
 export interface MigrateCommandDeps {
-  migrate?: (db: Database) => Promise<void>;
+  migrate?: (db: Database, options: { lockTimeoutMs: number }) => Promise<void>;
   mark?: (db: Database, deployment: string) => Promise<void>;
 }
 
@@ -77,7 +77,10 @@ export interface MigrateCommandDeps {
  * destructive, so not limited to local databases. A CMS_DEPLOYMENT that is not a safe token (T015) is refused before any
  * migration runs, as the API refuses it at start-up (it is never trimmed: " test" must not quietly become "test").
  */
-export function migrateCommand({ migrate = runMigrations, mark = markDeployment }: MigrateCommandDeps = {}): DbCommand {
+export function migrateCommand({
+  migrate = (db, options) => runMigrations(db, MIGRATIONS_FOLDER, options),
+  mark = markDeployment,
+}: MigrateCommandDeps = {}): DbCommand {
   return {
     local: false,
     objects: false,
@@ -86,7 +89,7 @@ export function migrateCommand({ migrate = runMigrations, mark = markDeployment 
       // Checked before any migration runs: a name that cannot mark the database must not leave the schema forward.
       const problem = deployment === '' ? undefined : deploymentNameProblem(deployment);
       if (problem !== undefined) throw new Error(`${problem}; nothing was migrated`);
-      await migrate(db);
+      await migrate(db, { lockTimeoutMs: loadMigrateLockTimeout(env) });
       if (deployment === '') return undefined;
       await mark(db, deployment);
       return `marked as the deployment "${deployment}"`;

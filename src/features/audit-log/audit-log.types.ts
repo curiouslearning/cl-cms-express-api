@@ -55,6 +55,12 @@ export interface AuditActor {
   email: string;
 }
 
+/** A person an entry's records name, as the users list holds them when the log is read (Git Issue #200). */
+export interface AuditPerson {
+  userId: string;
+  email: string;
+}
+
 /** One audit entry as the read route answers it. */
 export interface AuditEntry {
   id: string;
@@ -72,6 +78,8 @@ export interface AuditEntry {
   change: AuditChange | null;
   /** The part of the CMS the entry is about (#171), worked out from its kind and operation; null when none fits. */
   recordType: AuditRecordType | null;
+  /** The people among a change's records, so the log can show their email; never stored (#200). */
+  people: AuditPerson[];
 }
 
 /** One page of the audit log, newest first; `total` counts every entry the filter matches. */

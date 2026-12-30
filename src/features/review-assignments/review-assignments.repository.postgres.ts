@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { DbTx } from '@/shared/data/asset-registry';
 import { asTransaction } from '@/shared/data/unit-of-work';
 import type { Database } from '@/shared/db/client';
@@ -65,17 +65,20 @@ export function createPostgresReviewAssignmentsRepository(db: Database, { lockLa
         const assignment = await locked(tx, id);
         if (!assignment) return 'not-found';
         if (assignment.cancelledAt !== null) return 'cancelled';
+        // Read holding the assignment, which an answer holds too: the last one is either seen here or refused as cancelled.
+        if (change.cancelledAt && (await tx.$count(c, and(eq(c.assignmentId, id), isNull(c.verdict)))) === 0) return 'done';
         await tx.update(a).set(change).where(eq(a.id, id));
         return 'updated';
       }),
-    answer: async ({ assignmentId, checkId, reviewerId, ...answer }, unit) => {
+    answer: async (given, unit) => {
+      const { assignmentId, checkId, reviewerId: _reviewerId, seenAt: _seenAt, ...answer } = given;
       const tx = asTransaction(unit);
       const assignment = await locked(tx, assignmentId);
       const [check] = await tx
-        .select({ verdict: c.verdict })
+        .select()
         .from(c)
         .where(and(eq(c.assignmentId, assignmentId), eq(c.id, checkId)));
-      const outcome = answerOutcome(assignment, check, { reviewerId, verdict: answer.verdict });
+      const outcome = answerOutcome(assignment, check, given);
       if (outcome === 'answered') await tx.update(c).set(answer).where(eq(c.id, checkId));
       return outcome;
     },

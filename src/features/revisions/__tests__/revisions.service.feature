@@ -79,7 +79,8 @@ Feature: Publishing the v2 files (spec 032, CLT-209)
     And the CDN purger fails with "boom"
     When "editor@curiouslearning.org" publishes
     Then the publish should answer revision 1 "published" with 1 language and 1 app
-    And the answer and revision 1 should carry the warning "The CDN cache could not be cleared: boom"
+    And the answer and revision 1 should carry the warning "The CDN cache could not be cleared. Apps may see the previous files until the cached copies expire."
+    And the logger should have one warning for revision 1 with the error "boom"
     And revision 1 should be "published"
 
   Scenario: The revision records what was published (AC8)

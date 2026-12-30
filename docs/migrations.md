@@ -10,6 +10,11 @@ the operator runbook. The contract for the deploy script is `specs/016-migration
 - `drizzle/<tag>.sql` is the up; `drizzle/meta/_journal.json` lists the tags in order, each with a `when` timestamp.
 - `db migrate` (Drizzle) applies every journal entry newer than the newest row of `drizzle.__drizzle_migrations`, all
   in one transaction, and records each as `(hash, created_at = when)`. A failed `migrate` changes nothing.
+- A statement of `db migrate` waits at most `MIGRATE_LOCK_TIMEOUT_MS` (default 5000) for a lock another query holds
+  (Git Issue #200): a migration waiting for a table makes every later write on that table wait behind it. When the time
+  is up the whole run is rolled back and `db:migrate: failed: gave up after 5000 ms waiting for a database lock ...`
+  exits 1. Run it again once the long query has finished, or raise the setting for a quiet hour. Waiting for the
+  migrations lock (another `migrate` or `rollback`) is not limited, and `rollback` sets no timeout.
 - `drizzle/down/<tag>.sql` is the down: SQL that returns the schema to exactly what the previous migration left.
 - `db rollback --to <tag>` runs the downs of every applied migration newer than `<tag>`, newest first, and deletes
   their tracking rows, all in one transaction behind an advisory lock (the one `db migrate` takes too). The next

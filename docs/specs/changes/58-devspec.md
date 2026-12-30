@@ -1,0 +1,1 @@
+- George Dzavashvili — Merge of `develop` (Git Issues #200, #49 and #62, slice 2) into build provenance (Git Issue #58): the CDN purge stays after every file is written and before the transaction that records the revision with its library snapshots (25.2), and the requirement range reads R-01 to R-66.

@@ -228,6 +228,10 @@ const toListItem = (head: RevisionHead): RevisionListItem => ({
 
 const releasesAt = (head: RevisionHead): string => iso(new Date(head.startedAt.getTime() + STALE_AFTER_MS));
 
+/** The same words for every cause: the provider's own error never reaches a client. */
+const CDN_PURGE_FAILED_MESSAGE =
+  'The CDN cache could not be cleared. Apps may see the previous files until the cached copies expire.';
+
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** The details a failed revision records: what the caller got, plus the storage error's message when there is one. */
@@ -528,7 +532,9 @@ export function createRevisionsService(deps: RevisionsServiceDeps): RevisionsSer
     try {
       await purger.purge([indexPath(), ...written]);
     } catch (error: unknown) {
-      warnings.push({ code: 'CDN_PURGE_FAILED', message: `The CDN cache could not be cleared: ${messageOf(error)}` });
+      // The reason is for the log only: the purger's error is safe to log, and the warning is fixed (Git Issue #49).
+      logger.warn('the CDN cache could not be cleared', { revision: number, error: messageOf(error) });
+      warnings.push({ code: 'CDN_PURGE_FAILED', message: CDN_PURGE_FAILED_MESSAGE });
     }
     return { files, summary: produced.summary, warnings, manifests: produced.manifests, provenance };
   };

@@ -1722,7 +1722,10 @@ paths:
                   required: [type, from, to]
                   properties:
                     type: { type: string, enum: [grapheme, syllable, word, sentence] }
-                    review: { $ref: '#/components/schemas/ReviewState' }
+                    review:
+                      type: string
+                      enum: [notReviewed, aiChecked, nativeReviewed, problemFound, changed]
+                      description: 'Only assets in this review state, or (`changed`) those whose content changed since their review, whatever the state, as in the library list. A state holds the changed ones too.'
                     from: { type: integer, minimum: 1, maximum: 1000000 }
                     to: { type: integer, minimum: 1, maximum: 1000000, description: 'Included; at most 500 assets.' }
                 checklist: { $ref: '#/components/schemas/ReviewChecklist' }
@@ -1788,7 +1791,9 @@ paths:
       summary: "#62: change the title, due date or reviewer, or cancel"
       description: >-
         The answers so far stay, whoever answers next. A new due date must not have passed and a new reviewer must be an
-        active admin or editor (400). A cancelled assignment takes no change (409); there is no way back. Session only.
+        active admin or editor (400). A cancelled assignment takes no change (409); there is no way back. One that is done
+        cannot be cancelled, and nothing else of that request is stored (409). A due date or reviewer that is not valid is
+        refused first (400). Session only.
       x-roles: [admin, user]
       security: [{ cookieAuth: [] }]
       requestBody:
@@ -1815,7 +1820,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/ReviewAssignmentsNotFound' }
         '409':
-          description: '`CONFLICT`: the assignment was cancelled.'
+          description: '`CONFLICT`: the assignment was cancelled, or it is done and was to be cancelled.'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -2497,7 +2502,8 @@ paths:
         #121 each language file from that language's manifest, with the versions it pins; other manifests are not
         published), checks
         every referenced pack manifest and icon exists in the content bucket, writes the language files and then
-        `static/v2/index.json` (`application/json`, `Cache-Control: public, max-age=60`), asks the CDN to clear them and
+        `static/v2/index.json` (`application/json`, `Cache-Control: public, max-age=60`), asks the CDN to clear them (Cloudflare,
+        only when its settings exist; a failure adds the `CDN_PURGE_FAILED` warning and does not fail the publish) and
         records the revision. The bucket comes only from the server configuration. Send no body or `{}` as
         `application/json`; any other body is 400 (JSON with a field) or 415 (not JSON).
         Every 422 and 503 below, and `PUBLISH_TAKEN_OVER`, carry the failed revision's number as `details.revision`.
@@ -2536,7 +2542,7 @@ paths:
                     startedAt: '2026-11-20T10:00:00.000Z'
                     finishedAt: '2026-11-20T10:00:02.000Z'
                     summary: { languageCount: 2, appCount: 3 }
-                    warnings: [{ code: CDN_PURGE_FAILED, message: 'The CDN cache could not be cleared: timeout' }]
+                    warnings: [{ code: CDN_PURGE_FAILED, message: 'The CDN cache could not be cleared. Apps may see the previous files until the cached copies expire.' }]
                     rollbackOf: null
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -7891,7 +7897,7 @@ components:
                 - type: 'null'
     AuditEntry:
       type: object
-      required: [id, kind, outcome, at, actor, revision, rollbackOf, languages, manifests, reason, change, recordType]
+      required: [id, kind, outcome, at, actor, revision, rollbackOf, languages, manifests, reason, change, recordType, people]
       properties:
         id: { type: string }
         kind: { type: string, enum: [publish, rollback, promote, demote, change] }
@@ -7928,6 +7934,15 @@ components:
           oneOf:
             - $ref: '#/components/schemas/AuditChange'
             - type: 'null'
+        people:
+          type: array
+          description: The people among a change's records (#200), for showing their email to the admins who read the log; worked out at read time, never stored. Empty when it names none.
+          items:
+            type: object
+            required: [userId, email]
+            properties:
+              userId: { type: string }
+              email: { type: string }
         recordType:
           description: '#171: the kind of record the entry is about, worked out from its kind and operation; null when none fits (a route or tool since removed).'
           oneOf:
@@ -8607,22 +8622,24 @@ components:
       allOf:
         - $ref: '#/components/schemas/ReviewAssignmentItem'
         - type: object
-          required: [gloss, imageUrl, contentMarker, recordings]
+          required: [gloss, imageUrl, contentMarker, changedSince, recordings]
           properties:
             gloss: { type: [string, 'null'] }
             imageUrl: { type: [string, 'null'] }
             contentMarker: { type: [string, 'null'], description: 'Opaque: names the content an answer is about; null for a deleted asset.' }
+            changedSince: { type: boolean, description: 'Whether the content changed since the asset''s last review, whoever made it (#40); an answer about the content now ends it. False for a deleted asset.' }
             recordings:
               type: array
               description: What it serves now, a letter's in the order of its sounds.
               items:
                 type: object
-                required: [soundId, label, audioVersionId, fileUrl]
+                required: [soundId, label, audioVersionId, fileUrl, changedSince]
                 properties:
                   soundId: { type: [string, 'null'] }
                   label: { type: [string, 'null'], description: The phoneme of a letter's sound. }
                   audioVersionId: { type: string, format: uuid }
                   fileUrl: { type: string }
+                  changedSince: { type: boolean, description: Whether the asset's content changed since this recording's own last review. }
     GroupStatus:
       type: string
       enum: [open, closed]

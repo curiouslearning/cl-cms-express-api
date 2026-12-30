@@ -30,7 +30,7 @@ export function createAssignmentLibrary({ services: { read, audioVersions, revie
     texts: async (language) => new Map((await listAssets(language)).map(({ id, text, retiredAt }) => [id, { text, deleted: retiredAt !== null }])),
     item: async (assetId) => {
       try {
-        const { text, gloss, contentMarker, detail } = await read.detail(assetId);
+        const { text, gloss, contentMarker, review, detail } = await read.detail(assetId);
         if (contentMarker === null) return undefined;
         const labels = new Map(soundsOf(detail).map(({ id, phoneme }) => [id, phoneme.label]));
         const recordings = (await audioVersions.list(assetId, false)).filter(({ current }) => current);
@@ -39,7 +39,14 @@ export function createAssignmentLibrary({ services: { read, audioVersions, revie
           gloss,
           imageUrl: detail.type === 'grapheme' && detail.hasImage ? `/api/graphemes/${assetId}/image` : null,
           contentMarker,
-          recordings: recordings.map(({ id, soundId, fileUrl }) => ({ soundId, label: soundId === null ? null : (labels.get(soundId) ?? null), audioVersionId: id, fileUrl })),
+          changedSince: review?.changedSince ?? false,
+          recordings: recordings.map(({ id, soundId, fileUrl, review: { changedSince } }) => ({
+            soundId,
+            label: soundId === null ? null : (labels.get(soundId) ?? null),
+            audioVersionId: id,
+            fileUrl,
+            changedSince,
+          })),
         };
       } catch (error: unknown) {
         if (error instanceof NotFoundError) return undefined;

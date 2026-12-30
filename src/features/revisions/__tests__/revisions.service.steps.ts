@@ -774,6 +774,10 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     expect(existsCalls.length).toBeGreaterThan(0);
   });
 
+  and(/^the logger should have one warning for revision (\d+) with the error "(.*)"$/, (number: string, error: string) => {
+    expect(warnLines).toEqual([{ msg: 'the CDN cache could not be cleared', fields: { revision: Number(number), error } }]);
+  });
+
   and(/^the logger should have one warning with the key "(.*)" and the error "(.*)"$/, (key: string, message: string) => {
     expect(warnLines).toHaveLength(1);
     expect(warnLines[0]?.fields).toMatchObject({ key, error: message });

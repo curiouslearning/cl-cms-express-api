@@ -404,6 +404,15 @@ Feature: Rolling migrations back on Postgres (spec 016)
     And no table should exist yet
     And the migrate pool should hold no connection
 
+  Scenario: A migration that cannot get a table lock in time gives up and changes nothing (Git Issue #200)
+    Given a migrations folder whose second migration alters a table
+    And only its first migration is applied
+    And another session is reading that table
+    When I migrate that folder with a lock timeout of 300 ms
+    Then migrating should have failed with "gave up after 300 ms waiting for a database lock"
+    And nothing of the second migration should be there
+    And the migrate connection should have its own lock timeout again
+
   Scenario: A dry run that would destroy data is refused like the real run (spec 016 T011)
     Given the database is migrated
     And a session with the name "Ada" is stored
