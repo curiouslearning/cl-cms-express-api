@@ -4,6 +4,7 @@ import type { FirebaseWebConfig } from '@/features/session';
 import { DATA_SOURCES } from '@/shared/data/repositories';
 import { CLOUD_SQL_IP_TYPES, type DatabaseConfig } from '@/shared/db/client';
 import { deploymentNameProblem } from '@/shared/db/deployment';
+import { DEFAULT_MIGRATE_LOCK_TIMEOUT_MS } from '@/shared/db/migrate';
 import { LOG_LEVELS, type Logger } from '@/shared/http/logging';
 import { OBJECT_STORE_DRIVERS, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 
@@ -172,6 +173,11 @@ const envShape = z.object({
   PACK_MAX_FILES: z.coerce.number().int().positive().default(2000),
   /** The most bytes one uploaded pack may unpack to (default 300 MiB, about 5x the largest measured POC pack). */
   PACK_MAX_BYTES: z.coerce.number().int().positive().default(314_572_800),
+  /**
+   * How long `db:migrate` waits for a lock another query holds before it gives up and rolls back (Git Issue #200).
+   * Read by the db script only; the server never migrates.
+   */
+  MIGRATE_LOCK_TIMEOUT_MS: z.coerce.number().int().positive().default(DEFAULT_MIGRATE_LOCK_TIMEOUT_MS),
   /** How long in-flight requests may take to finish after SIGTERM before the process exits 1. */
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
@@ -532,6 +538,15 @@ export function loadContentStoreConfig(source: NodeJS.ProcessEnv = process.env):
   const parsed = contentStoreShape.safeParse(source);
   if (!parsed.success) throw invalid([parsed.error]);
   return contentConfigOf(parsed.data).storeConfig;
+}
+
+const migrateShape = envShape.pick({ MIGRATE_LOCK_TIMEOUT_MS: true });
+
+/** MIGRATE_LOCK_TIMEOUT_MS alone, for `db:migrate` (Git Issue #200); an empty value means the default. */
+export function loadMigrateLockTimeout(source: NodeJS.ProcessEnv = process.env): number {
+  const parsed = migrateShape.safeParse({ MIGRATE_LOCK_TIMEOUT_MS: source['MIGRATE_LOCK_TIMEOUT_MS'] || undefined });
+  if (!parsed.success) throw invalid([parsed.error]);
+  return parsed.data.MIGRATE_LOCK_TIMEOUT_MS;
 }
 
 const publicApiBaseShape = envShape.pick({ PUBLIC_API_BASE: true });
