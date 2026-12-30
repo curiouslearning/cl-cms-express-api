@@ -133,6 +133,10 @@ The purge is by URL, at most 100 per request, 10 seconds each, without retries; 
 the publish succeeds anyway. Copies Cloudflare holds for requests sent with an `Origin` header (a browser game reading
 the files from another site) may not be matched by a purge by URL; they expire on their cache time.
 
+**To purge again** (after a `CDN_PURGE_FAILED` warning, once its cause is fixed), publish again or roll back again: each
+purges every file it writes. There is no purge-only route. The files of a dropped language are not rewritten, so they are
+not purged; they expire on their cache time.
+
 ## Lines to alert on
 
 The API logs JSON lines to stdout (`{ time, level, msg, … }`), read with the container's logs.
