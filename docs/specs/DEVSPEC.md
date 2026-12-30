@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.58 (Git Issue #65) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.41 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.62
+**Status:** v0.59 (Git Issue #41) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.42 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.62
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -2543,8 +2543,9 @@ them when a branch is brought up to date for merging.
 - Device-facing API beyond the public files and public routes in section 32.
 - A real CDN purge (CLT-216): the purger is a no-op; files carry a 60-second cache time.
 - Asset checks gating Publish (R-28): informational only.
-- The rest of Git Issue #41 (R-63, its slice 2): "to be created" placeholders for the items a new game needs and the
-  library does not have, and recording in the browser.
+- The rest of Git Issue #41 (R-63): "to be created" placeholders for the items a new game needs and the library does not
+  have. They wait for a product decision; the options are in `specs/175-worklist-recording/spec.md`. Until then nothing stores,
+  lists or publishes one: section 42's `notInLibrary` only counts them.
 - Publishing, promoting, demoting, uploading packs, managing users or tokens, schema versions or requirements versions
   through MCP, and approving UI text.
 - Delivering UI text to phones: the export is a file a developer adds to the parent app (R-49).
@@ -3030,7 +3031,8 @@ Folder `src/features/recording-worklist` (Git Issue #41, roadmap F5, `specs/173-
   400 on `neededBy`. A page is of the list as it is at that read: a client that uploads reads again from offset 0, or it
   skips the items that moved up.
 - **Upload**: through the item's own audio route (`PUT /api/words/:id/audio`, `/api/syllables/:id/audio`,
-  `/api/sentences/:id/audio`, `/api/graphemes/:id/sounds/:soundId/audio`, with a `note`), under those routes' rules. A
+  `/api/sentences/:id/audio`, `/api/graphemes/:id/sounds/:soundId/audio`, with a `note`), under those routes' rules. What the web app records in the browser comes the same way, as `audio/webm` or
+  `audio/ogg` (13; MP4, all that Safari before 18.4 records, stays 415). A
   person's upload takes the item off the list at the next read; a token's is a draft (R-58), so its item stays, with
   `pendingDraft`, until a person accepts it. Only a waiting recording counts, not a picture: `pendingDraft` is on the item,
   or, for a letter (where the item's is null), on each unrecorded sound.
@@ -3214,3 +3216,4 @@ published reads groups**: a Publish writes the same files with groups as without
 - 2026-12-30 — George Dzavashvili — The recording worklist after the second review (Git Issue #41): section 42, only a blocking `audioRequired` check makes an item needed.
 - 2026-12-30 — George Dzavashvili — A change of a user says which role the admin saw (Git Issue #183, `specs/183-expected-role`): section 10 requires `expectedRole` in every PATCH of a user, with its 400, and says which web releases send it.
 - 2026-12-30 — George Dzavashvili — Groups in the API, slice 1 (Git Issue #65, `specs/065-group-access`): new section 43 (`groups`: routes, rules, tables, error codes, nothing published reads them); sections 3.2 and 6.2 (the mount), 6.3.1 (no token changes groups), 7.2 (the code count), 8.2 (tables `groups` and `group_manifests`), 12.2 (a deleted language leaves the groups, and its audit entry names them), 33 and 33.1 (migration `0048_groups`, the content copy moves both tables), 39 (a manifest a group lists is not deleted, 409 `MANIFEST_IN_GROUPS`) and 40 (the record kind `group`, a change that changes nothing is no entry).
+- 2026-12-30 — George Dzavashvili — Section 42 says that a recording made in the browser comes through the audio routes as WebM or Ogg, and section 35 that only the placeholders of Git Issue #41 are left, waiting for a decision (`specs/175-worklist-recording`).
