@@ -1384,6 +1384,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(row.iconSha256).toBe(icon ? createHash('sha256').update(icon).digest('hex') : null);
   });
 
+  then(/^the uploaded item should record the checksum of "(@\w+)" and the role "(.*)"$/, async (attachment: string, role: string) => {
+    const zip = attachments[attachment]?.bytes ?? Buffer.alloc(0);
+    expect(await uploadedRow()).toMatchObject({ sha256: createHash('sha256').update(zip).digest('hex'), uploadedRole: role });
+  });
+
   then('both stores should hold only what they held before', async () => {
     for (const key of recorded.seeded) expect(await ctx.repositories.contentObjects.exists(key)).toBe(true);
     for (const key of recorded.content.filter((k) => !recorded.seeded.has(k))) {

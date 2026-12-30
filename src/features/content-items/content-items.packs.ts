@@ -2,6 +2,7 @@
 // static/packs/<itemId>/files/, then its manifest.json; a language icon becomes static/icons/<itemId>.png. Independent of
 // HTTP (no req/res, no AppError) so a background job can call it later (research R17). Throws domain errors only.
 import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { Transform, type Readable, type TransformCallback } from 'node:stream';
 import {
@@ -181,6 +182,13 @@ export async function deleteKeys(
 }
 
 const hex = (algorithm: 'md5' | 'sha256', bytes: Uint8Array): string => createHash(algorithm).update(bytes).digest('hex');
+
+/** The SHA-256 of a file, read as a stream (an uploaded ZIP may be 200 MB). */
+export const sha256OfFile = async (path: string): Promise<string> => {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
+  return hash.digest('hex');
+};
 
 interface Hashes {
   size: number;

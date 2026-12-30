@@ -13,6 +13,7 @@ import {
   PackAbortedError,
   PackConflictError,
   PackStoreError,
+  sha256OfFile,
   storePackIcon,
   type ExtractedPack,
   type Semaphore,
@@ -382,6 +383,7 @@ export function createUploadService({
           throw error;
         }
       }
+      const zipSha256 = await sha256OfFile(file.path);
       await storePrivate(storageKey, file.path, 'application/zip', 'Could not store the uploaded ZIP. Nothing was kept; try again.');
       stored.push(storageKey);
       if (files.icon && iconStorageKey) {
@@ -415,8 +417,8 @@ export function createUploadService({
         packFileCount: pack.manifest.files.length,
         iconBytes: icon?.size ?? null,
         iconSha256: icon?.sha256 ?? null,
-        sha256: null,
-        uploadedRole: null,
+        sha256: zipSha256,
+        uploadedRole: uploader.role,
       });
     } catch (error: unknown) {
       await Promise.all([
