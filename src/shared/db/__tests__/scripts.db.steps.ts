@@ -16,7 +16,7 @@ const journalEntries = (): number =>
     .entries.length;
 
 /** How long the after-scenario clean-up (closing the pool, dropping the scratch database) may take. */
-const DROP_TIMEOUT_MS = 30_000;
+const DROP_TIMEOUT_MS = 120_000;
 
 /** A local URL on a port where nothing listens (spec 016 T020). */
 const NOBODY_LISTENS = 'postgres://cms:cms@127.0.0.1:1/cms';

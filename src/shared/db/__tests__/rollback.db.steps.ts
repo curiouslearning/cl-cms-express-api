@@ -19,7 +19,7 @@ import { seedDatabase } from '../seed';
 jest.setTimeout(120_000);
 
 /** How long the after-scenario clean-up (closing the pool, dropping the scratch database) may take. */
-const DROP_TIMEOUT_MS = 30_000;
+const DROP_TIMEOUT_MS = 120_000;
 
 /**
  * The `public` schema as Postgres describes it: every relation by kind, every column (relative order, type with

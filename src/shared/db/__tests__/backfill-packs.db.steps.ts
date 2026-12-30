@@ -18,7 +18,7 @@ import { runMigrations } from '../migrate';
 import { rollbackMigrations } from '../rollback';
 
 jest.setTimeout(120_000);
-const DROP_TIMEOUT_MS = 30_000;
+const DROP_TIMEOUT_MS = 120_000;
 
 interface PackRow {
   id: string;

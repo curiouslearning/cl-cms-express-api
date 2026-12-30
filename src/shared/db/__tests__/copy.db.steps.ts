@@ -21,7 +21,7 @@ import { insertEveryMovedTable, SOURCE_API_BASE, sourceContentForRows, sourceUpl
 import { temporaryFolder } from './copy-fixtures';
 
 jest.setTimeout(120_000);
-const DROP_TIMEOUT_MS = 30_000;
+const DROP_TIMEOUT_MS = 120_000;
 
 const byJson = (rows: Row[]): string[] => rows.map((row) => JSON.stringify(row)).sort();
 

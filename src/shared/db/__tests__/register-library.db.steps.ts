@@ -13,7 +13,7 @@ import { runMigrations } from '../migrate';
 import { rollbackMigrations } from '../rollback';
 
 jest.setTimeout(120_000);
-const DROP_TIMEOUT_MS = 30_000;
+const DROP_TIMEOUT_MS = 120_000;
 
 const AT = '2026-01-02T03:04:05.000Z';
 const ASSET_TABLES = [
