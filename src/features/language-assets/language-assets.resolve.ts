@@ -1,10 +1,13 @@
 import type { LanguageApp } from '@/features/language-apps';
 import type { AssetCheck } from '@/features/requirements';
 import type { FileBytes } from '@/shared/data/file-bytes';
-import type { AppAssetCheck, DetailedAppCheck, LanguageAsset, LanguageAssetSet, RuleAssetCheck, SizeEstimate } from './language-assets.types';
+import type { AppAssetCheck, AppAssetUse, DetailedAppCheck, LanguageAsset, LanguageAssetSet, RuleAssetCheck, SizeEstimate } from './language-assets.types';
 
 /** An asset as the rules and the content references name it, before its size is known. */
 export type AssetRef = Omit<LanguageAsset, 'size'>;
+
+/** A visible app with the keys its engine's live gameplay documents point at (Git Issue #58). */
+export type UsedByApp = CheckedApp & { documentKeys: readonly string[] };
 
 /** What the estimate leaves out (PIN P7): audio the library has no type for yet stays in the language packs. */
 export const ESTIMATE_NOTE =
@@ -14,7 +17,8 @@ export const ESTIMATE_NOTE =
 export type CheckedApp = { app: LanguageApp; check: AssetCheck } | { app: LanguageApp; error: string };
 
 /** Plain code-unit order (locale-independent), as the v2 generator sorts. */
-const byKey = (a: AssetRef, b: AssetRef): number => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+const byCodeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const byKey = (a: AssetRef, b: AssetRef): number => byCodeUnits(a.key, b.key);
 
 /** An asset's size: its files' bytes, or null when one has no known size or the library no longer lists it. */
 const sizeOf = (files: FileBytes | undefined): number | null => (files === undefined || files.unknown > 0 ? null : files.bytes);
@@ -57,6 +61,12 @@ export const detailedCheck = (entry: CheckedApp): DetailedAppCheck => ({
   rules: 'error' in entry ? [] : entry.check.rules.map((checked) => ({ ...ruleOf(checked), allMustPass: checked.allMustPass, filter: checked.rule.filter, validations: checked.rule.validations })),
 });
 
+/** What one app uses: a check that could not run leaves its rules' items out, as the set does. */
+const useOf = (entry: UsedByApp): AppAssetUse => {
+  const matched = 'error' in entry ? [] : entry.check.rules.flatMap((rule) => rule.matched.map(({ key }) => key));
+  return { appId: entry.app.appId, keys: [...new Set([...matched, ...entry.documentKeys])].sort(byCodeUnits) };
+};
+
 /**
  * One language's asset set (CLT-130 AC1): every item a visible app's rules matched, plus every item a live content
  * document of the language points at (PIN P2), each key once, sorted by key, with its size (AC5); the estimate; and
@@ -64,7 +74,7 @@ export const detailedCheck = (entry: CheckedApp): DetailedAppCheck => ({
  */
 export function resolveLanguageAssets(
   langCode: string,
-  checked: readonly CheckedApp[],
+  checked: readonly UsedByApp[],
   referenced: readonly AssetRef[],
   files: ReadonlyMap<string, FileBytes>,
 ): LanguageAssetSet {
@@ -75,5 +85,5 @@ export function resolveLanguageAssets(
   }
   for (const { key, type } of referenced) refs.set(key, { key, type });
   const assets = [...refs.values()].sort(byKey).map(({ key, type }): LanguageAsset => ({ key, type, size: sizeOf(files.get(key)) }));
-  return { langCode, assets, estimate: estimateOf(assets), apps: checked.map(crossCheck) };
+  return { langCode, assets, estimate: estimateOf(assets), apps: checked.map(crossCheck), uses: checked.map(useOf) };
 }

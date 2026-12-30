@@ -5,8 +5,8 @@ import type { GameAssetType } from '@/shared/data/asset-registry';
 import { NotFoundError } from '@/shared/http/errors';
 import { featurePath } from '@test/support/test-app';
 import { createLanguageAssetsService, type LanguageAssetsService } from '../language-assets.service';
-import type { FileBytes, LanguageAssetRef } from '../language-assets.service';
-import type { AppAssetCheck, DetailedAppCheck, LanguageAssets } from '../language-assets.types';
+import type { FileBytes, ReferencedAssetRef } from '../language-assets.service';
+import type { AppAssetCheck, DetailedAppCheck, LanguageAssets, LanguageAssetSet } from '../language-assets.types';
 
 type CheckedRule = AssetCheck['rules'][number];
 
@@ -23,13 +23,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let matches = new Map<string, Map<GameAssetType, string[]>>();
   let unrecorded = new Set<string>();
   let failures = new Map<string, Error>();
-  let referenced: LanguageAssetRef[] = [];
+  let referenced: ReferencedAssetRef[] = [];
   let files = new Map<string, FileBytes>();
   let unlisted = new Set<string>();
   let opens: string[] = [];
   let readers: unknown[] = [];
   let status: 'active' | 'draft' = 'active';
   let result: LanguageAssets | undefined;
+  let set: LanguageAssetSet | undefined;
   let one: AppAssetCheck | undefined;
   let many: DetailedAppCheck[] | undefined;
   let error: unknown;
@@ -73,6 +74,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         const status = rules.length === 0 ? 'no-requirements' : rules.some((rule) => rule.status === 'blocking') ? 'blocking' : 'complete';
         return Promise.resolve<AssetCheck>({ engineSlug, coreSlug, languageCode, engineList: null, coreList: null, status, rules });
       },
+      gameplayApp: (engineSlug) => Promise.resolve(`app-${engineSlug}`),
       library: {
         open: (language) => {
           opens.push(language);
@@ -134,11 +136,15 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   given(/^a live content document of English points at the (\w+) items "(.*)"$/, (type: GameAssetType, keys: string) => {
-    referenced.push(...listOf(keys).map((key) => ({ key, type })));
+    referenced.push(...listOf(keys).map((key) => ({ key, type, usedByApps: [{ appId: 'app-other' }] })));
+  });
+
+  given(/^a live content document of the app linked to "(.*)" points at the (\w+) items "(.*)"$/, (engine: string, type: GameAssetType, keys: string) => {
+    referenced.push(...listOf(keys).map((key) => ({ key, type, usedByApps: [{ appId: `app-${engine}` }] })));
   });
 
   given(/^a live content document of English points at (\d+) (\w+) items$/, (count: string, type: GameAssetType) => {
-    for (let i = 0; i < Number(count); i += 1) referenced.push({ key: `en.${type}.w${String(i).padStart(4, '0')}`, type });
+    for (let i = 0; i < Number(count); i += 1) referenced.push({ key: `en.${type}.w${String(i).padStart(4, '0')}`, type, usedByApps: [{ appId: 'app-other' }] });
   });
 
   given(/^the files of "(.+)" are (\d+) bytes$/, (key: string, bytes: string) => {
@@ -166,6 +172,17 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   });
 
   when('the English asset set is worked out', () => workOut('en'));
+
+  when('the asset set of an app list of English is worked out', async () => {
+    set = await service().forList({ langCode: 'en', apps, visibleCount: apps.filter((app) => app.visible).length });
+  });
+  then(/^"([^"]*)" should use "([^"]*)"$/, (appId: string, keys: string) => {
+    expect(set?.uses.find((use) => use.appId === appId)?.keys).toEqual(listOf(keys));
+  });
+  then('the answer should not say what each app uses', () => {
+    expect(result).toBeDefined();
+    expect(result).not.toHaveProperty('uses');
+  });
 
   when(/^the check of the app "(.+)" alone is worked out in English$/, async (appKey: string) => {
     one = undefined;

@@ -53,6 +53,13 @@ export interface DetailedAppCheck extends Omit<AppAssetCheck, 'rules'> {
   rules: (RuleAssetCheck & Pick<CheckedRule, 'allMustPass'> & Pick<CheckedRule['rule'], 'filter' | 'validations'>)[];
 }
 
+/** The assets one visible app uses: what its rules matched, and what its engine's live gameplay documents point at (Git Issue #58). */
+export interface AppAssetUse {
+  appId: string;
+  /** Keys of the set, sorted (plain code-unit order), each once. */
+  keys: string[];
+}
+
 /** One language's asset set and the check of each of its visible apps (what Publish works out). */
 export interface LanguageAssetSet {
   langCode: string;
@@ -61,10 +68,12 @@ export interface LanguageAssetSet {
   estimate: SizeEstimate;
   /** The visible apps, in the app list's display order. */
   apps: AppAssetCheck[];
+  /** The assets each visible app uses, in the same order; for the provenance of a Publish, never a route's answer. */
+  uses: AppAssetUse[];
 }
 
 /** What `GET /api/languages/{code}/assets` answers: the set, and whether Publish ships the language (review #8). */
-export interface LanguageAssets extends LanguageAssetSet {
+export interface LanguageAssets extends Omit<LanguageAssetSet, 'uses'> {
   /** True when Publish writes this language's file: the language is Active with at least one published app. */
   published: boolean;
 }

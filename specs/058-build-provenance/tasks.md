@@ -2,7 +2,7 @@
 
 **Input**: [spec.md](spec.md), [plan.md](plan.md). Issue #58. Scenarios first, seen failing. One commit per task, light mode, in order.
 
-- [ ] T001 [US1] Which assets each game uses (FR-001): `language-assets` answers `uses`; scenarios in `language-assets.service.feature`.
+- [X] T001 [US1] Which assets each game uses (FR-001): `language-assets` answers `uses`; scenarios in `language-assets.service.feature`.
 - [ ] T002 [US1] The library's record of a language (FR-001 to FR-003): the two repository reads with their contracts, and
   `library.provenance.service`.
 - [ ] T003 [US1] [US2] Migration `0051_build-provenance` with its down; the columns in the records and mocks (FR-008).

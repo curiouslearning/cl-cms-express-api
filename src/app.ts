@@ -683,6 +683,7 @@ export function buildCms({
     apps: languageApps,
     // Each app's check reads the library the asset set opened for the language (review #3).
     checkApp: (scope, code, opened) => requirements.checkAssets(scope, code, opened),
+    gameplayApp: async (engineSlug) => (await repos.apps.findAppByEngine(engineSlug))?.id,
     library: { open: (code) => library.services.read.open(code) },
   });
   // Git Issue #41 (F5): what still needs a recording in a language, for the route and the MCP tool. Read only.
