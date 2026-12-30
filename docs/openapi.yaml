@@ -63,7 +63,7 @@ tags:
   - name: groups
     description: 'Groups (#65): named audiences and the manifest each gets per language. Nothing published reads them yet.'
   - name: review-assignments
-    description: 'Review assignments (#62): who reviews which library assets by when, and what they answered.'
+    description: 'Review assignments (#62): who reviews which library assets by when, and what they answered. Off (404) while `REVIEWERS_ENABLED` is off, the default.'
   - name: content
   - name: manifests
   - name: publishing
@@ -1692,6 +1692,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ReviewAssignmentsNotFound' }
     post:
       tags: [review-assignments]
       operationId: createReviewAssignment
@@ -1736,7 +1737,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '404': { $ref: '#/components/responses/ReviewAssignmentsNotFound' }
   /api/review-assignments/reviewers:
     get:
       tags: [review-assignments]
@@ -1760,6 +1761,7 @@ paths:
                     email: { type: string }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ReviewAssignmentsNotFound' }
   /api/review-assignments/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1776,7 +1778,7 @@ paths:
               schema: { $ref: '#/components/schemas/ReviewAssignmentWithItems' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '404': { $ref: '#/components/responses/ReviewAssignmentsNotFound' }
     patch:
       tags: [review-assignments]
       operationId: updateReviewAssignment
@@ -1808,7 +1810,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '404': { $ref: '#/components/responses/ReviewAssignmentsNotFound' }
         '409':
           description: '`CONFLICT`: the assignment was cancelled.'
           content:
@@ -1831,7 +1833,7 @@ paths:
               schema: { $ref: '#/components/schemas/ReviewAssignmentItemDetail' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '404': { $ref: '#/components/responses/ReviewAssignmentsNotFound' }
   /api/review-assignments/{id}/checks/{checkId}/answer:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1871,7 +1873,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '404': { $ref: '#/components/responses/ReviewAssignmentsNotFound' }
         '409':
           description: '`REVIEW_CONTENT_CHANGED`: the content or the recording is another one now, or the asset was deleted; nothing is stored, load the item again. `CONFLICT`: the assignment was cancelled, or `skipped` on a check that set a state.'
           content:
@@ -6593,6 +6595,11 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    ReviewAssignmentsNotFound:
+      description: '`NOT_FOUND`: what the path names does not exist, or the whole feature is off: while the server''s `REVIEWERS_ENABLED` is off (the default) every path under `/api/review-assignments` answers this, to everyone (#62).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     Conflict:
       description: '`CONFLICT`: already exists, protected, wrong state or still in use. `ENGINE_ALREADY_LINKED` (`details.engineSlug`, `appId`, `appName`): the engine is linked to another app (spec 040, `/api/apps`).'
       content:
@@ -9141,7 +9148,7 @@ components:
         role: { $ref: '#/components/schemas/Role' }
         permissions:
           type: object
-          required: [canUpload, canEdit, canManageUsers, canAddReviewers]
+          required: [canUpload, canEdit, canManageUsers, canAddReviewers, canUseReviewAssignments]
           properties:
             canUpload: { type: boolean }
             canEdit: { type: boolean }
@@ -9151,6 +9158,11 @@ components:
               description: >-
                 Whether the caller may give someone a reviewer role (Git Issue #61): an admin, where the server's
                 `REVIEWERS_ENABLED` is on (it is off by default).
+            canUseReviewAssignments:
+              type: boolean
+              description: >-
+                Whether the caller may use review assignments (Git Issue #62): staff, where the server's
+                `REVIEWERS_ENABLED` is on (it is off by default). False means `/api/review-assignments` answers 404.
     SignInRequest:
       description: 'Mock: exactly one of `email` or `role`. Firebase: exactly `idToken`.'
       oneOf:

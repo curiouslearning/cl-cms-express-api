@@ -141,7 +141,10 @@ export interface AppDeps {
    * one waits for its turn (`waitMs`, default 15 s) before it is refused with CONFLICT (spec 021, research R19).
    */
   libraryUpsert?: { concurrency: number; waitMs?: number };
-  /** REVIEWERS_ENABLED (Git Issue #61): whether an admin may give anyone a reviewer role. Default: false. */
+  /**
+   * REVIEWERS_ENABLED: whether an admin may give anyone a reviewer role (Git Issue #61) and whether review assignments
+   * exist (Git Issue #62). Default: false.
+   */
   reviewersEnabled?: boolean;
   /** PACK_MAX_FILES / PACK_MAX_BYTES: the size and file-count limits of an uploaded pack (spec 028; default 2000, 300 MiB). */
   packLimits?: { maxFiles?: number; maxBytes?: number } | undefined;
@@ -699,7 +702,7 @@ export function buildCms({
     assignable: async () => (await userDirectory.listAllowlisted()).filter((user) => hasRole(user, EDITOR_ROLES)).map(({ id, email }) => ({ id, email })),
     people: async (ids) => (await repos.users.findByIds(ids)).map((user) => ({ id: user.id, email: user.email, canReview: user.deactivatedAt === null && hasRole(user, EDITOR_ROLES) })),
   });
-  mcp.register(reviewAssignmentsTools(reviewAssignments.service));
+  if (reviewersEnabled) mcp.register(reviewAssignmentsTools(reviewAssignments.service));
 
   // The REST routes and the MCP tools share these deps (CLT-159), so a notes edit through either schedules the same
   // manifest check and rebuild.
@@ -835,8 +838,9 @@ export function buildCms({
         manifests: async (ids) => (await repos.gameManifests.findAll()).filter(({ id }) => ids.includes(id)),
       }),
     },
-    // Git Issue #62 (F17): review assignments. Staff read, editors assign, the assigned person answers.
-    { path: '/api/review-assignments', access: 'signed-in', router: reviewAssignments.router },
+    // Git Issue #62 (F17): review assignments. Staff read, editors assign, the assigned person answers. Off, with the rest
+    // of the review flow, until REVIEWERS_ENABLED.
+    { path: '/api/review-assignments', access: 'signed-in', router: reviewAssignments.router, enabled: reviewersEnabled },
     { path: '/api/content-items', access: 'signed-in', router: contentItemsModule(contentItemsDeps) },
     // CLT-132 (F6): the uploads as a three-tier tree, with each engine's and language tier's detail. Reads only, every
     // signed-in role; the page's changes go through the existing editor-only routes.

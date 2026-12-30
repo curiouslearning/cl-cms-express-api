@@ -219,9 +219,11 @@ the read tool `developer_spec_get` (below); MCP resources are not built yet (a r
 
 There are 75 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
 34 of them (32 `read`, 2 `upload`); an `edit` token of a user adds the 31 `edit` tools (65); an admin's `edit` token
-adds the 10 `admin` tools (all 75). How a game reaches learners since #121: an upload stores a version; a language's
-**language manifest** pins one version of each part of each of its games; the next Publish, which a person starts in
-the CMS, ships what the language manifests pin. So an upload ships only once a pin moves to it (see "Manifests").
+adds the 10 `admin` tools (all 75). There are 72 tools while `REVIEWERS_ENABLED` is off, the default: the three review
+assignment tools (one `edit`, two `read`) are then neither listed nor callable, so the numbers are 32, 62 and 72. How
+a game reaches learners since #121: an upload stores a version; a language's **language manifest** pins one version of
+each part of each of its games; the next Publish, which a person starts in the CMS, ships what the language manifests
+pin. So an upload ships only once a pin moves to it (see "Manifests").
 
 Every asset is named by `id` (a UUID) or by `key` (for example `sw.word.kitabu`): give exactly one. A key is matched
 after NFC normalisation and trimming, with its type and slug in lower case; its language part is case-sensitive. The
@@ -821,6 +823,8 @@ is a draft, so the item stays until a person accepts it. An unknown language is 
 game switched on in the language is `VALIDATION`.
 
 ### Review assignments
+
+Only on a server whose `REVIEWERS_ENABLED` is on (off by default): elsewhere these three tools do not exist.
 
 Who reviews which assets by when (Git Issue #62, roadmap F17). A person answers the checks in the CMS, signed in, and
 changes or cancels an assignment there: no tool does. No tool lists who can be assigned either: the person names the

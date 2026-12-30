@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.62 (Git Issue #62) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.44 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.65
+**Status:** v0.63 (Git Issue #62) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.45 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.66
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -134,7 +134,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `TRUST_PROXY` | Express `trust proxy` hop count | `0` (the image sets `1`) |
 | `AUTH_PROVIDER` | `mock` or `firebase` | `mock` |
 | `ALLOW_MOCK_AUTH` | Required (`true`) to run `mock` auth with `NODE_ENV=production` | `false` |
-| `REVIEWERS_ENABLED` | Whether an admin may give anyone a reviewer role (Git Issue #61, sections 6.4 and 10.2) | `false` |
+| `REVIEWERS_ENABLED` | Whether the review flow is on: an admin may give anyone a reviewer role (Git Issue #61, sections 6.4 and 10.2), and review assignments exist (Git Issue #62, section 44) | `false` |
 | `CMS_DEPLOYMENT` | Deployment name, `^[a-z][a-z0-9-]{0,31}$`, never `none`, never trimmed. Marks the database; `test` adds the test admins | unset |
 | `LOG_LEVEL` | `debug`, `info`, `warn`, `error` or `silent` | `info` |
 | `RATE_LIMIT_ENABLED` | Per-IP limits on or off | `true` |
@@ -263,7 +263,7 @@ checks it stays in step with `env.ts` and `.env.example`.
 | `/api/languages` | signed-in | `languages` | Four routers share this path, in order: languages, language assets, the recording worklist (section 42), language apps |
 | `/api/game-manifests` | signed-in | `game-manifests` | Writes for editors (section 39) |
 | `/api/groups` | signed-in | `groups` | Writes for editors with a session (section 43) |
-| `/api/review-assignments` | signed-in | `review-assignments` | A change and an answer need a session (section 44) |
+| `/api/review-assignments` | signed-in | `review-assignments` | A change and an answer need a session (section 44); off (404) until `REVIEWERS_ENABLED` |
 | `/api/content-items` | signed-in | `content-items` | |
 | `/api/activity-library` | signed-in | `activity-library` | |
 | `/api/home` | signed-in | `home` | Read only, every role (section 38) |
@@ -685,7 +685,8 @@ Folder `src/features/session`. Mounts `/api/me` and `/api/session` (public).
 - `Session` = `{ authenticated, provider, user | null, firebase? }`. `firebase` (the web config) is present only when
   the provider is `firebase`. `user` has `email`, `role`, `name`, `picture` (from the stored profile; null for bearer
   and mock callers) and `permissions { canUpload: true, canEdit: role is editor, canManageUsers: role is admin,
-  canAddReviewers: role is admin and `REVIEWERS_ENABLED` is on }`.
+  canAddReviewers: role is admin and `REVIEWERS_ENABLED` is on, canUseReviewAssignments: role is staff and
+  `REVIEWERS_ENABLED` is on (section 44) }`.
   A bearer caller sees its capped role.
 - Mock body: exactly one of `{ email }` or `{ role }` (strict). By role, the alphabetically first active user with
   that role is used.
@@ -2047,10 +2048,11 @@ with HTTP 200; each message ends with a next-step hint. The admin tools fit a `N
 `latestSchemaRevision`; an unknown engine or book names `engines_list` and `engines_list_cores`, an unknown language
 `languages_list`, and an unknown requirements version gets no hint, as no tool lists a list's versions. Success returns `structuredContent` plus the same JSON as text.
 
-### 28.5 Tools (75)
+### 28.5 Tools (75; 72 while `REVIEWERS_ENABLED` is off)
 
 Registered in this order: library, apps (then its admin tools), languages, engines, requirements (then its admin
-tools), language-apps, game-manifests, recording-worklist, review-assignments, content-items, developer-spec, revisions. `languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
+tools), language-apps, game-manifests, recording-worklist, review-assignments, content-items, developer-spec, revisions. The review-assignments tools are registered only while `REVIEWERS_ENABLED` is on (section 44).
+`languages_change_status` is built by `src/shared/state-machine/state-machine.tools.ts`.
 
 | Tool | Feature | Requires | What it does |
 |---|---|---|---|
@@ -2125,7 +2127,7 @@ tools), language-apps, game-manifests, recording-worklist, review-assignments, c
 | `game_manifests_list` | game-manifests | read | Manifests as summaries, filtered by language and purpose, capped at `maxItems`; people by id and role |
 | `game_manifests_get` | game-manifests | read | One manifest by id or language, with its games and the games available to add, capped at `maxItems`; optional asset checks |
 | `recording_worklist_get` | recording-worklist | read | What a language still needs recorded and which games need it (section 42) |
-| `review_assignments_create` | review-assignments | edit | Assigns a range of a language's assets to a person, named by email, by a date (section 44) |
+| `review_assignments_create` | review-assignments | edit | With `REVIEWERS_ENABLED` only, as the next two: assigns a range of a language's assets to a person, named by email, by a date (section 44) |
 | `review_assignments_list` | review-assignments | read | The review assignments with their progress, those that need work first, at most 100 a page |
 | `review_assignments_get` | review-assignments | read | One review assignment with its assets, answers and comments |
 | `revisions_get_status` | revisions | read | The live revision (publisher as id and role), the running publish, each live language and the next Publish's preview, with the rollback warning |
@@ -3118,6 +3120,21 @@ Folder `src/features/review-assignments` (Git Issue #62, `specs/062-review-assig
 by a date. Its checks are fixed when it is made; an answer of Yes or Problem adds an entry to the asset's review history
 (section 14.2, R-61), so there is one review state, not two. Nothing served or published reads assignments.
 
+**Off until the review flow is on.** While `REVIEWERS_ENABLED` is off (the default) the feature does not exist for anyone:
+
+- The mount stays in the mount table with `enabled: false`, as MCP's does, and answers 404 `NOT_FOUND` to every method and
+  path before any guard, so signed in or not, by session or token, the answer is the one of a path that does not exist.
+- The three MCP tools are not registered: `tools/list` leaves them out and a call is refused like any unknown name.
+- `permissions.canUseReviewAssignments` (section 9.2) is false; the web shows its menu item and pages by it.
+- The tables of migration 0049 and what they hold stay, a deleted language still takes its assignments with it, and the
+  review states of section 14.2 work as before.
+
+The contract is the same in both states: `docs/openapi.yaml` lists the operations and each one's 404 says it is also the
+answer while the setting is off. `contract.feature` checks that the mount has the documented routes with the setting on and
+off, and that it is served only when on. `docs/mcp-tools.md` describes all 75 tools and gives the 72 of the off state;
+`mcp.contract.feature` builds the app both ways, checks both numbers and that only these three tools are missing. The
+tests' app has the setting on, so every other scenario of this section runs against the feature.
+
 | Method | Path | Roles | Does |
 |---|---|---|---|
 | GET | `/?language=&reviewer=&state=&limit=&offset=` | any | `{ items, total, limit, offset }`; `reviewer` is a user id or `me`, only `me` for who gets no names (403); `limit` 1 to 200, default 50 |
@@ -3153,7 +3170,7 @@ by a date. Its checks are fixed when it is made; an answer of Yes or Problem add
   Deleting a language deletes its assignments in the delete's transaction (section 12.2).
 - Audit (section 40.3): each write is an entry with the assignment's id; an answer's also names the check, the asset and the
   recording version (`addStoredRecords`).
-- MCP: `review_assignments_create`, `_list` and `_get` (section 28.5). The create names the reviewer by email; no tool
+- MCP, when the setting is on: `review_assignments_create`, `_list` and `_get` (section 28.5). The create names the reviewer by email; no tool
   lists who can be assigned, changes, cancels or answers.
 
 ## 37. Change log
@@ -3293,3 +3310,4 @@ by a date. Its checks are fixed when it is made; an answer of Yes or Problem add
 - 2026-12-30 — George Dzavashvili — The worklist's `toCreate` (Git Issue #41, slice 3, `specs/191-worklist-placeholders`): section 42 describes the lines worked out from the games' rules, section 22 what `checkMany` tells other features, and section 35 keeps only named requests as not built.
 - 2026-12-30 — George Dzavashvili — Review assignments in the API, slice 1 (Git Issue #62, roadmap F17, `specs/062-review-assignments`): new section 44 (the routes, what an assignment holds, its state, and answers that set the review states of section 14.2 in one unit of work), with its mount (6.2), what a token may do (6.3.1), its two tables (8.2, migration `0049_review-assignments` in 33, left behind by the content copy in 33.1), three MCP tools (28.5, now 75), the audit log's kind `review-assignment` (40.1), what is not built (35), and a deleted language that takes its assignments with it (12.2).
 - 2026-12-30 — George Dzavashvili — Section 44 after the review of Git Issue #62: who may filter by another reviewer, `answeredBy`, a skip that names a recording, the same answer sent twice, and what the 409 says.
+- 2026-12-30 — George Dzavashvili — Review assignments are off until `REVIEWERS_ENABLED` (Git Issue #62, `specs/196-review-assignments-gate`): section 44 says what that means for the mount, the MCP tools, the contract and the tool count, 9.2 adds `canUseReviewAssignments`, and sections 4, 6.2 and 28.5 name the setting.

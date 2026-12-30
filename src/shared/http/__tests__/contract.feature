@@ -32,6 +32,10 @@ Feature: The published contract matches the server
   Scenario: The MCP mount stays, and stays documented, when MCP_ENABLED is false (spec 021)
     Then the "/api/mcp" mount should be a token mount whether MCP is on or off, with its POST documented
 
+  Scenario: The review assignment mount stays, and stays documented, when REVIEWERS_ENABLED is off (Git Issue #62)
+    Then the "/api/review-assignments" mount should have the same documented routes whether reviewers are on or off, served only when on
+    And every operation under "/api/review-assignments" should say it answers 404 while "REVIEWERS_ENABLED" is off
+
   Scenario Outline: Documenting a session-only operation with bearer security fails the contract check (spec 032 AC17, spec 036 AC13)
     Given the contract documents "POST <route>" with <security>
     Then the security check should report "POST <route>"

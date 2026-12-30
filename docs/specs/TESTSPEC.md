@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.65 (Git Issue #62) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.44 · DEVSPEC v0.62 · UISPEC v0.1
+**Status:** v0.66 (Git Issue #62) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.45 · DEVSPEC v0.63 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`), served on 127.0.0.1 only (section 3) |
-| Feature files | 336 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3939, of which 533 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 370 `*.steps.ts`: 316 run in `npm test`, 182 run in `npm run test:db` (some run in both) |
+| Feature files | 337 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3948, of which 537 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 371 `*.steps.ts`: 317 run in `npm test`, 183 run in `npm run test:db` (some run in both) |
 | MCP tools | 75 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -214,7 +214,7 @@ Sections 7 to 38 list every feature file. Where a table gives a bare file name, 
 `Scenario` and `Scenario Outline` lines (outlines in brackets); **Runs in**: `test` = `npm test`, `db` =
 `npm run test:db`; **R-ids** = PRD requirements the file checks. Behaviour is in the DEVSPEC section of the same name.
 
-## 7. Session and sign-in (R-01) · 96 scenarios [auto]
+## 7. Session and sign-in (R-01) · 97 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -222,10 +222,11 @@ Sections 7 to 38 list every feature file. Where a table gives a bare file name, 
 | `session.firebase.api.feature` | 23 (4 outlines) | test, db | R-01, R-45 |
 | `session.firebase.service.feature` | 17 (5 outlines) | test | R-01 |
 | `session.repository.feature` | 7 | test, db | R-01 |
-| `session.service.feature` | 25 (2 outlines) | test | R-01 |
+| `session.service.feature` | 26 (3 outlines) | test | R-01 |
 
 Firebase tokens use the test key and fake key server (`test/support/firebase-tokens.ts`); other scenarios sign in with
-the mock strategy (`x-mock-user`).
+the mock strategy (`x-mock-user`). `session.service.feature` checks who gets `canAddReviewers` and `canUseReviewAssignments`
+with `REVIEWERS_ENABLED` on and off.
 
 ## 8. Users and the allowlist (R-01, R-02, R-03, R-05) · 114 scenarios [auto]
 
@@ -655,13 +656,13 @@ part-way, and keeps the scenario of the refused live target.
 | `publishing.repository.feature` | 6 (1 outline) | test, db | R-37 |
 | `publishing.service.feature` | 6 | test | R-37 |
 
-## 27. MCP server (R-02, R-38) · 125 scenarios [auto]
+## 27. MCP server (R-02, R-38) · 126 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `mcp.authenticate.service.feature` | 2 | test | R-04, R-38 |
 | `mcp.authorization.mcp.feature` | 7 (1 outline) | test, db | R-02, R-04, R-38 |
-| `mcp.contract.feature` | 13 | test | R-38 |
+| `mcp.contract.feature` | 14 | test | R-38 |
 | `mcp.dependencies.feature` | 3 (1 outline) | test | R-38 |
 | `mcp.errors.service.feature` | 34 (3 outlines) | test | R-38, R-41 |
 | `mcp.guard.api.feature` | 7 (1 outline) | test, db | R-04, R-38 |
@@ -676,7 +677,8 @@ part-way, and keeps the scenario of the refused live target.
 nothing stored (`languages_create`, Git Issue #149).
 
 `mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (75) and a scenario
-tagged `@tool:<name>`, and the reverse; no tool may promote, demote, publish, upload a pack, reload a schema or activate a schema version (Git Issue #83), and
+tagged `@tool:<name>`, and the reverse; with `REVIEWERS_ENABLED` off only the three review assignment tools are missing, and the
+catalogue gives both numbers (Git Issue #62); no tool may promote, demote, publish, upload a pack, reload a schema or activate a schema version (Git Issue #83), and
 only `admin` tools write schema apps (Git Issue #113). The `admin` level (an `edit` token whose owner is an admin)
 is checked in `mcp.registry.service` (who sees what), `mcp.errors.service` (an admin tool is `FORBIDDEN` to a user's
 token, like a missing name), `mcp.authorization.mcp` (a user's token refused every admin tool; a demoted admin loses
@@ -731,7 +733,7 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `origin.api.feature` | 9 (3 outlines) | test, db | R-45, R-05 (the `Origin` check with the request's scheme, and the `Sec-Fetch-Site` allow-list without an `Origin`, Git Issue #68) |
-| `contract.feature` | 16 (4 outlines) | test | R-41, R-05 |
+| `contract.feature` | 17 (4 outlines) | test | R-41, R-05 |
 | `cors-and-security.api.feature` | 13 (1 outline) | test, db | R-45 |
 | `error-handling.service.feature` | 15 | test | R-41 |
 | `logging.api.feature` | 13 (7 outlines) | test, db | R-45 |
@@ -745,7 +747,8 @@ Files in `src/shared/http/__tests__/`; `access.api.feature` is in section 10.
 
 `contract.feature` compares the mounted app with `docs/openapi.yaml`: every mounted route documented and the reverse,
 security per access level, session-only guards, `x-roles` against the mounted `requireRole`, a `400` on every
-operation with a path parameter, the MCP mount when `MCP_ENABLED=false`, and the `Error` schema's code enum against
+operation with a path parameter, the MCP mount when `MCP_ENABLED=false`, the review assignment mount with
+`REVIEWERS_ENABLED` on and off (the same routes, each documenting its 404, Git Issue #62), and the `Error` schema's code enum against
 the codes the API sends, both ways: every code sent is listed and every code listed is sent (Git Issue #110, in place
 of the revisions codes alone). The codes are read from every file under `src/` outside the `__tests__` folders (the
 first string an error's constructor or the error handler's `envelope` gets) and from the error handler's own codes;
@@ -1018,7 +1021,7 @@ app without a context is served for one exchange, a 401 sent before a 9 MB body 
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
 | R-36 | §25 `manifests.*` |
 | R-37 | §26 `publishing.*` |
-| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (75 tools; the admin tools in `apps.admin.mcp` and `requirements.write.mcp`); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
+| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (75 tools, 72 with the review flow off; the admin tools in `apps.admin.mcp` and `requirements.write.mcp`); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature; U+0000 refused (Git Issue #149): `nul.service`, `nul.api`, `mcp.wiring.mcp`, `mcp-oauth.api` |
@@ -1044,7 +1047,7 @@ app without a context is served for one exchange, a 401 sent before a 9 MB body 
 | R-62 | Web only: the web repository's TESTSPEC §32 lists its specs; the public read it opens is R-25's |
 | R-63 | §49 `recording-worklist.service`, `recording-worklist.api`, `recording-worklist.mcp`; §13 `library.service` (what an opened library lists); §20 `language-assets.service` (a check on an opened library); the page: web repo |
 | R-64 | §50 `groups.repository` (mock and Postgres), `.service` (the rules), `.api` (who may, the codes, a Publish unchanged by groups), `.audit.api`, `.manifest-lock.db`; §46 `game-manifests.service` (a listed manifest is not deleted); §11 `languages.write.mcp` (a language's delete by a tool names the groups it left); `copy-plan.service`; `rollback.db` (the down of 0048). The Groups screen: web repo |
-| R-65 | §51 `review-assignments.repository` (mock and Postgres), `.service` (the rules), `.api` (who may, the states an answer sets, its audit entry), `.mcp`, `.lock.db`; §13 `library.reviews.unit.db`; `language-references.repository`, `copy-plan.service`; `rollback.db` (the down of 0049). The two screens: web repo |
+| R-65 | §51 `review-assignments.repository` (mock and Postgres), `.service` (the rules), `.api` (who may, the states an answer sets, its audit entry), `.mcp`, `.switch.api` (off until `REVIEWERS_ENABLED`); §7 `session.service`; §27 `mcp.contract`; §31 `contract`; `.lock.db`; §13 `library.reviews.unit.db`; `language-references.repository`, `copy-plan.service`; `rollback.db` (the down of 0049). The two screens: web repo |
 
 ## 40. Checks done by hand [manual]
 
@@ -1611,7 +1614,7 @@ the audit entries of each change and none for a change that changes nothing; on 
 manifest waiting for each other. Elsewhere: `game-manifests.service` (§46, the refused delete), `copy-plan.service`,
 `rollback.db` and `scripts.db` (§34). The Groups screen: web repo.
 
-## 51. Review assignments (R-65) · 70 scenarios [auto]
+## 51. Review assignments (R-65) · 76 scenarios [auto]
 
 Git Issue #62, `specs/062-review-assignments`, slice 1.
 
@@ -1620,7 +1623,8 @@ Git Issue #62, `specs/062-review-assignments`, slice 1.
 | `src/features/review-assignments/__tests__/review-assignments.repository.feature` | 11 | test, db | R-65 |
 | `src/features/review-assignments/__tests__/review-assignments.service.feature` | 34 (7 outlines) | test | R-61, R-65 |
 | `src/features/review-assignments/__tests__/review-assignments.api.feature` | 17 (1 outline) | test, db | R-02, R-05, R-54, R-61, R-65 |
-| `src/features/review-assignments/__tests__/review-assignments.mcp.feature` | 4 (2 outlines) | test, db | R-05, R-38, R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.switch.api.feature` | 5 (2 outlines) | test, db | R-02, R-65 |
+| `src/features/review-assignments/__tests__/review-assignments.mcp.feature` | 5 (3 outlines) | test, db | R-05, R-38, R-65 |
 | `src/features/review-assignments/__tests__/review-assignments.lock.db.feature` | 4 | db | R-61, R-65 |
 
 Checks: the repository contract on the mock and on Postgres (the checks in their order, progress, who may still answer,
@@ -1631,10 +1635,13 @@ answer is on its way, the same answer twice and from the next reviewer, a skip t
 (contributors, tokens), who may filter by which reviewer, what a range selects against the library's own list (from a later
 place, by review state, words with and without a recording), an answer that shows as
 the asset's and the recording's review state in the library, and its audit entry found by the assignment, the asset and
-the recording version; the three tools; on Postgres an answer against a cancel and against a new reviewer, and a new
+the recording version; the three tools; with `REVIEWERS_ENABLED` off (`review-assignments.switch.api`, and one outline of
+the MCP file) a 404 on every route for an admin, an editor, a contributor, a token and nobody, no tools, and the review
+states still working; on Postgres an answer against a cancel and against a new reviewer, and a new
 assignment against the delete of its language, each waiting for the other. Elsewhere: `library.reviews.unit.db` (§13, a
 review stored in another write's unit), `language-references.repository` (§33), `copy-plan.service`, `rollback.db` and
-`scripts.db` (§34). The two screens: web repo.
+`scripts.db` (§34), `session.service` (§7, who gets `canUseReviewAssignments`), `contract` (§31) and `mcp.contract` (§27)
+in both states. The test app has the setting on, the server's default is off. The two screens: web repo.
 
 ## 44. Change log
 
@@ -1803,3 +1810,4 @@ review stored in another write's unit), `language-references.repository` (§33),
 - 2026-12-30 — George Dzavashvili — What is to be created on the recording worklist (Git Issue #41, slice 3, `specs/191-worklist-placeholders`): section 49 adds its service scenarios and one API scenario, and `language-assets.service` (§20) one on what `checkMany` tells of a rule; no test is removed.
 - 2026-12-30 — George Dzavashvili — Review assignments in the API, slice 1 (Git Issue #62, `specs/062-review-assignments`): new section 51 (`review-assignments.repository`, `.service`, `.api`, `.mcp` and `.lock.db`) and the traceability row of R-65; section 13 adds `library.reviews.unit.db.feature`, section 33's `language-references.repository` expects a deleted language to take its assignments; section 27 counts 75 tools; and section 34's `rollback.db` proves the down of 0049.
 - 2026-12-30 — George Dzavashvili — Section 51 after the review of Git Issue #62 (70 scenarios, 13 added): what a range selects against the library's list, the same answer twice and from the next reviewer, a skip that names a recording, who may filter by reviewer, who answered, and which 409 it is; `review-assignments.lock.db` holds the repository's own insert open.
+- 2026-12-30 — George Dzavashvili — Review assignments while `REVIEWERS_ENABLED` is off (Git Issue #62, `specs/196-review-assignments-gate`): the new `review-assignments.switch.api.feature` and an outline of the MCP file (section 51), the permission (section 7), and the contract and the tool catalogue in both states (sections 27 and 31).
