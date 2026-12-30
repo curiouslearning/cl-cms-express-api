@@ -99,7 +99,7 @@ Tests first and seen red, one commit each. M and L are the review's own numbers.
 - [X] T027 L5: the 409 says whether the asset was deleted or its recording is another one
 - [X] T028 L6: the lock scenario holds the repository's own insert open
 - [X] T029 L4: `spec.md` records the small window against FR-007
-- [ ] T030 L7: a stray ",;" in the TESTSPEC fragment; `spec.md` on R-65
+- [X] T030 L7: a stray ",;" in the TESTSPEC fragment; `spec.md` on R-65
 - [ ] T031 `spec.md`: "For George, not decided in slice 1"
 - [ ] T032 `docs/specs/DEVSPEC.md`, `docs/specs/TESTSPEC.md` and `docs/mcp-tools.md` follow T022 to T028; their fragments
 
