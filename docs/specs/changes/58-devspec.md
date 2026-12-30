@@ -1,1 +1,0 @@
-- George Dzavashvili — Build provenance, after the review (Git Issue #58): a Publish stores its library snapshots in the transaction that records its revision, so a failed one leaves none (14.1, 14.2, 25.2, 25.5), and the refusal to delete a language names its snapshots and says when they are the only reason (12.2).

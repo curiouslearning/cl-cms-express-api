@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.68 (Git Issue #58) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.46 · DEVSPEC v0.64 · UISPEC v0.1
+**Status:** v0.69 (Git Issue #58) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.46 · DEVSPEC v0.65 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
@@ -43,7 +43,7 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`), served on 127.0.0.1 only (section 3) |
 | Feature files | 340 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3982, of which 539 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Scenario lines | 3995, of which 539 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
 | Step files | 374 `*.steps.ts`: 320 run in `npm test`, 184 run in `npm run test:db` (some run in both) |
 | MCP tools | 76 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
@@ -295,7 +295,7 @@ creation), `content-items.delete.api.feature` (version delete), `content-items.c
 removal) and `mcp-tokens.api.feature` (tokens and users). Each of the four writes made session-only by Git Issue #83
 has an edit-token and an upload-token refusal that changes nothing, and a session that still succeeds.
 
-## 11. Languages (R-06, R-07, R-08, R-09) · 120 scenarios [auto]
+## 11. Languages (R-06, R-07, R-08, R-09) · 122 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -304,7 +304,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `languages.defaults.db.feature` | 1 | db | R-06, R-44 |
 | `languages.mcp.feature` | 7 (1 outline) | test, db | R-06, R-38 |
 | `languages.repository.feature` | 10 | test, db | R-06 |
-| `languages.service.feature` | 23 (1 outline) | test | R-06, R-07, R-09, R-52 |
+| `languages.service.feature` | 25 (1 outline) | test | R-06, R-07, R-09, R-52 |
 | `languages.status.mcp.feature` | 6 (1 outline) | test, db | R-07, R-38 |
 | `languages.tools.service.feature` | 6 (1 outline) | test | R-06, R-08, R-38 |
 | `languages.write.mcp.feature` | 19 (1 outline) | test, db | R-06, R-08, R-09, R-38, R-64 |
@@ -324,7 +324,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `phonics.template.service.feature` | 3 | test | R-08 |
 | `phonics.usages.api.feature` | 7 | test, db | R-12, R-24 |
 
-## 13. Language library (R-10 to R-15, R-47 to R-49, R-57, R-58) · 517 scenarios [auto]
+## 13. Language library (R-10 to R-15, R-47 to R-49, R-57, R-58) · 522 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -362,7 +362,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `library.snapshots.api.feature` | 11 (1 outline) | test, db | R-14, R-42 |
 | `library.snapshots.immutable.db.feature` | 1 (1 outline) | db | R-14 |
 | `library.snapshots.mcp.feature` | 6 | test, db | R-14, R-38 |
-| `library.snapshots.repository.feature` | 11 | test, db | R-14 |
+| `library.snapshots.repository.feature` | 16 | test, db | R-14 |
 | `library.snapshots.service.feature` | 7 | test | R-14 |
 | `library.snapshots.write.mcp.feature` | 5 | test, db | R-14, R-38 |
 | `library.sounds.mcp.feature` | 11 (1 outline) | test, db | R-10, R-38 |
@@ -429,7 +429,7 @@ leave the store now expect it to stay.
 | `engines.repository.feature` | 10 | test, db | R-16, R-17 |
 | `engines.service.feature` | 5 | test | R-16, R-17 |
 
-## 15. Content items: uploads, versions, packs (R-18, R-19, R-26, R-35) · 262 scenarios [auto]
+## 15. Content items: uploads, versions, packs (R-18, R-19, R-26, R-35) · 263 scenarios [auto]
 
 Promote and demote are the old publish model (R-35).
 
@@ -449,7 +449,7 @@ Promote and demote are the old publish model (R-35).
 | `content-items.package.service.feature` | 4 | test | R-26 |
 | `content-items.packs.service.feature` | 24 (3 outlines) | test | R-18 |
 | `content-items.pending.repository.feature` | 4 | test, db | R-19 |
-| `content-items.provenance.api.feature` | 6 | test, db | R-66 |
+| `content-items.provenance.api.feature` | 7 | test, db | R-66 |
 | `content-items.public-files.service.feature` | 5 | test | R-19 |
 | `content-items.repository.feature` | 10 (1 outline) | test, db | R-18, R-19, R-35 |
 | `content-items.service.feature` | 5 | test | R-35 |
@@ -610,7 +610,7 @@ All pure module checks.
 | `v2-publish.errors.service.feature` | 9 (3 outlines) | test | R-31 |
 | `v2-publish.generate.service.feature` | 31 (5 outlines) | test | R-28, R-31, R-32 |
 
-## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 186 scenarios [auto]
+## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 191 scenarios [auto]
 
 The v2 (current) publish model.
 
@@ -624,9 +624,9 @@ The v2 (current) publish model.
 | `revisions.preview.api.feature` | 13 | test, db | R-33 |
 | `revisions.provenance.service.feature` | 5 | test | R-66 |
 | `revisions.references.service.feature` | 5 | test | R-19 |
-| `revisions.repository.feature` | 19 | test, db | R-32, R-34, R-42 |
+| `revisions.repository.feature` | 20 | test, db | R-32, R-34, R-42 |
 | `revisions.rollback.api.feature` | 13 (1 outline) | test, db | R-34 |
-| `revisions.service.feature` | 56 (2 outlines) | test | R-28, R-32, R-34 |
+| `revisions.service.feature` | 60 (2 outlines) | test | R-28, R-32, R-34 |
 | `revisions.snapshot.service.feature` | 4 | test | R-32 |
 | `revisions.start.service.feature` | 5 | test | R-32 |
 | `revisions.tools.service.feature` | 7 | test | R-32, R-33, R-38 |
@@ -1828,3 +1828,4 @@ in both states. The test app has the setting on, the server's default is off. Th
 - 2026-12-30 — George Dzavashvili — Review assignments while `REVIEWERS_ENABLED` is off (Git Issue #62, `specs/196-review-assignments-gate`): the new `review-assignments.switch.api.feature` and an outline of the MCP file (section 51), the permission (section 7), and the contract and the tool catalogue in both states (sections 27 and 31).
 - 2026-12-30 — George Dzavashvili — Test support guards: only connection waits are left out of the time-limit check, a typed jest.requireActual of supertest is caught, dispose() removes the local store when its pool fails to close, and eventually() waits 30 s under test:db (Git Issue #199).
 - 2026-12-30 — George Dzavashvili — Build provenance, first part (Git Issue #58, `specs/058-build-provenance`): new `content-items.provenance.api`, `revisions.provenance.service` and `library.provenance.service`, scenarios for the record in sections 13, 15, 20, 24 and 34, the traceability row of R-66, and 76 MCP tools.
+- 2026-12-30 — George Dzavashvili — Build provenance, after the review (Git Issue #58): 13 new scenarios (a failed publish leaves no library snapshot, capturing and keeping one, a published language that was emptied is still not deleted, the refusal's wording) in sections 11, 13, 15 and 24; none removed.
