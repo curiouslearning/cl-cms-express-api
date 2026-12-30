@@ -5,7 +5,7 @@ import { mintToken, type TokenOwner } from '@test/support/mcp-token-fixture';
 import { as, createTestContext, featurePath, type TestContext } from '@test/support/test-app';
 import { request } from '@test/support/test-server';
 
-// A 1 MB create and 15 reads of it, or a 4 MB create and a 2 MB change: on Postgres longer than the 20 s default.
+// A 1 MB create and 15 reads of it, or a 4 MB create and a 2 MB change: slow on a loaded machine.
 jest.setTimeout(60_000);
 
 const MB = 1024 * 1024;

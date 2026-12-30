@@ -17,8 +17,8 @@ tests and its `[X]`.
 
 ## Phase 2: User Story 2
 
-- [ ] T002 [US2] `jest.db.config.ts` `testTimeout` 60 s; `test/support/database.ts` `connectTimeoutMs` 30 s, also for a
-  context's own pool; the eight step files with `jest.setTimeout(30_000)` go to 60 s; a scenario checks the limits.
+- [X] T002 [US2] `jest.db.config.ts` `testTimeout` 60 s; `test/support/database.ts` `connectTimeoutMs` 30 s, also for a
+  context's own pool; the ten step files with `jest.setTimeout(30_000)` go to 60 s; a scenario checks the limits.
   The 27 s pause of the issue is repeated by hand.
 
 ## Phase 3: Living documents and full gates

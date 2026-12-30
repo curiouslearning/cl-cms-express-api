@@ -12,7 +12,7 @@ import { createLogger, type LogLevel } from '@/shared/http/logging';
 import { createGcsObjectStore } from '@/shared/storage/gcs-object-store';
 import { createLocalObjectStore, type ObjectStore } from '@/shared/storage/object-store';
 import { createDatabase } from '@/shared/db/client';
-import { hasTestDatabase, resetTestDatabase, testDatabase, testDatabaseUrl } from './database';
+import { hasTestDatabase, resetTestDatabase, TEST_CONNECT_TIMEOUT_MS, testDatabase, testDatabaseUrl } from './database';
 import { createFakeKeyServer, FIREBASE_TEST_NOW, TEST_FIREBASE, type FakeKeyServer } from './firebase-tokens';
 import { fakeGcsBucket } from './fake-gcs-bucket';
 import { listenOnLoopback, request, stopServer } from './test-server';
@@ -176,7 +176,7 @@ export function createTestContext({
   };
   const onPostgres = hasTestDatabase();
   const schemas = createStubSchemaServer();
-  const ownPool = onPostgres && poolMax !== undefined ? createDatabase({ url: ownPoolUrl(), poolMax, idleMs: 10_000, connectTimeoutMs: 5_000 }) : undefined;
+  const ownPool = onPostgres && poolMax !== undefined ? createDatabase({ url: ownPoolUrl(), poolMax, idleMs: 10_000, connectTimeoutMs: TEST_CONNECT_TIMEOUT_MS }) : undefined;
   const base = onPostgres ? createRepositories('postgres', { db: (ownPool ?? testDatabase()).db }) : createMockRepositories();
   const localDir = objectStore === 'local' ? mkdtempSync(path.join(tmpdir(), 'cl-objects-')) : undefined;
   const objects: ObjectStore =

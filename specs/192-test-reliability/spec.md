@@ -35,7 +35,7 @@ TESTSPEC.
   (fails on both systems without the binding), and a test server asked for a port another listener holds on 127.0.0.1
   must be refused with `EADDRINUSE` (without the binding, macOS lets both listen). Linux refuses that port either way,
   so the first check is the one that guards CI.
-- Q: Does anything depend on the old time limits? → A: **Yes, eight step files.** They set `jest.setTimeout(30_000)`
+- Q: Does anything depend on the old time limits? → A: **Yes, ten step files.** They set `jest.setTimeout(30_000)`
   to get more than the 20 s default, which would now cut the Postgres suite's 60 s to 30 s for them. They go to 60 s.
   No scenario expects a connection to time out after the test pool's 5 s.
 
