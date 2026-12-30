@@ -3174,7 +3174,7 @@ tests' app has the setting on, so every other scenario of this section runs agai
   unit opens, `store` and the repository's `answer` write inside it. `answer` locks the assignment's row and checks the
   reviewer and the cancellation again, so a change that lands first refuses the answer and the entry goes too.
 - A cancelled assignment takes no change and no answer (409 `CONFLICT`) and cannot be reopened. One that is done cannot be
-  cancelled (409 `CONFLICT`, and nothing else of that request is stored): `update` counts its open checks holding its row, so
+  cancelled (409 `CONFLICT`, and nothing else of that request is stored; a due date or reviewer that is not valid is a 400 before that): `update` counts its open checks holding its row, so
   the last answer and a cancel run one after the other. Its other changes stay possible. There is no delete.
   Deleting a language deletes its assignments in the delete's transaction (section 12.2).
 - Audit (section 40.3): each write is an entry with the assignment's id; an answer's also names the check, the asset and the

@@ -1630,7 +1630,7 @@ Git Issue #62, `specs/062-review-assignments` and `specs/197-review-assignments-
 Checks: the repository contract on the mock and on Postgres (the checks in their order, progress, who may still answer,
 an answer that is undone with its unit, one that was stored since its check was read, a done assignment that is not cancelled, a language that is gone); the rules with fakes (what a range, a state and a
 checklist leave in, what cannot be assigned or changed, the state at a day in UTC, the list's order, names for editors
-only, the three verdicts and their comments, an item answered in part, a done assignment that is to be cancelled, an answer about content that changed, a cancel or a new reviewer while an
+only, the three verdicts and their comments, an item answered in part, a done assignment that is to be cancelled (and a due date that passed, which is refused first), an answer about content that changed, a cancel or a new reviewer while an
 answer is on its way, the same answer twice, twice at once and from the next reviewer, a skip that names a recording); over HTTP who may read, assign, change and answer
 (contributors, tokens), who may filter by which reviewer, what a range selects against the library's own list (from a later
 place, by review state, those that changed since their review, words with and without a recording), what an item says changed until it is answered again, an answer that shows as

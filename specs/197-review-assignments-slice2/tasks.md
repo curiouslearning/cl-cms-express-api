@@ -18,4 +18,9 @@
 - [X] T007 DEVSPEC sections 31 and 44; fragment `62-devspec.md`.
 - [X] T008 TESTSPEC sections 39 and 51; fragment `62-testspec.md`.
 
+## After the independent review
+
+- [X] T009 Fix T001: `docs/openapi.yaml` and the DEVSPEC say that a due date or reviewer that is not valid is refused (400)
+  before a done assignment's cancel (409), as the service does. A scenario in `.service.feature`; the TESTSPEC.
+
 The web's tasks are in cl-cms-react-app, `specs/197-review-assignments-slice2`.

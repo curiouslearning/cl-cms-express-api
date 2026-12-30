@@ -121,6 +121,13 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
     And it should be "done"
     And its title should be "Swahili words 1–1"
 
+  Scenario: A request that cancels a done assignment and has a due date that passed is refused for the date first
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    And the check "w1" was answered
+    When the assignment is changed with {"dueOn":"2020-01-01","cancelled":true}
+    Then it should be refused with 400
+    And it should be "done"
+
   # Reading (T004)
 
   Scenario Outline: An assignment's state follows its checks and the day in UTC
