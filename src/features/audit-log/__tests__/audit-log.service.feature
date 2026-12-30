@@ -40,11 +40,11 @@ Feature: Recording and reading the audit log (Git Issue #63)
           { "id": "e-2", "kind": "rollback", "outcome": "failed", "at": "2026-12-19T10:05:00.000Z",
             "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" },
             "revision": null, "rollbackOf": 1, "languages": [], "manifests": [],
-            "reason": { "code": "ROLLBACK_TARGET_LIVE", "message": "Revision 1 is already live" }, "change": null, "recordType": "publish" },
+            "reason": { "code": "ROLLBACK_TARGET_LIVE", "message": "Revision 1 is already live" }, "change": null, "recordType": "publish", "people": [] },
           { "id": "e-1", "kind": "publish", "outcome": "succeeded", "at": "2026-12-19T10:00:00.000Z",
             "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" },
             "revision": 4, "rollbackOf": null, "languages": ["en", "es"],
-            "manifests": [{ "langCode": "es", "manifestId": "m-es", "version": 7 }], "reason": null, "change": null, "recordType": "publish" }
+            "manifests": [{ "langCode": "es", "manifestId": "m-es", "version": 7 }], "reason": null, "change": null, "recordType": "publish", "people": [] }
         ],
         "total": 2, "limit": 50, "offset": 0 }
       """
@@ -59,7 +59,7 @@ Feature: Recording and reading the audit log (Git Issue #63)
           { "id": "c-1", "kind": "change", "outcome": "succeeded", "at": "2026-12-22T09:00:00.000Z",
             "actor": { "userId": "b1000000-0000-4000-8000-000000000002", "email": "editor@curiouslearning.org" },
             "revision": null, "rollbackOf": null, "languages": [], "manifests": [], "reason": null,
-            "change": { "via": "session", "operation": "PATCH /api/words/{id}", "path": "/api/words/w1", "records": ["w1"], "status": 200, "tokenId": null, "access": null }, "recordType": "library" }
+            "change": { "via": "session", "operation": "PATCH /api/words/{id}", "path": "/api/words/w1", "records": ["w1"], "status": 200, "tokenId": null, "access": null }, "recordType": "library", "people": [] }
         ],
         "total": 1, "limit": 50, "offset": 0 }
       """

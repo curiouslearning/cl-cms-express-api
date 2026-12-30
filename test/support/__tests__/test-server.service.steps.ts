@@ -1,10 +1,11 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http';
 import { createServer, type AddressInfo, type Server } from 'node:net';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import express, { type Express } from 'express';
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
-import { createTestContext, featurePath, type TestContext } from '../test-app';
+import { createTestContext, featurePath, releaseStores, type TestContext } from '../test-app';
 import { listenOnLoopback, portOf, request, withTestServer } from '../test-server';
 
 const root = path.resolve(__dirname, '../../..');
@@ -23,7 +24,7 @@ const CLIENT = String.raw`(?:supertest|superagent)(?:/[^'"\`]*)?`;
 const LOADS = [
   new RegExp(String.raw`\b(?:import|export)\s+(?!type\b)[^;'"\`]*?\bfrom\s*(['"])${CLIENT}\1`, 'g'),
   new RegExp(String.raw`\bimport\s*(['"])${CLIENT}\1`, 'g'),
-  new RegExp(String.raw`(?:(?<!\btypeof\s+)\bimport|\brequire|\brequireActual)\s*\(\s*(['"\`])${CLIENT}\1`, 'g'),
+  new RegExp(String.raw`(?:(?<!\btypeof\s+)\bimport|\brequire|\brequireActual(?:\s*<[\s\S]{0,200}?>)?)\s*\(\s*(['"\`])${CLIENT}\1`, 'g'),
 ];
 
 const REMEDY = 'use `request` or `withTestServer` from test/support/test-server.ts (a server that is not the app may listen on 127.0.0.1 by name)';
@@ -49,7 +50,7 @@ const violations = (source: string, isHelper = false): string[] =>
 
 const errorCode = (error: unknown): unknown => (error as NodeJS.ErrnoException).code;
 
-const steps: StepDefinitions = ({ given, when, then }) => {
+const steps: StepDefinitions = ({ given, when, then, and }) => {
   let ctx: TestContext | undefined;
   let port = 0;
   let other: Server | undefined;
@@ -153,6 +154,24 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then('each request should have asked to keep its connection open', () => {
     expect([...new Set(connections)]).toEqual(['keep-alive']);
+  });
+
+  let storeDir = '';
+
+  given('a local object store directory and a pool that fails to close', () => {
+    storeDir = mkdtempSync(path.join(tmpdir(), 'cl-objects-'));
+    writeFileSync(path.join(storeDir, 'object'), 'x');
+  });
+
+  then(/^releasing them should fail with "(.*)"$/, async (message: string) => {
+    const pool = { close: () => Promise.reject(new Error('pool did not close')) };
+    await expect(releaseStores(pool, storeDir)).rejects.toThrow(message);
+  });
+
+  and('the directory should be gone', () => {
+    const left = existsSync(storeDir);
+    rmSync(storeDir, { recursive: true, force: true });
+    expect(left).toBe(false);
   });
 
   then(/^a request to a server that is not listening should be refused with "(.*)"$/, (message: string) => {

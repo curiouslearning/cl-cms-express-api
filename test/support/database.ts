@@ -77,10 +77,16 @@ export async function closeTestDatabase(): Promise<void> {
   handle = undefined;
 }
 
+/**
+ * How long `eventually` waits under `npm run test:db`: a stall of Postgres (27 s was seen) must not fail it, and it
+ * stays below `testTimeout` in jest.db.config.ts, so the assertion's own error is reported (Git Issue #199).
+ */
+const EVENTUALLY_DB_WAIT_MS = 30_000;
+
 /** Retries an assertion until it passes or the time is up (for effects the server applies asynchronously). */
 export async function eventually(
   assertion: () => unknown,
-  { timeoutMs = 3_000, intervalMs = 50 }: { timeoutMs?: number; intervalMs?: number } = {},
+  { timeoutMs = hasTestDatabase() ? EVENTUALLY_DB_WAIT_MS : 3_000, intervalMs = 50 }: { timeoutMs?: number; intervalMs?: number } = {},
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {

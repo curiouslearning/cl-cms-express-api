@@ -3,7 +3,7 @@ import { errorFields, type Logger } from '@/shared/http/logging';
 import { NOT_RECORDED_TOOLS, RECORDED_WHEN_STORED_TOOLS } from './audit-log.coverage';
 import { recordTypeOf } from './audit-log.record-types';
 import type { AuditEntryFilter, AuditEntryRecord, AuditLogRepository } from './audit-log.repository';
-import type { AuditActor, AuditChange, AuditEntry, AuditEntryList, AuditKind, AuditManifestRef, AuditOutcome, AuditReason } from './audit-log.types';
+import type { AuditActor, AuditChange, AuditEntry, AuditEntryList, AuditKind, AuditManifestRef, AuditOutcome, AuditPerson, AuditReason } from './audit-log.types';
 
 /** How many times `record` tries to store an entry before it writes it to the error log instead. */
 export const RECORD_ATTEMPTS = 3;
@@ -59,6 +59,11 @@ export interface AuditLogService extends AuditRecorder, AuditChangeRecorder {
 export interface AuditLogServiceDeps {
   repository: AuditLogRepository;
   logger: Pick<Logger, 'error'>;
+  /**
+   * The people among these record ids, those removed from the allowlist included (#200). The read names them; nothing
+   * is stored. Defaults to none.
+   */
+  findPeople?: (ids: readonly string[]) => Promise<AuditPerson[]>;
   /** Defaults to a random UUID. */
   newId?: () => string;
   /** Waits between tries; defaults to a timer. Tests pass one that returns at once. */
@@ -67,7 +72,7 @@ export interface AuditLogServiceDeps {
   timeout?: (ms: number) => Promise<void>;
 }
 
-const toEntry = (row: AuditEntryRecord): AuditEntry => ({
+const toEntry = (row: AuditEntryRecord, people: ReadonlyMap<string, AuditPerson>): AuditEntry => ({
   id: row.id,
   kind: row.kind,
   outcome: row.outcome,
@@ -83,6 +88,7 @@ const toEntry = (row: AuditEntryRecord): AuditEntry => ({
       ? { via: row.via, operation: row.operation, path: row.path, records: row.records, status: row.status, tokenId: row.tokenId, access: row.access }
       : null,
   recordType: recordTypeOf(row),
+  people: row.records.flatMap((id) => people.get(id) ?? []),
 });
 
 /** The `change` columns of an entry of another kind (#118). */
@@ -91,7 +97,14 @@ const NO_CHANGE = { via: null, operation: null, path: null, status: null, record
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const timer = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms).unref());
 
-export function createAuditLogService({ repository, logger, newId = randomUUID, delay = wait, timeout = timer }: AuditLogServiceDeps): AuditLogService {
+export function createAuditLogService({
+  repository,
+  logger,
+  findPeople = () => Promise.resolve([]),
+  newId = randomUUID,
+  delay = wait,
+  timeout = timer,
+}: AuditLogServiceDeps): AuditLogService {
   /** One `append`, failed once its time is up; the store may still finish it, and `append` keeps one row per id. */
   const appendInTime = (row: AuditEntryRecord): Promise<void> =>
     Promise.race([
@@ -144,7 +157,10 @@ export function createAuditLogService({ repository, logger, newId = randomUUID, 
 
     list: async ({ limit, offset, ...filter }) => {
       const page = await repository.findPage({ limit, offset, ...filter });
-      return { items: page.rows.map(toEntry), total: page.total, limit, offset };
+      // One lookup for the page.
+      const ids = [...new Set(page.rows.flatMap((row) => row.records))];
+      const people = new Map((ids.length === 0 ? [] : await findPeople(ids)).map((person) => [person.userId, person]));
+      return { items: page.rows.map((row) => toEntry(row, people)), total: page.total, limit, offset };
     },
   };
 }
