@@ -29,5 +29,6 @@ Fixes after the security review of 31 December 2026:
 - [X] T014 [US1] Storing a preview removes every expired one; scenario in `previews.repository.feature`.
 - [X] T015 [US1] "Nothing reaches the apps" compares both object stores whole, the public document and its versions, the
   revisions, the snapshots and the purges, before and after (seen failing with a write put elsewhere in the store).
+- [X] T016 `spec.md`: how the hand check was made, and the project's browser rule.
 
 US2 is built in the web repo (`specs/057-library-preview` there).

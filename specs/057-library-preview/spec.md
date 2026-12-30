@@ -104,8 +104,9 @@ Draft gameplay data, Play from the editor, a start level (#54, #56), an MCP tool
 
 ## Seen in a real browser (T005, 31 December 2026)
 
-Once, by hand, in a headless Chromium browser (Brave) against this branch's API on 127.0.0.1 with in-memory data, with Feed
-The Monster's standalone build (1.8.0) uploaded as the engine pack and pinned:
+Checked once, by hand, in a headless browser on 31 December 2026, against this branch's API on 127.0.0.1 with in-memory
+data, with Feed The Monster's standalone build (1.8.0) uploaded as the engine pack and pinned. The project's rule for any
+later check is Playwright's own Chromium only, never an installed browser.
 
 - After its gameplay data was saved, a letter was renamed and given a recording. The draft preview showed the new text on
   the prompt and the stones of level 1 and loaded the new recording; the public address still answered the old document,
