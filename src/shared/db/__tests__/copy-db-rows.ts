@@ -284,6 +284,19 @@ export async function insertEveryMovedTable(db: Database): Promise<void> {
     updatedAt: later,
     updatedBy: by,
   });
+  // Git Issue #65: a closed group that gets a manifest for French.
+  await db.insert(schema.groupsTable).values({
+    id: 'gr1',
+    code: 'pilot-north',
+    name: 'Pilot schools, north',
+    status: 'closed',
+    version: 3,
+    createdAt: at,
+    createdBy: by,
+    updatedAt: later,
+    updatedBy: by,
+  });
+  await db.insert(schema.groupManifestsTable).values({ groupId: 'gr1', langCode: 'fr', manifestId: 'gm-fr', givenAt: later, givenBy: by });
   // Git Issue #39: a word's recording and the one it replaced, and what the grapheme's audio fingerprint was made of.
   await db.insert(schema.libraryAudioVersionsTable).values(
     [1, 2].map((version) => ({

@@ -1,5 +1,5 @@
 import { ConflictError, NotFoundError } from '@/shared/http/errors';
-import type { LanguagePatch, LanguageRecord, LanguagesRepository } from './languages.repository';
+import type { DeletedLanguage, LanguagePatch, LanguageRecord, LanguagesRepository } from './languages.repository';
 import { languageStatus, type LanguageStatus } from './languages.status';
 import type { LangContentRef, Language, LanguageCounts } from './languages.types';
 import type { CreateLanguageInput, UpdateLanguageInput } from './languages.validation';
@@ -13,8 +13,8 @@ export interface LanguagesService {
   changeStatus: (code: string, status: LanguageStatus) => Promise<Language>;
   /** Copies the template language's words and sentences into a language that is in setup; idempotent. */
   seedFromTemplate: (code: string) => Promise<SeedFromTemplateResult>;
-  /** The user ids of the reviewers the language was taken from. */
-  remove: (code: string) => Promise<string[]>;
+  /** Whom the language was taken from: the ids of its reviewers and of the groups that listed a manifest of it. */
+  remove: (code: string) => Promise<DeletedLanguage>;
 }
 
 /** What a seeding run created. */
@@ -216,7 +216,7 @@ export function createLanguagesService({
       }
       if (!deleted) throw new NotFoundError(`Language "${code}" not found`);
       await onChange('language deleted');
-      return deleted.reviewerIds;
+      return deleted;
     },
   };
 }

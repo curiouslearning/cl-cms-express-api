@@ -227,7 +227,8 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   /** Through the API, leaving the scenario's own identity as it is (Git Issue #61). */
   when(/^an admin changes the role of "(.*)" to "(.*)" and then to "(.*)"$/, async (email: string, first: string, second: string) => {
     for (const role of [first, second]) {
-      const { status } = await request(ctx.app).patch(`/api/users/${email}`).set(MOCK_USER_HEADER, MOCK_USERS.admin).send({ role });
+      const expectedRole = (await ctx.repositories.users.findByEmail(email))?.role;
+      const { status } = await request(ctx.app).patch(`/api/users/${email}`).set(MOCK_USER_HEADER, MOCK_USERS.admin).send({ role, expectedRole });
       expect(status).toBe(200);
     }
   });
@@ -580,6 +581,29 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   // #122: nothing written under a prefix (the live files after a promote, the QA location after a refusal).
   then(/^the content store should hold nothing under "(.*)"$/, async (prefix: string) => {
     expect(await ctx.repositories.contentObjects.list(prefix)).toEqual([]);
+  });
+
+  // Git Issue #65: every live file's content, without the two fields each Publish changes.
+  const publishedFiles = async (): Promise<Record<string, unknown>> => {
+    const store = ctx.repositories.contentObjects;
+    const files: Record<string, unknown> = {};
+    for (const key of await store.list('static/v2/')) {
+      const object = await store.get(key);
+      if (!object) throw new Error(`The content store has no ${key}`);
+      const { revision: _revision, publishedAt: _publishedAt, ...content } = JSON.parse(Buffer.from(object.bytes).toString('utf8')) as Record<string, unknown>;
+      files[key] = content;
+    }
+    return files;
+  };
+
+  given('I remember the published files', async () => {
+    const files = await publishedFiles();
+    expect(Object.keys(files)).toContain('static/v2/index.json');
+    remembered['the published files'] = JSON.stringify(files);
+  });
+
+  then('the published files should be the remembered ones, apart from the revision and the time', async () => {
+    expect(await publishedFiles()).toEqual(JSON.parse(remembered['the published files'] ?? 'null'));
   });
 
   then(/^the content store file "(.*)" should have revision (\d+)$/, async (key: string, revision: string) => {

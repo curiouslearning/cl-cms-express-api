@@ -14,9 +14,10 @@ export const byCode = (a: LanguageRecord, b: LanguageRecord): number => compareT
  * Data-access port for languages. Implementations: `languages.repository.mock.ts` and
  * `languages.repository.postgres.ts`; both pass `__tests__/languages.repository.feature`.
  */
-/** A deleted language: the user ids of the reviewers who covered it and no longer do (Git Issue #178). */
+/** What a deleted language was taken from: the user ids of the reviewers who covered it (Git Issue #178) and the ids of the groups that listed a manifest of it (Git Issue #65). */
 export interface DeletedLanguage {
   reviewerIds: string[];
+  groupIds: string[];
 }
 
 export interface LanguagesRepository {

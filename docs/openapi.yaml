@@ -60,6 +60,8 @@ tags:
   - name: languages
   - name: game-manifests
     description: 'Manifests (#121): each language''s list of games with a pinned version of each part, and study, pilot and other manifests.'
+  - name: groups
+    description: 'Groups (#65): named audiences and the manifest each gets per language. Nothing published reads them yet.'
   - name: content
   - name: manifests
   - name: publishing
@@ -1207,7 +1209,10 @@ paths:
       tags: [game-manifests]
       operationId: deleteGameManifest
       summary: "#121: delete a study, pilot or other manifest"
-      description: A language manifest cannot be deleted (409 `LANGUAGE_MANIFEST`); a stale `expectedVersion` is 409 `MANIFEST_CHANGED`.
+      description: >-
+        A language manifest cannot be deleted (409 `LANGUAGE_MANIFEST`); a stale `expectedVersion` is 409
+        `MANIFEST_CHANGED`. A manifest a group lists, open or closed, is 409 `MANIFEST_IN_GROUPS` (#65): take it away from
+        the groups first. A closed group keeps the manifest too: reopen it, take the manifest away and close it again.
       x-roles: [admin, user]
       parameters:
         - { name: expectedVersion, in: query, required: false, schema: { type: integer, minimum: 1 } }
@@ -1491,6 +1496,175 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+
+  # ── Groups ─────────────────────────────────────────────────────────────────
+  /api/groups:
+    get:
+      tags: [groups]
+      operationId: listGroups
+      summary: "#65: every group, with the manifests it lists"
+      description: >-
+        Open groups first, then by name. `status` keeps the open or the closed ones, `manifestId` the groups that list
+        that manifest. Nothing published reads the groups yet: they change no file a phone gets.
+      x-roles: [admin, user, contributor]
+      parameters:
+        - { name: status, in: query, required: false, schema: { $ref: '#/components/schemas/GroupStatus' } }
+        - { name: manifestId, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Group' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [groups]
+      operationId: createGroup
+      summary: "#65: make a group"
+      description: >-
+        The code is permanent and never used twice, a closed group's included (409 `GROUP_CODE_TAKEN`). The name is
+        trimmed. Neither the name nor the description may say who is in the group. Session only.
+      x-roles: [admin, user]
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, name]
+              properties:
+                code: { $ref: '#/components/schemas/GroupCode' }
+                name: { type: string, minLength: 1, maxLength: 200 }
+                description: { type: string, maxLength: 2000 }
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/GroupConflict' }
+  /api/groups/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [groups]
+      operationId: getGroup
+      summary: "#65: one group, with the manifests it lists"
+      x-roles: [admin, user, contributor]
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [groups]
+      operationId: updateGroup
+      summary: "#65: rename, describe, close or reopen a group"
+      description: >-
+        A closed group keeps its manifests and its code and takes no change but reopening (409 `GROUP_CLOSED`); the change
+        that reopens it may rename it too.
+        A change that changes something raises the version by one; one that changes nothing answers the group as it is.
+        A stale `expectedVersion` is 409 `GROUP_CHANGED` with `details.version`. The code cannot change. Session only.
+      x-roles: [admin, user]
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 200 }
+                description: { type: string, maxLength: 2000 }
+                status: { $ref: '#/components/schemas/GroupStatus' }
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/GroupConflict' }
+  /api/groups/{id}/manifests/{manifestId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: manifestId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [groups]
+      operationId: giveGroupManifest
+      summary: "#65: give a group a manifest for the manifest's language"
+      description: >-
+        A study, pilot or other manifest, in any state, in place of the one the group had for that language; the one it
+        already has changes nothing. A language manifest is 422 `LANGUAGE_PURPOSE`: a group gets normal content by
+        listing nothing. Session only.
+      x-roles: [admin, user]
+      security: [{ cookieAuth: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                expectedVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: The group after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/GroupConflict' }
+        '422':
+          description: '`LANGUAGE_PURPOSE`: a language manifest cannot be given to a group.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [groups]
+      operationId: takeGroupManifest
+      summary: "#65: take a manifest away from a group"
+      description: The group then gets the language's normal content. A manifest the group does not list is 404. Session only.
+      x-roles: [admin, user]
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: expectedVersion, in: query, required: false, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: The group after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Group' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/GroupConflict' }
   /api/content-items:
     get:
       tags: [content]
@@ -2806,6 +2980,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
+              required: [expectedRole]
               properties:
                 role: { $ref: '#/components/schemas/Role' }
                 note: { type: [string, 'null'], maxLength: 500 }
@@ -2820,8 +2995,8 @@ paths:
                 expectedRole:
                   allOf: [{ $ref: '#/components/schemas/Role' }]
                   description: >-
-                    The user's role as the admin saw it (Git Issue #61). Not stored. 409, and nothing changed, when it is
-                    another now. Send it with a role change.
+                    The user's role as the admin saw it (Git Issue #61). Not stored. Required in every change, a note's too
+                    (Git Issue #183): 400 without it. 409, and nothing changed, when it is another now.
                 expectedReviewLanguages:
                   type: array
                   maxItems: 200
@@ -6211,6 +6386,14 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    GroupConflict:
+      description: >-
+        #65: `GROUP_CODE_TAKEN` (a group, open or closed, has the code), `GROUP_CHANGED` (`details.version`, the
+        current version: load the group again and redo the change) or `GROUP_CLOSED` (any change of a closed group but
+        reopening it).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     ManifestConflict:
       description: >-
         #121: `MANIFEST_CHANGED` (`details.version`, the current version: load the manifest again and redo the change),
@@ -6218,7 +6401,8 @@ components:
         `MANIFEST_FULL` (500 games). #122: `MANIFEST_IN_QA` (any change of a manifest in QA: move it back first),
         `MANIFEST_NOT_IN_DEVELOPMENT` and `MANIFEST_NOT_IN_QA` (`details.state`, the
         manifest's state), `CROSS_CHECK_FAILED` (`details.games`: `{ appKey, status, message }` of each game that would
-        ship and is `blocking` or `check-failed`).
+        ship and is `blocking` or `check-failed`). #65: `MANIFEST_IN_GROUPS` (`details.groups`: `{ id, code, name }` of
+        each group that lists it).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -7388,6 +7572,7 @@ components:
                      SCHEMA_FETCH_FAILED, SCHEMA_DEFINITION_INVALID, SCHEMA_REVISION_UNKNOWN, SCHEMA_REVISION_CONFLICT,
                      SCHEMA_VERSION_TAKEN, SCHEMA_VERSION_NOT_GREATER, SCHEMA_PROPOSAL_REPLACED, REVIEW_CONTENT_CHANGED, ACTIVATION_BLOCKED, REQUIREMENTS_REVISION_CONFLICT,
                      LANGUAGE_RETIRED, LANGUAGE_PURPOSE, LANGUAGE_MANIFEST, MANIFEST_CHANGED, ENTRY_EXISTS, MANIFEST_FULL,
+                     GROUP_CHANGED, GROUP_CLOSED, GROUP_CODE_TAKEN, MANIFEST_IN_GROUPS,
                      NO_LANGUAGE_PACK, NO_ENGINE_PACK, NO_BOOK_PACK, PACK_NOT_READY, UNKNOWN_VERSION, PIN_WRONG_SLOT,
                      MANIFEST_NOT_IN_DEVELOPMENT, MANIFEST_NOT_IN_QA, CROSS_CHECK_FAILED, NOTHING_TO_PROMOTE, MANIFEST_IN_QA]
             message: { type: string }
@@ -7503,12 +7688,12 @@ components:
             - type: 'null'
     AuditRecordType:
       type: string
-      enum: [language, library, app, engine, content-item, manifest, requirements, publish, user, token]
+      enum: [language, library, app, engine, content-item, manifest, group, requirements, publish, user, token]
       description: >-
         A part of the CMS (#171). `library`: letters, sounds, words, syllables, sentences and UI text (one MCP tool
         writes them all); `language`: languages with their app lists; `app`: gameplay apps, their schemas and documents;
         `engine`: engines and the reserved slugs; `content-item`: uploaded versions; `manifest`: manifests, with promote
-        and move back; `publish`: Publish and rollback; `token`: MCP tokens.
+        and move back; `group`: groups (#65); `publish`: Publish and rollback; `token`: MCP tokens.
     AuditChange:
       type: object
       description: What a change did (#118). Never a request body, a token or a file.
@@ -7523,7 +7708,7 @@ components:
         records:
           type: array
           items: { type: string }
-          description: The ids it touched; the path's parameters and a created record's id (REST), or what the tool reported (MCP). A language's delete names the reviewers it was taken from, by user id (#178). A person changed through `/api/users` is named by their user id, never their email.
+          description: The ids it touched; the path's parameters and a created record's id (REST), or what the tool reported (MCP). A language's delete names the reviewers it was taken from, by user id (#178), and the groups that listed a manifest of it (#65). A person changed through `/api/users` is named by their user id, never their email.
         status: { type: [integer, 'null'], description: The HTTP status (REST); null for MCP. }
         tokenId: { type: [string, 'null'], description: 'The id of the token that made it (a bearer change on REST, or MCP; never its value); null for a session.' }
         access:
@@ -8060,6 +8245,50 @@ components:
                 description: Why the app cannot be published; an open list of codes (spec 029).
                 items: { type: object, required: [code], properties: { code: { type: string } } }
               visible: { type: boolean }
+    GroupCode:
+      type: string
+      minLength: 3
+      maxLength: 32
+      pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+      description: '#65: a group''s permanent code: lower-case letters, digits and single hyphens between them.'
+    Group:
+      type: object
+      description: >-
+        #65: a named audience and the manifest it gets per language; for a language it does not list it gets normal
+        content. It never says who is in it.
+      required: [id, code, name, description, status, version, manifests, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id: { type: string, format: uuid }
+        code: { $ref: '#/components/schemas/GroupCode' }
+        name: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 2000 }
+        status: { $ref: '#/components/schemas/GroupStatus' }
+        version: { type: integer, minimum: 1, description: Raised by one by every change that changes something. }
+        manifests:
+          type: array
+          description: At most one per language, by language code.
+          items: { $ref: '#/components/schemas/GroupManifest' }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string, description: An email. }
+        updatedAt: { type: string, format: date-time }
+        updatedBy: { type: string }
+    GroupStatus:
+      type: string
+      enum: [open, closed]
+      description: '#65: a closed group keeps its manifests for the record and takes no change but reopening.'
+    GroupManifest:
+      type: object
+      description: '#65: a manifest a group lists; `name`, `purpose`, `state` and `version` are the manifest''s now.'
+      required: [langCode, manifestId, name, purpose, state, version, givenAt, givenBy]
+      properties:
+        langCode: { $ref: '#/components/schemas/LanguageCode' }
+        manifestId: { type: string, format: uuid }
+        name: { type: string }
+        purpose: { $ref: '#/components/schemas/GameManifestPurpose' }
+        state: { $ref: '#/components/schemas/GameManifestState' }
+        version: { type: integer, minimum: 1 }
+        givenAt: { type: string, format: date-time }
+        givenBy: { type: string, description: An email. }
     GameManifestPurpose:
       type: string
       enum: [language, study, pilot, other]
