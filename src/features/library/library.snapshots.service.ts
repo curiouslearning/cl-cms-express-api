@@ -1,5 +1,6 @@
 import { NotFoundError, ValidationError } from '@/shared/http/errors';
 import { ASSET_TYPES, type AssetType } from '@/shared/data/asset-registry';
+import type { UnitHandle } from '@/shared/data/unit-of-work';
 import type { LibraryRepository, SnapshotItemRecord, SnapshotRecord } from './library.repository';
 import type { LibrarySnapshot, LibrarySnapshotDetail, LibrarySnapshotPage, SnapshotItem } from './library.types';
 
@@ -13,9 +14,19 @@ export interface SnapshotsServiceDeps {
   now?: () => Date;
 }
 
+export interface CapturedSnapshot {
+  items: SnapshotItem[];
+  keep: (unit: UnitHandle) => Promise<string>;
+}
+
 export interface SnapshotsService {
   /** `created` is false when the library was identical to the latest snapshot (nothing was stored). */
   create: (languageCode: string, createdBy: string) => Promise<{ snapshot: LibrarySnapshotDetail; created: boolean }>;
+  /**
+   * What a snapshot of the language would hold now, stored only by `keep` inside the caller's unit (Git Issue #58): with
+   * `created_at` the moment it was read. `keep` answers its id, the latest snapshot's when that one is identical.
+   */
+  capture: (languageCode: string, createdBy: string) => Promise<CapturedSnapshot>;
   /**
    * The reads take `showAuthor`: the creator's email is for editors only; everyone else gets `createdBy: null`
    * (a creator's email is personal data). `create` is editor-only and answers with the email.
@@ -43,7 +54,7 @@ const present = (record: SnapshotRecord, byType: Record<string, number>, showAut
   createdBy: showAuthor ? record.createdBy : null,
 });
 
-const presentItem = (item: SnapshotItemRecord): SnapshotItem => ({
+const presentItem = (item: Omit<SnapshotItemRecord, 'snapshotId'>): SnapshotItem => ({
   assetId: item.assetId,
   type: item.assetType as AssetType,
   key: item.key,
@@ -71,6 +82,20 @@ export function createSnapshotsService({ repository, languageExists, settleAudio
       const result = await store.create(languageCode, now, createdBy);
       if (result === 'no-language') throw unknownLanguage(languageCode);
       return { snapshot: detail(result.snapshot, result.items, true), created: !result.unchanged };
+    },
+
+    capture: async (languageCode, createdBy) => {
+      if (!(await languageExists(languageCode))) throw unknownLanguage(languageCode);
+      await settleAudio(languageCode);
+      const draft = await store.capture(languageCode, now, createdBy);
+      return {
+        items: draft.rows.map((row) => presentItem({ ...row, assetId: row.id })),
+        keep: async (unit) => {
+          const kept = await store.keep(draft, unit);
+          if (kept === 'no-language') throw unknownLanguage(languageCode);
+          return kept.snapshot.id;
+        },
+      };
     },
 
     get: async (id, showAuthor) => {

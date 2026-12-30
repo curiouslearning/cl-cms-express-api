@@ -1,10 +1,10 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.70 (Git Issue #62) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.48 · DEVSPEC v0.66 · UISPEC v0.1
+**Status:** v0.72 (Git Issue #58) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.49 · DEVSPEC v0.68 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
-how to run them, which requirement (R-01 to R-65, defined in the PRD) each test group checks, which checks are done by
+how to run them, which requirement (R-01 to R-66, defined in the PRD) each test group checks, which checks are done by
 hand, and what counts as passing. It introduces no behaviour: behaviour is in the DEVSPEC, requirements in the PRD.
 
 Written from reading the code at `934e6fe` (`main`); not checked by running the tests or the app, except where a
@@ -42,10 +42,10 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`), served on 127.0.0.1 only (section 3) |
-| Feature files | 338 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3977, of which 546 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 372 `*.steps.ts`: 318 run in `npm test`, 183 run in `npm run test:db` (some run in both) |
-| MCP tools | 75 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
+| Feature files | 341 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 4024, of which 547 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 375 `*.steps.ts`: 321 run in `npm test`, 184 run in `npm run test:db` (some run in both) |
+| MCP tools | 76 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
 
@@ -295,7 +295,7 @@ creation), `content-items.delete.api.feature` (version delete), `content-items.c
 removal) and `mcp-tokens.api.feature` (tokens and users). Each of the four writes made session-only by Git Issue #83
 has an edit-token and an upload-token refusal that changes nothing, and a session that still succeeds.
 
-## 11. Languages (R-06, R-07, R-08, R-09) · 120 scenarios [auto]
+## 11. Languages (R-06, R-07, R-08, R-09) · 122 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -304,7 +304,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `languages.defaults.db.feature` | 1 | db | R-06, R-44 |
 | `languages.mcp.feature` | 7 (1 outline) | test, db | R-06, R-38 |
 | `languages.repository.feature` | 10 | test, db | R-06 |
-| `languages.service.feature` | 23 (1 outline) | test | R-06, R-07, R-09, R-52 |
+| `languages.service.feature` | 25 (1 outline) | test | R-06, R-07, R-09, R-52 |
 | `languages.status.mcp.feature` | 6 (1 outline) | test, db | R-07, R-38 |
 | `languages.tools.service.feature` | 6 (1 outline) | test | R-06, R-08, R-38 |
 | `languages.write.mcp.feature` | 19 (1 outline) | test, db | R-06, R-08, R-09, R-38, R-64 |
@@ -324,7 +324,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `phonics.template.service.feature` | 3 | test | R-08 |
 | `phonics.usages.api.feature` | 7 | test, db | R-12, R-24 |
 
-## 13. Language library (R-10 to R-15, R-47 to R-49, R-57, R-58) · 510 scenarios [auto]
+## 13. Language library (R-10 to R-15, R-47 to R-49, R-57, R-58) · 525 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
@@ -343,6 +343,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `library.match.service.feature` | 14 (1 outline) | test | R-57 (a reference matched in another language by library key, a sound by its letter and phoneme, missing ones labelled with one pair of slashes around a phoneme, each language's registry and sounds read once; the review: both texts of a pairing, a collision suffix on either side or a slug several target items share needing a choice with its candidates, a choice taken as given; Git Issue #55) |
 | `library.module.service.feature` | 2 | test | R-38 |
 | `library.projection.service.feature` | 6 | test | R-24, R-12 (syllable and sentence projections and the mock lock, Git Issue #114) |
+| `library.provenance.service.feature` | 7 | test | R-66 |
 | `library.public-audio.api.feature` | 6 (2 outlines) | test, db | R-11 (public syllable and sentence audio, Git Issue #114) |
 | `library.read.api.feature` | 11 (1 outline) | test, db | R-13 |
 | `library.read.mcp.feature` | 11 | test, db | R-13, R-38 |
@@ -361,7 +362,7 @@ has an edit-token and an upload-token refusal that changes nothing, and a sessio
 | `library.snapshots.api.feature` | 11 (1 outline) | test, db | R-14, R-42 |
 | `library.snapshots.immutable.db.feature` | 1 (1 outline) | db | R-14 |
 | `library.snapshots.mcp.feature` | 6 | test, db | R-14, R-38 |
-| `library.snapshots.repository.feature` | 11 | test, db | R-14 |
+| `library.snapshots.repository.feature` | 19 | test, db | R-14 |
 | `library.snapshots.service.feature` | 7 | test | R-14 |
 | `library.snapshots.write.mcp.feature` | 5 | test, db | R-14, R-38 |
 | `library.sounds.mcp.feature` | 11 (1 outline) | test, db | R-10, R-38 |
@@ -428,7 +429,7 @@ leave the store now expect it to stay.
 | `engines.repository.feature` | 10 | test, db | R-16, R-17 |
 | `engines.service.feature` | 5 | test | R-16, R-17 |
 
-## 15. Content items: uploads, versions, packs (R-18, R-19, R-26, R-35) · 253 scenarios [auto]
+## 15. Content items: uploads, versions, packs (R-18, R-19, R-26, R-35) · 263 scenarios [auto]
 
 Promote and demote are the old publish model (R-35).
 
@@ -442,12 +443,13 @@ Promote and demote are the old publish model (R-35).
 | `content-items.delete.api.feature` | 12 (2 outlines) | test, db | R-19, R-05 |
 | `content-items.delete.service.feature` | 7 | test | R-19 |
 | `content-items.fence.service.feature` | 6 (2 outlines) | test | R-18 |
-| `content-items.mcp.feature` | 20 (6 outlines) | test, db | R-19, R-38 |
+| `content-items.mcp.feature` | 23 (7 outlines) | test, db | R-19, R-38 |
 | `content-items.pack-entries.service.feature` | 15 (6 outlines) | test | R-18 |
 | `content-items.pack-rewrites.service.feature` | 5 (3 outlines) | test | R-18 |
 | `content-items.package.service.feature` | 4 | test | R-26 |
 | `content-items.packs.service.feature` | 24 (3 outlines) | test | R-18 |
 | `content-items.pending.repository.feature` | 4 | test, db | R-19 |
+| `content-items.provenance.api.feature` | 7 | test, db | R-66 |
 | `content-items.public-files.service.feature` | 5 | test | R-19 |
 | `content-items.repository.feature` | 10 (1 outline) | test, db | R-18, R-19, R-35 |
 | `content-items.service.feature` | 5 | test | R-35 |
@@ -555,12 +557,12 @@ REST answers (`GET /api/requirements/<slug>`, `.../check`, one admin `POST`); it
 scenarios (spec 086) check the gaps against the REST check, the cap included. `requirements.gaps.service.feature`
 runs that tool on a fake check (per-type sums, the cap, a book's app entry).
 
-## 20. Language asset sets (R-28) · 34 scenarios [auto]
+## 20. Language asset sets (R-28) · 37 scenarios [auto]
 
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `language-assets.api.feature` | 11 | test, db | R-28, R-61 (a problem found in a letter changes neither the check nor the set) |
-| `language-assets.service.feature` | 23 | test | R-28 |
+| `language-assets.service.feature` | 26 | test | R-28 |
 
 ## 21. Language app lists (R-29, R-30) · 97 scenarios [auto]
 
@@ -608,7 +610,7 @@ All pure module checks.
 | `v2-publish.errors.service.feature` | 9 (3 outlines) | test | R-31 |
 | `v2-publish.generate.service.feature` | 31 (5 outlines) | test | R-28, R-31, R-32 |
 
-## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 184 scenarios [auto]
+## 24. Revisions: publish, preview, history, rollback (R-05, R-32, R-33, R-34, R-38) · 200 scenarios [auto]
 
 The v2 (current) publish model.
 
@@ -620,10 +622,11 @@ The v2 (current) publish model.
 | `revisions.history.api.feature` | 9 (3 outlines) | test, db | R-34 |
 | `revisions.mcp.feature` | 9 | test, db | R-32, R-33, R-38 |
 | `revisions.preview.api.feature` | 13 | test, db | R-33 |
+| `revisions.provenance.service.feature` | 5 | test | R-66 |
 | `revisions.references.service.feature` | 5 | test | R-19 |
-| `revisions.repository.feature` | 18 | test, db | R-32, R-34, R-42 |
+| `revisions.repository.feature` | 20 | test, db | R-32, R-34, R-42 |
 | `revisions.rollback.api.feature` | 13 (1 outline) | test, db | R-34 |
-| `revisions.service.feature` | 51 (2 outlines) | test | R-28, R-32, R-34 |
+| `revisions.service.feature` | 60 (2 outlines) | test | R-28, R-32, R-34 |
 | `revisions.snapshot.service.feature` | 4 | test | R-32 |
 | `revisions.start.service.feature` | 5 | test | R-32 |
 | `revisions.tools.service.feature` | 7 | test | R-32, R-33, R-38 |
@@ -648,6 +651,14 @@ language file only the failed publish wrote stays in the bucket and the restored
 refuses it as `ROLLBACK_TARGET_LIVE` with nothing attempted after it and as `PUBLISH_RUNNING` while an attempt runs.
 `revisions.rollback.api.feature` accepts it over HTTP, on the mocks and on Postgres, after a publish that stopped
 part-way, and keeps the scenario of the refused live target.
+
+No snapshot after a failed publish (Git Issue #58): `revisions.service.feature` fails a write, takes the publish over before it
+is recorded and fails the record, and each time the library keeps no snapshot; one that cannot be kept leaves its language
+out with a warning. `library.snapshots.repository.feature` holds `capture` and `keep` on the mock and on Postgres (nothing
+stored before `keep`, nothing left by a unit that fails, a failed `keep` undone alone, also when the insert itself is
+refused, and a newer library taken by hand meanwhile staying the latest), and `revisions.repository.feature` a
+finish undone with its unit. That a published language stays undeletable once emptied, with the refusal's wording, is in
+`content-items.provenance.api.feature` (section 15) and `languages.service.feature` (section 11).
 
 ## 25. Manifests, old model (R-36) · 36 scenarios [auto]
 
@@ -685,7 +696,7 @@ part-way, and keeps the scenario of the refused live target.
 `mcp.wiring.mcp.feature` also shows a tool's input holding U+0000 refused as `VALIDATION` before the tool runs, with
 nothing stored (`languages_create`, Git Issue #149).
 
-`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (75) and a scenario
+`mcp.contract.feature` is a guard: each registered tool needs an entry in `docs/mcp-tools.md` (76) and a scenario
 tagged `@tool:<name>`, and the reverse; with `REVIEWERS_ENABLED` off only the three review assignment tools are missing, and the
 catalogue gives both numbers (Git Issue #62); no tool may promote, demote, publish, upload a pack, reload a schema or activate a schema version (Git Issue #83), and
 only `admin` tools write schema apps (Git Issue #113). The `admin` level (an `edit` token whose owner is an admin)
@@ -813,7 +824,7 @@ active there may be unread, and the documented local setup must use containers o
 | `repositories.db.feature` | 1 | db | R-44 |
 | `repositories.service.feature` | 4 (1 outline) | test | R-44, R-52, R-64 |
 
-## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 328 scenarios in `src/shared/db/__tests__/` [auto]
+## 34. Database, migrations and operator commands (R-10, R-18, R-44, R-45, R-50) · 329 scenarios in `src/shared/db/__tests__/` [auto]
 
 Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm test`.
 
@@ -837,7 +848,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
-| `rollback.db.feature` | 59 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-58 (the down of 0043, Git Issue #83), R-59 (the down of 0044, Git Issue #61), R-60 (0045's backfill and down, Git Issue #39), R-61 (the down of 0047, Git Issue #40), R-64 (the down of 0048, Git Issue #65), R-65 (the down of 0049, Git Issue #62) |
+| `rollback.db.feature` | 60 (1 outline) | db | R-44, R-47, R-52, R-55, R-23 (the down of 0040, Git Issue #119), R-56, R-58 (the down of 0043, Git Issue #83), R-59 (the down of 0044, Git Issue #61), R-60 (0045's backfill and down, Git Issue #39), R-61 (the down of 0047, Git Issue #40), R-64 (the down of 0048, Git Issue #65), R-65 (the down of 0049, Git Issue #62), R-66 (the down of 0050, Git Issue #58) |
 | `rollback.service.feature` | 11 (3 outlines) | test, db | R-44 |
 | `rows.service.feature` | 3 | test, db | R-44 |
 | `scripts.db.feature` | 22 (4 outlines) | db | R-44 |
@@ -1030,7 +1041,7 @@ app without a context is served for one exchange, a 401 sent before a 9 MB body 
 | R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
 | R-36 | §25 `manifests.*` |
 | R-37 | §26 `publishing.*` |
-| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (75 tools, 72 with the review flow off; the admin tools in `apps.admin.mcp` and `requirements.write.mcp`); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
+| R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (76 tools, 73 with the review flow off; the admin tools in `apps.admin.mcp` and `requirements.write.mcp`); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
 | R-41 | `error-handling`, `contract.feature`, `mcp.errors.service`, `library.unicode.api`; 400 scenarios in every API feature; U+0000 refused (Git Issue #149): `nul.service`, `nul.api`, `mcp.wiring.mcp`, `mcp-oauth.api` |
@@ -1057,6 +1068,7 @@ app without a context is served for one exchange, a 401 sent before a 9 MB body 
 | R-63 | §49 `recording-worklist.service`, `recording-worklist.api`, `recording-worklist.mcp`; §13 `library.service` (what an opened library lists); §20 `language-assets.service` (a check on an opened library); the page: web repo |
 | R-64 | §50 `groups.repository` (mock and Postgres), `.service` (the rules), `.api` (who may, the codes, a Publish unchanged by groups), `.audit.api`, `.manifest-lock.db`; §46 `game-manifests.service` (a listed manifest is not deleted); §11 `languages.write.mcp` (a language's delete by a tool names the groups it left); `copy-plan.service`; `rollback.db` (the down of 0048). The Groups screen: web repo |
 | R-65 | §51 `review-assignments.repository` (mock and Postgres), `.service` (the rules), `.api` (who may, the states an answer sets, its audit entry), `.mcp`, `.switch.api` (off until `REVIEWERS_ENABLED`); §7 `session.service`; §27 `mcp.contract`; §31 `contract`; `.lock.db`; §13 `library.reviews.unit.db`; `language-references.repository`, `copy-plan.service`; `rollback.db` (the down of 0049). The two screens: web repo |
+| R-66 | §13 `library.provenance.service` (the snapshot and the review states of the assets used), `library.reviews.repository` and `library.audio-versions.repository` (one language's states and versions); §20 `language-assets.service` (which assets each game uses); §24 `revisions.service` (a Publish records, a rollback copies, a failure warns), `revisions.repository` (the newest revision that ships a version), `revisions.provenance.service` (what is null when something was not recorded); §15 `content-items.uploads.api` (checksum and role), `content-items.provenance.api` (the route: an upload, a Publish, a later change of the library, a rollback, who may, unknown ids), `content-items.mcp` (the tool); `rollback.db` (the down of 0050). The version page: web repo |
 
 ## 40. Checks done by hand [manual]
 
@@ -1821,9 +1833,13 @@ in both states. The test app has the setting on, the server's default is off. Th
 - 2026-12-30 — George Dzavashvili — Section 51 after the review of Git Issue #62 (70 scenarios, 13 added): what a range selects against the library's list, the same answer twice and from the next reviewer, a skip that names a recording, who may filter by reviewer, who answered, and which 409 it is; `review-assignments.lock.db` holds the repository's own insert open.
 - 2026-12-30 — George Dzavashvili — Review assignments while `REVIEWERS_ENABLED` is off (Git Issue #62, `specs/196-review-assignments-gate`): the new `review-assignments.switch.api.feature` and an outline of the MCP file (section 51), the permission (section 7), and the contract and the tool catalogue in both states (sections 27 and 31).
 - 2026-12-30 — George Dzavashvili — Test support guards: only connection waits are left out of the time-limit check, a typed jest.requireActual of supertest is caught, dispose() removes the local store when its pool fails to close, and eventually() waits 30 s under test:db (Git Issue #199).
+- 2026-12-30 — George Dzavashvili — Build provenance, first part (Git Issue #58, `specs/058-build-provenance`): new `content-items.provenance.api`, `revisions.provenance.service` and `library.provenance.service`, scenarios for the record in sections 13, 15, 20, 24 and 34, the traceability row of R-66, and 76 MCP tools.
+- 2026-12-30 — George Dzavashvili — Build provenance, after the review (Git Issue #58): 13 new scenarios (a failed publish leaves no library snapshot, capturing and keeping one, a published language that was emptied is still not deleted, the refusal's wording) in sections 11, 13, 15 and 24; none removed.
 - 2026-12-30 — George Dzavashvili — Git Issue #200: `rollback.db` adds the lock timeout, `cli.service` the `MIGRATE_LOCK_TIMEOUT_MS` scenarios, `audit-log.api` checks the people an entry names and that no stored entry holds their email, `mcp.http.api` and `review-assignments.switch.api` check the off-state 404's path, and the requirement range reads R-01 to R-65.
 - 2026-12-30 — George Dzavashvili — Merge of `develop` (Git Issue #199) into the release review fixes (Git Issue #200): section 1's scenario lines recounted on the merged tree.
 - 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): section 24 lists the Cloudflare purger scenarios and what the recording purger still covers; sections 39 and 41 say the purge was never tried on a real zone.
 - 2026-12-30 — George Dzavashvili — CDN purge (Git Issue #49): the zone id rule and the start-up warning are tested.
 - 2026-12-31 — George Dzavashvili — Merge of `develop` (Git Issues #199 and #200) into the CDN purge (Git Issue #49): the counts recounted on the merged tree.
 - 2026-12-30 — George Dzavashvili — Section 51 (Git Issue #62, `specs/197-review-assignments-slice2`): 10 scenarios added and none removed: a done assignment is not cancelled, what changed since its review is assigned and says so, an item answered in part, and the same answer twice at once, on the mock and on Postgres; the lock scenario of a cancel after the last answer now expects the refusal.
+- 2026-12-30 — George Dzavashvili — Merge of `develop` (Git Issues #200, #49 and #62, slice 2) into build provenance (Git Issue #58): the counts recounted on the merged tree, and the requirement range reads R-01 to R-66.
+- 2026-12-30 — George Dzavashvili — Build provenance, after the second review (Git Issue #58): 3 scenarios added to `library.snapshots.repository.feature`, none removed: the newest library stays the latest, a clock that steps back within a day, and a snapshot the database refuses.

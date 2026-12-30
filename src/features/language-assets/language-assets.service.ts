@@ -14,6 +14,11 @@ export interface LanguageAssetRef {
   type: AssetType;
 }
 
+/** A listed item with the gameplay apps whose live documents point at it. */
+export interface ReferencedAssetRef extends LanguageAssetRef {
+  usedByApps: readonly { appId: string }[];
+}
+
 /** One page of the library's list, as this feature reads it: the items any live content document points at. */
 export interface LibraryListQuery {
   language: string;
@@ -29,7 +34,7 @@ export interface LibraryListQuery {
  * CLT-129's check reads (its list and the words' stones), so each app's check reads the same copy.
  */
 export interface OpenLibrary extends CheckReader {
-  list: ((query: LibraryListQuery) => Promise<{ items: LanguageAssetRef[]; total: number }>) & CheckReader['list'];
+  list: ((query: LibraryListQuery) => Promise<{ items: ReferencedAssetRef[]; total: number }>) & CheckReader['list'];
   files: () => ReadonlyMap<string, FileBytes>;
 }
 
@@ -41,6 +46,8 @@ export interface LanguageAssetsDeps {
   apps: Pick<LanguageAppsBuilder, 'build'>;
   /** CLT-129's check of one game or book in one language, with every rule's matched items, read from `library`. */
   checkApp: (scope: { engineSlug: string; coreSlug: string | null }, languageCode: string, library: CheckReader) => Promise<AssetCheck>;
+  /** The gameplay app linked to an engine (Git Issue #58): its documents are the engine's games'. Undefined: none is linked. */
+  gameplayApp: (engineSlug: string) => Promise<string | undefined>;
   /** Opens one language's library: read once, then every list and the sizes come from memory. */
   library: { open: (languageCode: string) => Promise<OpenLibrary> };
 }
@@ -76,16 +83,16 @@ const REFERENCED_TYPES: readonly GameAssetType[] = ['grapheme', 'syllable', 'wor
 /** The library list's largest page. */
 const PAGE = 200;
 
-export function createLanguageAssetsService({ language: findLanguage, apps, checkApp, library }: LanguageAssetsDeps): LanguageAssetsService {
+export function createLanguageAssetsService({ language: findLanguage, apps, checkApp, gameplayApp, library }: LanguageAssetsDeps): LanguageAssetsService {
   /** Every item of one type that a live content document of the language points at (PIN P2), page by page. */
-  const referencedOf = async (opened: OpenLibrary, language: string, type: GameAssetType): Promise<AssetRef[]> => {
+  const referencedOf = async (opened: OpenLibrary, language: string, type: GameAssetType): Promise<(AssetRef & { usedByApps: readonly { appId: string }[] })[]> => {
     const page = (offset: number) => opened.list({ language, type, usedBy: 'any', sort: 'text', limit: PAGE, offset });
     const first = await page(0);
     const offsets: number[] = [];
     for (let offset = PAGE; offset < first.total; offset += PAGE) offsets.push(offset);
     const rest = await Promise.all(offsets.map(page));
     // UI text never reaches the published file (Git Issue #43): only the game types are kept.
-    return [first, ...rest].flatMap(({ items }) => items.flatMap(({ key, type: itemType }) => (isGameAssetType(itemType) ? [{ key, type: itemType }] : [])));
+    return [first, ...rest].flatMap(({ items }) => items.flatMap(({ key, type: itemType, usedByApps }) => (isGameAssetType(itemType) ? [{ key, type: itemType, usedByApps }] : [])));
   };
 
   /** A check that can't run (its game or book gone meanwhile) is reported, never thrown: it informs only (D18). */
@@ -104,7 +111,13 @@ export function createLanguageAssetsService({ language: findLanguage, apps, chec
     const visible = list.apps.filter((app) => app.visible);
     const checked = await Promise.all(visible.map((app) => check(app, list.langCode, opened)));
     const referenced = (await Promise.all(REFERENCED_TYPES.map((type) => referencedOf(opened, list.langCode, type)))).flat();
-    return resolveLanguageAssets(list.langCode, checked, referenced, opened.files());
+    const used = await Promise.all(
+      checked.map(async (entry) => {
+        const app = await gameplayApp(entry.app.engineSlug);
+        return { ...entry, documentKeys: referenced.filter(({ usedByApps }) => usedByApps.some(({ appId }) => appId === app)).map(({ key }) => key) };
+      }),
+    );
+    return resolveLanguageAssets(list.langCode, used, referenced, opened.files());
   };
 
   return {

@@ -4,6 +4,7 @@ import type { Logger } from '@/shared/http/logging';
 import type { ObjectStore } from '@/shared/storage/object-store';
 import { DEFAULT_PACK_LIMITS, type PackLimits } from './content-items.pack-entries';
 import { createSemaphore } from './content-items.packs';
+import type { ContentItemProvenanceService } from './content-items.provenance';
 import { createContentItemsRouter, type CreatePreview, type UploadLimits } from './content-items.routes';
 import { createContentItemsService, type ContentItemsServiceDeps } from './content-items.service';
 import { createUploadService, type UploadServiceDeps } from './content-items.uploads';
@@ -28,6 +29,8 @@ export { createPostgresPendingPackDeletionsRepository } from './content-items.pe
 export type { UploadClaimsRepository } from './content-items.claims.repository';
 export { createMockUploadClaimsRepository } from './content-items.claims.repository.mock';
 export { createPostgresUploadClaimsRepository } from './content-items.claims.repository.postgres';
+export { createContentItemProvenance } from './content-items.provenance';
+export type { ContentItemProvenanceService } from './content-items.provenance';
 export { pinKey } from './content-items.service';
 export { CHANNELS } from './content-items.types';
 export type { Channel, ContentItem, ContentKind, ContentStatus, PackReferences, PinningManifest } from './content-items.types';
@@ -59,6 +62,8 @@ export interface ContentItemsModuleDeps extends Omit<ContentItemsServiceDeps, 'e
   packLimits?: Partial<PackLimits> | undefined;
   /** Aborted when the server starts shutting down; running extractions stop and clean up. */
   shutdownSignal?: AbortSignal | undefined;
+  /** Where a version came from (Git Issue #58): `createContentItemProvenance` over the other features' ports (app.ts). */
+  provenance: ContentItemProvenanceService;
   /** Supplied by the previews feature. */
   createPreview?: CreatePreview;
   /** POC (CLT-129): supplied by the requirements feature (app.ts). */
@@ -82,6 +87,7 @@ export function contentItemsModule({
   uploadLimits,
   claims,
   createPreview,
+  provenance,
   readPackage,
   readSchema,
   contentObjects,
@@ -107,5 +113,5 @@ export function contentItemsModule({
     present: service.present,
     ...(deps.now ? { now: deps.now } : {}),
   });
-  return createContentItemsRouter(service, uploads, uploadLimits, createPreview);
+  return createContentItemsRouter(service, uploads, provenance, uploadLimits, createPreview);
 }

@@ -125,6 +125,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
       contentObjects: store,
       claims: createMockUploadClaimsRepository(),
       languageExists: () => Promise.resolve(true),
+      provenance: { get: () => Promise.reject(new Error('not used here')) },
     });
     const ctx = createTestContext({ extraMounts: [{ path: '/api/fake-references/content-items', access: 'signed-in', router }] });
     try {

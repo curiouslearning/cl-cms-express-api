@@ -60,6 +60,9 @@ export const audioVersionsContract =
       const rows = await rig.repo.listFor(asset);
       expect(rows.map((row) => `${row.soundId ?? '-'} ${String(row.version)} ${row.id.slice(2)}`).join(', ')).toBe(expected);
     });
+    then(/^the versions of the language "([^"]*)" should be "([^"]*)"$/, async (languageCode: string, expected: string) => {
+      expect((await rig.repo.listByLanguage(languageCode)).map((row) => row.id.slice(2)).sort().join(', ')).toBe(expected);
+    });
     then(/^the word "([^"]*)" should have the version numbers "([^"]*)"$/, async (word: string, expected: string) => {
       expect((await rig.repo.listFor(word)).map((row) => row.version).join(', ')).toBe(expected);
     });

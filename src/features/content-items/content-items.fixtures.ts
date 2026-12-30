@@ -56,6 +56,8 @@ const item = (seed: Seed): ContentItemRecord => {
     packFileCount: null,
     iconBytes: null,
     iconSha256: null,
+    sha256: null,
+    uploadedRole: null,
   };
 };
 

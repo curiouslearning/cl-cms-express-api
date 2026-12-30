@@ -50,6 +50,8 @@ const pack = (row: Row): ContentItemRecord => {
     packFileCount: ready === '' ? null : 1,
     iconBytes: iconBytes === '' ? null : Number(iconBytes),
     iconSha256: iconSha256 === '' ? null : iconSha256,
+    sha256: null,
+    uploadedRole: null,
   };
 };
 

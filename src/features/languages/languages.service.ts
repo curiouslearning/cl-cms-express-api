@@ -31,10 +31,12 @@ export interface LanguagesServiceDeps {
   countPhonics?: (code: string) => Promise<number>;
   /** App contents in a language (spec 010; supplied by the apps feature, wired in app.ts). */
   countAppContents?: (code: string) => Promise<number>;
-  /** The language library's own rows in a language (spec 019: syllables, sentences, snapshots; wired in app.ts). */
+  /** The language library's own rows in a language (spec 019: syllables, sentences, UI text; wired in app.ts). */
   countLibrary?: (code: string) => Promise<number>;
   /** Recordings kept for a language, and what its letters' audio was made of (Git Issue #39; wired in app.ts). */
   countRecordings?: (code: string) => Promise<number>;
+  /** Library snapshots of a language, by hand or by a Publish (Git Issue #58; wired in app.ts). */
+  countSnapshots?: (code: string) => Promise<number>;
   /**
    * Live library registry rows per language (graphemes, phonemes, words, sentences), in one grouped query; a language
    * without rows is absent. `codes` limits it. Supplied by the library feature (wired in app.ts; default: none).
@@ -105,6 +107,7 @@ export function createLanguagesService({
   countAppContents = () => Promise.resolve(0),
   countLibrary = () => Promise.resolve(0),
   countRecordings = () => Promise.resolve(0),
+  countSnapshots = () => Promise.resolve(0),
   liveCounts = () => Promise.resolve(new Map()),
   seedFromTemplate = () => Promise.resolve({ words: 0, sentences: 0 }),
   onCreated = () => Promise.resolve(),
@@ -203,15 +206,19 @@ export function createLanguagesService({
         throw new ConflictError(`Language "${code}" has app contents and cannot be deleted${RETIRE_INSTEAD}`);
       }
       if ((await countLibrary(code)) > 0) {
-        throw new ConflictError(`Language "${code}" has library assets (syllables, sentences or snapshots) and cannot be deleted${RETIRE_INSTEAD}`);
+        throw new ConflictError(`Language "${code}" has library assets (syllables, sentences or UI text) and cannot be deleted${RETIRE_INSTEAD}`);
       }
       if ((await countRecordings(code)) > 0) throw new ConflictError(`This language has recordings that are kept; it cannot be deleted${RETIRE_INSTEAD}`);
-      // The repository checks again, atomically with the delete: a grapheme, phoneme, word, app content or recording
-      // created meanwhile wins.
+      // Last, so that it is named only when nothing else is in the way.
+      if ((await countSnapshots(code)) > 0) {
+        throw new ConflictError(`Language "${code}" has library snapshots, which are never deleted (a Publish takes one), so it can only be retired, not deleted${RETIRE_INSTEAD}`);
+      }
+      // The repository checks again, atomically with the delete: a grapheme, phoneme, word, app content, recording
+      // or snapshot created meanwhile wins.
       const deleted = await repository.deleteByCode(code);
       if (deleted === 'in-use') {
         throw new ConflictError(
-          `Language "${code}" has graphemes, phonemes, words, library assets, recordings or app contents and cannot be deleted${RETIRE_INSTEAD}`,
+          `Language "${code}" has graphemes, phonemes, words, library assets, library snapshots, recordings or app contents and cannot be deleted${RETIRE_INSTEAD}`,
         );
       }
       if (!deleted) throw new NotFoundError(`Language "${code}" not found`);

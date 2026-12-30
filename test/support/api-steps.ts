@@ -1397,6 +1397,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(row.iconSha256).toBe(icon ? createHash('sha256').update(icon).digest('hex') : null);
   });
 
+  then(/^the uploaded item should record the checksum of "(@\w+)" and the role "(.*)"$/, async (attachment: string, role: string) => {
+    const zip = attachments[attachment]?.bytes ?? Buffer.alloc(0);
+    expect(await uploadedRow()).toMatchObject({ sha256: createHash('sha256').update(zip).digest('hex'), uploadedRole: role });
+  });
+
   then('both stores should hold only what they held before', async () => {
     for (const key of recorded.seeded) expect(await ctx.repositories.contentObjects.exists(key)).toBe(true);
     for (const key of recorded.content.filter((k) => !recorded.seeded.has(k))) {
@@ -1766,6 +1771,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   then('the response list should contain an item matching:', (json: string) => {
     expect(list()).toContainEqual(expect.objectContaining(JSON.parse(json) as object));
+  });
+
+  then(/^the response should not mention "(.*)"$/, (text: string) => {
+    expect(JSON.stringify(last().body)).not.toContain(text);
   });
 
   then('the response list should not contain an item matching:', (json: string) => {

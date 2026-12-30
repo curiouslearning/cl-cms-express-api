@@ -21,6 +21,7 @@ defineFeature(feature, (test) => {
   let phonics: Record<string, number>;
   let appContents: Record<string, number>;
   let recordings: Record<string, number>;
+  let snapshots: Record<string, number>;
   let libraryCounts: Map<string, LanguageCounts>;
   let libraryCalls: (string[] | undefined)[];
   let seedCalls: string[];
@@ -37,6 +38,7 @@ defineFeature(feature, (test) => {
       countPhonics: (code) => Promise.resolve(phonics[code] ?? 0),
       countAppContents: (code) => Promise.resolve(appContents[code] ?? 0),
       countRecordings: (code) => Promise.resolve(recordings[code] ?? 0),
+      countSnapshots: (code) => Promise.resolve(snapshots[code] ?? 0),
       liveCounts: (codes) => {
         libraryCalls.push(codes ? [...codes] : undefined);
         return Promise.resolve(new Map([...libraryCounts].filter(([code]) => codes === undefined || codes.includes(code))));
@@ -81,6 +83,7 @@ defineFeature(feature, (test) => {
     phonics = {};
     appContents = {};
     recordings = {};
+    snapshots = {};
     libraryCounts = new Map();
     libraryCalls = [];
     seedCalls = [];
@@ -374,6 +377,38 @@ defineFeature(feature, (test) => {
     when(/^I try to delete the language "(.*)"$/, tryToDelete);
     then('nothing should be refused', () => {
       expect(thrown).toBeUndefined();
+    });
+  });
+
+  test('A language whose only trace is a library snapshot cannot be deleted, and the refusal says so (Git Issue #58)', ({ given, when, then }) => {
+    given(/^the language "(.*)" has (\d+) library snapshots$/, (code: string, n: string) => {
+      snapshots[code] = Number(n);
+    });
+    const tryToDelete = async (code: string): Promise<void> => {
+      thrown = undefined;
+      thrown = await captureError(() => service().remove(code));
+    };
+    when(/^I try to delete the language "(.*)"$/, tryToDelete);
+    then(/^the refusal should be the conflict "(.*)"$/, (message: string) => {
+      expectErrorNamed(thrown, 'ConflictError');
+      expect((thrown as Error).message).toBe(message);
+    });
+    when(/^I try to delete the language "(.*)"$/, tryToDelete);
+    then('nothing should be refused', () => {
+      expect(thrown).toBeUndefined();
+    });
+  });
+
+  test('Something that refers to the language meanwhile wins, and the refusal names every kind (Git Issue #58)', ({ given, when, then }) => {
+    given(/^something refers to the language "sw" just before it is deleted$/, () => {
+      repo = { ...repo, deleteByCode: () => Promise.resolve('in-use') };
+    });
+    when(/^I try to delete the language "(.*)"$/, async (code: string) => {
+      thrown = await captureError(() => service().remove(code));
+    });
+    then(/^the refusal should be the conflict "(.*)"$/, (message: string) => {
+      expectErrorNamed(thrown, 'ConflictError');
+      expect((thrown as Error).message).toBe(message);
     });
   });
 

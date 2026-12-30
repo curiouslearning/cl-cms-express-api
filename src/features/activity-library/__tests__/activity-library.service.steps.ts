@@ -131,6 +131,8 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         packFileCount: null,
         iconBytes: null,
         iconSha256: null,
+        sha256: null,
+        uploadedRole: null,
       });
     }
   };

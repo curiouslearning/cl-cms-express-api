@@ -30,4 +30,6 @@ export interface AudioVersionsRepository {
   countByLanguage: (languageCode: string) => Promise<number>;
   /** An asset's versions (`bySoundThenNewest`), a deleted asset's too. */
   listFor: (assetId: string) => Promise<AudioVersionRecord[]>;
+  /** Every version of a language, in no order (one read, for a record of the whole language; Git Issue #58). */
+  listByLanguage: (languageCode: string) => Promise<AudioVersionRecord[]>;
 }

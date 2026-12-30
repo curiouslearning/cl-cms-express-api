@@ -1,13 +1,15 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { assertContentKey, indexPath } from '@/features/v2-format';
-import { generateV2Files, type V2Snapshot } from '@/features/v2-publish';
+import { generateV2Files } from '@/features/v2-publish';
 import type { AuditEntryInput } from '@/features/audit-log';
 import { AppError } from '@/shared/http/errors';
 import { createMemoryObjectStore, type ObjectStore, type PutOptions } from '@/shared/storage/object-store';
+import { asMockUnit, createMockUnitOfWork, type UnitHandle } from '@/shared/data/unit-of-work';
 import { featurePath } from '@test/support/test-app';
 import { TIMED_OUT_ERROR, type RevisionRecord, type RevisionsRepository } from '../revisions.repository';
 import { createMockRevisionsRepository } from '../revisions.repository.mock';
 import { createRevisionsService, type RevisionsService } from '../revisions.service';
+import type { LoadedLanguage, LoadedSnapshot } from '../revisions.snapshot';
 import type { Revision, RevisionPreview, RevisionState } from '../revisions.types';
 import { referencedPaths, snapshotLanguage, snapshotOf, visibleApp } from './revisions.test-data';
 
@@ -42,6 +44,8 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let failExists: boolean;
   let purgeError: string | undefined;
   let loaderError: string | undefined;
+  let kept: string[];
+  let keepFails: string | undefined;
   let loseAt: 'first-write' | 'index' | 'finish' | undefined;
   let shutdownAt: 'first-write' | 'after-language-files' | undefined;
   /** How recording the outcome fails (Git Issue #71): before the write, after it, or after a take-over. */
@@ -65,6 +69,9 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   let preview: RevisionPreview | undefined;
   let refusal: unknown;
   let audited: AuditEntryInput[];
+  let records: boolean;
+  let recordFails: { langCode: string; message: string } | undefined;
+  let asked: string[];
 
   const reset = (): void => {
     seed = [];
@@ -76,17 +83,22 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     purgeError = undefined;
     loaderError = undefined;
     loseAt = undefined;
+    kept = [];
+    keepFails = undefined;
     shutdownAt = undefined;
     finishFails = undefined;
     failFails = false;
     runningSince = undefined;
     reported = [];
     reportError = undefined;
+    records = false;
+    recordFails = undefined;
+    asked = [];
     service = undefined;
   };
   reset();
 
-  const snapshot = (revision: number, publishedAt: string): V2Snapshot =>
+  const snapshot = (revision: number, publishedAt: string): LoadedSnapshot =>
     snapshotOf(
       snapshotRows.map((row) => {
         const code = row['code'] ?? '';
@@ -95,10 +107,17 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         const apps = appsOf(code, row['apps'] ?? '', row['title']).map((app) =>
           enginePack === undefined ? app : { ...app, packs: app.packs.map((pack) => (pack.kind === 'engine' ? { ...pack, id: enginePack } : pack)) },
         );
-        const entry = snapshotLanguage(code, apps, {
+        const entry: LoadedLanguage = snapshotLanguage(code, apps, {
           status: (row['status'] ?? 'active') as 'active' | 'draft' | 'retired',
           ...(nativeName === undefined ? {} : { nativeName: nativeName === '(empty)' ? '' : nativeName }),
         });
+        // #58: what every app but the "unknown" one uses; "(none)" = the asset set could not be worked out.
+        const unknown = row['unknown'];
+        const uses = row['uses'];
+        if (uses !== undefined && uses !== '(none)') {
+          const keys = uses === '' ? [] : uses.split(', ');
+          entry.uses = apps.filter((app) => app.engineSlug !== unknown).map((app) => ({ appId: app.appId, keys }));
+        }
         // #122: "m-en 3 qa" = the language manifest the list was built from.
         const [id, version, state] = (row['manifest'] ?? '').split(' ');
         if (id === undefined || id === '' || version === undefined) return entry;
@@ -119,12 +138,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         if (loseAt === 'index' && fenceChecks >= 2) return false;
         return base.holds(number);
       },
-      finish: async (number, outcome) => {
-        if (finishFails === 'after-recorded') await base.finish(number, outcome);
+      finish: async (number, outcome, unit) => {
         if (finishFails === 'after-taken-over') await base.fail(number, { finishedAt: outcome.finishedAt, error: TIMED_OUT_ERROR, files: null, summary: null });
-        if (finishFails !== undefined) throw new Error('connection to the database was lost');
+        if (finishFails !== undefined && finishFails !== 'after-recorded') throw new Error('connection to the database was lost');
         if (loseAt === 'finish') return undefined;
-        return base.finish(number, outcome);
+        return base.finish(number, outcome, unit);
       },
       fail: async (number, outcome) => {
         if (failFails) throw new Error('connection to the database was lost again');
@@ -181,6 +199,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
             snapshotRows.map((row) => ({ code: row['code'] ?? '', status: (row['status'] ?? 'active') as 'active' | 'draft' | 'retired' })),
           ),
       },
+      // "after the record was written": the unit committed, and its answer was lost.
+      unitOfWork: {
+        run: async (work) => {
+          const result = await createMockUnitOfWork().run(work);
+          if (finishFails === 'after-recorded') throw new Error('connection to the database was lost');
+          return result;
+        },
+      },
       loadSnapshot: (meta) => {
         loads.push(meta);
         if (loaderError !== undefined) return Promise.reject(new Error(loaderError));
@@ -192,6 +218,26 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         if (reportError !== undefined) throw new Error(reportError);
         reported.push({ manifests: manifests.map((ref) => `${ref.langCode} ${ref.manifestId} v${String(ref.version)}`).join(', '), by, at: when });
       },
+      ...(records
+        ? {
+            recordProvenance: (langCode: string, keys: readonly string[], by: string) => {
+              asked.push(`${by} ${langCode}:${keys.map((key) => ` ${key}`).join('')}`);
+              if (recordFails?.langCode === langCode) return Promise.reject(new Error(recordFails.message));
+              return Promise.resolve({
+                keepSnapshot:
+                  keys.length === 0
+                    ? null
+                    : (unit: UnitHandle) => {
+                        if (keepFails === langCode) return Promise.reject(new Error('database down'));
+                        kept.push(`snap-${langCode}`);
+                        asMockUnit(unit).undo.push(() => kept.pop());
+                        return Promise.resolve(`snap-${langCode}`);
+                      },
+                assets: keys.map((key) => ({ key, review: { state: 'notReviewed' as const, changedSince: false }, recordings: [] })),
+              });
+            },
+          }
+        : {}),
       shutdownSignal: controller.signal,
       audit: {
         record: (entry) => {
@@ -246,6 +292,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
         error: state === 'failed' ? { code: 'NOTHING_TO_PUBLISH', message: 'seeded' } : null,
         rollbackOf: null,
         manifests: null,
+        provenance: null,
       };
     });
   });
@@ -255,7 +302,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   /** A published revision whose stored files are what the generator makes of those active languages, each with "ftm". */
-  given(/^revision (\d+) published the languages "(.*)"$/, (number: string, codes: string) => {
+  const seedPublished = (number: string, codes: string): void => {
     const startedAt = at('09:00');
     const published = snapshotOf(
       codes.split(', ').map((code) => snapshotLanguage(code, appsOf(code, 'ftm', undefined))),
@@ -277,10 +324,13 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       error: null,
       rollbackOf: null,
       manifests: null,
+      provenance: null,
     });
     // Its packs and icons are in the bucket, whatever the CMS has now.
     for (const key of published.languages.flatMap((entry) => entry.apps.apps.flatMap(referencedPaths))) preloaded.set(key, '{}');
-  });
+  };
+  given(/^revision (\d+) published the languages "([^"]*)"$/, seedPublished);
+
 
   /** #121 T020: a rollback that stored its target's files (restamping changes only `revision`, which no diff reads). */
   given(/^revision (\d+) is a rollback of revision (\d+)$/, (number: string, target: string) => {
@@ -307,6 +357,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
       error: null,
       rollbackOf: null,
       manifests: null,
+      provenance: null,
     });
     snapshotRows = codes.map((code) => ({ code, status: 'active', apps: 'ftm' }));
   });
@@ -356,6 +407,55 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   given(/^the CDN purger fails with "(.*)"$/, (message: string) => {
     purgeError = message;
+  });
+
+  given('the library records what is used', () => {
+    records = true;
+  });
+  given(/^the library records what is used, but fails for "(.*)" with "(.*)"$/, (langCode: string, message: string) => {
+    records = true;
+    recordFails = { langCode, message };
+  });
+  given(/^revision (\d+) published the languages "([^"]*)", made from the snapshot "(.*)"$/, (number: string, code: string, snapshotId: string) => {
+    seedPublished(number, code);
+    const row = seed.find((one) => one.number === Number(number));
+    if (row) row.provenance = [{ langCode: code, snapshotId, apps: [{ appId: `ftm::${code}`, keys: [] }], assets: [] }];
+  });
+  then(/^the library should have been asked for "(.*)" and "(.*)" by "(.*)"$/, (first: string, second: string, by: string) => {
+    expect(asked).toEqual([`${by} ${first}`, `${by} ${second}`]);
+  });
+  given(/^the library cannot keep the snapshot of "(.*)"$/, (langCode: string) => {
+    keepFails = langCode;
+  });
+  then(/^the library should have kept the snapshot "(.*)"$/, (id: string) => {
+    expect(kept).toEqual([id]);
+  });
+  then('the library should have kept no snapshot', () => {
+    expect(kept).toEqual([]);
+  });
+  then('the library should not have been asked', () => {
+    expect(asked).toEqual([]);
+  });
+  then(/^revision (\d+) should hold the provenance:$/, async (number: string, rows: Record<string, string>[]) => {
+    expect(
+      (await stored(Number(number))).provenance?.map((one) => ({
+        langCode: one.langCode,
+        snapshotId: one.snapshotId ?? '',
+        apps: one.apps.map((app) => app.appId).join(' '),
+        assets: one.assets.map((asset) => asset.key).join(' '),
+      })),
+    ).toEqual(rows);
+  });
+  then(/^revision (\d+) should hold no provenance$/, async (number: string) => {
+    expect((await stored(Number(number))).provenance).toBeNull();
+  });
+  then('the answer should have no warning and no provenance', () => {
+    expect(refusal).toBeUndefined();
+    expect(answer?.warnings).toEqual([]);
+    expect(answer).not.toHaveProperty('provenance');
+  });
+  then('the answer should warn that provenance is missing for:', (rows: Record<string, string>[]) => {
+    expect(answer?.warnings).toEqual(rows.map((row) => ({ code: 'PROVENANCE_NOT_RECORDED', ...row })));
   });
 
   given(/^the snapshot loader fails with "(.*)"$/, (message: string) => {

@@ -1,4 +1,5 @@
 import { autoBindSteps, loadFeature } from 'jest-cucumber';
+import { createPostgresUnitOfWork } from '@/shared/data/unit-of-work';
 import { resetTestDatabase, testDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import { createPostgresLibraryRepository, createPostgresRegistryWriter } from '../library.registry';
@@ -18,6 +19,7 @@ autoBindSteps(
           lockLanguage: (_tx, code) => Promise.resolve(code !== 'zz'),
           beforeSnapshotItems: () => (failItems.on ? Promise.reject(new Error('Storing the snapshot items failed')) : Promise.resolve()),
         }),
+        unitOfWork: createPostgresUnitOfWork(testDatabase().db),
         failItems,
       };
     }),

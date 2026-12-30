@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from 'express';
 import { currentUser, EDITOR_ROLES, requireRole, requireSession } from '@/shared/auth/auth';
 import { ConflictError, ForbiddenError } from '@/shared/http/errors';
 import { parseMultipart } from '@/shared/http/multipart';
+import type { ContentItemProvenanceService } from './content-items.provenance';
 import type { ContentItemsService } from './content-items.service';
 import type { Channel } from './content-items.types';
 import type { UploadService } from './content-items.uploads';
@@ -10,6 +11,7 @@ import {
   contentItemIdParamsSchema,
   deleteVersionQuerySchema,
   demotionQuerySchema,
+  provenanceQuerySchema,
   updateContentItemSchema,
   createPreviewSchema,
   idempotencyKeySchema,
@@ -34,6 +36,7 @@ export type CreatePreview = (itemId: string, channel: Channel) => Promise<{ toke
 export function createContentItemsRouter(
   service: ContentItemsService,
   uploads: UploadService,
+  provenance: ContentItemProvenanceService,
   overrides: Partial<UploadLimits> = {},
   createPreview?: CreatePreview,
 ): Router {
@@ -105,6 +108,12 @@ export function createContentItemsRouter(
   router.get('/:id', async (req, res) => {
     const { id } = contentItemIdParamsSchema.parse(req.params);
     res.json(await service.get(id));
+  });
+
+  // Git Issue #58 (R-66): any staff role and token; people as ids and roles. The developer route is #59's.
+  router.get('/:id/provenance', async (req, res) => {
+    const { id } = contentItemIdParamsSchema.parse(req.params);
+    res.json(await provenance.get(id, provenanceQuerySchema.parse(req.query)));
   });
 
   router.get('/:id/icon', async (req, res) => {
