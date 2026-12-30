@@ -44,3 +44,5 @@ Finding 8 was accepted as it is. T006 to T013 are one commit per finding (T013: 
   a connection that fails.
 - [X] T008 Finding 3. The 60 s limit is Jest's, for each scenario and for each hook, not for each step: FR-005, the
   `test-limits` feature, TESTSPEC section 4 and the change-log fragment say so.
+- [X] T009 Finding 4. The time-limit guard also reads `…_TIMEOUT_MS` constants (a hook's limit; not a wait for a
+  connection) and looks in `test/` too. Red on the tree before T006: it names exactly those five files.
