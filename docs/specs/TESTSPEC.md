@@ -1,7 +1,7 @@
 # TESTSPEC — Curious Learning CMS (API)
 
-**Status:** v0.62 (Git Issue #65) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.41 · DEVSPEC v0.58 · UISPEC v0.1
+**Status:** v0.63 (Git Issue #192) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.42 · DEVSPEC v0.60 · UISPEC v0.1
 
 This document is the source of truth for how the API's requirements are checked: which tests exist, where they live,
 how to run them, which requirement (R-01 to R-62, defined in the PRD) each test group checks, which checks are done by
@@ -42,9 +42,9 @@ counted the same way on `142-token-clock-once` (sections 1, 9 and 42).
 |---|---|
 | Test runner | Jest 30 with `ts-jest`, scenarios written in Gherkin and bound with `jest-cucumber` 4 |
 | HTTP driver | `supertest` against the whole Express app (`createAppWithCms` in `src/app.ts`), served on 127.0.0.1 only (section 3) |
-| Feature files | 328 (`*.feature` under `src/` and `test/`) |
-| Scenario lines | 3848, of which 521 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
-| Step files | 361 `*.steps.ts`: 310 run in `npm test`, 177 run in `npm run test:db` (some run in both) |
+| Feature files | 330 (`*.feature` under `src/` and `test/`) |
+| Scenario lines | 3857, of which 522 are `Scenario Outline` (each outline runs once per `Examples` row, so Jest reports more tests) |
+| Step files | 363 `*.steps.ts`: 312 run in `npm test`, 177 run in `npm run test:db` (some run in both) |
 | MCP tools | 72 (entries in `docs/mcp-tools.md`, which `mcp.contract.feature` keeps equal to the registered tools) |
 | Coverage gate | 80% global branches, functions, lines and statements, in both `jest.config.ts` and `jest.db.config.ts` |
 | CI | `.github/workflows/ci.yml`: four checks `gates`, `test-db`, `ci-scripts`, `workflows`; `test-db` merges the four `test-db-shard` jobs (Git Issue #131) |
@@ -1081,6 +1081,8 @@ The post-deploy smoke test and automatic rollback run in cl-cms-infra-tofu (`dep
 
 ## 42. Current pass count [auto]
 
+**The one-off test failures stop (Git Issue #192, branch `192-test-reliability`), 2026-12-30.** On `9ead3d2d` (`develop` merged, with the dependency updates of Git Issue #184), after the independent review's fixes, in the gate container (`node:22-bookworm-slim`, `git` installed) with a throwaway `postgres:16`: typecheck, lint, `npm run specs:check` and `npm run build` pass; `test:coverage` (2 workers) 312 of 312 suites, 5816 of 5816 tests (95.8%, 88.59%, 94.32%, 97.37%); `test:db` (in band) 177 of 177 suites, 3163 of 3163 tests (96.93%, 88.25%, 97.19%, 98.54%). Before the review, on a macOS host (Node 26): a run on `7f4d6ae8` failed one test (a 401 to a 9 MB body lost to `ECONNRESET`), and the run on `d3ea9f78`, which fixes it, passed, 5804 of 5804; and by hand, with the throwaway Postgres paused for 27 s, `session.firebase.api` passed (the scenario it hit took 28.7 s). The branch adds 9 scenarios (29 tests, in `npm test` only) and removes none.
+
 **Groups in the API, slice 1 (Git Issue #65, branch `65-group-access-slice1`), 2026-12-30.** On `41e9f21a`, with `develop` merged (#178, #40, #182, #41, #183) and after the fixes of both reviews, in the gate container (`node:22-bookworm-slim`, `git` installed, `node_modules` in a volume) with a throwaway `postgres:16`: typecheck, lint and `specs:check` pass; `test:coverage` (2 workers) 310 of 310 suites, 5787 of 5787 tests (95.8%, 88.59%, 94.32%, 97.37%); `test:db` (in band) 177 of 177 suites, 3163 of 3163 tests (96.93%, 88.25%, 97.19%, 98.54%). An earlier full run, on `01042f7b`, had one failure in `test:db`: a stale expectation in this branch's own manifest-lock scenario, corrected in T022. The commit after this run changes documents only.
 
 **A change of a user says which role the admin saw, after the independent review (Git Issue #183, branch `183-expected-role`), 2026-12-30.** In the gate container (`node:22-bookworm-slim`, `git` installed, a fresh `node_modules`) with a throwaway `postgres:16`: fast mode at each commit (typecheck, lint, the touched folders' tests), then the full test once on `cfefb422`, after the review's three findings (T005 to T007) and with `develop` merged in: `npm ci`, typecheck and lint pass; `test:coverage` (2 workers) 303 of 303 suites, 5681 of 5681 tests (95.75%, 88.48%, 94.26%, 97.35%); `test:db` (in band) 171 of 171 suites, 3106 of 3106 tests (96.93%, 88.26%, 97.23%, 98.55%); `npm run specs:check` ok. The branch adds one outline of 4 rows, which runs on the mocks and on Postgres, and removes no test. `npm run build` was left to CI.
@@ -1765,3 +1767,5 @@ manifest waiting for each other. Elsewhere: `game-manifests.service` (§46, the 
 - 2026-12-30 — George Dzavashvili — Section 42 has the full test of the branch `183-expected-role` (Git Issue #183).
 - 2026-12-30 — George Dzavashvili — Groups in the API, slice 1 (Git Issue #65, `specs/065-group-access`): new section 50 (`groups.repository`, `groups.service`, `groups.api`, `groups.audit.api` and `groups.manifest-lock.db`) and the traceability row of R-64; section 46's `game-manifests.service` gains the refused delete of a manifest a group lists, section 34's `rollback.db` the down of 0048, and section 11's `languages.write.mcp` that a delete by a tool names the groups; section 33's `repositories.service` that the mocks never interleave a give with a delete of the manifest or its language.
 - 2026-12-30 — George Dzavashvili — Section 42 has the gates' results for groups in the API, slice 1 (Git Issue #65).
+- 2026-12-30 — George Dzavashvili — The one-off test failures stop (Git Issue #192): sections 1 and 3 say that every test's app is served on 127.0.0.1 only and how the server is started and closed, section 4 gives the Postgres suite's new limits (60 s for each scenario and each hook, 30 s for a connection), and section 38 lists the two feature files that check both.
+- 2026-12-30 — George Dzavashvili — Section 42 has the full test of the branch `192-test-reliability` (Git Issue #192).
