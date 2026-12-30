@@ -48,7 +48,7 @@ mode; T001 and T002 also run their Postgres suites. No task is `[P]`: each needs
 
 ### Phase 3: User Story 5 - MCP (P2)
 
-- [ ] T008 [US5] `review_assignments_create`, `_list`, `_get` (`mcp/`), registered in `src/app.ts`, `docs/mcp-tools.md`;
+- [X] T008 [US5] `review_assignments_create`, `_list`, `_get` (`mcp/`), registered in `src/app.ts`, `docs/mcp-tools.md`;
   creating names the reviewer by email; `review-assignments.mcp.feature`
 
 ### Phase 4: Living documents (body and fragment in `docs/specs/changes/`)

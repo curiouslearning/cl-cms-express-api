@@ -23,7 +23,7 @@ import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
 import { manifestsModule } from '@/features/manifests';
 import { createGameManifestsService, createQaLocation, ensureLanguageManifests, gameManifestsModule, gameManifestsTools } from '@/features/game-manifests';
-import { reviewAssignmentsModule } from '@/features/review-assignments';
+import { reviewAssignmentsModule, reviewAssignmentsTools } from '@/features/review-assignments';
 import { groupsModule } from '@/features/groups';
 import {
   createMcpRegistry,
@@ -699,6 +699,7 @@ export function buildCms({
     assignable: async () => (await userDirectory.listAllowlisted()).filter((user) => hasRole(user, EDITOR_ROLES)).map(({ id, email }) => ({ id, email })),
     people: async (ids) => (await repos.users.findByIds(ids)).map((user) => ({ id: user.id, email: user.email, canReview: user.deactivatedAt === null && hasRole(user, EDITOR_ROLES) })),
   });
+  mcp.register(reviewAssignmentsTools(reviewAssignments.service));
 
   // The REST routes and the MCP tools share these deps (CLT-159), so a notes edit through either schedules the same
   // manifest check and rebuild.

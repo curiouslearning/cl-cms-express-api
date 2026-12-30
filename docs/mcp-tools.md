@@ -217,9 +217,9 @@ the read tool `developer_spec_get` (below); MCP resources are not built yet (a r
 
 ## Tools
 
-There are 72 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
-32 of them (30 `read`, 2 `upload`); an `edit` token of a user adds the 30 `edit` tools (62); an admin's `edit` token
-adds the 10 `admin` tools (all 72). How a game reaches learners since #121: an upload stores a version; a language's
+There are 75 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
+34 of them (32 `read`, 2 `upload`); an `edit` token of a user adds the 31 `edit` tools (65); an admin's `edit` token
+adds the 10 `admin` tools (all 75). How a game reaches learners since #121: an upload stores a version; a language's
 **language manifest** pins one version of each part of each of its games; the next Publish, which a person starts in
 the CMS, ships what the language manifests pin. So an upload ships only once a pin moves to it (see "Manifests").
 
@@ -816,6 +816,43 @@ items its rules ask for beyond the library items that match them (an upper bound
 rules), which are not listed. Send a recording with `library_set_audio`: it
 is a draft, so the item stays until a person accepts it. An unknown language is `NOT_FOUND`; a `neededBy` that is no
 game switched on in the language is `VALIDATION`.
+
+### Review assignments
+
+Who reviews which assets by when (Git Issue #62, roadmap F17). A person answers the checks in the CMS, signed in, and
+changes or cancels an assignment there: no tool does. No tool lists who can be assigned either: the person names the
+reviewer. `reviewer` and `createdBy` are shown only to an `edit` token whose owner has an editor role, and are null
+for any other.
+
+### `review_assignments_create`
+
+- **Requires**: `edit`
+- **Annotations**: readOnly=false, destructive=false, idempotent=false
+
+Input `{ language, selection { type (grapheme|syllable|word|sentence), review? (a review state), from, to }, checklist
+(text-audio|audio|text), reviewerEmail, dueOn (YYYY-MM-DD, UTC), title? }`. As `POST /api/review-assignments`, with the
+reviewer's email in place of an id. `from` and `to` count in the library list's order (by text) after the `review`
+filter, both included, at most 500 assets; what is added later does not join. Returns `{ assignment, leftOut }`;
+`leftOut` counts assets without a recording when only audio is asked about. An email that is not an active admin or
+editor, a due date that has passed, or a range that matches nothing is `VALIDATION`; an unknown language is `NOT_FOUND`.
+
+### `review_assignments_list`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ language?, reviewer? (me|<user id>), state? (open|overdue|done|cancelled), limit? (1-100, default 50), offset? }`.
+As `GET /api/review-assignments`: `{ items, total, limit, offset }`, overdue ones first, then open ones, both by due
+date, then done and cancelled ones, the newest first. `progress` counts assets: `items`, `done`, `problems`.
+
+### `review_assignments_get`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ id }`. As `GET /api/review-assignments/{id}`: the assignment with its `items` in order, each with the asset's
+text now, `deleted`, and its `checks` with `verdict` (`ok`, `problem`, `skipped`, or null while open) and `comment`. An
+unknown id is `NOT_FOUND`.
 
 ### Game developer spec
 
