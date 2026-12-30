@@ -3110,7 +3110,7 @@ by a date. Its checks are fixed when it is made; an answer of Yes or Problem add
 
 | Method | Path | Roles | Does |
 |---|---|---|---|
-| GET | `/?language=&reviewer=&state=&limit=&offset=` | any | `{ items, total, limit, offset }`; `reviewer` is a user id or `me`; `limit` 1 to 200, default 50 |
+| GET | `/?language=&reviewer=&state=&limit=&offset=` | any | `{ items, total, limit, offset }`; `reviewer` is a user id or `me`, only `me` for who gets no names (403); `limit` 1 to 200, default 50 |
 | GET | `/reviewers` | editor, session only | `[{ id, email }]`: the active admins and editors, who can be assigned |
 | POST | `/` | editor | `{ language, selection: { type, review?, from, to }, checklist, reviewerId, dueOn, title? }`; 201 `{ assignment, leftOut }` with `Location` |
 | GET | `/:id` | any | The assignment with its `items`, not paged (at most 500) |
@@ -3118,7 +3118,7 @@ by a date. Its checks are fixed when it is made; an answer of Yes or Problem add
 | GET | `/:id/items/:assetId` | any | One asset as it is now: text, gloss, picture, `contentMarker`, the recordings it serves, and its checks |
 | PUT | `/:id/checks/:checkId/answer` | editor, session only, the reviewer | `{ verdict, comment?, contentMarker?, audioVersionId? }`; 200 with the assignment |
 
-- `reviewer` (`{ id, email, canReview }`) and `createdBy` are null for a caller who is not an editor, and for an `upload`
+- `reviewer` (`{ id, email, canReview }`), `createdBy` and a check's `answeredBy` (an email) are null for a caller who is not an editor, and for an `upload`
   token. `canReview` is false once the person was removed or is no longer an editor.
 - Selection: `type` is a type that is recorded (`grapheme`, `syllable`, `word`, `sentence`); `from` and `to` count from 1 in
   the library list's order (by text) after the `review` filter, both included, at most 500 assets. A `to` past the end stops
@@ -3133,9 +3133,9 @@ by a date. Its checks are fixed when it is made; an answer of Yes or Problem add
   done, then cancelled, the newest first. `progress` counts assets: `items`, `done`, `problems`.
 - Answers: `ok` sets `nativeReviewed`, `problem` sets `problemFound`, on the asset or on the recording version, in the
   reviewer's name; `skipped` sets nothing. `problem` and `skipped` need a comment (400). `contentMarker`, and
-  `audioVersionId` for a recording, are required unless skipped; when the content or the served recording is another one
-  now, or the asset was deleted, the answer is 409 `REVIEW_CONTENT_CHANGED` and nothing is stored. A check may be answered
-  again; one that set a state cannot become `skipped` (409).
+  `audioVersionId` for a recording, are required unless skipped (a skip may name the recording, which is checked too); when the content or the served recording is another one
+  now, or the asset was deleted, the answer is 409 `REVIEW_CONTENT_CHANGED`, saying which, and nothing is stored. A check may
+  be answered again; the same answer again, while the state it set still stands, stores nothing. One that set a state cannot become `skipped` (409).
 - The review entry and the answer are written in one unit of work: `ReviewsService.prepare` reads and checks before the
   unit opens, `store` and the repository's `answer` write inside it. `answer` locks the assignment's row and checks the
   reviewer and the cancellation again, so a change that lands first refuses the answer and the entry goes too.

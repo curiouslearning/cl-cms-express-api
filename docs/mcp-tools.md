@@ -843,7 +843,8 @@ editor, a due date that has passed, or a range that matches nothing is `VALIDATI
 
 Input `{ language?, reviewer? (me|<user id>), state? (open|overdue|done|cancelled), limit? (1-100, default 50), offset? }`.
 As `GET /api/review-assignments`: `{ items, total, limit, offset }`, overdue ones first, then open ones, both by due
-date, then done and cancelled ones, the newest first. `progress` counts assets: `items`, `done`, `problems`.
+date, then done and cancelled ones, the newest first. `progress` counts assets: `items`, `done`, `problems`. A caller who
+gets no names can only ask for `reviewer: me` (`FORBIDDEN`).
 
 ### `review_assignments_get`
 
@@ -851,8 +852,8 @@ date, then done and cancelled ones, the newest first. `progress` counts assets: 
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{ id }`. As `GET /api/review-assignments/{id}`: the assignment with its `items` in order, each with the asset's
-text now, `deleted`, and its `checks` with `verdict` (`ok`, `problem`, `skipped`, or null while open) and `comment`. An
-unknown id is `NOT_FOUND`.
+text now, `deleted`, and its `checks` with `verdict` (`ok`, `problem`, `skipped`, or null while open), `comment` and, for
+editors, `answeredBy` (an email). An unknown id is `NOT_FOUND`.
 
 ### Game developer spec
 

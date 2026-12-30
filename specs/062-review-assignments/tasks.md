@@ -101,7 +101,7 @@ Tests first and seen red, one commit each. M and L are the review's own numbers.
 - [X] T029 L4: `spec.md` records the small window against FR-007
 - [X] T030 L7: a stray ",;" in the TESTSPEC fragment; `spec.md` on R-65
 - [X] T031 `spec.md`: "For George, not decided in slice 1"
-- [ ] T032 `docs/specs/DEVSPEC.md`, `docs/specs/TESTSPEC.md` and `docs/mcp-tools.md` follow T022 to T028; their fragments
+- [X] T032 `docs/specs/DEVSPEC.md`, `docs/specs/TESTSPEC.md` and `docs/mcp-tools.md` follow T022 to T028; their fragments
 
 ## Later slices: outline only, not to be started
 
