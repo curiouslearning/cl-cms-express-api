@@ -7,3 +7,19 @@ Feature: A slow Postgres does not fail the Postgres suite (Git Issue #192)
     Then a scenario, and each hook, of "npm run test:db" may take 60 seconds
     And the test pool should wait 30 seconds for a connection
     And no test file should set a shorter limit for its scenarios or hooks
+
+  Scenario Outline: Only a wait for a connection is left out of the limits (Git Issue #199)
+    Then the test source "<source>" should be read as <verdict>
+
+    Examples:
+      | source                              | verdict  |
+      | const HOOK_TIMEOUT_MS = 5_000;      | a limit  |
+      | const DISCONNECT_TIMEOUT_MS = 5000; | a limit  |
+      | const RECONNECT_TIMEOUT_MS = 5000;  | a limit  |
+      | const POOL_DISCONNECT_TIMEOUT_MS = 5000; | a limit |
+      | const CONNECT_TIMEOUT_MS = 5000;    | no limit |
+      | const DB_CONNECT_TIMEOUT_MS = 5000; | no limit |
+
+  Scenario: A step that waits for an effect outlasts a stall of the database (Git Issue #199)
+    Then under "npm run test:db" an effect that appears after 27 seconds should still be seen
+    And without a database one that has not appeared after 3 seconds should be given up
