@@ -114,6 +114,12 @@ library has none.
   lacks, and shortening is not asked for by a line. The game's `notInLibrary` keeps its meaning (items matched by type and
   filter), so it can be smaller than the lines.
 
+- **`maxStones` is not on a line (review, L2).** Where a rule blocks on it, a word made from the line also has to be split into at
+  most that many stones, and into at least one: a word with too many, or none yet, takes one off the line but still fails the
+  game's check, so the game stays short (`short`) while nothing more is to be created. Such a word counts as in the library,
+  unlike one that is too long, because splitting it again can fix it and changing its text is not needed. The requirement check
+  names those words. The line does not say the limit.
+
 ### Analyze, 2026-12-30 (the agent's answers)
 
 - FR-001 to FR-003 and FR-006 are T002, FR-004 is T001 and T002; FR-005 needs no code and is exercised by an API scenario in T002. No critical finding.
