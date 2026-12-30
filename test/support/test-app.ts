@@ -238,10 +238,18 @@ export function createTestContext({
         () => stopServer(server),
         () => undefined,
       );
-      await ownPool?.close();
-      if (localDir !== undefined) rmSync(localDir, { recursive: true, force: true });
+      await releaseStores(ownPool, localDir);
     },
   };
+}
+
+/** Closes a context's own pool, then removes its local object store's directory. */
+export async function releaseStores(pool: { close: () => Promise<void> } | undefined, localDir: string | undefined): Promise<void> {
+  try {
+    await pool?.close();
+  } finally {
+    if (localDir !== undefined) rmSync(localDir, { recursive: true, force: true });
+  }
 }
 
 export type TestRole = keyof typeof MOCK_USERS;
