@@ -1,6 +1,6 @@
 import { autoBindSteps, loadFeature, type StepDefinitions } from 'jest-cucumber';
 import { ZodError } from 'zod';
-import { createMockUnitOfWork } from '@/shared/data/unit-of-work';
+import { asMockUnit, createMockUnitOfWork } from '@/shared/data/unit-of-work';
 import { AppError, NotFoundError, type ValidationIssue } from '@/shared/http/errors';
 import { captureError } from '@test/support/service-steps';
 import { featurePath } from '@test/support/test-app';
@@ -91,22 +91,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     leftOut = -1;
     raised = undefined;
     opened = undefined;
-    const unitOfWork = createMockUnitOfWork();
     repository = createMockReviewAssignmentsRepository({ languageExists: () => Promise.resolve(!languageGone) });
     service = createReviewAssignmentsService({
       repository,
-      // A unit undoes the fake's reviews too.
-      unitOfWork: {
-        run: async (fn, options) => {
-          const before = [...reviews];
-          try {
-            return await unitOfWork.run(fn, options);
-          } catch (error: unknown) {
-            reviews = before;
-            throw error;
-          }
-        },
-      },
+      unitOfWork: createMockUnitOfWork(),
       library: {
         select: (_language, { type, review, from, to }) =>
           Promise.resolve(
@@ -135,13 +123,17 @@ const steps: StepDefinitions = ({ given, when, then }) => {
             });
           },
           store: async ({ review }, unit) => {
-            expect(unit).toBeDefined();
+            if (!unit) throw new Error('a review stored outside its answer\'s unit');
             if (goneOnStore !== undefined) {
               if (goneOnStore === 'asset') asset(review.assetId).deleted = true;
               else asset(review.assetId).recordings.clear();
               throw new NotFoundError(`no ${goneOnStore}`);
             }
-            reviews.push({ target: review.audioVersionId === null ? review.assetId : `${review.assetId}/${review.audioVersionId}`, state: review.state ?? '', comment: review.comment, by: review.createdBy, marker: review.contentFingerprint });
+            const entry = { target: review.audioVersionId === null ? review.assetId : `${review.assetId}/${review.audioVersionId}`, state: review.state ?? '', comment: review.comment, by: review.createdBy, marker: review.contentFingerprint };
+            reviews.push(entry);
+            asMockUnit(unit).undo.push(() => {
+              reviews = reviews.filter((one) => one !== entry);
+            });
             await onReviewStored?.();
             return { ...review, createdAt: clock.toISOString() };
           },
@@ -265,7 +257,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   const store = async (names: string): Promise<void> => {
     const { reviewer } = await get();
     for (const name of names.split(', ')) {
-      const answer = { assignmentId: current, checkId: await checkId(name), reviewerId: reviewer?.id ?? '', verdict: 'ok' as const, comment: null, audioVersionId: null, answeredAt: clock, answeredBy: '' };
+      const answer = { assignmentId: current, checkId: await checkId(name), reviewerId: reviewer?.id ?? '', verdict: 'ok' as const, comment: null, audioVersionId: null, answeredAt: clock, answeredBy: '', seenAt: null };
       expect(await createMockUnitOfWork().run((unit) => repository.answer(answer, unit))).toBe('answered');
     }
   };
@@ -366,6 +358,14 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     });
   when(/^"(.*)" answers "(.*)" with (Yes|Problem|Skip)$/, (who: string, name: string, answered: string) => answer(who, name, answered));
   when(/^"(.*)" answers "(.*)" with (Yes|Problem|Skip) and the comment "(.*)"$/, (who: string, name: string, answered: string, comment: string) => answer(who, name, answered, comment));
+  when(/^"(.*)" answers "(.*)" with Yes, twice at once$/, (who: string, name: string) =>
+    attempt(async () => {
+      const { contentMarker } = await service.item(current, name, EDITOR);
+      const [id, input] = [await checkId(name), answerSchema.parse({ verdict: 'ok', contentMarker })];
+      const both = await Promise.all([service.answer(current, id, input, person(who)), service.answer(current, id, input, person(who))]);
+      expect(both.map(({ assignment }) => assignment.progress.done)).toEqual([1, 1]);
+    }),
+  );
   when(/^"(.*)" answers "(.*)" with Yes, naming no (content|recording)$/, (who: string, name: string, leave: string) => answer(who, name, 'Yes', undefined, leave));
   when(/^"(.*)" answers "(.*)" with Skip, naming no recording, and the comment "(.*)"$/, (who: string, name: string, comment: string) => answer(who, name, 'Skip', comment, 'recording'));
   when(/^"(.*)" answers "(.*)" with Skip, naming the recording of "(.*)"$/, (who: string, name: string, other: string) =>

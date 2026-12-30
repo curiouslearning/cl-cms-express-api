@@ -53,10 +53,11 @@ export function createMockReviewAssignmentsRepository({ languageExists = () => P
       row.assignment = { ...row.assignment, ...change };
       return Promise.resolve('updated');
     },
-    answer: ({ assignmentId, checkId, reviewerId, ...answer }, unit) => {
+    answer: (given, unit) => {
+      const { assignmentId, checkId, reviewerId: _reviewerId, seenAt: _seenAt, ...answer } = given;
       const row = rows.get(assignmentId);
       const check = row?.checks.find(({ id }) => id === checkId);
-      const outcome = answerOutcome(row?.assignment, check, { reviewerId, verdict: answer.verdict });
+      const outcome = answerOutcome(row?.assignment, check, given);
       if (check && outcome === 'answered') {
         const before = { ...check };
         Object.assign(check, answer);

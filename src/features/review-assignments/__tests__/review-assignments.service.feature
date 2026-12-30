@@ -303,6 +303,13 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
     Then the review states should be "w1/- problemFound (quiet) by ann@example.org, w1/- problemFound (too quiet) by ann@example.org"
     And the checks "w1/-" should have been answered at "2026-12-30T11:00:00.000Z"
 
+  Scenario: Two copies of one answer that arrive together add one entry to the history
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    When "ann" answers "w1" with Yes, twice at once
+    Then it should be stored
+    And the review states should be "w1 nativeReviewed by ann@example.org"
+    And it should be "done"
+
   Scenario Outline: The same answer given again sets the state again when <what>
     Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
     When "ann" answers "w1" with Yes

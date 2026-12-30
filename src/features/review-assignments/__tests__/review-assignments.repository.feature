@@ -116,3 +116,13 @@ Feature: Review assignment repository (Git Issue #62)
     Then it should report "done"
     When the reviewer of "a1" is changed to "bob"
     Then it should report "updated"
+
+  Scenario: An answer that was stored since the check was read is not stored again; another one is, and so is one given again
+    Given "a1" is assigned to "ann" in "sw" with the checks "w1"
+    When "ann" answers "w1" of "a1" with "ok"
+    And "ann" answers "w1" of "a1" with "ok", having read it while it was open
+    Then it should report "repeated"
+    When "ann" answers "w1" of "a1" with "problem", having read it while it was open
+    Then it should report "answered"
+    When "ann" answers "w1" of "a1" with "problem"
+    Then it should report "answered"

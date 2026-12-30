@@ -70,14 +70,15 @@ export function createPostgresReviewAssignmentsRepository(db: Database, { lockLa
         await tx.update(a).set(change).where(eq(a.id, id));
         return 'updated';
       }),
-    answer: async ({ assignmentId, checkId, reviewerId, ...answer }, unit) => {
+    answer: async (given, unit) => {
+      const { assignmentId, checkId, reviewerId: _reviewerId, seenAt: _seenAt, ...answer } = given;
       const tx = asTransaction(unit);
       const assignment = await locked(tx, assignmentId);
       const [check] = await tx
-        .select({ verdict: c.verdict })
+        .select()
         .from(c)
         .where(and(eq(c.assignmentId, assignmentId), eq(c.id, checkId)));
-      const outcome = answerOutcome(assignment, check, { reviewerId, verdict: answer.verdict });
+      const outcome = answerOutcome(assignment, check, given);
       if (outcome === 'answered') await tx.update(c).set(answer).where(eq(c.id, checkId));
       return outcome;
     },

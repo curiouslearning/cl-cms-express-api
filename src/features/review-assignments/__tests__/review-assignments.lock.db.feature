@@ -14,6 +14,14 @@ Feature: Answering, cancelling and reassigning wait for each other (Git Issue #6
     Then the change should report "done"
     And the word "w1" should be answered, its review stored
 
+  Scenario: The same answer while its first copy is not yet committed waits, then adds no second review
+    Given an answer of "ann" is stored and not yet committed
+    When "ann" answers
+    Then it should be waiting for the held transaction's lock
+    When the held transaction commits
+    Then the answer should report "repeated"
+    And the word "w1" should be answered, its review stored
+
   Scenario: An answer while a cancel is not yet committed waits, then leaves neither an answer nor a review
     Given a cancel of "a1" is stored and not yet committed
     When "ann" answers
