@@ -1,0 +1,1 @@
+- George Dzavashvili — R-63: what a game asks for and the library does not have is shown as a computed line "to be created", from which the real item is created, and nothing is stored or published (Git Issue #41, slice 3, `specs/191-worklist-placeholders`, option A chosen by the product owner).
