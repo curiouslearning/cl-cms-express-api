@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.60 (Git Issue #184) · **Last updated:** 2026-12-30
-**Trace targets:** PRD v0.42 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.62
+**Status:** v0.61 (Git Issue #62) · **Last updated:** 2026-12-30
+**Trace targets:** PRD v0.43 (R-01…R-53) · UISPEC v0.1 · TESTSPEC v0.64
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -3280,3 +3280,5 @@ by a date. Its checks are fixed when it is made; an answer of Yes or Problem add
 - 2026-12-30 — George Dzavashvili — Groups in the API, slice 1 (Git Issue #65, `specs/065-group-access`): new section 43 (`groups`: routes, rules, tables, error codes, nothing published reads them); sections 3.2 and 6.2 (the mount), 6.3.1 (no token changes groups), 7.2 (the code count), 8.2 (tables `groups` and `group_manifests`), 12.2 (a deleted language leaves the groups, and its audit entry names them), 33 and 33.1 (migration `0048_groups`, the content copy moves both tables), 39 (a manifest a group lists is not deleted, 409 `MANIFEST_IN_GROUPS`) and 40 (the record kind `group`, a change that changes nothing is no entry).
 - 2026-12-30 — George Dzavashvili — Section 42 says that a recording made in the browser comes through the audio routes as WebM or Ogg, and section 35 that only the placeholders of Git Issue #41 are left, waiting for a decision (`specs/175-worklist-recording`).
 - 2026-12-30 — George Dzavashvili — Section 2 gives Vite as `^8.3.8`, raised from `^8.3.1` to take the fixes for the open advisories (Git Issue #184).
+- 2026-12-30 — George Dzavashvili — Review assignments in the API, slice 1 (Git Issue #62, roadmap F17, `specs/062-review-assignments`): new section 44 (the routes, what an assignment holds, its state, and answers that set the review states of section 14.2 in one unit of work), with its mount (6.2), what a token may do (6.3.1), its two tables (8.2, migration `0049_review-assignments` in 33, left behind by the content copy in 33.1), three MCP tools (28.5, now 75), the audit log's kind `review-assignment` (40.1), what is not built (35), and a deleted language that takes its assignments with it (12.2).
+- 2026-12-30 — George Dzavashvili — Section 44 after the review of Git Issue #62: who may filter by another reviewer, `answeredBy`, a skip that names a recording, the same answer sent twice, and what the 409 says.
