@@ -48,6 +48,11 @@ export interface AppAssetCheck {
   rules: RuleAssetCheck[];
 }
 
+/** An app's check for other features, never a route's answer: each rule also says what it counts and checks (Git Issue #41). */
+export interface DetailedAppCheck extends Omit<AppAssetCheck, 'rules'> {
+  rules: (RuleAssetCheck & Pick<CheckedRule['rule'], 'filter' | 'validations'>)[];
+}
+
 /** One language's asset set and the check of each of its visible apps (what Publish works out). */
 export interface LanguageAssetSet {
   langCode: string;

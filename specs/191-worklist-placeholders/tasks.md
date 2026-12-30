@@ -9,7 +9,7 @@ scenarios first and sees them fail. One commit per task, `<type>(191-worklist-pl
 
 ## Phase 1: Foundational
 
-- [ ] T001 The internal check carries each rule's words: `requirements` (`AssetCheck`) and `language-assets` (`checkMany`);
+- [X] T001 The internal check carries each rule's words: `requirements` (`AssetCheck`) and `language-assets` (`checkMany`);
   public answers unchanged. Scenarios in `requirements.lists.service.feature` and `language-assets.service.feature`.
 
 ## Phase 2: User Stories 1 to 3 - the lines (P1, P2)

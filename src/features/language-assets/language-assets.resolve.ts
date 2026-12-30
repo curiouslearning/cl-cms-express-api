@@ -1,7 +1,7 @@
 import type { LanguageApp } from '@/features/language-apps';
 import type { AssetCheck } from '@/features/requirements';
 import type { FileBytes } from '@/shared/data/file-bytes';
-import type { AppAssetCheck, LanguageAsset, LanguageAssetSet, RuleAssetCheck, SizeEstimate } from './language-assets.types';
+import type { AppAssetCheck, DetailedAppCheck, LanguageAsset, LanguageAssetSet, RuleAssetCheck, SizeEstimate } from './language-assets.types';
 
 /** An asset as the rules and the content references name it, before its size is known. */
 export type AssetRef = Omit<LanguageAsset, 'size'>;
@@ -50,6 +50,12 @@ export function crossCheck(entry: CheckedApp): AppAssetCheck {
   if ('error' in entry) return { ...base, status: 'check-failed', message: entry.error, rules: [] };
   return { ...base, status: entry.check.status, message: null, rules: entry.check.rules.map(ruleOf) };
 }
+
+/** The same check, each rule with what it counts and checks, for the features that ask for several apps at once. */
+export const detailedCheck = (entry: CheckedApp): DetailedAppCheck => ({
+  ...crossCheck(entry),
+  rules: 'error' in entry ? [] : entry.check.rules.map((checked) => ({ ...ruleOf(checked), filter: checked.rule.filter, validations: checked.rule.validations })),
+});
 
 /**
  * One language's asset set (CLT-130 AC1): every item a visible app's rules matched, plus every item a live content

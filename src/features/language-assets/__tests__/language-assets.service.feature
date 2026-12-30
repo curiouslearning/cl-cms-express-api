@@ -131,6 +131,13 @@ Feature: A language's asset set and its apps' checks (CLT-130, F25)
     And the library should not have been opened
     And every one of the 2 checks should have read the opened library
 
+  Scenario: Several apps' checks name what each rule counts and checks; one app's check, which a route answers, does not (Git Issue #41)
+    Given "crwp:my-family" matches the word items "en.word.dog"
+    When the checks of the apps "crwp:my-family" are worked out together in English
+    Then the word rule among them should count the tag "word-tag" and check a longest text of 8
+    When the check of the app "crwp:my-family" alone is worked out in English
+    Then that check's rules should not say what they count or check
+
   Scenario: Checking no apps reads nothing (#121 review)
     When the checks of the apps "" are worked out together in English
     Then those checks should be ""
