@@ -40,6 +40,54 @@ Feature: Review assignments through the API (Git Issue #62, R-65)
     When I GET "/api/audit-log?recordType=review-assignment"
     Then the response field "total" should equal 1
 
+  Scenario: A range counts in the order of the library's list by text, whatever changed last
+    When I PATCH "/api/graphemes/10000000-0000-4000-8000-000000000004" with:
+      """
+      { "notes": "changed last" }
+      """
+    And I GET "/api/library/assets?language=en&type=grapheme&sort=text&limit=2&offset=1"
+    And I remember the response field "items.0.id" as "second"
+    And I remember the response field "items.1.id" as "third"
+    And I POST "/api/review-assignments" with:
+      """
+      { "language": "en", "selection": { "type": "grapheme", "from": 2, "to": 3 }, "checklist": "text",
+        "reviewerId": "b1000000-0000-4000-8000-000000000002", "dueOn": "2099-01-15" }
+      """
+    And I remember the response field "assignment.id" as "range"
+    And I GET "/api/review-assignments/{{range}}"
+    Then the response field "items" should be a list whose "text" values are "b, c"
+    And the response field "items.0.assetId" should equal "{{second}}"
+    And the response field "items.1.assetId" should equal "{{third}}"
+
+  Scenario: A range of the assets in one review state holds only those
+    When I send POST "/api/library/assets/10000000-0000-4000-8000-000000000003/reviews" with the body {"state":"problemFound","comment":"wrong"}
+    Then the response status should be 201
+    When I POST "/api/review-assignments" with:
+      """
+      { "language": "en", "selection": { "type": "grapheme", "review": "problemFound", "from": 1, "to": 10 }, "checklist": "text",
+        "reviewerId": "b1000000-0000-4000-8000-000000000002", "dueOn": "2099-01-15" }
+      """
+    And I remember the response field "assignment.id" as "found"
+    And I GET "/api/review-assignments/{{found}}"
+    Then the response field "items" should be a list whose "text" values are "c"
+
+  Scenario: Asked about its audio only, a word without a recording is left out
+    When I send POST "/api/words" with the body {"languageCode":"en","text":"bat","segments":[]}
+    And I remember the response field "id" as "bat"
+    And I send POST "/api/words" with the body {"languageCode":"en","text":"bed","segments":[]}
+    And I PUT a "audio/mpeg" file of 1000 bytes to "/api/words/{{bat}}/audio"
+    And I POST "/api/review-assignments" with:
+      """
+      { "language": "en", "selection": { "type": "word", "from": 1, "to": 2 }, "checklist": "audio",
+        "reviewerId": "b1000000-0000-4000-8000-000000000002", "dueOn": "2099-01-15" }
+      """
+    Then the response field "leftOut" should equal 1
+    When I remember the response field "assignment.id" as "words"
+    And I GET "/api/review-assignments/{{words}}"
+    Then the response field "items" should be a list whose "text" values are "bat"
+    And the response field "items.0.checks" should be a list of 1 item
+    And the response field "items.0.checks.0.subject" should equal "recording"
+
   Scenario: An editor changes an assignment and cancels it
     When I PATCH "/api/review-assignments/{{id}}" with:
       """
