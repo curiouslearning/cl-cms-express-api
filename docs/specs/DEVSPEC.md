@@ -2561,8 +2561,8 @@ them when a branch is brought up to date for merging.
 - Named requests for items the library does not have ("we need the word for sun", R-63): section 42's `toCreate` says
   how many of which kind, worked out from the requirements, and nothing stores one (Git Issue #41, the product owner's choice
   of option A in `specs/175-worklist-recording/spec.md`).
-- The rest of Git Issue #62 (R-65), slices 2 to 4 in `specs/062-review-assignments/plan.md`: games as something to
-  review, an AI first pass (with Git Issue #42), and outside reviewers answering (with Git Issue #61). An overdue
+- The rest of Git Issue #62 (R-65), called slices 2 to 4 in `specs/062-review-assignments/plan.md`: games as something to
+  review, recordings with a problem on the worklist, an AI first pass (with Git Issue #42), and outside reviewers answering (with Git Issue #61). An overdue
   assignment is marked and listed first; nobody is emailed. Picking assets by hand, other checklists than the three, and
   tools that change, cancel or answer are not built.
 - Publishing, promoting, demoting, uploading packs, managing users or tokens, schema versions or requirements versions
@@ -3115,7 +3115,7 @@ published reads groups**: a Publish writes the same files with groups as without
 
 ## 44. Review assignments (R-65)
 
-Folder `src/features/review-assignments` (Git Issue #62, `specs/062-review-assignments`, slice 1). Mount
+Folder `src/features/review-assignments` (Git Issue #62, `specs/062-review-assignments` and `specs/197-review-assignments-slice2`). Mount
 `/api/review-assignments` (signed-in). An assignment asks one person to review a range of one type of a language's assets
 by a date. Its checks are fixed when it is made; an answer of Yes or Problem adds an entry to the asset's review history
 (section 14.2, R-61), so there is one review state, not two. Nothing served or published reads assignments.
@@ -3141,14 +3141,15 @@ tests' app has the setting on, so every other scenario of this section runs agai
 | GET | `/reviewers` | editor, session only | `[{ id, email }]`: the active admins and editors, who can be assigned |
 | POST | `/` | editor | `{ language, selection: { type, review?, from, to }, checklist, reviewerId, dueOn, title? }`; 201 `{ assignment, leftOut }` with `Location` |
 | GET | `/:id` | any | The assignment with its `items`, not paged (at most 500) |
-| PATCH | `/:id` | editor, session only | `{ title?, dueOn?, reviewerId?, cancelled?: true }`, at least one |
-| GET | `/:id/items/:assetId` | any | One asset as it is now: text, gloss, picture, `contentMarker`, the recordings it serves, and its checks |
+| PATCH | `/:id` | editor, session only | `{ title?, dueOn?, reviewerId?, cancelled?: true }`, at least one; 409 for cancelling one that is done |
+| GET | `/:id/items/:assetId` | any | One asset as it is now: text, gloss, picture, `contentMarker`, `changedSince`, the recordings it serves (each with its own `changedSince`), and its checks |
 | PUT | `/:id/checks/:checkId/answer` | editor, session only, the reviewer | `{ verdict, comment?, contentMarker?, audioVersionId? }`; 200 with the assignment |
 
 - `reviewer` (`{ id, email, canReview }`), `createdBy` and a check's `answeredBy` (an email) are null for a caller who is not an editor, and for an `upload`
   token. `canReview` is false once the person was removed or is no longer an editor.
 - Selection: `type` is a type that is recorded (`grapheme`, `syllable`, `word`, `sentence`); `from` and `to` count from 1 in
-  the library list's order (by text) after the `review` filter, both included, at most 500 assets. A `to` past the end stops
+  the library list's order (by text) after the `review` filter, both included, at most 500 assets. `review` is one of R-61's
+  states, which holds the assets that changed since too, or `changed`, only those (the library list's own filter, section 14.2). A `to` past the end stops
   at the end; a selection that matches nothing, or leaves nothing to ask about, is 400.
 - Checklist: `text` asks about each asset's text, `audio` about each recording it serves (a letter's sounds one by one),
   `text-audio` about both. An asset without a recording is asked about its text only; with `audio` it is left out and
@@ -3157,16 +3158,24 @@ tests' app has the setting on, so every other scenario of this section runs agai
   changed to another value (400). A title left out or blank is made: `Swahili words 1–200`.
 - State, worked out at each read: `cancelled`; `done` when every check is answered; `overdue` when it is not and the due
   day has ended in UTC; else `open`. The list puts what needs work first: overdue and open by due date (then the first made), then
-  done, then cancelled, the newest first. `progress` counts assets: `items`, `done`, `problems`.
+  done, then cancelled, the newest first. `progress` counts assets: `items`, `done`, `problems`. An asset with one of its
+  checks open is not done, whatever the others hold; each check is answered on its own and kept.
+- `changedSince` on an item is the asset's `review.changedSince` (section 14.2), and on a recording that of its own review:
+  true until someone reviews it on the content it has now, here or in the library. It is not in the assignment's `items`.
 - Answers: `ok` sets `nativeReviewed`, `problem` sets `problemFound`, on the asset or on the recording version, in the
   reviewer's name; `skipped` sets nothing. `problem` and `skipped` need a comment (400). `contentMarker`, and
   `audioVersionId` for a recording, are required unless skipped (a skip may name the recording, which is checked too); when the content or the served recording is another one
   now, or the asset was deleted, the answer is 409 `REVIEW_CONTENT_CHANGED`, saying which, and nothing is stored. A check may
   be answered again; the same answer again from the same person, while the state it set still stands, stores nothing. One that set a state cannot become `skipped` (409).
+- Two copies of one answer at the same moment add one entry: `answer` gets the check's `answeredAt` as the service read it
+  (`seenAt`) and, holding the assignment, reports `repeated` when an equal answer was stored since. The unit is undone and
+  the answer is looked at again from the start, as one sent twice.
 - The review entry and the answer are written in one unit of work: `ReviewsService.prepare` reads and checks before the
   unit opens, `store` and the repository's `answer` write inside it. `answer` locks the assignment's row and checks the
   reviewer and the cancellation again, so a change that lands first refuses the answer and the entry goes too.
-- A cancelled assignment takes no change and no answer (409 `CONFLICT`) and cannot be reopened. There is no delete.
+- A cancelled assignment takes no change and no answer (409 `CONFLICT`) and cannot be reopened. One that is done cannot be
+  cancelled (409 `CONFLICT`, and nothing else of that request is stored): `update` counts its open checks holding its row, so
+  the last answer and a cancel run one after the other. Its other changes stay possible. There is no delete.
   Deleting a language deletes its assignments in the delete's transaction (section 12.2).
 - Audit (section 40.3): each write is an entry with the assignment's id; an answer's also names the check, the asset and the
   recording version (`addStoredRecords`).

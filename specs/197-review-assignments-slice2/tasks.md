@@ -15,7 +15,7 @@
 ## Living documents (fragments in `docs/specs/changes/`)
 
 - [X] T006 PRD R-65; fragment `62-prd.md`.
-- [ ] T007 DEVSPEC sections 31 and 44; fragment `62-devspec.md`.
+- [X] T007 DEVSPEC sections 31 and 44; fragment `62-devspec.md`.
 - [ ] T008 TESTSPEC sections 39 and 51; fragment `62-testspec.md`.
 
 The web's tasks are in cl-cms-react-app, `specs/197-review-assignments-slice2`.
