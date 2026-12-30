@@ -115,6 +115,20 @@ defineFeature(feature, (test) => {
     and(/^"(.*)" should have (\d+) production and (\d+) development game$/, expectCounts);
   });
 
+  test("A language's number of games counts each game once, in whatever channel its packs are (Git Issue #45)", ({ given, when, then, and }) => {
+    givenPacks(given);
+    when('I list the languages', async () => {
+      listed = await service().list();
+    });
+    then(/^the numbers of games should be "(.*)"$/, (expected: string) => {
+      const games = expected.split(', ').map((each) => each.split(' '));
+      expect(games.map(([code]) => [code, String(listed.find((language) => language.code === code)?.games)])).toEqual(games);
+    });
+    and('each should be the sum of the two old counts', () => {
+      expect(listed.map(({ games }) => games)).toEqual(listed.map(({ gamesInProduction, gamesInDevelopment }) => gamesInProduction + gamesInDevelopment));
+    });
+  });
+
   test('The native name defaults to the display name', ({ given, when, then }) => {
     given(/^the clock reads "(.*)"$/, (iso: string) => {
       clock = new Date(iso);

@@ -83,22 +83,26 @@ export function countGames(items: LangContentRef[]): GameCounts {
   return counts;
 }
 
-const toLanguage = (row: LanguageRecord, counts: GameCounts, library: ReadonlyMap<string, LanguageCounts>): Language => ({
-  code: row.code,
-  tagId: row.tagId,
-  displayName: row.displayName,
-  displayNameNative: row.displayNameNative,
-  languageInEnglishName: row.languageInEnglishName,
-  description: row.description,
-  createdAt: row.createdAt.toISOString(),
-  gamesInProduction: counts.get(row.code)?.production ?? 0,
-  gamesInDevelopment: counts.get(row.code)?.development ?? 0,
-  status: row.status,
-  allowedTransitions: languageStatus.next(row.status),
-  script: row.script,
-  direction: row.direction,
-  counts: library.get(row.code) ?? { ...ZERO_COUNTS },
-});
+const toLanguage = (row: LanguageRecord, counts: GameCounts, library: ReadonlyMap<string, LanguageCounts>): Language => {
+  const { production, development } = counts.get(row.code) ?? { production: 0, development: 0 };
+  return {
+    code: row.code,
+    tagId: row.tagId,
+    displayName: row.displayName,
+    displayNameNative: row.displayNameNative,
+    languageInEnglishName: row.languageInEnglishName,
+    description: row.description,
+    createdAt: row.createdAt.toISOString(),
+    games: production + development,
+    gamesInProduction: production,
+    gamesInDevelopment: development,
+    status: row.status,
+    allowedTransitions: languageStatus.next(row.status),
+    script: row.script,
+    direction: row.direction,
+    counts: library.get(row.code) ?? { ...ZERO_COUNTS },
+  };
+};
 
 export function createLanguagesService({
   repository,

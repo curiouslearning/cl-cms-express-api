@@ -5,7 +5,7 @@ mode, in order.
 
 - [X] T001 [US1] A scenario in `src/shared/db/__tests__/migrations.service.feature`: the schema code generates no
   migration; seen failing with a table definition taken away (FR-007).
-- [ ] T002 [US2] `games` on language answers, REST and MCP, with `docs/openapi.yaml` and `docs/mcp-tools.md` (FR-004).
+- [X] T002 [US2] `games` on language answers, REST and MCP, with `docs/openapi.yaml` and `docs/mcp-tools.md` (FR-004).
 - [ ] T003 [US3] Users: `autoAddManifest` neither accepted nor answered; the ports and `reassignAutoAddManifest` go
   (FR-005).
 - [ ] T004 [US3] Uploads: `autoAddedTo` goes from the answer (FR-006).

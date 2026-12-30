@@ -10,11 +10,11 @@ Feature: Languages API
     And the response should be a list of 5 items
     And the response list should contain an item matching:
       """
-      { "code": "en", "displayName": "English", "gamesInProduction": 2, "gamesInDevelopment": 0 }
+      { "code": "en", "displayName": "English", "games": 2, "gamesInProduction": 2, "gamesInDevelopment": 0 }
       """
     And the response list should contain an item matching:
       """
-      { "code": "fr", "gamesInProduction": 0, "gamesInDevelopment": 1 }
+      { "code": "fr", "games": 1, "gamesInProduction": 0, "gamesInDevelopment": 1 }
       """
 
   Scenario: Every language carries status, allowed transitions, script and direction

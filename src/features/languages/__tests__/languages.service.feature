@@ -12,6 +12,17 @@ Feature: Languages service
     Then "en" should have 1 production and 1 development game
     And "fr" should have 0 production and 1 development game
 
+  Scenario: A language's number of games counts each game once, in whatever channel its packs are (Git Issue #45)
+    Given these language packs exist:
+      | engineSlug | bookSlug | langCode | status      |
+      | ftm        |          | en       | production  |
+      | ftm        |          | en       | development |
+      | crwp       | the-cat  | en       | development |
+      | ftm        |          | fr       | development |
+    When I list the languages
+    Then the numbers of games should be "en 2, es 0, fr 1"
+    And each should be the sum of the two old counts
+
   Scenario: The native name defaults to the display name
     Given the clock reads "2026-10-01T09:00:00.000Z"
     When I create the language "de" named "German"

@@ -514,9 +514,11 @@ owner is an editor, and each logs `languageCode` on its write line.
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{ status? }`: a non-empty list of `draft`, `active`, `retired` (left out: every language). Returns
-`{ languages }`: the array `GET /api/languages[?status=…]` returns (code, names, games in production and in
-development, `status`, `allowedTransitions`, `script`, `direction` (`ltr` or `rtl`) and the library `counts`). The
-`code` is what every other tool takes as `language`. The description tells the model to pass
+`{ languages }`: the array `GET /api/languages[?status=…]` returns (code, names, `games` (how many games, or games and
+books, have a language pack), `status`, `allowedTransitions`, `script`, `direction` (`ltr` or `rtl`) and the library
+`counts`). `gamesInProduction` and `gamesInDevelopment` are the old model's split of `games`; they are still answered in
+this release and go in a later one, so read `games` (Git Issue #45). The `code` is what every other tool takes as
+`language`. The description tells the model to pass
 `status: ["draft", "active"]` when it chooses a language to write into. An `upload` token can call it.
 
 ### `languages_get`

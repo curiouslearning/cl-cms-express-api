@@ -21,8 +21,9 @@ export const languageOutputSchema = z.object({
   languageInEnglishName: z.string(),
   description: z.string(),
   createdAt: z.string(),
-  gamesInProduction: z.number(),
-  gamesInDevelopment: z.number(),
+  games: z.number().describe('How many games have a language pack in this language.'),
+  gamesInProduction: z.number().describe('Old field, removed in a later release: use "games".'),
+  gamesInDevelopment: z.number().describe('Old field, removed in a later release: use "games".'),
   status: languageStatus.schema.describe(
     `The language's status: ${statusNames}. A draft is still being set up, an active language is in use, a retired one is hidden from pickers and new manifests.`,
   ),

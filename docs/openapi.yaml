@@ -9334,7 +9334,7 @@ components:
     Language:
       type: object
       required: [code, tagId, displayName, displayNameNative, languageInEnglishName, description, createdAt,
-                 gamesInProduction, gamesInDevelopment, status, allowedTransitions, script, direction, counts]
+                 games, gamesInProduction, gamesInDevelopment, status, allowedTransitions, script, direction, counts]
       properties:
         code: { $ref: '#/components/schemas/LanguageCode' }
         tagId: { type: string, description: Value devices see as the manifest `language` field. }
@@ -9343,8 +9343,20 @@ components:
         languageInEnglishName: { type: string }
         description: { type: string }
         createdAt: { $ref: '#/components/schemas/DateTime' }
-        gamesInProduction: { type: integer, minimum: 0, description: Tiles with at least one production lang pack. }
-        gamesInDevelopment: { type: integer, minimum: 0, description: Tiles whose lang packs are all in development. }
+        games:
+          type: integer
+          minimum: 0
+          description: "Its games: each game, or game and book, with a language pack. The sum of the two old counts below."
+        gamesInProduction:
+          type: integer
+          minimum: 0
+          deprecated: true
+          description: "Old publishing model, removed in a later release (use `games`): tiles with at least one production lang pack."
+        gamesInDevelopment:
+          type: integer
+          minimum: 0
+          deprecated: true
+          description: "Old publishing model, removed in a later release (use `games`): tiles whose lang packs are all in development."
         status: { $ref: '#/components/schemas/LanguageStatus' }
         allowedTransitions:
           type: array
