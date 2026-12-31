@@ -163,7 +163,7 @@ is re-checked on every request.
 | Users | `/api/users[/{email}]` | admin, session only |
 | Engines | `/api/engines[/{slug}[/cores|/schema]]` | PATCH orientation: editor; `/schema`: the engine's gameplay data schema (spec 040) |
 | Slugs | `/api/engine-slugs[/{slug}]`, `/api/core-slugs[/{engineSlug}/{slug}]` | permanent reservations, any role |
-| Languages | `/api/languages[/{code}]` | writes: editor; counts of games per channel |
+| Languages | `/api/languages[/{code}]` | writes: editor; `games`: how many games have a language pack |
 | Content | `/api/content-items[/{id}]`, `/api/content-items/superseded` | lifecycle: editor |
 | Tokens | `/api/mcp-tokens[/{id}]` | session only; `?scope=all` for admins |
 | Claude connector | `/.well-known/oauth-protected-resource[/api/mcp]`, `/.well-known/oauth-authorization-server`, `/api/oauth/{register,authorize,token,revoke}` | OAuth for `/api/mcp` with a pasted MCP token (spec 025); install guide [`docs/claude-connector.md`](docs/claude-connector.md) |

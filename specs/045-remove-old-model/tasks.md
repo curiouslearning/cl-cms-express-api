@@ -26,3 +26,4 @@ mode, in order.
 ## The review of part 1 (one commit each)
 
 - [X] T014 `docs/openapi.yaml`: the superseded preview no longer says that manifest pins play no part.
+- [X] T015 README: a language answers one number of games, not counts per channel.
