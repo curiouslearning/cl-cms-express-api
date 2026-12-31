@@ -286,12 +286,11 @@ the delete's audit entry names them. The way into the log is in section 47.
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
 | `src/shared/auth/__tests__/auth.service.feature` | 6 (1 outline) | test | R-02, R-05 |
-| `src/shared/http/__tests__/access.api.feature` | 6 (1 outline) | test, db | R-02, R-05 |
+| `src/shared/http/__tests__/access.api.feature` | 6 (1 outline) | test, db | R-02, R-05 (and the twelve routes of the old publishing model, which answer 404, Git Issue #45) |
 | `src/shared/http/__tests__/reviewer-access.api.feature` | 4 (2 outlines) | test, db | R-02, R-04, R-59 (every mounted operation and every registered MCP tool tried as each reviewer role; what they reach is the written list; the public writes are listed; a router inside a router fails the listing) |
 
 Session-only refusals of bearer tokens are also checked per feature: `revisions.access.api.feature` (publish, rollback),
-`publishing.api.feature` (publish and rebuild requests), `content-items.api.feature` (promote, demote, preview
-creation), `content-items.delete.api.feature` (version delete), `content-items.cleanup.api.feature` (superseded
+`content-items.api.feature` (preview creation), `content-items.delete.api.feature` (version delete), `content-items.cleanup.api.feature` (superseded
 removal) and `mcp-tokens.api.feature` (tokens and users). Each of the four writes made session-only by Git Issue #83
 has an edit-token and an upload-token refusal that changes nothing, and a session that still succeeds.
 
@@ -431,11 +430,9 @@ leave the store now expect it to stay.
 
 ## 15. Content items: uploads, versions, packs (R-18, R-19, R-26, R-35) · 263 scenarios [auto]
 
-Promote and demote are the old publish model (R-35).
-
 | File | Scenarios | Runs in | R-ids |
 |---|---|---|---|
-| `content-items.api.feature` | 33 (2 outlines) | test, db | R-19, R-20, R-35, R-05 |
+| `content-items.api.feature` | 33 (2 outlines) | test, db | R-19, R-20, R-05 |
 | `content-items.backfill.service.feature` | 20 | test | R-18 (one-off `backfill-packs`) |
 | `content-items.claims.repository.feature` | 7 | test, db | R-18 |
 | `content-items.cleanup.api.feature` | 7 (1 outline) | test, db | R-19, R-05 |
@@ -452,7 +449,7 @@ Promote and demote are the old publish model (R-35).
 | `content-items.provenance.api.feature` | 7 | test, db | R-66 |
 | `content-items.public-files.service.feature` | 5 | test | R-19 |
 | `content-items.repository.feature` | 10 (1 outline) | test, db | R-18, R-19, R-35 |
-| `content-items.service.feature` | 5 | test | R-35 |
+| `content-items.service.feature` | 5 | test | R-18 |
 | `content-items.uploads.api.feature` | 51 (6 outlines) | test, db | R-18, R-42, R-05 (a contributor signed in gets 403 before the body is read; editors, admins and every `upload` token upload, Git Issue #83) |
 | `content-items.uploads.service.feature` | 8 (1 outline) | test | R-18 |
 
@@ -663,21 +660,14 @@ refused, and a newer library taken by hand meanwhile staying the latest), and `r
 finish undone with its unit. That a published language stays undeletable once emptied, with the refusal's wording, is in
 `content-items.provenance.api.feature` (section 15) and `languages.service.feature` (section 11).
 
-## 25. Manifests, old model (R-36) · 36 scenarios [auto]
+## 25. Manifests, old model (R-36)
 
-| File | Scenarios | Runs in | R-ids |
-|---|---|---|---|
-| `manifests.api.feature` | 22 | test, db | R-36 |
-| `manifests.repository.feature` | 7 | test, db | R-36 |
-| `manifests.service.feature` | 7 | test | R-36 |
+Removed with `/api/manifests` (Git Issue #45). What holds now: `access.api.feature` (section 10) and
+`old-model.db.feature` (section 34).
 
-## 26. Publishing and delivery status, old model (R-05, R-37) · 27 scenarios [auto]
+## 26. Publishing and delivery status, old model (R-37)
 
-| File | Scenarios | Runs in | R-ids |
-|---|---|---|---|
-| `publishing.api.feature` | 15 (3 outlines) | test, db | R-05, R-37 |
-| `publishing.repository.feature` | 6 (1 outline) | test, db | R-37 |
-| `publishing.service.feature` | 6 | test | R-37 |
+Removed with `/api/publishing` (Git Issue #45), as section 25.
 
 ## 27. MCP server (R-02, R-38) · 126 scenarios [auto]
 
@@ -848,6 +838,7 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 | `deployment.service.feature` | 2 (2 outlines) | test, db | R-44 |
 | `local.service.feature` | 4 (3 outlines) | test, db | R-44 |
 | `migrations.service.feature` | 17 (6 outlines) | test, db | R-44 |
+| `old-model.db.feature` | 1 | db | R-36, R-37 (the tables `manifests` and `publishing_state` keep their rows through language, engine and content item changes and a restart) |
 | `register-library.db.feature` | 12 (1 outline) | db | R-10, R-44 |
 | `register-library.service.feature` | 2 (2 outlines) | test, db | R-10, R-44 |
 | `registry.db.feature` | 3 | db | R-10 |
@@ -860,7 +851,8 @@ Every step file here runs in `test:db`; the non-`.db.` ones also run in `npm tes
 
 The migration round-trip: `migrations.service.feature` checks in `npm test` that every committed migration has a valid
 down in `drizzle/down/` (guards, `-- irreversible:` notes, adversarial downs) and that the journal is in order, so that two
-branches' migrations merged out of order fail (Git Issue #61: `idx`, the number in the file name, `when`, each snapshot following the one before). `rollback.db.feature` proves on Postgres
+branches' migrations merged out of order fail (Git Issue #61: `idx`, the number in the file name, `when`, each snapshot following the one before), and that the schema code and the last snapshot agree, so that
+`npm run db:generate` would write no migration while the old model's tables wait for their export (Git Issue #45). `rollback.db.feature` proves on Postgres
 that every migration rolls back to the previous schema and applies again (up, down, up), that rolling everything back
 empties the schema, and that guarded downs need `--allow-data-loss` once their objects hold data (the seed's MCP
 tokens store an end, so scenarios that roll a seeded database back past `0034_session-token-expiry` without the flag
@@ -1011,7 +1003,7 @@ app without a context is served for one exchange, a 401 sent before a 9 MB body 
 | R-02 | §10 `auth.service`, `access.api` (contributors refused on editor-only operations); per-feature 403 scenarios; `contract.feature` (`x-roles`); `mcp.authorization.mcp.feature` |
 | R-03 | §8 `users.*` |
 | R-04 | §9 `mcp-tokens.*` (90-day end in `.service`, `.principal`, `.api`; unique hash in `.repository`); `mcp.guard.api`, `mcp.authenticate.service`; what `upload` allows: `library.audio.mcp`, `library.image.mcp`; the admin level (Git Issue #113): `mcp-tokens.principal.service`, `mcp.authorization.mcp`, `mcp.registry.service`, `mcp.errors.service`, and the REST 403 to an admin's `edit` token in `apps.admin.mcp`; a deactivated admin's token refused in `mcp.http.api` |
-| R-05 | `revisions.access.api`, `publishing.api` (publish and rebuild requests), `content-items.api` (promote, demote, previews), `content-items.delete.api`, `content-items.cleanup.api`, `mcp-tokens.api` (tokens and users), `auth.service`, `contract.feature`; `library.uitexts.review.api` (approving UI text needs a signed-in session); `library.media-drafts.api` (media draft accept and discard), `apps.activation.api` (activate and reload), `apps.service` and `apps.admin.mcp` (no token activation or first version), `content-items.uploads.api` (a contributor signed in cannot upload; tokens can), Git Issue #83 |
+| R-05 | `revisions.access.api`, `content-items.api` (previews), `content-items.delete.api`, `content-items.cleanup.api`, `mcp-tokens.api` (tokens and users), `auth.service`, `contract.feature`; `library.uitexts.review.api` (approving UI text needs a signed-in session); `library.media-drafts.api` (media draft accept and discard), `apps.activation.api` (activate and reload), `apps.service` and `apps.admin.mcp` (no token activation or first version), `content-items.uploads.api` (a contributor signed in cannot upload; tokens can), Git Issue #83 |
 | R-06 | §11 `languages.*` |
 | R-07 | §11 `languages.api`, `languages.service`, `languages.status.mcp`; §37 state machine |
 | R-08 | §11 `languages.api`, `languages.write.mcp`, `languages.tools.service`; `seed-language-from-template.service.feature`; template ports in phonics and library |
@@ -1041,9 +1033,9 @@ app without a context is served for one exchange, a 401 sent before a 9 MB body 
 | R-32 | §24 `revisions.api`, `.service`, `.snapshot`, `.start`, `.access.api`; `v2-publish.*`. The purge against a real Cloudflare zone: not automated (Git Issues #48, #49) |
 | R-33 | `revisions.preview.api`, `revisions.diff` |
 | R-34 | `revisions.history.api`, `revisions.rollback.api`, `revisions.access.api`, `revisions.repository`, `revisions.service` (a rollback that cannot be recorded, and its advice to roll back again, Git Issue #71); §47 `audit-log.publish.api` (each rollback is logged) |
-| R-35 | `content-items.api`, `content-items.service`, `content-items.repository` |
-| R-36 | §25 `manifests.*` |
-| R-37 | §26 `publishing.*` |
+| R-35 | `content-items.uploads.api` (an upload is `development`), `content-items.repository`; `access.api` (promote and demote are gone) |
+| R-36 | Removed: `access.api`, `old-model.db` |
+| R-37 | Removed: `access.api`, `old-model.db` |
 | R-38 | §27 `mcp.*`; every `*.mcp.feature` in the feature folders; `mcp.contract` against `docs/mcp-tools.md` (76 tools, 73 with the review flow off; the admin tools in `apps.admin.mcp` and `requirements.write.mcp`); snapshot author only for an editor's `edit` token in `library.snapshots.mcp` |
 | R-39 | §28 `mcp-oauth.*`; `mcp-tokens.delegated`. Against a real Claude client: manual (section 40) |
 | R-40 | §29 `developer-spec.*` (the parent app contract's samples in `developer-spec.samples`); `container.service` (spec in the image, broken spec stops start-up) |
@@ -1547,7 +1539,7 @@ nothing; over HTTP an admin narrows the log to one record and to `kind=change`, 
 `audit-log.changes.api` drives probe routes behind the real guards: a 200, a 204 with every path parameter as a
 record, a 201 naming the `Location` id, a session-only mount, and a bearer token (`via: bearer`, its owner, no token
 text) are recorded; a read, a 400, a 500, an unmatched route, a public mount, a signed-out request and a listed check
-(`POST /api/manifests/validation`) are not. `audit-log.coverage` fails when a documented write on a mount that records
+(`POST /api/ui-texts/import/preview`) are not. `audit-log.coverage` fails when a documented write on a mount that records
 nothing is not in `NOT_RECORDED`, or a listed operation or tool does not exist or gives no reason. Elsewhere:
 `mcp.authorization.mcp.feature` (§27) checks that each write tool's sample call leaves one entry naming it and its
 owner, none for the check-only tools; `mcp.errors.service.feature` (§27) two scenarios of the registry's `onWrite`

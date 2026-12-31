@@ -21,4 +21,4 @@ mode, in order.
 - [X] T011 PRD: R-05, R-35, R-36, R-37. Fragment `45-prd.md`.
 - [X] T012 DEVSPEC: sections 1, 3.3, 5.1, 6.2, 6.3, 6.3.1, 8.2, 10, 12, 15, 16, 26, 27, 35, 36. Fragment
   `45-devspec.md`.
-- [ ] T013 TESTSPEC: sections 25, 26 and the rows that name them. Fragment `45-testspec.md`.
+- [X] T013 TESTSPEC: sections 25, 26 and the rows that name them. Fragment `45-testspec.md`.
