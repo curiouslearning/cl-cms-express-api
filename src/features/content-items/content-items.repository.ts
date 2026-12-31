@@ -58,6 +58,6 @@ export interface ContentItemsRepository {
   nextVersion: (key: Pick<ContentItemRecord, 'kind' | 'engineSlug' | 'bookSlug' | 'langCode'>) => Promise<number>;
 }
 
-/** Identity used for versioning and promotion: one production row per logical item. */
+/** Identity used for versioning: a pack's slot, whose uploads are its versions. */
 export const logicalKey = (item: Pick<ContentItemRecord, 'kind' | 'engineSlug' | 'bookSlug' | 'langCode'>): string =>
   `${item.kind}|${item.engineSlug}|${item.bookSlug}|${item.langCode}`;

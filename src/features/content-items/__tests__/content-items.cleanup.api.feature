@@ -1,7 +1,7 @@
 Feature: Safe clean-up of superseded versions (spec 035, CLT-213 AC13)
   /api/content-items/superseded keeps the newest 2 versions of every slot and every version the last 10 revisions
-  use, production versions (until CLT-223) and, since #121, every version a manifest pins. In the mock data every slot has at most 2
-  versions; the French Feed The Monster pack has versions 1 (c0000000-0000-4000-8000-000000000005) and 2 (…006),
+  use, versions the old flow left in production (Git Issue #45) and, since #121, every version a manifest pins. In the
+  mock data every slot has at most 2 versions; the French Feed The Monster pack has versions 1 (c0000000-0000-4000-8000-000000000005) and 2 (…006),
   both development, so the scenarios upload versions 3 and 4.
 
   Scenario: Nothing is superseded while every slot has 2 versions or fewer

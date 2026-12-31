@@ -117,7 +117,7 @@ export const SESSION_ONLY_MESSAGE = 'This action requires a signed-in session';
 
 /**
  * Must run after `requireAuth`. Refuses bearer credentials with 403 `FORBIDDEN` (token and user management; publish,
- * promotion and demotion, spec 024).
+ * and a manifest's promotion and demotion, spec 024).
  */
 export function requireSession(): SessionGuard {
   const guard: RequestHandler = (req, _res, next) => {

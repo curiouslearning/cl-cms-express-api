@@ -2027,7 +2027,7 @@ paths:
       tags: [content]
       operationId: previewSupersededContent
       summary: "Versions the clean-up would remove (CLT-213): development, older than the newest 2 of their slot, unused by the last 10 revisions"
-      description: Production versions stay until the old publishing flow is removed (CLT-223). Manifest pins play no part.
+      description: 'Versions the old publishing flow left in production stay (Git Issue #45). Manifest pins play no part.'
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -2971,7 +2971,7 @@ paths:
       operationId: createUser
       description: >-
         Adds an email to the allowlist with a new id. The email of a removed user is added again on the same row: the
-        answer carries their old id, with the role, note and auto-add manifest of this request (spec 037-user-ids).
+        answer carries their old id, with the role and note of this request (spec 037-user-ids).
         409 when the email is already on the allowlist, or when the caller was just demoted or removed as an admin. This is the one place an outside reviewer is let in (Git Issue
         #61): nobody can sign in as `asset-reviewer` or `game-reviewer` until an admin adds them here. 400 for a
         reviewer role while the server's `REVIEWERS_ENABLED` is off, which is the default.
