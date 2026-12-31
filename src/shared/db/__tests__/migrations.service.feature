@@ -8,6 +8,11 @@ Feature: Every migration has a down (spec 016)
     Then there should be no problems
     And every committed migration should have a reversible down
 
+  Scenario: The schema code and the last migration agree, so `npm run db:generate` makes no migration (Git Issue #45)
+    When the schema code is compared with the last migration's snapshot
+    Then no SQL statement should be generated
+    And the schema code should still define the tables "manifests, publishing_state, language_app_overrides"
+
   Scenario: A migration without a down is a problem
     Given a migrations folder with the migrations "0000_a, 0001_b"
     And the down of "0000_a" is "-- guard: table a\nDROP TABLE \"a\";"

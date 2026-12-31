@@ -25,7 +25,7 @@ Feature: Users API
     And the response header "Location" should be "/api/users/new.person%40example.org"
     And the response should match:
       """
-      { "email": "new.person@example.org", "role": "contributor", "addedBy": "admin@curiouslearning.org", "autoAddManifest": "a0000000-0000-4000-8000-000000000001", "status": "active", "deactivatedAt": null }
+      { "email": "new.person@example.org", "role": "contributor", "addedBy": "admin@curiouslearning.org", "status": "active", "deactivatedAt": null }
       """
     When I GET the returned location
     Then the response status should be 200
@@ -62,25 +62,16 @@ Feature: Users API
     Then the response status should be 400
     And the error code should be "VALIDATION_ERROR"
 
-  Scenario: Auto-add targets must be existing manifests
-    Given I am signed in as an admin
-    When I PATCH "/api/users/editor@curiouslearning.org" with:
-      """
-      { "autoAddManifest": "a0000000-0000-4000-8000-00000000ffff", "expectedRole": "user" }
-      """
-    Then the response status should be 400
-    And the error code should be "BAD_REQUEST"
-
   Scenario: Changing a user's role
     Given I am signed in as an admin
     When I PATCH "/api/users/contributor@curiouslearning.org" with:
       """
-      { "role": "user", "autoAddManifest": "a0000000-0000-4000-8000-000000000002", "expectedRole": "contributor" }
+      { "role": "user", "expectedRole": "contributor" }
       """
     Then the response status should be 200
     And the response should match:
       """
-      { "role": "user", "autoAddManifest": "a0000000-0000-4000-8000-000000000002", "status": "active", "deactivatedAt": null }
+      { "role": "user", "status": "active", "deactivatedAt": null }
       """
 
   Scenario: A role change says which role the admin saw, and is refused once it is another (Git Issue #61)
@@ -107,7 +98,7 @@ Feature: Users API
     Given I am signed in as an admin
     When I POST "/api/users" with:
       """
-      { "email": "reviewer@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr"], "note": "Partner", "autoAddManifest": "a0000000-0000-4000-8000-000000000002" }
+      { "email": "reviewer@example.org", "role": "asset-reviewer", "reviewLanguages": ["fr"], "note": "Partner" }
       """
     Then the response status should be 201
     When I PATCH "/api/users/reviewer@example.org" with:
@@ -121,7 +112,7 @@ Feature: Users API
     Then the response status should be 200
     And the response should match:
       """
-      { "role": "asset-reviewer", "reviewLanguages": ["fr"], "note": "Partner", "autoAddManifest": "a0000000-0000-4000-8000-000000000002" }
+      { "role": "asset-reviewer", "reviewLanguages": ["fr"], "note": "Partner" }
       """
 
     Examples:
@@ -129,7 +120,6 @@ Feature: Users API
       | { "role": "game-reviewer" }                                          |
       | { "note": "x" }                                                      |
       | { "reviewLanguages": ["es"], "expectedReviewLanguages": ["fr"] }     |
-      | { "autoAddManifest": "a0000000-0000-4000-8000-000000000001" }        |
 
   Scenario: A change of languages says which ones the admin saw, and is refused once they are others (Git Issue #61)
     Given I am signed in as an admin
@@ -203,38 +193,32 @@ Feature: Users API
       { "ownerEmail": "editor@curiouslearning.org" }
       """
 
-  Scenario: New users auto-add to the all-development manifest by default
+  Scenario: The old auto-add manifest is not answered, and a change that sends it is refused (Git Issue #45)
     Given I am signed in as an admin
     When I POST "/api/users" with:
       """
-      { "email": "translator@example.org", "role": "contributor" }
+      { "email": "translator@example.org", "autoAddManifest": "a0000000-0000-4000-8000-000000000002" }
       """
     Then the response status should be 201
-    And the response field "autoAddManifest" should equal "a0000000-0000-4000-8000-000000000001"
-
-  Scenario: An explicit null means no auto-add manifest
-    Given I am signed in as an admin
-    When I POST "/api/users" with:
+    And the response should not mention "autoAddManifest"
+    When I GET "/api/users?status=all"
+    Then the response status should be 200
+    And the response should not mention "autoAddManifest"
+    When I PATCH "/api/users/translator@example.org" with:
       """
-      { "email": "translator@example.org", "autoAddManifest": null }
+      { "autoAddManifest": null, "expectedRole": "user" }
       """
-    Then the response status should be 201
-    And the response field "autoAddManifest" should equal null
+    Then the response status should be 400
+    And the error code should be "VALIDATION_ERROR"
 
   Scenario: Empty strings are stored as null
     Given I am signed in as an admin
     When I POST "/api/users" with:
       """
-      { "email": "translator@example.org", "note": "", "autoAddManifest": "" }
+      { "email": "translator@example.org", "note": "" }
       """
     Then the response status should be 201
     And the response field "note" should equal null
-    And the response field "autoAddManifest" should equal null
-    When I PATCH "/api/users/contributor@curiouslearning.org" with:
-      """
-      { "autoAddManifest": "", "expectedRole": "contributor" }
-      """
-    Then the response field "autoAddManifest" should equal null
 
   Scenario: The test deployment starts with the M23 admins on the allowlist (spec 012)
     Given the server starts as the test deployment

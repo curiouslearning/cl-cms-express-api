@@ -174,7 +174,8 @@ when the dropped object holds data.
 | 0049_review-assignments | tables `review_assignment_checks`, `review_assignments` | both (Git Issue #62): they hold data once an editor assigns a review. Keep the schema forward: the previous image ignores both tables, and nothing that is served or published depends on them. A language deleted by the previous image leaves its assignments behind: harmless, and `DELETE FROM review_assignments WHERE language_code NOT IN (SELECT code FROM languages)`, then `DELETE FROM review_assignment_checks WHERE assignment_id NOT IN (SELECT id FROM review_assignments)`, removes them. A forced down loses who was asked to review what and what they skipped; the review states already set stay |
 | 0050_build-provenance | columns `content_items.sha256`, `content_items.uploaded_role`, `revisions.provenance` | all three (Git Issue #58): they hold data after the first upload or Publish on this image. Keep the schema forward: the previous image ignores them, and what it uploads or publishes meanwhile reads as not recorded. A forced down loses the role of each upload and the review states of each Publish; the checksum can be worked out again from the stored ZIP, and the library snapshots stay |
 
-On a deployed database the API adds rows at start-up (the admins of `CMS_DEPLOYMENT=test`; the publishing state on first use), so
+On a deployed database the API adds rows at start-up (the admins of `CMS_DEPLOYMENT=test`), and releases before Git Issue #45
+left their publishing state in `publishing_state`, so
 rolling back past `0002_users` or `0007_publishing` there always needs `--allow-data-loss`: in practice, never. The same
 holds for `0014_schema_builder`: the first start of spec 017 imports every app's schema as version 1 (the start-up sync),
 so `app_schema_versions` always has rows. Keep the schema forward instead: the previous release keeps working on it

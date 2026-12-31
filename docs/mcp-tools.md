@@ -155,7 +155,7 @@ filled in from a changelog, a commit message or an AI agent's request could send
   optionally `bookSlug`); `versionNotes` is optional for every kind. A language pack needs its PNG `icon` (at most
   2 MB); an engine or a book has none. Reserve a new engine's or book's slug first (`engine_slugs_create`,
   `core_slugs_create`).
-- **The answer.** `201` with `{ item, autoAddedTo, deduped: false, requirements }`: `item` is the new version (it shows
+- **The answer.** `201` with `{ item, deduped: false, requirements }`: `item` is the new version (it shows
   in `content_items_list` as `newest`), and `requirements` says what became of an engine or book ZIP's
   `asset-requirements.json`.
 - **Retries.** Send an `Idempotency-Key` (1 to 200 visible ASCII characters), a new one for each new upload; keys are
@@ -514,9 +514,11 @@ owner is an editor, and each logs `languageCode` on its write line.
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{ status? }`: a non-empty list of `draft`, `active`, `retired` (left out: every language). Returns
-`{ languages }`: the array `GET /api/languages[?status=…]` returns (code, names, games in production and in
-development, `status`, `allowedTransitions`, `script`, `direction` (`ltr` or `rtl`) and the library `counts`). The
-`code` is what every other tool takes as `language`. The description tells the model to pass
+`{ languages }`: the array `GET /api/languages[?status=…]` returns (code, names, `games` (how many games, or games and
+books, have a language pack), `status`, `allowedTransitions`, `script`, `direction` (`ltr` or `rtl`) and the library
+`counts`). `gamesInProduction` and `gamesInDevelopment` are the old model's split of `games`; they are still answered in
+this release and go in a later one, so read `games` (Git Issue #45). The `code` is what every other tool takes as
+`language`. The description tells the model to pass
 `status: ["draft", "active"]` when it chooses a language to write into. An `upload` token can call it.
 
 ### `languages_get`

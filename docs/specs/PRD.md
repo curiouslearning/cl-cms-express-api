@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.50 (Git Issue #57) · **Last updated:** 2026-12-31
-**Trace targets:** DEVSPEC v0.69 · UISPEC v0.2 · TESTSPEC v0.73
+**Status:** v0.51 (Git Issue #45) · **Last updated:** 2026-12-31
+**Trace targets:** DEVSPEC v0.70 · UISPEC v0.2 · TESTSPEC v0.74
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -92,8 +92,8 @@ allowlist; there is no self sign-up.
 ## 6. Requirements
 
 Each requirement says what the product must do and which surface delivers it. "Partly built" says what exists today.
-Two publish models exist side by side: the **v2 model** (§6.8, current) and the **old model** (§6.9, kept in the API,
-hidden or read-only in the web app).
+There is one publish model, the **v2 model** (§6.8). The **old model** (§6.9) is being removed: its routes and rules are
+gone, and its last data goes in later releases (Git Issue #45).
 
 ### 6.1 Sign-in, roles and access
 
@@ -103,7 +103,7 @@ hidden or read-only in the web app).
 | R-02 | Every operation must be limited to the roles allowed for it (admin, user, contributor; the reviewer roles only where an operation is opened to them, R-59), and the web app must show and route only to what the signed-in role may use. | API all routes (`requireRole`); web `auth` (`RequireRole`, menu) |
 | R-03 | An admin must be able to add staff to the allowlist, change their role and remove them; removal must deactivate the user and keep their stable id, and re-adding the email must bring back the same user. An admin must not demote or remove themselves, and two admins changing each other at once must leave one (Git Issue #61). The admin must be able to see every user, active or deactivated, with which each is and when a deactivated user was removed (Git Issue #117). **Partly built:** the API lists deactivated users; the web Users page shows them once the web half of Git Issue #117 merges. | API `users`; web `users` |
 | R-04 | Each staff member (never a reviewer, R-59) must be able to create, list and revoke personal MCP tokens with an `upload` or `edit` permission, shown in full only once; a token must act as its owner, capped at `user` (edit) or `contributor` (upload); a contributor may create only `upload` tokens, and admins must be able to list and revoke everyone's tokens. A token must stop working 90 days after it is created (it is not renewed; revoking ends it sooner), show when it ends, and be the only token with its hash. An `upload` token may do on REST what a contributor may, and upload packs (a contributor signed in to the CMS no longer may, Git Issue #83), and on MCP call the read and slug reservation tools; library media writes need an `edit` token (Git Issue #70). An `edit` token whose owner is an admin, read at each call, may also call the MCP admin tools (R-22, R-23, R-26); every other token neither sees nor can call them, and REST's admin-only routes still refuse every token (Git Issue #113). | API `mcp-tokens`; web `tokens` |
-| R-05 | User and token management, publishing, rollback, promote or demote, promoting a manifest to QA or moving it back (R-55), changing groups (R-64), changing, cancelling or answering a review assignment and listing who can be assigned (R-65), approving UI text, old-model rebuild requests, deleting a version, removing superseded versions and creating a preview must require a signed-in session and refuse bearer tokens with 403. Accepting or discarding a gameplay document's draft (R-56) or a library media draft (R-58), and activating a schema version (R-23), require a signed-in session too. Nothing a token does may reach the apps before a signed-in person publishes or accepts it: a token's gameplay document is a draft (R-56, Git Issue #120); a token's letter picture or recording is a draft, and a token may not remove one the apps are served (R-58); a token may save a schema version but not activate one, nor save an app's first version, which would be active at once (R-23); a contributor signed in to the CMS no longer uploads, while editors, admins and tokens (an `upload` token whoever owns it) still do, and the files an upload extracts to the public content store under the new version's id before any Publish are accepted by the product owner's decision of 22 Dec 2026 (R-18, Git Issue #83). **Built**, except one path left for the removal of the old publishing flow (Git Issue #45): a token's edit still schedules an old-model rebuild. | API `users`, `mcp-tokens`, `revisions`, `publishing`, `content-items`, `library`, `apps` |
+| R-05 | User and token management, publishing, rollback, promoting a manifest to QA or moving it back (R-55), changing groups (R-64), changing, cancelling or answering a review assignment and listing who can be assigned (R-65), approving UI text, deleting a version, removing superseded versions and creating a preview must require a signed-in session and refuse bearer tokens with 403. Accepting or discarding a gameplay document's draft (R-56) or a library media draft (R-58), and activating a schema version (R-23), require a signed-in session too. Nothing a token does may reach the apps before a signed-in person publishes or accepts it: a token's gameplay document is a draft (R-56, Git Issue #120); a token's letter picture or recording is a draft, and a token may not remove one the apps are served (R-58); a token may save a schema version but not activate one, nor save an app's first version, which would be active at once (R-23); a contributor signed in to the CMS no longer uploads, while editors, admins and tokens (an `upload` token whoever owns it) still do, and the files an upload extracts to the public content store under the new version's id before any Publish are accepted by the product owner's decision of 22 Dec 2026 (R-18, Git Issue #83). **Built** (a token's edit no longer schedules an old-model rebuild, Git Issue #45). | API `users`, `mcp-tokens`, `revisions`, `content-items`, `library`, `apps` |
 | R-59 | An outside reviewer must have a limited sign-in (F18, Git Issue #61). An asset reviewer and a game reviewer are separate roles; an admin lets one in on the allowlist, with the languages they cover, and that is the only way in: no seed or start-up step adds one, and no environment lets an admin do it until `REVIEWERS_ENABLED` is switched on there (off by default; only once the previous release also knows these roles, because an older image treats a stored reviewer as an editor). Becoming a reviewer, or staff again, must delete the person's tokens; deleting a language must take it from every reviewer. A reviewer must read only the letters, words, syllables and sentences (asset reviewer) or the published games (game reviewer: those the live revision holds, as they were published, whatever staff changed since) of their languages, never which games use an asset; must be refused every other signed-in operation, including any added later, until it is opened to them on purpose; and must not create or use an MCP token. **Partly built:** the assignment of named items (Git Issue #62) is to come, and until then a reviewer sees all of their languages. | API `review`, `users`, `src/shared/auth`; web `review`, `users`, `auth` |
 
 ### 6.2 Languages
@@ -186,13 +186,13 @@ hidden or read-only in the web app).
 | R-34 | Staff must be able to see the live revision and the revision history, and an editor with a session must be able to roll back to an earlier published revision, or to the live revision itself once a later Publish or rollback was attempted, since that attempt may have left other files live (Git Issue #182). A rollback puts that revision's files back and removes none: a language file only the failed attempt wrote stays in the bucket, and the restored index does not list it. Each Publish and each rollback is recorded in the audit log (R-54). | API `revisions`, `audit-log`; web `publish` |
 | R-66 | Every Publish must record, for each language it sends, what each game was made from: the library snapshot (taken by the Publish, or the latest one when nothing changed), the audio fingerprint of each asset the game uses, and the review state (R-61) of each of those assets and of their recordings at that moment. A rollback keeps the record of the revision it puts back. A Publish that cannot record it still goes through, with a warning that names the language. Every uploaded version must record who uploaded it (user id and role), when, and the checksum of its ZIP, and is marked as not built from a snapshot. Staff must be able to read, for one version, its upload and the newest Publish that sent it, or the one they name; people are shown by id and role, never by name or email. What was uploaded or published before this is not filled in and reads as not recorded. **Partly built:** a version built by the CMS from a snapshot waits for the one-step build (Git Issue #56), and developers outside the staff cannot read it yet (Git Issue #59). | API `content-items`, `revisions`, `library`; web `inventory`; MCP |
 
-### 6.9 Old publishing model (kept, being retired)
+### 6.9 Old publishing model (being removed, Git Issue #45)
 
 | ID | Requirement | Delivered by |
 |---|---|---|
-| R-35 | Each content version must have a channel (`development` or `production`); an editor with a session can promote a version (the previous production version returns to development) and demote one (dependent versions follow, with a dry run). The web app no longer offers these actions (hidden until CLT-221). | API `content-items`; web `inventory` (hidden) |
-| R-36 | Editors must be able to keep curated manifests of tiles, validated against existing content, with one protected "all-development" manifest kept in step automatically. The web app redirects `/manifests` to Languages. | API `manifests`; web `manifests` (unreachable) |
-| R-37 | Staff must see a delivery status (rebuild and publish state of the CMS and PUBLIC buckets) and the report of what changed since the last publish of this model, and editors with a session can request a rebuild or a publish. **Partly built:** the API records state only and writes no files; the web app still shows the status banner on every page except Publish. | API `publishing`; web `publish` (DeliveryBanner) |
+| R-35 | Each content version keeps the old channel (`development` or `production`) it had; uploads are `development`, and only the pack preview (R-20) and the superseded clean-up (R-19) still read it. Promoting and demoting a version are **removed** (Git Issue #45): a manifest's pinned version decides what ships (R-52). The channel itself goes in the next release. | API `content-items` |
+| R-36 | **Removed** (Git Issue #45): curated manifests of tiles, with the "all-development" manifest and each user's auto-add manifest. Every language's manifest (R-52) replaces them. | none |
+| R-37 | **Removed** (Git Issue #45): the old model's delivery status, change report, and rebuild and publish requests. The live revision and what the next Publish changes (R-33, R-34) replace them. | none |
 
 ### 6.10 MCP and developer tools
 
@@ -250,8 +250,10 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 
 ## 9. Risks
 
-- **Two publish models.** The old model (channels, manifests, delivery status) still runs next to v2, and some wording
-  and counts (for example languages' games "in production") still use old-model terms. Removal is tracked as CLT-221.
+- **What is left of the old publish model.** Its routes and rules are gone (Git Issue #45). Its tables, the version
+  channel and the two old game counts of a language stay for one or two releases, so that the previous release can still
+  run on the same database; until the channel goes, a pack preview can show another engine or book version than Publish
+  would ship (R-20).
 - **No CDN purge in use yet.** The Cloudflare purge is built but switched off, and no CDN is applied (Git Issues #48, #49). App users may see files up to 60 seconds old after Publish or rollback.
 - **Asset checks do not gate Publish.** A language can be published with apps that fail their requirements.
 - **No production environment.** Behaviour under production load and data is untested.
@@ -272,7 +274,7 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 | R-02 | all (`src/shared/auth`) | `auth` |
 | R-03 | `users` | `users` |
 | R-04 | `mcp-tokens` | `tokens` |
-| R-05 | `users`, `mcp-tokens`, `revisions`, `publishing`, `content-items`, `library`, `apps` | none |
+| R-05 | `users`, `mcp-tokens`, `revisions`, `content-items`, `library`, `apps` | none |
 | R-06 | `languages` | `languages` |
 | R-07 | `languages` | `languages`, `current-language` |
 | R-08 | `languages` (`src/workflows`) | `languages` |
@@ -302,9 +304,9 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 | R-32 | `revisions`, `v2-publish` | `publish` |
 | R-33 | `revisions` (and its `mcp/` module) | `publish` |
 | R-34 | `revisions`, `audit-log` | `publish` |
-| R-35 | `content-items` | `inventory` (hidden) |
-| R-36 | `manifests` | `manifests` (unreachable) |
-| R-37 | `publishing` | `publish` |
+| R-35 | `content-items` | none |
+| R-36 | none (removed) | none |
+| R-37 | none (removed) | none |
 | R-38 | `mcp` and feature `mcp/` modules | `tokens` |
 | R-39 | `mcp-oauth` | none |
 | R-40 | `developer-spec` | none |
@@ -411,3 +413,4 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-30 — George Dzavashvili — Merge of `develop` (Git Issues #200, #49 and #62, slice 2) into build provenance (Git Issue #58): both sides kept.
 - 2026-12-31 — George Dzavashvili — A game can be played with the library as it is now, before Publish (Git Issue #57, the library half): R-20 adds the draft preview, its 30-minute link and its limits.
 - 2026-12-31 — George Dzavashvili — R-20 says that a draft preview holds recordings and assets that are not yet reviewed, and says so (Git Issue #57, after the security review).
+- 2026-12-31 — George Dzavashvili — The old publishing model's routes and rules are removed (Git Issue #45, part 1): R-36 and R-37 are removed and keep their ids, R-35 loses promote and demote, R-05 is built because no edit schedules an old-model rebuild any more, and the risk on two publish models names what is left.

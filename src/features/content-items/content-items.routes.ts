@@ -10,7 +10,6 @@ import {
   contentItemFilterSchema,
   contentItemIdParamsSchema,
   deleteVersionQuerySchema,
-  demotionQuerySchema,
   provenanceQuerySchema,
   updateContentItemSchema,
   createPreviewSchema,
@@ -43,7 +42,7 @@ export function createContentItemsRouter(
   const limits: UploadLimits = { ...DEFAULT_UPLOAD_LIMITS, ...overrides };
   const router = Router();
   const editorOnly = requireRole(EDITOR_ROLES);
-  // Promotion and demotion release content to learners: bearer (MCP) tokens get 403 here (spec 024, CLT-182).
+  // Deleting versions and opening previews: bearer (MCP) tokens get 403 here (spec 083).
   const sessionOnly = requireSession();
   const noSignedInContributor: RequestHandler = (req, _res, next) => {
     const user = currentUser(req);
@@ -155,18 +154,6 @@ export function createContentItemsRouter(
         `Version ${String(result.item.version)} was deleted, but the live revision still uses it. Publish again so app ` +
         'users stop using it; its public files are kept until no recent revision uses them.',
     });
-  });
-
-  router.post('/:id/promotion', sessionOnly, editorOnly, async (req, res) => {
-    const { id } = contentItemIdParamsSchema.parse(req.params);
-    res.json(await service.promote(id, currentUser(req).email));
-  });
-
-  // ?dryRun=true previews the cascade without changing anything.
-  router.post('/:id/demotion', sessionOnly, editorOnly, async (req, res) => {
-    const { id } = contentItemIdParamsSchema.parse(req.params);
-    const { dryRun } = demotionQuerySchema.parse(req.query);
-    res.json(await service.demote(id, { dryRun, by: currentUser(req).email }));
   });
 
   return router;

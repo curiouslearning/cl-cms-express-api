@@ -509,20 +509,6 @@ export const mcpSteps: StepDefinitions = ({ given, when, then }) => {
     expect(found?.[field]).toEqual(JSON.parse(fill(json)));
   });
 
-  // ---- The rebuild a change schedules (CLT-159 FR-006, FR-011): the tools are built from the REST routes' deps ----
-  const rebuildRequestId = async (): Promise<number> => {
-    const response = await as(ctx.server, 'admin').get('/api/publishing');
-    expect(response.status).toBe(200);
-    return Number(pick(response.body, 'rebuild.requestId'));
-  };
-  let rebuildBefore = 0;
-  given('the rebuild request id is read before the call', async () => {
-    rebuildBefore = await rebuildRequestId();
-  });
-  then('the rebuild request id should have gone up by one', async () => {
-    expect(await rebuildRequestId()).toBe(rebuildBefore + 1);
-  });
-
   /** Notes at the length limit (CLT-159 FR-011): the text is made here, not written into the scenario. */
   when(/^notes of (\d+) characters are sent to "(.*)" for the version "(.*)"$/, async (count: string, name: string, id: string) => {
     const c = await authenticate();

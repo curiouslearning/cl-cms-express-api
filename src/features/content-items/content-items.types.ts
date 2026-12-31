@@ -34,19 +34,6 @@ export interface ContentItem {
   pinnedBy?: PinningManifest[];
 }
 
-export interface PromotionResult {
-  item: ContentItem;
-  /** The version that was in production before, now back in development. */
-  replaced: ContentItem | null;
-}
-
-export interface DemotionResult {
-  dryRun: boolean;
-  item: ContentItem;
-  /** Dependent production items demoted with it (engine → core/lang, core → lang). */
-  cascaded: ContentItem[];
-}
-
 /**
  * POC (CLT-129): what became of an engine or book ZIP's asset-requirements.json, as the requirements feature reports it:
  * none in the ZIP; saved as a version waiting for an admin; unchanged (it equals the version named); invalid, or an
@@ -72,8 +59,6 @@ export type SchemaNotice =
 /** Answer to an upload. `deduped` = an earlier upload with the same Idempotency-Key was replayed. */
 export interface UploadResult {
   item: ContentItem;
-  /** Manifest the language tile was added to, or null. */
-  autoAddedTo: string | null;
   deduped: boolean;
   /** POC (CLT-129): an engine or book ZIP's requirements file; null for a language pack or a replay. */
   requirements: RequirementsNotice | null;

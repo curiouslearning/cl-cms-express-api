@@ -10,11 +10,11 @@ Feature: Languages API
     And the response should be a list of 5 items
     And the response list should contain an item matching:
       """
-      { "code": "en", "displayName": "English", "gamesInProduction": 2, "gamesInDevelopment": 0 }
+      { "code": "en", "displayName": "English", "games": 2, "gamesInProduction": 2, "gamesInDevelopment": 0 }
       """
     And the response list should contain an item matching:
       """
-      { "code": "fr", "gamesInProduction": 0, "gamesInDevelopment": 1 }
+      { "code": "fr", "games": 1, "gamesInProduction": 0, "gamesInDevelopment": 1 }
       """
 
   Scenario: Every language carries status, allowed transitions, script and direction
@@ -451,20 +451,12 @@ Feature: Languages API
       """
       { "status": "active" }
       """
-    And I POST "/api/manifests" with:
-      """
-      { "type": "language", "name": "Portuguese", "langCode": "pt", "entries": [] }
-      """
-    Then the response status should be 201
+    Then the response status should be 200
     When I POST "/api/languages/pt/status" with:
       """
       { "status": "retired" }
       """
-    And I POST "/api/manifests" with:
-      """
-      { "type": "language", "name": "Portuguese again", "langCode": "pt", "entries": [] }
-      """
-    Then the response status should be 409
+    Then the response status should be 200
     When I GET "/api/languages?status=draft,active"
     Then the response should be a list of 5 items
     When I GET "/api/languages?status=retired"
@@ -543,7 +535,7 @@ Feature: Languages API
       """
     Then the response status should be 404
 
-  Scenario: A change with nothing to change answers the language as it is and asks for no rebuild (Git Issue #71)
+  Scenario: A change with nothing to change answers the language as it is (Git Issue #71)
     Given I am signed in as an editor
     When I PATCH "/api/languages/fr" with:
       """
@@ -554,23 +546,11 @@ Feature: Languages API
       """
       { "code": "fr", "displayName": "French" }
       """
-    When I GET "/api/publishing"
-    Then the response field "rebuild.requestId" should equal 3
     When I PATCH "/api/languages/zz" with:
       """
       {}
       """
     Then the response status should be 404
-
-  Scenario: A change asks for one rebuild (Git Issue #71)
-    Given I am signed in as an editor
-    When I PATCH "/api/languages/fr" with:
-      """
-      { "description": "Changed" }
-      """
-    Then the response status should be 200
-    When I GET "/api/publishing"
-    Then the response field "rebuild.requestId" should equal 4
 
   Scenario: Deleting a language without content
     Given I am signed in as an editor

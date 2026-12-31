@@ -23,14 +23,10 @@ const reviewLanguages = z
   .max(200)
   .transform((codes) => [...new Set(codes)]);
 
-const manifestRef = z.union([z.uuid(), z.literal('').transform(() => null), z.null()]);
-
 export const createUserSchema = z.object({
   email: emailSchema,
   role: z.enum(ROLES).default('user'),
   note: optionalNote.default(null),
-  /** Omitted = the all-development manifest; null or "" = none. */
-  autoAddManifest: manifestRef.optional(),
   reviewLanguages: reviewLanguages.optional(),
 });
 
@@ -38,7 +34,6 @@ export const updateUserSchema = z
   .object({
     role: z.enum(ROLES),
     note: optionalNote,
-    autoAddManifest: manifestRef,
     reviewLanguages,
     /** The review languages the admin saw (Git Issue #61): refused once they are others, in any order. */
     expectedReviewLanguages: reviewLanguages,

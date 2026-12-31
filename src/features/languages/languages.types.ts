@@ -19,9 +19,11 @@ export interface Language {
   languageInEnglishName: string;
   description: string;
   createdAt: string;
-  /** Distinct (engine, core, lang) tiles with at least one production lang pack. */
+  /** Its games: distinct (engine, core, lang) tiles with a lang pack (Git Issue #45). */
+  games: number;
+  /** Old model, gone in a later release (use `games`): distinct (engine, core, lang) tiles with at least one production lang pack. */
   gamesInProduction: number;
-  /** Distinct tiles whose lang packs are all still in development. */
+  /** Old model, gone in a later release (use `games`): distinct tiles whose lang packs are all still in development. */
   gamesInDevelopment: number;
   status: LanguageStatus;
   /** The states `status` may move to, from the state machine (the frontend never duplicates the rules). */

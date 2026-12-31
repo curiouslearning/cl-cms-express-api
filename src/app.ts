@@ -21,7 +21,6 @@ import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features
 import { requirementsModule, requirementsTools, requirementsWriteTools } from '@/features/requirements';
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
-import { manifestsModule } from '@/features/manifests';
 import { createGameManifestsService, createQaLocation, ensureLanguageManifests, gameManifestsModule, gameManifestsTools } from '@/features/game-manifests';
 import { reviewAssignmentsModule, reviewAssignmentsTools } from '@/features/review-assignments';
 import { groupsModule } from '@/features/groups';
@@ -69,7 +68,6 @@ import {
 } from '@/features/phonics';
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
 import { previewsModule } from '@/features/previews';
-import { publishingModule } from '@/features/publishing';
 import {
   createRevisionPackReferences,
   createShippedVersionReader,
@@ -426,22 +424,6 @@ export function buildCms({
   });
   const sessionRouters = session.routers(auth);
 
-  const publishing = publishingModule({
-    repository: repos.publishing,
-    contentItems: repos.contentItems,
-    manifests: repos.manifests,
-    languages: repos.languages,
-  });
-  const manifests = manifestsModule({
-    repository: repos.manifests,
-    engines: repos.engines,
-    languages: repos.languages,
-    contentItems: repos.contentItems,
-    onDeleted: (deletedId, fallbackId) => repos.users.reassignAutoAddManifest(deletedId, fallbackId),
-    onChange: (reason) => publishing.scheduleRebuild(reason),
-    publicBaseUrl: publishing.publicBaseUrl,
-  });
-  const onChange = publishing.scheduleRebuild;
   // CLT-131: the game developer spec, read once here; a missing or broken document stops start-up.
   const developerSpec = loadDeveloperSpec();
   const previews = previewsModule({
@@ -459,10 +441,9 @@ export function buildCms({
     },
     draftDocumentLimit: createDraftDocumentLimit(rateLimits),
   });
-  // The REST routes and the MCP tools share these deps, so an engine change through either schedules the same rebuild.
+  // The REST routes and the MCP tools share these deps.
   const enginesDeps: EnginesServiceDeps = {
     repository: repos.engines,
-    onChange,
     // Spec 040: the apps feature is built below; the port is only called once it exists.
     gameplaySchemaOf: (engineSlug) => apps.service.engineSchema(engineSlug),
   };
@@ -574,9 +555,7 @@ export function buildCms({
   const users = usersModule({
     repository: repos.users,
     reviewersEnabled,
-    manifestExists: manifests.exists,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
-    defaultAutoAddManifest: manifests.allDevelopmentId,
     // A removed user's tokens and sessions are deleted, so nothing from before a removal comes back on a re-add.
     onRemoved: async (email) => {
       await repos.mcpTokens.deleteByOwner(email);
@@ -649,7 +628,6 @@ export function buildCms({
     liveCounts: library.liveCounts,
     seedFromTemplate: (code) => seedLanguage.run(TEMPLATE_LANGUAGE, code),
     countAppContents: (code) => repos.apps.countByLanguage(code),
-    onChange,
   };
   mcp.register(languagesTools(languagesDeps));
   // CLT-159: the game library's engine and slug tools.
@@ -733,8 +711,7 @@ export function buildCms({
   });
   if (reviewersEnabled) mcp.register(reviewAssignmentsTools(reviewAssignments.service));
 
-  // The REST routes and the MCP tools share these deps (CLT-159), so a notes edit through either schedules the same
-  // manifest check and rebuild.
+  // The REST routes and the MCP tools share these deps (CLT-159).
   const contentItemsDeps: ContentItemsModuleDeps = {
     repository: repos.contentItems,
     engines: repos.engines,
@@ -784,12 +761,6 @@ export function buildCms({
     },
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     uploadLimits,
-    // Content moving between channels changes what the all-development manifest lists. Uploads no longer call it
-    // (spec 028, AC12): promote, demote, version notes and superseded clean-up do.
-    onChange: async (reason) => {
-      await manifests.reconcileAllDevelopment();
-      await publishing.scheduleRebuild(reason);
-    },
   };
   // CLT-159: the game library's inventory tools; `newest` comes from the one live-version rule (spec 029, CLT-206).
   mcp.register(contentItemsTools({ ...contentItemsDeps, pickLiveVersion }));
@@ -945,7 +916,6 @@ export function buildCms({
         publicApiBase,
       }),
     },
-    { path: '/api/manifests', access: 'signed-in', router: manifests.router },
     { path: '/api/graphemes', access: 'signed-in', router: phonics.graphemes },
     { path: '/api/phonemes', access: 'signed-in', router: phonics.phonemes },
     { path: '/api/words', access: 'signed-in', router: phonics.words },
@@ -995,7 +965,6 @@ export function buildCms({
     // Git Issue #114: syllable and sentence recordings picked into gameplay data, served like a word's.
     { path: PUBLIC_SYLLABLE_AUDIO_PATH, access: 'public', router: library.publicSyllableAudio, anyOrigin: true, cacheControl: 'no-cache' },
     { path: PUBLIC_SENTENCE_AUDIO_PATH, access: 'public', router: library.publicSentenceAudio, anyOrigin: true, cacheControl: 'no-cache' },
-    { path: '/api/publishing', access: 'signed-in', router: publishing.router },
     // v2 publish (spec 032) and rollback (spec 036): session-only and editor-only on the route; the reads (live,
     // preview, history, one revision) are for anyone signed in.
     {
@@ -1067,10 +1036,10 @@ const guardsFor = (
 };
 
 /**
- * Start-up work that must finish before serving: the protected all-development manifest exists
- * and lists exactly the tiles with something in development (FR-025); the apps' start-up sync (spec 017: orphan
- * sweep, legacy schema import and activation, adoption of the previous release's writes; it never fails the
- * start-up); and, in the test deployment only (`seedTestAllowlist`), the M23 test admins are on the allowlist.
+ * Start-up work that must finish before serving: in the test deployment only (`seedTestAllowlist`), the M23 test
+ * admins are on the allowlist; every language has its language manifest (#121); and the apps' start-up sync (spec
+ * 017: orphan sweep, legacy schema import and activation, adoption of the previous release's writes; it never fails
+ * the start-up).
  */
 export async function startCms({
   repositories: repos,
@@ -1087,12 +1056,6 @@ export async function startCms({
       loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes),
     logger,
   });
-  await manifestsModule({
-    repository: repos.manifests,
-    engines: repos.engines,
-    languages: repos.languages,
-    contentItems: repos.contentItems,
-  }).reconcileAllDevelopment();
   await startUpSync({
     repository: repos.apps,
     projectReferences: referenceProjector(phonicsReferenceProjector(repos.phonics), libraryReferenceProjector(repos.library)),

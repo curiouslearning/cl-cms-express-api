@@ -107,8 +107,7 @@ has one (exit 5, naming both).
 The verify of step 5a compares prod with the bundle as the load wrote it. Two later steps may change copied rows, so
 it runs before them:
 
-- **The API's start-up (5b)** rebuilds the all-development manifest (the `manifests` table, which stays behind, so
-  the verify does not see it). It also does whatever start-up work test's API had not done yet: it adopts gameplay
+- **The API's start-up (5b)** does whatever start-up work test's API had not done yet: it adopts gameplay
   documents an older release changed (new `app_content_versions` and `app_content_references` rows, `app_contents`
   updated), saves app schemas an older release wrote as new versions, and removes rows whose content or app is gone.
   When test runs the same image and its API restarted after the last edit, there is none of it.
@@ -224,8 +223,7 @@ explain:
    extracted or given an icon, list `gs://<content bucket>/static/packs/<id>/**` and remove each key it prints that
    is not in `packs.out`, and remove `gs://<content bucket>/static/icons/<id>.png` unless `icons.out` lists it.
    Without such a record, remove only the bundle's keys and stop: ask the developers about the backfill's files.
-5. Start prod's API (`... start api`): its start-up rebuilds the all-development manifest from the emptied tables.
-   Run the dry run (step 4): exit 0 means prod is empty again.
+5. Start prod's API (`... start api`). Run the dry run (step 4): exit 0 means prod is empty again.
 
 After step 9 (a publish), do not undo: fix forward on prod, or roll back the publish
 (`POST /api/revisions/<n>/rollback`).

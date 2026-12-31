@@ -65,8 +65,6 @@ tags:
   - name: review-assignments
     description: 'Review assignments (#62): who reviews which library assets by when, and what they answered. Off (404) while `REVIEWERS_ENABLED` is off, the default.'
   - name: content
-  - name: manifests
-  - name: publishing
   - name: preview
     description: Sandboxed game previews; capability URLs, no session.
   - name: tokens
@@ -252,7 +250,7 @@ paths:
     patch:
       tags: [engines]
       operationId: updateEngine
-      summary: Set orientation and/or cacheable (schedules a rebuild)
+      summary: Set orientation and/or cacheable
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -612,7 +610,7 @@ paths:
     post:
       tags: [languages]
       operationId: createLanguage
-      summary: Create a language as a draft (schedules a rebuild)
+      summary: Create a language as a draft
       description: The status is always `draft`; `status` (or any unknown key) in the body is a `400`.
       x-roles: [admin, user]
       requestBody:
@@ -670,7 +668,7 @@ paths:
     post:
       tags: [languages]
       operationId: changeLanguageStatus
-      summary: Move a language along its status machine (schedules a rebuild)
+      summary: Move a language along its status machine
       description: |
         The only allowed moves are draft to active, active to draft, draft to retired, active to retired and
         retired to active; `GET /api/languages/_states` lists them with their labels. Any other move, including a move to
@@ -1073,7 +1071,7 @@ paths:
     patch:
       tags: [languages]
       operationId: updateLanguage
-      summary: Update display fields, script and direction (the code and the status are not editable here; schedules a rebuild)
+      summary: Update display fields, script and direction (the code and the status are not editable here)
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -1101,7 +1099,7 @@ paths:
     delete:
       tags: [languages]
       operationId: deleteLanguage
-      summary: Delete a language with no language packs (schedules a rebuild)
+      summary: Delete a language with no language packs
       description: |
         `409` while the language still has language packs, graphemes, phonemes, words, syllables, sentences or
         **snapshots**. Library snapshots are immutable and cannot be removed, so a language with any snapshot cannot be
@@ -1972,9 +1970,9 @@ paths:
         `manifest.json`), and a language icon copied to `static/icons/<id>.png` (spec 028). A ZIP with an unsafe or
         invalid entry, files differing only by case, or over `PACK_MAX_FILES` / `PACK_MAX_BYTES` is refused (400) before
         anything is stored. At most 2 extractions run at once per API instance; further uploads wait their turn.
-        An upload changes no manifest and schedules no rebuild (spec 028): new versions reach devices through Publish.
-        `autoAddedTo` is always null (kept for compatibility). The extraction at upload time, before any Publish, is an
-        accepted risk (Git Issue #83, decided 22 Dec 2026): the files are reachable only by their content item id.
+        An upload changes no manifest (spec 028): new versions reach devices through Publish.
+        The extraction at upload time, before any Publish, is an accepted risk (Git Issue #83, decided 22 Dec 2026): the
+        files are reachable only by their content item id.
       x-roles: [admin, user, contributor]
       parameters:
         - name: Idempotency-Key
@@ -2029,7 +2027,7 @@ paths:
       tags: [content]
       operationId: previewSupersededContent
       summary: "Versions the clean-up would remove (CLT-213): development, older than the newest 2 of their slot, unused by the last 10 revisions"
-      description: Production versions stay until the old publishing flow is removed (CLT-223). Manifest pins play no part.
+      description: 'Versions the old publishing flow left in production stay (Git Issue #45).'
       x-roles: [admin, user, contributor]
       responses:
         '200':
@@ -2041,7 +2039,7 @@ paths:
     delete:
       tags: [content]
       operationId: removeSupersededContent
-      summary: "Remove superseded versions with their stored and public files (CLT-213; reconciles all-development; schedules a rebuild)"
+      summary: "Remove superseded versions with their stored and public files (CLT-213)"
       description: >-
         Removes what the preview lists. It also deletes the kept public files of earlier version deletes once no
         revision in the last 10 uses them. Session only (spec 083): a bearer token gets 403 `FORBIDDEN` ("This action
@@ -2072,7 +2070,7 @@ paths:
     patch:
       tags: [content]
       operationId: updateContentItem
-      summary: Edit version notes (trimmed; schedules a rebuild)
+      summary: Edit version notes (trimmed)
       x-roles: [admin, user]
       requestBody:
         required: true
@@ -2221,244 +2219,6 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /api/content-items/{id}/promotion:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    post:
-      tags: [content]
-      operationId: promoteContentItem
-      summary: Promote to production (the previous production version returns to development)
-      description: >-
-        Promoting an item already in production changes nothing and answers 200 with `replaced:null`.
-        Session only (spec 024, CLT-182): a bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session").
-      security:
-        - cookieAuth: []
-      x-roles: [admin, user]
-      responses:
-        '200':
-          description: Promoted.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PromotionResult' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /api/content-items/{id}/demotion:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    post:
-      tags: [content]
-      operationId: demoteContentItem
-      summary: Demote to development, cascading engine → core/lang and core → lang
-      description: Session only, `dryRun` included (spec 024, CLT-182). A bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session").
-      security:
-        - cookieAuth: []
-      x-roles: [admin, user]
-      parameters:
-        - name: dryRun
-          in: query
-          description: '`true`/`1` previews the cascade without changing anything.'
-          schema: { type: string, enum: ['true', 'false', '1', '0'] }
-      responses:
-        '200':
-          description: Demoted (or the preview).
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/DemotionResult' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-
-  # ── Manifests ──────────────────────────────────────────────────────────────
-  /api/manifests:
-    get:
-      tags: [manifests]
-      operationId: listManifests
-      x-roles: [admin, user, contributor]
-      responses:
-        '200':
-          description: Manifest summaries with live counts.
-          content:
-            application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/ManifestSummary' } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-    post:
-      tags: [manifests]
-      operationId: createManifest
-      summary: Create a manifest (409 for a retired language or a duplicate; schedules a rebuild)
-      description: A language manifest for a retired language is `409` (`Language "<code>" is retired`).
-      x-roles: [admin, user]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/ManifestCreate' }
-      responses:
-        '201':
-          description: Created, with resolutions.
-          headers:
-            Location: { $ref: '#/components/headers/Location' }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Manifest' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { $ref: '#/components/responses/Conflict' }
-  /api/manifests/validation:
-    post:
-      tags: [manifests]
-      operationId: validateManifestEntries
-      summary: Resolve unsaved entries (dry run; stores nothing)
-      x-roles: [admin, user, contributor]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [entries]
-              properties:
-                entries:
-                  type: array
-                  maxItems: 500
-                  items: { $ref: '#/components/schemas/ManifestEntryInput' }
-      responses:
-        '200':
-          description: Resolutions, index-aligned with `entries`.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ManifestValidation' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-  /api/manifests/{id}:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    get:
-      tags: [manifests]
-      operationId: getManifest
-      x-roles: [admin, user, contributor]
-      responses:
-        '200':
-          description: The manifest with entries and resolutions.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Manifest' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-    patch:
-      tags: [manifests]
-      operationId: updateManifest
-      summary: Update a manifest (409 for the protected all-development manifest; schedules a rebuild)
-      description: Pointing a manifest at a retired language (a new or changed `langCode`) is `409` (`Language "<code>" is retired`); a manifest already on it stays editable.
-      x-roles: [admin, user]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/ManifestUpdate' }
-      responses:
-        '200':
-          description: The updated manifest.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Manifest' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-    delete:
-      tags: [manifests]
-      operationId: deleteManifest
-      summary: Delete (409 if protected; users auto-adding to it move to all-development; schedules a rebuild)
-      x-roles: [admin, user]
-      responses:
-        '204': { description: Deleted. }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-
-  # ── Publishing ─────────────────────────────────────────────────────────────
-  /api/publishing:
-    get:
-      tags: [publishing]
-      operationId: getDeliveryStatus
-      x-roles: [admin, user, contributor]
-      responses:
-        '200':
-          description: CMS bucket rebuild state and public bucket publish state.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/DeliveryStatus' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-  /api/publishing/changes:
-    get:
-      tags: [publishing]
-      operationId: getPublishingChanges
-      x-roles: [admin, user, contributor]
-      responses:
-        '200':
-          description: What changed since the last publish.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ChangeReport' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-  /api/publishing/rebuild-requests:
-    post:
-      tags: [publishing]
-      operationId: requestRebuild
-      summary: Rebuild the CMS bucket (queued and coalesced, never refused while running)
-      description: Session only (spec 083). A bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session").
-      security:
-        - cookieAuth: []
-      x-roles: [admin, user]
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                mode: { type: string, enum: [full, targeted], default: full }
-                fresh: { type: boolean, default: true }
-      responses:
-        '202':
-          description: Accepted. Poll `GET /api/publishing`.
-          headers:
-            Location: { $ref: '#/components/headers/Location' }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/RebuildState' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-  /api/publishing/publish-requests:
-    post:
-      tags: [publishing]
-      operationId: requestPublish
-      summary: Publish the CMS bucket to the PUBLIC bucket (queued and coalesced)
-      description: Session only (spec 024, CLT-182). A bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session").
-      security:
-        - cookieAuth: []
-      x-roles: [admin, user]
-      responses:
-        '202':
-          description: Accepted. Poll `GET /api/publishing`.
-          headers:
-            Location: { $ref: '#/components/headers/Location' }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PublishState' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
 
   /api/audit-log:
     get:
@@ -3211,7 +2971,7 @@ paths:
       operationId: createUser
       description: >-
         Adds an email to the allowlist with a new id. The email of a removed user is added again on the same row: the
-        answer carries their old id, with the role, note and auto-add manifest of this request (spec 037-user-ids).
+        answer carries their old id, with the role and note of this request (spec 037-user-ids).
         409 when the email is already on the allowlist, or when the caller was just demoted or removed as an admin. This is the one place an outside reviewer is let in (Git Issue
         #61): nobody can sign in as `asset-reviewer` or `game-reviewer` until an admin adds them here. 400 for a
         reviewer role while the server's `REVIEWERS_ENABLED` is off, which is the default.
@@ -3229,9 +2989,6 @@ paths:
                 email: { type: string, format: email }
                 role: { $ref: '#/components/schemas/Role' }
                 note: { type: [string, 'null'], maxLength: 500, description: '`""` is stored as null.' }
-                autoAddManifest:
-                  type: [string, 'null']
-                  description: Manifest id. Omitted means the all-development manifest; `null` or `""` means none.
                 reviewLanguages:
                   type: array
                   maxItems: 200
@@ -3276,7 +3033,7 @@ paths:
     patch:
       tags: [users]
       operationId: updateUser
-      summary: Change role, note, auto-add manifest or review languages (admins cannot demote themselves)
+      summary: Change role, note or review languages (admins cannot demote themselves)
       description: >-
         While the server's `REVIEWERS_ENABLED` is off (the default), 400 for a change to a reviewer role and for a
         language the reviewer does not have yet; a reviewer can still be changed to staff, lose some or all of their
@@ -3295,7 +3052,6 @@ paths:
               properties:
                 role: { $ref: '#/components/schemas/Role' }
                 note: { type: [string, 'null'], maxLength: 500 }
-                autoAddManifest: { type: [string, 'null'], description: '`null` or `""` clears it.' }
                 reviewLanguages:
                   type: array
                   maxItems: 200
@@ -8473,7 +8229,6 @@ components:
     Channel: { type: string, enum: [development, production] }
     ContentKind: { type: string, enum: [engine, core, lang] }
     Orientation: { type: string, enum: [portrait, landscape, auto] }
-    ManifestType: { type: string, enum: [language, other] }
     TokenPermission:
       type: string
       enum: [upload, edit]
@@ -8488,11 +8243,6 @@ components:
       description: >-
         Free text (the POC stores it unconstrained; default `child`). Known values: `child`, `parent`, `both`.
         Clients should treat any other value as unknown, not as an error.
-    NullableUserType:
-      type: [string, 'null']
-      minLength: 1
-      default: null
-      description: '`UserType` or null. Known values: `child`, `parent`, `both`.'
     ContentSlug: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$', maxLength: 64 }
     LanguageCode: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$', maxLength: 64 }
     AppKey: { type: string, pattern: '^[a-z0-9][a-z0-9-]*(:[a-z0-9][a-z0-9-]*)?$', maxLength: 200 }
@@ -9334,7 +9084,7 @@ components:
     Language:
       type: object
       required: [code, tagId, displayName, displayNameNative, languageInEnglishName, description, createdAt,
-                 gamesInProduction, gamesInDevelopment, status, allowedTransitions, script, direction, counts]
+                 games, gamesInProduction, gamesInDevelopment, status, allowedTransitions, script, direction, counts]
       properties:
         code: { $ref: '#/components/schemas/LanguageCode' }
         tagId: { type: string, description: Value devices see as the manifest `language` field. }
@@ -9343,8 +9093,20 @@ components:
         languageInEnglishName: { type: string }
         description: { type: string }
         createdAt: { $ref: '#/components/schemas/DateTime' }
-        gamesInProduction: { type: integer, minimum: 0, description: Tiles with at least one production lang pack. }
-        gamesInDevelopment: { type: integer, minimum: 0, description: Tiles whose lang packs are all in development. }
+        games:
+          type: integer
+          minimum: 0
+          description: "Its games: each game, or game and book, with a language pack. The sum of the two old counts below."
+        gamesInProduction:
+          type: integer
+          minimum: 0
+          deprecated: true
+          description: "Old publishing model, removed in a later release (use `games`): tiles with at least one production lang pack."
+        gamesInDevelopment:
+          type: integer
+          minimum: 0
+          deprecated: true
+          description: "Old publishing model, removed in a later release (use `games`): tiles whose lang packs are all in development."
         status: { $ref: '#/components/schemas/LanguageStatus' }
         allowedTransitions:
           type: array
@@ -9520,22 +9282,6 @@ components:
       properties:
         state: { $ref: '#/components/schemas/ReviewState' }
         changedSince: { type: boolean, description: The asset had changed since that review. }
-    PromotionResult:
-      type: object
-      required: [item, replaced]
-      properties:
-        item: { $ref: '#/components/schemas/ContentItem' }
-        replaced:
-          oneOf:
-            - type: 'null'
-            - $ref: '#/components/schemas/ContentItem'
-    DemotionResult:
-      type: object
-      required: [dryRun, item, cascaded]
-      properties:
-        dryRun: { type: boolean }
-        item: { $ref: '#/components/schemas/ContentItem' }
-        cascaded: { type: array, items: { $ref: '#/components/schemas/ContentItem' } }
     SupersededReport:
       type: object
       required: [scanned, freedBytes, items]
@@ -9543,269 +9289,6 @@ components:
         scanned: { type: integer }
         freedBytes: { type: integer }
         items: { type: array, items: { $ref: '#/components/schemas/ContentItem' } }
-
-    ManifestEntryInput:
-      type: object
-      required: [engineSlug, langCode]
-      properties:
-        engineSlug: { type: string, minLength: 1 }
-        bookSlug: { type: [string, 'null'], default: null, description: '`""` or null for two-tier engines.' }
-        langCode: { type: string, minLength: 1 }
-        channel: { allOf: [{ $ref: '#/components/schemas/Channel' }], default: production }
-        pinnedVersion: { type: [integer, 'null'], minimum: 1, default: null }
-        title: { type: [string, 'null'], default: null }
-        userType: { $ref: '#/components/schemas/NullableUserType' }
-        cacheable: { type: boolean, default: true }
-    ManifestEntry:
-      type: object
-      required: [engineSlug, bookSlug, langCode, channel, pinnedVersion, title, userType, cacheable]
-      properties:
-        engineSlug: { type: string }
-        bookSlug: { type: [string, 'null'] }
-        langCode: { type: string }
-        channel: { $ref: '#/components/schemas/Channel' }
-        pinnedVersion: { type: [integer, 'null'] }
-        title: { type: [string, 'null'] }
-        userType: { $ref: '#/components/schemas/NullableUserType' }
-        cacheable: { type: boolean }
-    ResolvedPack:
-      type: object
-      required: [name, itemId, version, size, status]
-      properties:
-        name: { type: string, description: '"core", "book-<slug>" or "lang-<code>"' }
-        itemId: { type: string }
-        version: { type: integer }
-        size: { type: integer }
-        status: { $ref: '#/components/schemas/Channel' }
-    ResolvedEntry:
-      type: object
-      required: [entry, valid, development, problems, title, packs]
-      properties:
-        entry: { $ref: '#/components/schemas/ManifestEntry' }
-        valid: { type: boolean }
-        development: { type: boolean, description: Targets development or any resolved pack is in development. }
-        problems: { type: array, items: { type: string } }
-        title: { type: string }
-        packs: { type: array, items: { $ref: '#/components/schemas/ResolvedPack' } }
-    ManifestSummary:
-      type: object
-      required: [id, type, name, langCode, displayName, displayNameNative, description, enabled, devOnly, protected,
-                 entryCount, devEntryCount, brokenEntryCount, publicUrl, updatedBy, updatedAt, createdAt]
-      properties:
-        id: { type: string, format: uuid }
-        type: { $ref: '#/components/schemas/ManifestType' }
-        name: { type: string }
-        langCode: { type: [string, 'null'], description: null for `other` manifests. }
-        displayName: { type: string }
-        displayNameNative: { type: string }
-        description: { type: string }
-        enabled: { type: boolean }
-        devOnly: { type: boolean }
-        protected: { type: boolean, description: True only for the all-development manifest. }
-        entryCount: { type: integer }
-        devEntryCount: { type: integer }
-        brokenEntryCount: { type: integer }
-        publicUrl: { type: string, description: '`<publicBaseUrl>/static/manifests/<id>.json`' }
-        updatedBy: { type: [string, 'null'] }
-        updatedAt: { $ref: '#/components/schemas/DateTime' }
-        createdAt: { $ref: '#/components/schemas/DateTime' }
-    Manifest:
-      allOf:
-        - $ref: '#/components/schemas/ManifestSummary'
-        - type: object
-          required: [entries, resolved]
-          properties:
-            entries: { type: array, items: { $ref: '#/components/schemas/ManifestEntry' } }
-            resolved:
-              type: array
-              description: Index-aligned with `entries`.
-              items: { $ref: '#/components/schemas/ResolvedEntry' }
-    ManifestCreate:
-      type: object
-      required: [name]
-      description: '`type: language` requires a `langCode`, and its entries must all be in that language.'
-      properties:
-        type: { allOf: [{ $ref: '#/components/schemas/ManifestType' }], default: language }
-        name: { type: string, minLength: 1, maxLength: 200 }
-        langCode: { type: [string, 'null'], maxLength: 64 }
-        displayName: { type: string, maxLength: 200, default: '' }
-        displayNameNative: { type: string, maxLength: 200, default: '' }
-        description: { type: string, maxLength: 2000, default: '' }
-        enabled: { type: boolean, default: true }
-        entries:
-          type: array
-          maxItems: 500
-          default: []
-          items: { $ref: '#/components/schemas/ManifestEntryInput' }
-    ManifestUpdate:
-      type: object
-      additionalProperties: false
-      properties:
-        type: { $ref: '#/components/schemas/ManifestType' }
-        name: { type: string, minLength: 1, maxLength: 200 }
-        langCode: { type: [string, 'null'], maxLength: 64 }
-        displayName: { type: string, maxLength: 200 }
-        displayNameNative: { type: string, maxLength: 200 }
-        description: { type: string, maxLength: 2000 }
-        enabled: { type: boolean }
-        entries:
-          type: array
-          maxItems: 500
-          items: { $ref: '#/components/schemas/ManifestEntryInput' }
-    ManifestValidation:
-      type: object
-      required: [resolved, brokenCount, devCount]
-      properties:
-        resolved: { type: array, items: { $ref: '#/components/schemas/ResolvedEntry' } }
-        brokenCount: { type: integer }
-        devCount: { type: integer }
-
-    BucketInfo:
-      type: object
-      required: [backend, artifacts]
-      properties:
-        backend: { type: string, description: '"mock" until real buckets exist.' }
-        artifacts: { type: integer }
-    RebuildSummary:
-      type: object
-      required: [ok, written, skipped, deleted, total, ms, errors]
-      properties:
-        ok: { type: boolean }
-        written: { type: integer }
-        skipped: { type: integer }
-        deleted: { type: integer }
-        total: { type: integer }
-        ms: { type: integer }
-        errors: { type: array, items: { type: string } }
-    PublishSummary:
-      type: object
-      required: [ok, copied, upToDate, deleted, total, ms, error, cdnInvalidated, cdnError]
-      properties:
-        ok: { type: boolean }
-        copied: { type: integer }
-        upToDate: { type: integer }
-        deleted: { type: integer }
-        total: { type: integer }
-        ms: { type: integer }
-        error: { type: [string, 'null'] }
-        cdnInvalidated: { type: [integer, 'null'] }
-        cdnError: { type: [string, 'null'] }
-    RebuildState:
-      type: object
-      required: [state, running, scheduled, mode, phase, currentItem, pendingReasons, requestId, completionId,
-                 startedAt, finishedAt, error, lastResult]
-      properties:
-        state: { type: string, enum: [idle, current, queued, running, failed] }
-        running: { type: boolean }
-        scheduled: { type: boolean, description: Another rebuild is queued behind the running one. }
-        mode: { type: [string, 'null'], enum: [full, targeted, null] }
-        phase: { type: [string, 'null'] }
-        currentItem: { type: [string, 'null'] }
-        pendingReasons: { type: array, items: { type: string } }
-        requestId: { type: integer, description: Latest requested revision. }
-        completionId: { type: integer, description: Revision the CMS bucket represents. }
-        startedAt: { $ref: '#/components/schemas/NullableDateTime' }
-        finishedAt: { $ref: '#/components/schemas/NullableDateTime' }
-        error: { type: [string, 'null'] }
-        lastResult:
-          oneOf:
-            - type: 'null'
-            - $ref: '#/components/schemas/RebuildSummary'
-    PublishState:
-      type: object
-      required: [state, running, intendedRevision, representedRevision, runningRevision, startedAt, finishedAt,
-                 failedAt, error, lastResult]
-      properties:
-        state:
-          type: string
-          enum: [idle, pending, running, succeeded, failed]
-          description: '`pending` = the CMS revision is ahead of the published one (unpublished changes).'
-        running: { type: boolean }
-        intendedRevision: { type: integer }
-        representedRevision: { type: integer, description: Revision the PUBLIC bucket represents. }
-        runningRevision: { type: [integer, 'null'] }
-        startedAt: { $ref: '#/components/schemas/NullableDateTime' }
-        finishedAt: { $ref: '#/components/schemas/NullableDateTime' }
-        failedAt: { $ref: '#/components/schemas/NullableDateTime' }
-        error: { type: [string, 'null'] }
-        lastResult:
-          oneOf:
-            - type: 'null'
-            - $ref: '#/components/schemas/PublishSummary'
-    DeliveryStatus:
-      type: object
-      required: [cms, public, baseUrl, publicBaseUrl, cdnEnabled, lastPublishAt, daysSincePublish, rebuild, publish]
-      properties:
-        cms: { $ref: '#/components/schemas/BucketInfo' }
-        public: { $ref: '#/components/schemas/BucketInfo' }
-        baseUrl: { type: string, description: Base URL of the CMS bucket. }
-        publicBaseUrl: { type: string, description: Base URL of the PUBLIC bucket. }
-        cdnEnabled: { type: boolean }
-        lastPublishAt: { $ref: '#/components/schemas/NullableDateTime' }
-        daysSincePublish: { type: [integer, 'null'], minimum: 0 }
-        rebuild: { $ref: '#/components/schemas/RebuildState' }
-        publish: { $ref: '#/components/schemas/PublishState' }
-    ChangeReport:
-      type: object
-      required: [since, changes]
-      properties:
-        since: { $ref: '#/components/schemas/NullableDateTime' }
-        changes:
-          oneOf:
-            - type: 'null'
-            - type: object
-              required: [uploaded, promoted, demoted, manifests, languages]
-              properties:
-                uploaded:
-                  type: array
-                  items:
-                    type: object
-                    required: [label, by, at, status]
-                    properties:
-                      label: { type: string }
-                      by: { type: [string, 'null'] }
-                      at: { $ref: '#/components/schemas/DateTime' }
-                      status: { $ref: '#/components/schemas/Channel' }
-                promoted:
-                  type: array
-                  items:
-                    type: object
-                    required: [label, by, at, currentStatus]
-                    properties:
-                      label: { type: string }
-                      by: { type: [string, 'null'] }
-                      at: { $ref: '#/components/schemas/DateTime' }
-                      currentStatus: { $ref: '#/components/schemas/Channel' }
-                demoted:
-                  type: array
-                  items:
-                    type: object
-                    required: [label, by, at]
-                    properties:
-                      label: { type: string }
-                      by: { type: [string, 'null'] }
-                      at: { $ref: '#/components/schemas/DateTime' }
-                manifests:
-                  type: array
-                  items:
-                    type: object
-                    required: [id, name, type, langCode, updatedAt, updatedBy]
-                    properties:
-                      id: { type: string }
-                      name: { type: string }
-                      type: { $ref: '#/components/schemas/ManifestType' }
-                      langCode: { type: [string, 'null'] }
-                      updatedAt: { $ref: '#/components/schemas/DateTime' }
-                      updatedBy: { type: [string, 'null'] }
-                languages:
-                  type: array
-                  items:
-                    type: object
-                    required: [code, displayName, createdAt]
-                    properties:
-                      code: { type: string }
-                      displayName: { type: string }
-                      createdAt: { $ref: '#/components/schemas/DateTime' }
 
     UploadRequest:
       type: object
@@ -9826,10 +9309,9 @@ components:
         bookTitle: { type: string, description: '`core` only. Defaults to the book slug.' }
     UploadResult:
       type: object
-      required: [item, autoAddedTo, deduped]
+      required: [item, deduped]
       properties:
         item: { $ref: '#/components/schemas/ContentItem' }
-        autoAddedTo: { type: [string, 'null'], description: 'Always null since spec 028 (uploads no longer auto-add to a manifest); kept for compatibility.' }
         deduped: { type: boolean, description: True when an earlier upload with the same Idempotency-Key was replayed. }
         requirements:
           type: [object, 'null']
@@ -9930,14 +9412,13 @@ components:
 
     User:
       type: object
-      required: [id, email, role, note, addedBy, autoAddManifest, reviewLanguages, createdAt, status, deactivatedAt]
+      required: [id, email, role, note, addedBy, reviewLanguages, createdAt, status, deactivatedAt]
       properties:
         id: { type: string, format: uuid, description: 'Stable id (spec 037-user-ids); a removed user who is added again keeps it.' }
         email: { type: string, format: email }
         role: { $ref: '#/components/schemas/Role' }
         note: { type: [string, 'null'] }
         addedBy: { type: [string, 'null'], description: Email of the admin who added (or added again) this user. }
-        autoAddManifest: { type: [string, 'null'], description: Manifest that receives this user's language uploads. }
         reviewLanguages:
           type: array
           items: { type: string }

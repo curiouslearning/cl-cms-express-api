@@ -216,14 +216,6 @@ Feature: Inventory tools: game library versions and their notes (CLT-159)
     Then the result "versionNotes" equals ""
 
   @tool:content_items_update_notes
-  Scenario: A notes edit schedules the same rebuild as PATCH /api/content-items/:id (FR-011)
-    Given an "edit" token owned by a "user"
-    And the rebuild request id is read before the call
-    When I call the tool "content_items_update_notes" with {"id":"c0000000-0000-4000-8000-000000000005","versionNotes":"Checked"}
-    Then the result is not an error
-    And the rebuild request id should have gone up by one
-
-  @tool:content_items_update_notes
   Scenario: Notes of 2,000 characters are stored; 2,001 is a VALIDATION error (FR-011)
     Given an "edit" token owned by an "admin"
     When notes of 2000 characters are sent to "content_items_update_notes" for the version "c0000000-0000-4000-8000-000000000006"
