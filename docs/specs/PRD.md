@@ -1,7 +1,7 @@
 # PRD — Curious Learning CMS
 
-**Status:** v0.50 (Git Issue #57) · **Last updated:** 2026-12-31
-**Trace targets:** DEVSPEC v0.69 · UISPEC v0.2 · TESTSPEC v0.73
+**Status:** v0.51 (Git Issue #45) · **Last updated:** 2026-12-31
+**Trace targets:** DEVSPEC v0.70 · UISPEC v0.2 · TESTSPEC v0.74
 
 This document is the source of truth for why the Curious Learning CMS exists, who uses it and what it must do. It
 covers the whole product: the API (`cl-cms-express-api`) and the web app (`cl-cms-react-app`). Behaviour in detail is
@@ -413,3 +413,4 @@ The repos state no product KPIs (usage, publish frequency or similar). What they
 - 2026-12-30 — George Dzavashvili — Merge of `develop` (Git Issues #200, #49 and #62, slice 2) into build provenance (Git Issue #58): both sides kept.
 - 2026-12-31 — George Dzavashvili — A game can be played with the library as it is now, before Publish (Git Issue #57, the library half): R-20 adds the draft preview, its 30-minute link and its limits.
 - 2026-12-31 — George Dzavashvili — R-20 says that a draft preview holds recordings and assets that are not yet reviewed, and says so (Git Issue #57, after the security review).
+- 2026-12-31 — George Dzavashvili — The old publishing model's routes and rules are removed (Git Issue #45, part 1): R-36 and R-37 are removed and keep their ids, R-35 loses promote and demote, R-05 is built because no edit schedules an old-model rebuild any more, and the risk on two publish models names what is left.

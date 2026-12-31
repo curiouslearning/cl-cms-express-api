@@ -1,1 +1,0 @@
-- George Dzavashvili — The old publishing model's routes and rules are removed (Git Issue #45, part 1): R-36 and R-37 are removed and keep their ids, R-35 loses promote and demote, R-05 is built because no edit schedules an old-model rebuild any more, and the risk on two publish models names what is left.

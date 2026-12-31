@@ -1,7 +1,7 @@
 # DEVSPEC — Curious Learning CMS (API)
 
-**Status:** v0.69 (Git Issue #57) · **Last updated:** 2026-12-31
-**Trace targets:** PRD v0.50 (R-01…R-66) · UISPEC v0.2 · TESTSPEC v0.73
+**Status:** v0.70 (Git Issue #45) · **Last updated:** 2026-12-31
+**Trace targets:** PRD v0.51 (R-01…R-66) · UISPEC v0.2 · TESTSPEC v0.74
 
 This document is the source of truth for how the CMS API (`cl-cms-express-api`) behaves: its stack, configuration,
 access model, stored data, every feature's routes and rules, the formats outside systems depend on, and how it is
@@ -3378,3 +3378,4 @@ tests' app has the setting on, so every other scenario of this section runs agai
 - 2026-12-30 — George Dzavashvili — Build provenance, after the second review (Git Issue #58): the latest library snapshot is the one whose library was read last, whatever its number (14.2).
 - 2026-12-31 — George Dzavashvili — Draft previews (Git Issue #57): section 17 gives `POST /api/languages/:code/apps/:appKey/previews`, the gameplay document worked out at each read and the storage stand-in; section 6.2 names the router.
 - 2026-12-31 — George Dzavashvili — After the security review of Git Issue #57: a draft preview's gameplay document is limited to 60 reads a minute per IP address (sections 6.2, 6.5 and 17), references missing from the language are looked up together (section 14), storing a preview removes the expired ones (section 17), and a change entry never holds a preview's token (section 40.3).
+- 2026-12-31 — George Dzavashvili — The old publishing model's routes and rules are removed (Git Issue #45, part 1): `/api/manifests`, `/api/publishing` and a version's promote and demote answer 404, the `onChange` rebuild port and the start-up's all-development step are gone (3.3, 5.1, 6.2, 6.3, 6.3.1, 12, 15, 16, 26, 27), users have no `autoAddManifest` (10) and uploads no `autoAddedTo` (16.2), a language answers `games` next to its two old counts (12.2), and the old tables keep their definitions until they are exported and dropped (8.2).
