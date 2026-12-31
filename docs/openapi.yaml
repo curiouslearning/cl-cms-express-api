@@ -2027,7 +2027,7 @@ paths:
       tags: [content]
       operationId: previewSupersededContent
       summary: "Versions the clean-up would remove (CLT-213): development, older than the newest 2 of their slot, unused by the last 10 revisions"
-      description: 'Versions the old publishing flow left in production stay (Git Issue #45). Manifest pins play no part.'
+      description: 'Versions the old publishing flow left in production stay (Git Issue #45).'
       x-roles: [admin, user, contributor]
       responses:
         '200':

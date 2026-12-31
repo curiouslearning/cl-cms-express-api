@@ -22,3 +22,7 @@ mode, in order.
 - [X] T012 DEVSPEC: sections 1, 3.3, 5.1, 6.2, 6.3, 6.3.1, 8.2, 10, 12, 15, 16, 26, 27, 35, 36. Fragment
   `45-devspec.md`.
 - [X] T013 TESTSPEC: sections 25, 26 and the rows that name them. Fragment `45-testspec.md`.
+
+## The review of part 1 (one commit each)
+
+- [X] T014 `docs/openapi.yaml`: the superseded preview no longer says that manifest pins play no part.
