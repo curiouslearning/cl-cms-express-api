@@ -66,11 +66,6 @@ import {
   type ReviewsRepository,
 } from '@/features/library';
 import {
-  createMockManifestsRepository,
-  createPostgresManifestsRepository,
-  type ManifestsRepository,
-} from '@/features/manifests';
-import {
   createMockMcpTokensRepository,
   createPostgresMcpTokensRepository,
   type McpTokensRepository,
@@ -95,11 +90,6 @@ import {
   createPostgresRequirementsRepository,
   type RequirementsRepository,
 } from '@/features/requirements';
-import {
-  createMockPublishingRepository,
-  createPostgresPublishingRepository,
-  type PublishingRepository,
-} from '@/features/publishing';
 import {
   createMockSessionsRepository,
   createPostgresSessionsRepository,
@@ -142,12 +132,10 @@ export interface Repositories {
   pendingPackDeletions: PendingPackDeletionsRepository;
   /** Each schema app's proposal: the schema its engine's newest upload carried (Git Issue #119). */
   schemaProposals: SchemaProposalsRepository;
-  manifests: ManifestsRepository;
   users: UsersRepository;
   mcpTokens: McpTokensRepository;
   /** The Claude connector's OAuth clients, codes and grants (spec 025). */
   mcpOAuth: McpOAuthRepository;
-  publishing: PublishingRepository;
   sessions: SessionsRepository;
   previews: PreviewsRepository;
   /** Graphemes, phonemes, sounds and words (spec 009). */
@@ -269,11 +257,9 @@ export const createMockRepositories = (): Repositories => {
     uploadClaims: createMockUploadClaimsRepository(),
     pendingPackDeletions: createMockPendingPackDeletionsRepository(),
     schemaProposals: createMockSchemaProposalsRepository(),
-    manifests: createMockManifestsRepository(),
     users,
     mcpTokens: createMockMcpTokensRepository(),
     mcpOAuth: createMockMcpOAuthRepository(),
-    publishing: createMockPublishingRepository(),
     sessions: createMockSessionsRepository(),
     previews: createMockPreviewsRepository(),
     phonics,
@@ -326,12 +312,10 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   uploadClaims: createPostgresUploadClaimsRepository(db),
   pendingPackDeletions: createPostgresPendingPackDeletionsRepository(db),
   schemaProposals: createPostgresSchemaProposalsRepository(db),
-  manifests: createPostgresManifestsRepository(db),
   // A reviewer's languages are locked as they are given, so none is deleted in between (Git Issue #61).
   users: createPostgresUsersRepository(db, { lockLanguage: lockLanguageForShare }),
   mcpTokens: createPostgresMcpTokensRepository(db),
   mcpOAuth: createPostgresMcpOAuthRepository(db),
-  publishing: createPostgresPublishingRepository(db),
   sessions: createPostgresSessionsRepository(db),
   previews: createPostgresPreviewsRepository(db),
   // Deletes count references in their own transaction (spec 019 R6a); content saves lock the referenced rows.

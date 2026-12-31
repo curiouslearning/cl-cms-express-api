@@ -27,6 +27,26 @@ Feature: A language's asset set and its apps' checks (CLT-130, F25)
     When the English asset set is worked out
     Then the assets should be "en.grapheme.a grapheme, en.word.sun word"
 
+  Scenario: Each app uses what its rules match and what its engine's documents point at (Git Issue #58)
+    Given "ftm" matches the grapheme items "en.grapheme.b, en.grapheme.a"
+    And "crwp:the-cat" matches the grapheme items "en.grapheme.a"
+    And a live content document of the app linked to "ftm" points at the word items "en.word.sun"
+    And a live content document of English points at the word items "en.word.moon"
+    When the asset set of an app list of English is worked out
+    Then "ftm::en" should use "en.grapheme.a, en.grapheme.b, en.word.sun"
+    And "crwp:the-cat::en" should use "en.grapheme.a"
+
+  Scenario: What an app uses is not said when its check could not run (Git Issue #58)
+    Given "ftm" matches the grapheme items "en.grapheme.a"
+    And the check of "crwp:the-cat" fails with "Engine not found"
+    When the asset set of an app list of English is worked out
+    Then "ftm::en" should use "en.grapheme.a"
+    And it should not be said what "crwp:the-cat::en" uses
+
+  Scenario: What each app uses is not part of the asset set's answer (Git Issue #58)
+    When the English asset set is worked out
+    Then the answer should not say what each app uses
+
   Scenario: An item that fails a check stays in the set, and the app's check names it by key
     Given "ftm" matches the grapheme items "en.grapheme.q"
     And "en.grapheme.q" has no recording

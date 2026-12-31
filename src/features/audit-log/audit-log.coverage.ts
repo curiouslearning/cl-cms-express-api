@@ -10,7 +10,6 @@ export const NOT_RECORDED: Readonly<Record<string, string>> = {
   'POST /api/game-manifests/{id}/promotion': 'a promote records its own entry (kind promote)',
   'POST /api/game-manifests/{id}/demotion': 'a move back records its own entry (kind demote)',
   // Checks that store nothing.
-  'POST /api/manifests/validation': 'checks unsaved manifest entries and stores nothing',
   'POST /api/apps/{id}/schema/check': 'checks a schema and stores nothing',
   'POST /api/apps/{id}/contents/{contentId}/resolve': 'resolves a document for reading and stores nothing',
   'POST /api/apps/{id}/contents/{contentId}/versions/prepare': 'prepares a version for another schema revision and stores nothing',

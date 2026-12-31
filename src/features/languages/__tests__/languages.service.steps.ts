@@ -21,12 +21,13 @@ defineFeature(feature, (test) => {
   let phonics: Record<string, number>;
   let appContents: Record<string, number>;
   let recordings: Record<string, number>;
+  let snapshots: Record<string, number>;
   let libraryCounts: Map<string, LanguageCounts>;
   let libraryCalls: (string[] | undefined)[];
   let seedCalls: string[];
   let seedResult: SeedFromTemplateResult;
   let seeded: SeedFromTemplateResult;
-  let rebuilds: string[];
+  let manifestsMade: string[];
   let before: LanguageRecord | undefined;
   let updated: Language | undefined;
 
@@ -37,6 +38,7 @@ defineFeature(feature, (test) => {
       countPhonics: (code) => Promise.resolve(phonics[code] ?? 0),
       countAppContents: (code) => Promise.resolve(appContents[code] ?? 0),
       countRecordings: (code) => Promise.resolve(recordings[code] ?? 0),
+      countSnapshots: (code) => Promise.resolve(snapshots[code] ?? 0),
       liveCounts: (codes) => {
         libraryCalls.push(codes ? [...codes] : undefined);
         return Promise.resolve(new Map([...libraryCounts].filter(([code]) => codes === undefined || codes.includes(code))));
@@ -46,11 +48,7 @@ defineFeature(feature, (test) => {
         return Promise.resolve(seedResult);
       },
       onCreated: (code) => {
-        rebuilds.push(`manifest of ${code}`);
-        return Promise.resolve();
-      },
-      onChange: (reason) => {
-        rebuilds.push(reason);
+        manifestsMade.push(code);
         return Promise.resolve();
       },
       now: () => clock,
@@ -81,12 +79,13 @@ defineFeature(feature, (test) => {
     phonics = {};
     appContents = {};
     recordings = {};
+    snapshots = {};
     libraryCounts = new Map();
     libraryCalls = [];
     seedCalls = [];
     seedResult = { words: 0, sentences: 0 };
     repo = createMockLanguagesRepository();
-    rebuilds = [];
+    manifestsMade = [];
     before = undefined;
     updated = undefined;
   });
@@ -112,6 +111,20 @@ defineFeature(feature, (test) => {
     and(/^"(.*)" should have (\d+) production and (\d+) development game$/, expectCounts);
   });
 
+  test("A language's number of games counts each game once, in whatever channel its packs are (Git Issue #45)", ({ given, when, then, and }) => {
+    givenPacks(given);
+    when('I list the languages', async () => {
+      listed = await service().list();
+    });
+    then(/^the numbers of games should be "(.*)"$/, (expected: string) => {
+      const games = expected.split(', ').map((each) => each.split(' '));
+      expect(games.map(([code]) => [code, String(listed.find((language) => language.code === code)?.games)])).toEqual(games);
+    });
+    and('each should be the sum of the two old counts', () => {
+      expect(listed.map(({ games }) => games)).toEqual(listed.map(({ gamesInProduction, gamesInDevelopment }) => gamesInProduction + gamesInDevelopment));
+    });
+  });
+
   test('The native name defaults to the display name', ({ given, when, then }) => {
     given(/^the clock reads "(.*)"$/, (iso: string) => {
       clock = new Date(iso);
@@ -127,12 +140,12 @@ defineFeature(feature, (test) => {
     );
   });
 
-  test('A created language gets its language manifest before the rebuild is asked (#121)', ({ when, then }) => {
+  test('A created language gets its language manifest (#121)', ({ when, then }) => {
     when(/^I create the language "(.*)" named "(.*)"$/, async (code: string, displayName: string) => {
       created = await service().create({ code, displayName, displayNameNative: '', description: '', script: 'Latin', direction: 'ltr' });
     });
-    then(/^the language manifest of "(.*)" should have been asked for, then the rebuild "(.*)"$/, (code: string, reason: string) => {
-      expect(rebuilds).toEqual([`manifest of ${code}`, reason]);
+    then(/^the language manifest of "(.*)" should have been asked for$/, (code: string) => {
+      expect(manifestsMade).toEqual([code]);
     });
   });
 
@@ -377,7 +390,39 @@ defineFeature(feature, (test) => {
     });
   });
 
-  test('A change that leaves nothing to change answers the language as it is and asks for no rebuild (Git Issue #71)', ({ when, then, and }) => {
+  test('A language whose only trace is a library snapshot cannot be deleted, and the refusal says so (Git Issue #58)', ({ given, when, then }) => {
+    given(/^the language "(.*)" has (\d+) library snapshots$/, (code: string, n: string) => {
+      snapshots[code] = Number(n);
+    });
+    const tryToDelete = async (code: string): Promise<void> => {
+      thrown = undefined;
+      thrown = await captureError(() => service().remove(code));
+    };
+    when(/^I try to delete the language "(.*)"$/, tryToDelete);
+    then(/^the refusal should be the conflict "(.*)"$/, (message: string) => {
+      expectErrorNamed(thrown, 'ConflictError');
+      expect((thrown as Error).message).toBe(message);
+    });
+    when(/^I try to delete the language "(.*)"$/, tryToDelete);
+    then('nothing should be refused', () => {
+      expect(thrown).toBeUndefined();
+    });
+  });
+
+  test('Something that refers to the language meanwhile wins, and the refusal names every kind (Git Issue #58)', ({ given, when, then }) => {
+    given(/^something refers to the language "sw" just before it is deleted$/, () => {
+      repo = { ...repo, deleteByCode: () => Promise.resolve('in-use') };
+    });
+    when(/^I try to delete the language "(.*)"$/, async (code: string) => {
+      thrown = await captureError(() => service().remove(code));
+    });
+    then(/^the refusal should be the conflict "(.*)"$/, (message: string) => {
+      expectErrorNamed(thrown, 'ConflictError');
+      expect((thrown as Error).message).toBe(message);
+    });
+  });
+
+  test('A change that leaves nothing to change answers the language as it is (Git Issue #71)', ({ when, then }) => {
     whenChanging(when);
     then('the language should be answered as it is', async () => {
       expect(thrown).toBeUndefined();
@@ -385,30 +430,12 @@ defineFeature(feature, (test) => {
       expect(await repo.findByCode('fr')).toEqual(before);
       expect(updated).toEqual(await service().get('fr'));
     });
-    and('no rebuild should have been asked', () => {
-      expect(rebuilds).toEqual([]);
-    });
   });
 
-  test('A change with nothing to change to an unknown language is not found (Git Issue #71)', ({ when, then, and }) => {
+  test('A change with nothing to change to an unknown language is not found (Git Issue #71)', ({ when, then }) => {
     whenChanging(when);
     then(/^a "(.*)" should be raised$/, (name: string) => {
       expectErrorNamed(thrown, name);
-    });
-    and('no rebuild should have been asked', () => {
-      expect(rebuilds).toEqual([]);
-    });
-  });
-
-  test('A change asks for one rebuild (Git Issue #71)', ({ when, then, and }) => {
-    whenChanging(when);
-    then(/^the language "(.*)" should have the description "(.*)"$/, async (code: string, description: string) => {
-      expect(thrown).toBeUndefined();
-      expect(updated?.description).toBe(description);
-      expect((await repo.findByCode(code))?.description).toBe(description);
-    });
-    and('one rebuild should have been asked', () => {
-      expect(rebuilds).toEqual(['language updated']);
     });
   });
 });

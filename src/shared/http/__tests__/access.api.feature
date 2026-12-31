@@ -38,8 +38,26 @@ Feature: Access levels of mounted resources
       | method | path                                                             | body                         |
       | DELETE | /api/content-items/superseded                                    | none                         |
       | PATCH  | /api/content-items/c0000000-0000-4000-8000-000000000005          | {"versionNotes": "x"}        |
-      | POST   | /api/content-items/c0000000-0000-4000-8000-000000000003/demotion | none                         |
       | PATCH  | /api/languages/fr                                                | {"description": "x"}         |
       | DELETE | /api/languages/haitian-creole                                    | none                         |
-      | PATCH  | /api/manifests/a0000000-0000-4000-8000-000000000002              | {"description": "x"}         |
-      | DELETE | /api/manifests/a0000000-0000-4000-8000-000000000004              | none                         |
+
+  Scenario Outline: The old publishing model's routes answer 404 at once (Git Issue #45)
+    Given I am signed in as an admin
+    When I send <method> "<path>" with the body <body>
+    Then the response status should be 404
+    And the error code should be "NOT_FOUND"
+
+    Examples:
+      | method | path                                                              | body                 |
+      | GET    | /api/publishing                                                   | none                 |
+      | GET    | /api/publishing/changes                                           | none                 |
+      | POST   | /api/publishing/rebuild-requests                                  | none                 |
+      | POST   | /api/publishing/publish-requests                                  | none                 |
+      | GET    | /api/manifests                                                    | none                 |
+      | POST   | /api/manifests                                                    | {"name": "Trial"}    |
+      | POST   | /api/manifests/validation                                         | {"entries": []}      |
+      | GET    | /api/manifests/a0000000-0000-4000-8000-000000000002               | none                 |
+      | PATCH  | /api/manifests/a0000000-0000-4000-8000-000000000002               | {"description": "x"} |
+      | DELETE | /api/manifests/a0000000-0000-4000-8000-000000000004               | none                 |
+      | POST   | /api/content-items/c0000000-0000-4000-8000-000000000012/promotion | none                 |
+      | POST   | /api/content-items/c0000000-0000-4000-8000-000000000008/demotion  | none                 |

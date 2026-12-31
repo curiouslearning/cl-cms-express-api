@@ -270,7 +270,7 @@ const steps: StepDefinitions = ({ given, when, then }) => {
         return original(...args);
       };
     };
-    for (const name of ['listGraphemes', 'listWords', 'listSounds', 'listPhonemes', 'listSegments', 'findGrapheme', 'findWord', 'findSound'] as const) wrap(name);
+    for (const name of ['listGraphemes', 'listWords', 'listSounds', 'listPhonemes', 'listSegments', 'findGrapheme', 'findWord', 'findSound', 'findExisting'] as const) wrap(name);
   });
 
   when(/^I project the references (\[.*\]) in "(.*)" with the base "(.*)"$/, async (json: string, code: string, base: string) => {
@@ -293,6 +293,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
     expect(
       [...projected.entries()].map(([reference, value]) => ({ reference, outcome: 'problem' in value ? value.problem : 'projected' })),
     ).toEqual(rows);
+  });
+
+  then('the missing references should have been looked up once, together', () => {
+    expect(reads.filter((name) => name.startsWith('find'))).toEqual(['findExisting']);
   });
 
   then(/^each list of "(.*)" should have been read once and nothing looked up one by one$/, () => {

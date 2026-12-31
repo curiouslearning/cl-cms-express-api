@@ -4,6 +4,7 @@ import type { FirebaseWebConfig } from '@/features/session';
 import { DATA_SOURCES } from '@/shared/data/repositories';
 import { CLOUD_SQL_IP_TYPES, type DatabaseConfig } from '@/shared/db/client';
 import { deploymentNameProblem } from '@/shared/db/deployment';
+import { DEFAULT_MIGRATE_LOCK_TIMEOUT_MS } from '@/shared/db/migrate';
 import { LOG_LEVELS, type Logger } from '@/shared/http/logging';
 import { OBJECT_STORE_DRIVERS, type ObjectStoreConfig } from '@/shared/storage/object-store-config';
 
@@ -89,6 +90,22 @@ const envShape = z.object({
     )
     // Stored normalised (QA T004): lower-case host, default port dropped, dot segments resolved; one trailing slash.
     .transform((value) => (value === undefined ? undefined : `${new URL(value).href.replace(/\/+$/, '')}/`)),
+  /**
+   * The CDN purge (Git Issue #49): Publish and rollback purge their files at Cloudflare only when the zone id, the token
+   * and CONTENT_PUBLIC_BASE_URL are all set. The token is a secret. Empty means unset.
+   */
+  CLOUDFLARE_ZONE_ID: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value === '' ? undefined : value))
+    // It becomes part of the path of a request that carries the token. The message never repeats the value.
+    .refine((value) => value === undefined || /^[A-Za-z0-9]+$/.test(value), 'must be letters and digits only (the Zone ID)'),
+  CLOUDFLARE_CACHE_PURGE_TOKEN: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value === '' ? undefined : value)),
   /** Where CMS data comes from; see src/shared/data/repositories.ts. */
   DATA_SOURCE: z.enum(DATA_SOURCES).default('mock'),
   /** Comma-separated browser origins allowed to call the API with credentials. */
@@ -117,8 +134,9 @@ const envShape = z.object({
   /** Mock sign-in needs no proof of identity, so production must opt in explicitly. Ignored by `firebase`. */
   ALLOW_MOCK_AUTH: booleanFlag,
   /**
-   * Whether an admin may give anyone a reviewer role (Git Issue #61). Off by default: an image from before these roles
-   * treats a stored reviewer as an editor, so turn it on only once the previous release knows them too.
+   * Whether an admin may give anyone a reviewer role (Git Issue #61) and whether review assignments exist (Git Issue
+   * #62). Off by default: an image from before these roles treats a stored reviewer as an editor, so turn it on only
+   * once the previous release knows them too.
    */
   REVIEWERS_ENABLED: booleanFlag,
   /**
@@ -172,6 +190,11 @@ const envShape = z.object({
   PACK_MAX_FILES: z.coerce.number().int().positive().default(2000),
   /** The most bytes one uploaded pack may unpack to (default 300 MiB, about 5x the largest measured POC pack). */
   PACK_MAX_BYTES: z.coerce.number().int().positive().default(314_572_800),
+  /**
+   * How long `db:migrate` waits for a lock another query holds before it gives up and rolls back (Git Issue #200).
+   * Read by the db script only; the server never migrates.
+   */
+  MIGRATE_LOCK_TIMEOUT_MS: z.coerce.number().int().positive().default(DEFAULT_MIGRATE_LOCK_TIMEOUT_MS),
   /** How long in-flight requests may take to finish after SIGTERM before the process exits 1. */
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
 });
@@ -532,6 +555,15 @@ export function loadContentStoreConfig(source: NodeJS.ProcessEnv = process.env):
   const parsed = contentStoreShape.safeParse(source);
   if (!parsed.success) throw invalid([parsed.error]);
   return contentConfigOf(parsed.data).storeConfig;
+}
+
+const migrateShape = envShape.pick({ MIGRATE_LOCK_TIMEOUT_MS: true });
+
+/** MIGRATE_LOCK_TIMEOUT_MS alone, for `db:migrate` (Git Issue #200); an empty value means the default. */
+export function loadMigrateLockTimeout(source: NodeJS.ProcessEnv = process.env): number {
+  const parsed = migrateShape.safeParse({ MIGRATE_LOCK_TIMEOUT_MS: source['MIGRATE_LOCK_TIMEOUT_MS'] || undefined });
+  if (!parsed.success) throw invalid([parsed.error]);
+  return parsed.data.MIGRATE_LOCK_TIMEOUT_MS;
 }
 
 const publicApiBaseShape = envShape.pick({ PUBLIC_API_BASE: true });

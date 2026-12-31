@@ -9,6 +9,7 @@ import { createSchemaProposalsService, type SchemaProposalsService } from './app
 import { toUsage } from './apps.service';
 import type { Usage } from './apps.types';
 
+export { CONTENT_SCHEMA_VERSION_HEADER } from './apps.routes';
 export { PUBLIC_CONTENTS_PATH } from './apps.service';
 export { isReferenceKind, REFERENCE_KINDS, type ReferenceKind } from './apps.definition';
 export { startUpSync, type StartUpSyncDeps, type StartUpSyncReport } from './apps.startup';

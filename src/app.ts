@@ -15,13 +15,12 @@ import {
   startUpSync,
   type SchemaFetcher,
 } from '@/features/apps';
-import { contentItemsModule, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
+import { contentItemsModule, createContentItemProvenance, contentItemsTools, type ContentItemsModuleDeps, type UploadLimits } from '@/features/content-items';
 import { DEVELOPER_SPEC_PATH, developerSpecModule, developerSpecTools, loadDeveloperSpec } from '@/features/developer-spec';
 import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features/engines';
 import { requirementsModule, requirementsTools, requirementsWriteTools } from '@/features/requirements';
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
-import { manifestsModule } from '@/features/manifests';
 import { createGameManifestsService, createQaLocation, ensureLanguageManifests, gameManifestsModule, gameManifestsTools } from '@/features/game-manifests';
 import { reviewAssignmentsModule, reviewAssignmentsTools } from '@/features/review-assignments';
 import { groupsModule } from '@/features/groups';
@@ -69,9 +68,9 @@ import {
 } from '@/features/phonics';
 import { SeedLanguageFromTemplate } from '@/workflows/seed-language-from-template';
 import { previewsModule } from '@/features/previews';
-import { publishingModule } from '@/features/publishing';
 import {
   createRevisionPackReferences,
+  createShippedVersionReader,
   createRevisionsService,
   createV2SnapshotLoader,
   revisionsModule,
@@ -190,7 +189,18 @@ const OAUTH_CLIENT_PATHS = ['/api/oauth/register', '/api/oauth/token', '/api/oau
 /** Paths under /api (relative to it) that the general per-IP limit skips: they have limits of their own. */
 const GENERAL_LIMIT_EXEMPT = ['/previews', '/mcp', ...OAUTH_CLIENT_PATHS.map((path) => path.slice('/api'.length))];
 
-/** Mounts the limiters before the resources. Previews are exempt: a game loads many assets through its capability URL. */
+/** Reads per IP and window of a draft preview's gameplay document (Git Issue #57), never more than the general limit. */
+const DRAFT_DOCUMENT_MAX = 60;
+
+function createDraftDocumentLimit({ enabled, max, windowMs = 60_000, now }: RateLimits): RequestHandler {
+  if (!enabled) return (_req, _res, next) => { next(); };
+  return createRateLimiter({ max: Math.min(max, DRAFT_DOCUMENT_MAX), windowMs, ...(now ? { now } : {}) });
+}
+
+/**
+ * Mounts the limiters before the resources. Previews are exempt: a game loads many assets through its capability URL.
+ * Their one expensive read has its own limit, in the previews router (`createDraftDocumentLimit`).
+ */
 function mountRateLimits(app: Express, { enabled, max, authMax, oauthMax = 60, windowMs = 60_000, now }: RateLimits): void {
   if (!enabled) return;
   const clock = now ? { now } : {};
@@ -294,6 +304,7 @@ export type CmsDeps = Pick<
   | 'testIdentity'
   | 'secureCookies'
   | 'uploadLimits'
+  | 'rateLimits'
   | 'logger'
   | 'readiness'
   | 'schemaFetcher'
@@ -352,6 +363,7 @@ export function buildCms({
   testIdentity,
   secureCookies = false,
   uploadLimits,
+  rateLimits = DEFAULT_RATE_LIMITS,
   logger = createLogger(),
   readiness = { isDraining: () => false },
   schemaFetcher = createHttpSchemaFetcher(),
@@ -393,7 +405,12 @@ export function buildCms({
   });
   // Git Issue #63: the audit log; its `record` port is given to the features whose actions it records, and its change
   // port (#118) to the REST mounts (`createAppWithCms`) and to the MCP registry, for every other write.
-  const auditLog = auditLogModule({ repository: repos.auditLog, logger });
+  const auditLog = auditLogModule({
+    repository: repos.auditLog,
+    logger,
+    // #200: the read names the people among an entry's records; a removed person's row stays, so their id resolves.
+    findPeople: async (ids) => (await repos.users.findByIds(ids)).map(({ id, email }) => ({ userId: id, email })),
+  });
   const mcp = createMcpRegistry({
     // A raw MCP token, or an OAuth access token of the Claude connector standing for one (spec 025). Only this
     // resolver knows the delegated tokens: the REST bearer strategy above keeps refusing them.
@@ -407,22 +424,6 @@ export function buildCms({
   });
   const sessionRouters = session.routers(auth);
 
-  const publishing = publishingModule({
-    repository: repos.publishing,
-    contentItems: repos.contentItems,
-    manifests: repos.manifests,
-    languages: repos.languages,
-  });
-  const manifests = manifestsModule({
-    repository: repos.manifests,
-    engines: repos.engines,
-    languages: repos.languages,
-    contentItems: repos.contentItems,
-    onDeleted: (deletedId, fallbackId) => repos.users.reassignAutoAddManifest(deletedId, fallbackId),
-    onChange: (reason) => publishing.scheduleRebuild(reason),
-    publicBaseUrl: publishing.publicBaseUrl,
-  });
-  const onChange = publishing.scheduleRebuild;
   // CLT-131: the game developer spec, read once here; a missing or broken document stops start-up.
   const developerSpec = loadDeveloperSpec();
   const previews = previewsModule({
@@ -431,11 +432,18 @@ export function buildCms({
     engines: repos.engines,
     languages: repos.languages,
     objects: repos.objects,
+    // Git Issue #57: a game with the library as it is now. Both features are built below; the ports are only called once
+    // they exist. They only read.
+    drafts: {
+      apps: async (langCode) => (await languageApps.build(langCode)).apps,
+      contents: (engineSlug, langCode) => apps.service.playableContents(engineSlug, langCode),
+      document: (contentId) => apps.service.currentDocument(contentId),
+    },
+    draftDocumentLimit: createDraftDocumentLimit(rateLimits),
   });
-  // The REST routes and the MCP tools share these deps, so an engine change through either schedules the same rebuild.
+  // The REST routes and the MCP tools share these deps.
   const enginesDeps: EnginesServiceDeps = {
     repository: repos.engines,
-    onChange,
     // Spec 040: the apps feature is built below; the port is only called once it exists.
     gameplaySchemaOf: (engineSlug) => apps.service.engineSchema(engineSlug),
   };
@@ -547,9 +555,7 @@ export function buildCms({
   const users = usersModule({
     repository: repos.users,
     reviewersEnabled,
-    manifestExists: manifests.exists,
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
-    defaultAutoAddManifest: manifests.allDevelopmentId,
     // A removed user's tokens and sessions are deleted, so nothing from before a removal comes back on a re-add.
     onRemoved: async (email) => {
       await repos.mcpTokens.deleteByOwner(email);
@@ -618,10 +624,10 @@ export function buildCms({
     countPhonics: phonics.countForLanguage,
     countLibrary: library.countForLanguage,
     countRecordings: library.countRecordings,
+    countSnapshots: (code) => repos.library.snapshots.count(code),
     liveCounts: library.liveCounts,
     seedFromTemplate: (code) => seedLanguage.run(TEMPLATE_LANGUAGE, code),
     countAppContents: (code) => repos.apps.countByLanguage(code),
-    onChange,
   };
   mcp.register(languagesTools(languagesDeps));
   // CLT-159: the game library's engine and slug tools.
@@ -683,6 +689,7 @@ export function buildCms({
     apps: languageApps,
     // Each app's check reads the library the asset set opened for the language (review #3).
     checkApp: (scope, code, opened) => requirements.checkAssets(scope, code, opened),
+    gameplayApp: async (engineSlug) => (await repos.apps.findAppByEngine(engineSlug))?.id,
     library: { open: (code) => library.services.read.open(code) },
   });
   // Git Issue #41 (F5): what still needs a recording in a language, for the route and the MCP tool. Read only.
@@ -704,14 +711,20 @@ export function buildCms({
   });
   if (reviewersEnabled) mcp.register(reviewAssignmentsTools(reviewAssignments.service));
 
-  // The REST routes and the MCP tools share these deps (CLT-159), so a notes edit through either schedules the same
-  // manifest check and rebuild.
+  // The REST routes and the MCP tools share these deps (CLT-159).
   const contentItemsDeps: ContentItemsModuleDeps = {
     repository: repos.contentItems,
     engines: repos.engines,
     languages: repos.languages,
     // Spec 035 (CLT-213): deletes keep what the live and the last 10 revisions use.
     packReferences: createRevisionPackReferences(repos.revisions, revisionsDeps?.now ?? (() => new Date())),
+    // Git Issue #58: which Publish shipped a version, and what the library was then. People as user ids.
+    provenance: createContentItemProvenance({
+      repository: repos.contentItems,
+      shippedIn: createShippedVersionReader(repos.revisions),
+      audioFingerprints: async (snapshotId) => new Map((await library.services.snapshots.get(snapshotId, false)).items.map((item) => [item.key, item.audioFingerprint])),
+      userIdOf: async (email) => (await repos.users.findByEmail(email))?.id,
+    }),
     // #121: a version a manifest pins is never deleted, forced or not, nor superseded.
     pinnedBy: (ids) => gameManifests.pinnedBy(ids),
     pendingDeletions: repos.pendingPackDeletions,
@@ -748,12 +761,6 @@ export function buildCms({
     },
     languageExists: async (code) => (await repos.languages.findByCode(code)) !== undefined,
     uploadLimits,
-    // Content moving between channels changes what the all-development manifest lists. Uploads no longer call it
-    // (spec 028, AC12): promote, demote, version notes and superseded clean-up do.
-    onChange: async (reason) => {
-      await manifests.reconcileAllDevelopment();
-      await publishing.scheduleRebuild(reason);
-    },
   };
   // CLT-159: the game library's inventory tools; `newest` comes from the one live-version rule (spec 029, CLT-206).
   mcp.register(contentItemsTools({ ...contentItemsDeps, pickLiveVersion }));
@@ -779,6 +786,9 @@ export function buildCms({
       assets: { forList: languageAssets.forList, logger },
     }),
     validator: createV2Validator(),
+    // Git Issue #58: which snapshot of the library a published language was made from, and its review states then.
+    recordProvenance: (code, keys, by) => library.services.provenance.record(code, keys, by),
+    unitOfWork: repos.unitOfWork,
     audit: auditLog.recorder,
   };
   // One service on the routes' deps for the reads outside the routes: the publish status tool and the Home summary.
@@ -826,6 +836,8 @@ export function buildCms({
       access: 'signed-in',
       router: languageAppsModule(languageAppsDeps),
     },
+    // Git Issue #57: POST /api/languages/{code}/apps/{appKey}/previews, a game with the library as it is now.
+    { path: '/api/languages', access: 'signed-in', router: previews.drafts },
     // #121: manifests, each language's list of games with a pinned version of each part; editors change.
     { path: '/api/game-manifests', access: 'signed-in', router: gameManifestsModule(gameManifests) },
     // Git Issue #65 (F15): groups and the manifest each gets per language. Staff read, signed-in editors change; nothing
@@ -904,7 +916,6 @@ export function buildCms({
         publicApiBase,
       }),
     },
-    { path: '/api/manifests', access: 'signed-in', router: manifests.router },
     { path: '/api/graphemes', access: 'signed-in', router: phonics.graphemes },
     { path: '/api/phonemes', access: 'signed-in', router: phonics.phonemes },
     { path: '/api/words', access: 'signed-in', router: phonics.words },
@@ -954,7 +965,6 @@ export function buildCms({
     // Git Issue #114: syllable and sentence recordings picked into gameplay data, served like a word's.
     { path: PUBLIC_SYLLABLE_AUDIO_PATH, access: 'public', router: library.publicSyllableAudio, anyOrigin: true, cacheControl: 'no-cache' },
     { path: PUBLIC_SENTENCE_AUDIO_PATH, access: 'public', router: library.publicSentenceAudio, anyOrigin: true, cacheControl: 'no-cache' },
-    { path: '/api/publishing', access: 'signed-in', router: publishing.router },
     // v2 publish (spec 032) and rollback (spec 036): session-only and editor-only on the route; the reads (live,
     // preview, history, one revision) are for anyone signed in.
     {
@@ -1026,10 +1036,10 @@ const guardsFor = (
 };
 
 /**
- * Start-up work that must finish before serving: the protected all-development manifest exists
- * and lists exactly the tiles with something in development (FR-025); the apps' start-up sync (spec 017: orphan
- * sweep, legacy schema import and activation, adoption of the previous release's writes; it never fails the
- * start-up); and, in the test deployment only (`seedTestAllowlist`), the M23 test admins are on the allowlist.
+ * Start-up work that must finish before serving: in the test deployment only (`seedTestAllowlist`), the M23 test
+ * admins are on the allowlist; every language has its language manifest (#121); and the apps' start-up sync (spec
+ * 017: orphan sweep, legacy schema import and activation, adoption of the previous release's writes; it never fails
+ * the start-up).
  */
 export async function startCms({
   repositories: repos,
@@ -1046,12 +1056,6 @@ export async function startCms({
       loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes),
     logger,
   });
-  await manifestsModule({
-    repository: repos.manifests,
-    engines: repos.engines,
-    languages: repos.languages,
-    contentItems: repos.contentItems,
-  }).reconcileAllDevelopment();
   await startUpSync({
     repository: repos.apps,
     projectReferences: referenceProjector(phonicsReferenceProjector(repos.phonics), libraryReferenceProjector(repos.library)),
@@ -1144,7 +1148,8 @@ export function createAppWithCms(deps: AppDeps, extra: { extraMounts?: Mount[] }
   for (const { path, access, reviewers, router, jsonLimit, jsonInflate, beforeBody = [], enabled = true, nulCheck = true } of mounts) {
     if (!enabled) {
       app.use(path, (req, _res, next) => {
-        next(new NotFoundError(`Route ${req.method} ${req.baseUrl}${req.path} not found`));
+        // The path as an unknown path names it: inside a mount `req.path` is "/" for the mount itself (Git Issue #200).
+        next(new NotFoundError(`Route ${req.method} ${req.originalUrl.split('?')[0] ?? ''} not found`));
       });
       continue;
     }

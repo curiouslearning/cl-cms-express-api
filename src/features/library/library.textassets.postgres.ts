@@ -1,7 +1,7 @@
 import { count, eq, inArray } from 'drizzle-orm';
 import type { AssetType, AssetRegistryWriter, DbTx } from '@/shared/data/asset-registry';
 import type { Database } from '@/shared/db/client';
-import { isUniqueViolation } from '@/shared/db/rows';
+import { inChunks, isUniqueViolation } from '@/shared/db/rows';
 import { asTransaction, BatchError } from '@/shared/data/unit-of-work';
 import type { RegistryFacts } from './library.facts';
 import { byTextThenId, type NoLanguage, type NotFound, type Referenced, type Taken, type TextAssetRepository } from './library.repository';
@@ -45,6 +45,11 @@ export function createPostgresTextAssets<R extends TextRow>(
   return {
     list: async (languageCode) => ((await db.select().from(t).where(eq(t.languageCode, languageCode))) as unknown as R[]).sort(order),
     find,
+    findExisting: async (ids) => {
+      const found = new Set<string>();
+      for (const part of inChunks(ids)) for (const { id } of await db.select({ id: t.id }).from(t).where(inArray(t.id, part))) found.add(id);
+      return found;
+    },
     insert: (row) =>
       db.transaction(async (tx): Promise<R | Taken | NoLanguage> => {
         if (!(await lockLanguage(tx, row.languageCode))) return 'no-language';

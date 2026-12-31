@@ -19,11 +19,11 @@ export const RECORD_TYPES = {
   app: { kinds: [], mounts: ['apps'], tools: ['apps_', 'app_contents_'] },
   engine: { kinds: [], mounts: ['engines', 'engine-slugs', 'core-slugs'], tools: ['engines_', 'engine_slugs_', 'core_slugs_'] },
   'content-item': { kinds: [], mounts: ['content-items'], tools: ['content_items_'] },
-  manifest: { kinds: ['promote', 'demote'], mounts: ['game-manifests', 'manifests'], tools: [] },
+  manifest: { kinds: ['promote', 'demote'], mounts: ['game-manifests', 'manifests'], tools: [] }, // `manifests`: entries of before #45
   group: { kinds: [], mounts: ['groups'], tools: [] },
   'review-assignment': { kinds: [], mounts: ['review-assignments'], tools: ['review_assignments_'] },
   requirements: { kinds: [], mounts: ['requirements'], tools: ['requirements_'] },
-  publish: { kinds: ['publish', 'rollback'], mounts: ['publishing'], tools: [] },
+  publish: { kinds: ['publish', 'rollback'], mounts: ['publishing'], tools: [] }, // `publishing`: entries of before #45
   user: { kinds: [], mounts: ['users'], tools: [] },
   token: { kinds: [], mounts: ['mcp-tokens'], tools: [] },
 } as const satisfies Record<string, RecordTypeRule>;

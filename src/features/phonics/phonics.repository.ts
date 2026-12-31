@@ -100,6 +100,12 @@ export interface PhonicsRepository {
   /** Refused while content references the sound or its grapheme (`referenced`) or a word segment uses the sound. */
   deleteSound: (id: string) => Promise<SoundRecord | NotFound | InUse | Referenced>;
 
+  /**
+   * The targets whose row exists, in any language, as `type:id` (a sound counts while its grapheme exists too). Read a
+   * thousand ids at a time, never one by one: a document can name tens of thousands (Git Issue #57).
+   */
+  findExisting: (targets: readonly ReferenceTargetKey[]) => Promise<Set<string>>;
+
   /** A language's words, by text. */
   listWords: (languageCode: string) => Promise<WordRecord[]>;
   findWord: (id: string) => Promise<WordRecord | undefined>;

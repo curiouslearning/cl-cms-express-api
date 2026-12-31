@@ -546,6 +546,19 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(rows.map((row) => row.records)).toEqual(rows.map(() => [user?.id]));
   });
 
+  // Git Issue #200: the read names the people among an entry's records; the stored entry still holds ids alone.
+  then(/^the response field "([^"]*)" should name "([^"]*)" by their user id$/, async (path: string, email: string) => {
+    const user = await ctx.repositories.users.findByEmail(email);
+    expect(user).toBeDefined();
+    expect(field(path)).toEqual([{ userId: user?.id, email }]);
+  });
+
+  then(/^no stored audit entry should contain "([^"]*)"$/, async (text: string) => {
+    const { rows } = await ctx.repositories.auditLog.findPage({ limit: 200, offset: 0 });
+    expect(rows.length).toBeGreaterThan(0);
+    expect(JSON.stringify(rows.map((row) => ({ ...row, actorEmail: '' })))).not.toContain(text);
+  });
+
   given('the audit store never answers', () => {
     ctx.repositories.auditLog.append = () => new Promise(() => undefined);
   });
@@ -596,6 +609,48 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     }
     return files;
   };
+
+  // Git Issue #57: all that a preview must leave alone. Both object stores whole (every key, type and content), so a write
+  // anywhere in them shows, then the public gameplay document and its versions, every revision with its files and what it
+  // was made from, every language's snapshots with their items (Git Issue #58), and the purges.
+  let appsRead: { documentId: string; state: Record<string, unknown> } | undefined;
+  const readByApps = async (documentId: string): Promise<Record<string, unknown>> => {
+    const contentsOf = async (store: typeof ctx.repositories.objects): Promise<unknown[]> =>
+      Promise.all(
+        (await store.list('')).map(async (key) => {
+          const object = await store.get(key);
+          return [key, object?.contentType, createHash('sha256').update(object?.bytes ?? new Uint8Array()).digest('hex')];
+        }),
+      );
+    const { revisions, languages, library } = ctx.repositories;
+    const numbers = (await revisions.findPage({ limit: 200, offset: 0 })).rows.map((row) => row.number);
+    const codes = (await languages.findAll()).map((language) => language.code);
+    const snapshots = (await Promise.all(codes.map((code) => library.snapshots.list(code, 200, 0)))).flatMap(({ items }) => items);
+    return {
+      contentStore: await contentsOf(ctx.repositories.contentObjects),
+      uploads: await contentsOf(ctx.repositories.objects),
+      publicDocument: (await request(ctx.server).get(`/api/public/contents/${documentId}`).expect(200)).text,
+      documentVersions: await ctx.repositories.apps.listContentVersions(documentId),
+      revisions: await Promise.all(numbers.map((number) => revisions.findByNumber(number))),
+      snapshots: await Promise.all(snapshots.map(({ id }) => library.snapshots.get(id))),
+      purges: [...ctx.cdn.purges],
+    };
+  };
+
+  given(/^I remember everything the apps can read, with the gameplay document "(.*)"$/, async (document: string) => {
+    const documentId = fill(document);
+    const state = await readByApps(documentId);
+    // A Publish came first, so there is something of each to change.
+    expect(state['contentStore']).not.toHaveLength(0);
+    expect(state['snapshots']).not.toHaveLength(0);
+    expect(state['revisions']).toEqual([expect.objectContaining({ provenance: [expect.objectContaining({ langCode: 'en' })] })]);
+    appsRead = { documentId, state };
+  });
+
+  then('everything the apps can read should be as remembered', async () => {
+    if (!appsRead) throw new Error('Nothing was remembered');
+    expect(await readByApps(appsRead.documentId)).toEqual(appsRead.state);
+  });
 
   given('I remember the published files', async () => {
     const files = await publishedFiles();
@@ -1384,6 +1439,11 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
     expect(row.iconSha256).toBe(icon ? createHash('sha256').update(icon).digest('hex') : null);
   });
 
+  then(/^the uploaded item should record the checksum of "(@\w+)" and the role "(.*)"$/, async (attachment: string, role: string) => {
+    const zip = attachments[attachment]?.bytes ?? Buffer.alloc(0);
+    expect(await uploadedRow()).toMatchObject({ sha256: createHash('sha256').update(zip).digest('hex'), uploadedRole: role });
+  });
+
   then('both stores should hold only what they held before', async () => {
     for (const key of recorded.seeded) expect(await ctx.repositories.contentObjects.exists(key)).toBe(true);
     for (const key of recorded.content.filter((k) => !recorded.seeded.has(k))) {
@@ -1545,6 +1605,18 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
   given('I created a preview of the uploaded item', async () => {
     if (!uploadedId) throw new Error('Nothing was uploaded');
     await createPreview(uploadedId);
+  });
+
+  then('I keep the created preview', () => {
+    previewToken = (last().body as { token: string }).token;
+  });
+
+  // Git Issue #57 review: the token is a live capability, so no store but the previews' own may hold it.
+  then("no stored audit entry should contain the preview's token", async () => {
+    if (!previewToken) throw new Error('No preview was created');
+    const { rows } = await ctx.repositories.auditLog.findPage({ limit: 200, offset: 0 });
+    expect(rows.length).toBeGreaterThan(0);
+    expect(JSON.stringify(rows)).not.toContain(previewToken);
   });
 
   when('I GET the preview entry without credentials', async () => {
@@ -1753,6 +1825,10 @@ export const apiSteps: StepDefinitions = ({ given, when, then }) => {
 
   then('the response list should contain an item matching:', (json: string) => {
     expect(list()).toContainEqual(expect.objectContaining(JSON.parse(json) as object));
+  });
+
+  then(/^the response should not mention "(.*)"$/, (text: string) => {
+    expect(JSON.stringify(last().body)).not.toContain(text);
   });
 
   then('the response list should not contain an item matching:', (json: string) => {

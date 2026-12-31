@@ -20,7 +20,10 @@ export const usersTable = pgTable(
     note: text('note'),
     /** An email (the `*_by` columns move to user ids in CLT-183). */
     addedBy: text('added_by'),
-    /** A manifest id; kept consistent by the services, like the mock (no foreign key). */
+    /**
+     * Old publishing model, no longer used (Git Issue #45): new rows hold null, older values stay until they are exported
+     * and the column is dropped. Defined until then, or the next generated migration would drop it.
+     */
     autoAddManifest: text('auto_add_manifest'),
     /**
      * The codes of the languages a reviewer covers (Git Issue #61): a list, possibly empty, for a reviewer; null for

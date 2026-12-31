@@ -35,7 +35,7 @@ const isLibraryType = (type: string): type is LibraryReferenceType => type === '
 
 /**
  * Projects syllable and sentence references in one language: reads each kind's rows of the language once (only the
- * kinds the references use), and looks up only the ids it does not find, to tell a missing row from one of another
+ * kinds the references use), and looks up only the ids it does not find, together, to tell a missing row from one of another
  * language. URLs are absolute with `base` (an empty base gives origin-relative URLs, the fingerprint form).
  */
 export async function projectLibraryReferences(
@@ -49,6 +49,7 @@ export async function projectLibraryReferences(
   for (const type of new Set(refs.map((ref) => ref.type))) {
     rowsOf.set(type, new Map((await storeOf(repository, type).list(languageCode)).map((row) => [row.id, row])));
   }
+  const missing: Record<LibraryReferenceType, string[]> = { syllable: [], sentence: [] };
   for (const { type, id } of refs) {
     const key = `${type}:${id}`;
     if (out.has(key)) continue;
@@ -56,8 +57,13 @@ export async function projectLibraryReferences(
     if (row) {
       out.set(key, { projection: { type, id, text: row.text, audioUrl: row.audioKey === null ? null : `${base}${PATHS[type]}/${id}/audio` } });
     } else {
-      out.set(key, { problem: (await storeOf(repository, type).find(id)) ? 'wrong-language' : 'not-found' });
+      missing[type].push(id);
+      out.set(key, { problem: 'not-found' });
     }
+  }
+  for (const type of ['syllable', 'sentence'] as const) {
+    if (missing[type].length === 0) continue;
+    for (const id of await storeOf(repository, type).findExisting(missing[type])) out.set(`${type}:${id}`, { problem: 'wrong-language' });
   }
   return out;
 }

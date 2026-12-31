@@ -30,5 +30,6 @@ export function createMockAudioVersionsRepository({ languageExists = () => Promi
     },
     countByLanguage: (languageCode) => Promise.resolve([...versions.values()].filter((row) => row.languageCode === languageCode).length),
     listFor: (assetId) => Promise.resolve([...versions.values()].filter((row) => row.assetId === assetId).sort(bySoundThenNewest).map(copy)),
+    listByLanguage: (languageCode) => Promise.resolve([...versions.values()].filter((row) => row.languageCode === languageCode).map(copy)),
   };
 }

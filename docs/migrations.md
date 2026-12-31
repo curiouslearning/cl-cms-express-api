@@ -10,6 +10,11 @@ the operator runbook. The contract for the deploy script is `specs/016-migration
 - `drizzle/<tag>.sql` is the up; `drizzle/meta/_journal.json` lists the tags in order, each with a `when` timestamp.
 - `db migrate` (Drizzle) applies every journal entry newer than the newest row of `drizzle.__drizzle_migrations`, all
   in one transaction, and records each as `(hash, created_at = when)`. A failed `migrate` changes nothing.
+- A statement of `db migrate` waits at most `MIGRATE_LOCK_TIMEOUT_MS` (default 5000) for a lock another query holds
+  (Git Issue #200): a migration waiting for a table makes every later write on that table wait behind it. When the time
+  is up the whole run is rolled back and `db:migrate: failed: gave up after 5000 ms waiting for a database lock ...`
+  exits 1. Run it again once the long query has finished, or raise the setting for a quiet hour. Waiting for the
+  migrations lock (another `migrate` or `rollback`) is not limited, and `rollback` sets no timeout.
 - `drizzle/down/<tag>.sql` is the down: SQL that returns the schema to exactly what the previous migration left.
 - `db rollback --to <tag>` runs the downs of every applied migration newer than `<tag>`, newest first, and deletes
   their tracking rows, all in one transaction behind an advisory lock (the one `db migrate` takes too). The next
@@ -167,8 +172,10 @@ when the dropped object holds data.
 | 0047_asset-reviews | table `library_reviews` | table (Git Issue #40): every review state or comment an editor or a token gives an asset or a recording is a row here, so on a deployed database it soon needs the flag. Keep the schema forward: the previous image never reads the table, and nothing that is served or published depends on it. A forced down loses every state and comment and who set them. With the image rolled back and the schema forward, a language deleted by the previous image leaves its reviews behind: harmless, as asset ids are never reused, and `DELETE FROM library_reviews WHERE asset_id NOT IN (SELECT id FROM library_assets)` removes them |
 | 0048_groups | tables `group_manifests`, `groups` | both (Git Issue #65): they hold data once an editor makes a group. Keep the schema forward: the previous image ignores both tables and publishes the same files (groups change nothing that is published). It does not know that a group lists a manifest, so it can delete one; this image then leaves it out of the group. A forced down loses the groups and which codes were taken |
 | 0049_review-assignments | tables `review_assignment_checks`, `review_assignments` | both (Git Issue #62): they hold data once an editor assigns a review. Keep the schema forward: the previous image ignores both tables, and nothing that is served or published depends on them. A language deleted by the previous image leaves its assignments behind: harmless, and `DELETE FROM review_assignments WHERE language_code NOT IN (SELECT code FROM languages)`, then `DELETE FROM review_assignment_checks WHERE assignment_id NOT IN (SELECT id FROM review_assignments)`, removes them. A forced down loses who was asked to review what and what they skipped; the review states already set stay |
+| 0050_build-provenance | columns `content_items.sha256`, `content_items.uploaded_role`, `revisions.provenance` | all three (Git Issue #58): they hold data after the first upload or Publish on this image. Keep the schema forward: the previous image ignores them, and what it uploads or publishes meanwhile reads as not recorded. A forced down loses the role of each upload and the review states of each Publish; the checksum can be worked out again from the stored ZIP, and the library snapshots stay |
 
-On a deployed database the API adds rows at start-up (the admins of `CMS_DEPLOYMENT=test`; the publishing state on first use), so
+On a deployed database the API adds rows at start-up (the admins of `CMS_DEPLOYMENT=test`), and releases before Git Issue #45
+left their publishing state in `publishing_state`, so
 rolling back past `0002_users` or `0007_publishing` there always needs `--allow-data-loss`: in practice, never. The same
 holds for `0014_schema_builder`: the first start of spec 017 imports every app's schema as version 1 (the start-up sync),
 so `app_schema_versions` always has rows. Keep the schema forward instead: the previous release keeps working on it

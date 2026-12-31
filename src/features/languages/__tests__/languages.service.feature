@@ -12,14 +12,25 @@ Feature: Languages service
     Then "en" should have 1 production and 1 development game
     And "fr" should have 0 production and 1 development game
 
+  Scenario: A language's number of games counts each game once, in whatever channel its packs are (Git Issue #45)
+    Given these language packs exist:
+      | engineSlug | bookSlug | langCode | status      |
+      | ftm        |          | en       | production  |
+      | ftm        |          | en       | development |
+      | crwp       | the-cat  | en       | development |
+      | ftm        |          | fr       | development |
+    When I list the languages
+    Then the numbers of games should be "en 2, es 0, fr 1"
+    And each should be the sum of the two old counts
+
   Scenario: The native name defaults to the display name
     Given the clock reads "2026-10-01T09:00:00.000Z"
     When I create the language "de" named "German"
     Then the created language should have native name "German" and be created at "2026-10-01T09:00:00.000Z"
 
-  Scenario: A created language gets its language manifest before the rebuild is asked (#121)
+  Scenario: A created language gets its language manifest (#121)
     When I create the language "de" named "German"
-    Then the language manifest of "de" should have been asked for, then the rebuild "language created"
+    Then the language manifest of "de" should have been asked for
 
   Scenario: A new language is a draft with the moves the state machine allows
     When I create the language "de" named "German"
@@ -112,10 +123,21 @@ Feature: Languages service
     When I try to delete the language "fr"
     Then nothing should be refused
 
-  Scenario Outline: A change that leaves nothing to change answers the language as it is and asks for no rebuild (Git Issue #71)
+  Scenario: A language whose only trace is a library snapshot cannot be deleted, and the refusal says so (Git Issue #58)
+    Given the language "sw" has 1 library snapshots
+    When I try to delete the language "sw"
+    Then the refusal should be the conflict "Language "sw" has library snapshots, which are never deleted (a Publish takes one), so it can only be retired, not deleted; retire it instead"
+    When I try to delete the language "fr"
+    Then nothing should be refused
+
+  Scenario: Something that refers to the language meanwhile wins, and the refusal names every kind (Git Issue #58)
+    Given something refers to the language "sw" just before it is deleted
+    When I try to delete the language "sw"
+    Then the refusal should be the conflict "Language "sw" has graphemes, phonemes, words, library assets, library snapshots, recordings or app contents and cannot be deleted; retire it instead"
+
+  Scenario Outline: A change that leaves nothing to change answers the language as it is (Git Issue #71)
     When I change the language "fr" with <body>
     Then the language should be answered as it is
-    And no rebuild should have been asked
 
     Examples:
       | body                                              |
@@ -125,9 +147,3 @@ Feature: Languages service
   Scenario: A change with nothing to change to an unknown language is not found (Git Issue #71)
     When I change the language "zz" with {}
     Then a "NotFoundError" should be raised
-    And no rebuild should have been asked
-
-  Scenario: A change asks for one rebuild (Git Issue #71)
-    When I change the language "fr" with {"description": "Changed"}
-    Then the language "fr" should have the description "Changed"
-    And one rebuild should have been asked

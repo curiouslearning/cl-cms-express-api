@@ -11,9 +11,24 @@ const steps: StepDefinitions = ({ given, when, then }) => {
   let projected: Map<string, LibraryProjected>;
   let locked: Set<string>;
   let n = 0;
+  /** Each lookup of missing ids: the kind and how many ids it asked for. */
+  let lookups: string[];
 
   beforeEach(() => {
     registry = createMockRegistry();
+    lookups = [];
+    for (const [kind, store] of [['syllable', registry.repository.syllables], ['sentence', registry.repository.sentences]] as const) {
+      const findExisting = store.findExisting;
+      store.findExisting = (wanted) => {
+        lookups.push(`${kind} ${String(wanted.length)}`);
+        return findExisting(wanted);
+      };
+      const find = store.find as (id: string) => Promise<never>;
+      store.find = (id) => {
+        lookups.push(`${kind} by id`);
+        return find(id);
+      };
+    }
     ids = new Map([['missing', MISSING]]);
     n = 0;
   });
@@ -61,6 +76,10 @@ const steps: StepDefinitions = ({ given, when, then }) => {
 
   then(/^"(.*)" should be "(.*)"$/, (item: string, problem: string) => {
     expect(projected.get(keyOf(item))).toEqual({ problem });
+  });
+
+  then(/^the ids looked up should be "(.*)"$/, (list: string) => {
+    expect([...lookups].sort()).toEqual(list.split(', ').sort());
   });
 
   then('the projection should be empty', () => {

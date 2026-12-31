@@ -82,12 +82,5 @@ export function createMockUsersRepository(
       for (const row of covering) row.reviewLanguages = (row.reviewLanguages ?? []).filter((language) => language !== code);
       return Promise.resolve(covering.filter(isActive).map((row) => row.id).sort());
     },
-
-    reassignAutoAddManifest: (fromId, toId) => {
-      for (const row of rows.values()) {
-        if (row.autoAddManifest === fromId) row.autoAddManifest = toId;
-      }
-      return Promise.resolve();
-    },
   };
 }

@@ -13,6 +13,7 @@ import {
   PackAbortedError,
   PackConflictError,
   PackStoreError,
+  sha256OfFile,
   storePackIcon,
   type ExtractedPack,
   type Semaphore,
@@ -382,6 +383,7 @@ export function createUploadService({
           throw error;
         }
       }
+      const zipSha256 = await sha256OfFile(file.path);
       await storePrivate(storageKey, file.path, 'application/zip', 'Could not store the uploaded ZIP. Nothing was kept; try again.');
       stored.push(storageKey);
       if (files.icon && iconStorageKey) {
@@ -415,6 +417,8 @@ export function createUploadService({
         packFileCount: pack.manifest.files.length,
         iconBytes: icon?.size ?? null,
         iconSha256: icon?.sha256 ?? null,
+        sha256: zipSha256,
+        uploadedRole: uploader.role,
       });
     } catch (error: unknown) {
       await Promise.all([
@@ -423,12 +427,11 @@ export function createUploadService({
       ]);
       throw toHttpError(error);
     }
-    // Spec 028 (AC12): an upload no longer touches the manifests (no all-development reconcile, no rebuild, no
-    // auto-add); new uploads reach devices through Publish (CLT-209). `autoAddedTo` stays in the answer, always null.
+    // Spec 028 (AC12): an upload touches no manifest; new uploads reach devices through Publish (CLT-209).
     // CLT-129: the ZIP's requirements file, read before the pack was extracted and the ZIP stored, is saved now.
     const requirements = saveRequirements === undefined ? null : await saveRequirements();
     const schema = saveSchema === undefined ? null : await saveSchema();
-    return { item: await present(row), autoAddedTo: null, deduped: false, requirements, schema };
+    return { item: await present(row), deduped: false, requirements, schema };
   };
 
   const replay = async (done: Extract<ClaimResult, { status: 'done' }>, fields: UploadFields): Promise<UploadResult> => {
@@ -437,7 +440,7 @@ export function createUploadService({
     }
     const row = await repository.findById(done.itemId);
     if (!row) throw new ConflictError('The upload recorded for this Idempotency-Key no longer exists');
-    return { item: await present(row), autoAddedTo: null, deduped: true, requirements: null, schema: null };
+    return { item: await present(row), deduped: true, requirements: null, schema: null };
   };
 
   return {

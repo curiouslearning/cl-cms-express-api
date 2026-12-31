@@ -94,6 +94,22 @@ Feature: Db commands get a context (spec 009)
     When I run it without CMS_DEPLOYMENT
     Then the stubs should have run "migrate"
 
+  Scenario Outline: Migrate waits for a lock at most <ms> ms when MIGRATE_LOCK_TIMEOUT_MS is "<set>" (Git Issue #200)
+    Given a migrate command with stubbed migrations and marking
+    When I run it with MIGRATE_LOCK_TIMEOUT_MS "<set>"
+    Then the migrations should have been given a lock timeout of <ms> ms
+
+    Examples:
+      | set   | ms    |
+      |       | 5000  |
+      | 30000 | 30000 |
+
+  Scenario: Migrate refuses a lock timeout that is not a positive number of ms before migrating anything (Git Issue #200)
+    Given a migrate command with stubbed migrations and marking
+    When I run it with MIGRATE_LOCK_TIMEOUT_MS "0"
+    Then it should fail naming "MIGRATE_LOCK_TIMEOUT_MS"
+    And the stubs should have run nothing
+
   Scenario: Migrate refuses a CMS_DEPLOYMENT with a leading space before migrating anything (spec 015 T012)
     Given a migrate command with stubbed migrations and marking
     When I run it with CMS_DEPLOYMENT " test"

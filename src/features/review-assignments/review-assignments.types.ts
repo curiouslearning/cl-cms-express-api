@@ -89,8 +89,10 @@ export interface AssignmentItemDetail extends AssignmentItem {
   imageUrl: string | null;
   /** Names the content an answer is about; null for a deleted asset. */
   contentMarker: string | null;
-  /** The recordings it serves now. `label`: the phoneme of a letter's sound. */
-  recordings: { soundId: string | null; label: string | null; audioVersionId: string; fileUrl: string }[];
+  /** Whether that content is another one than its last review (R-61) was about; false for a deleted asset. */
+  changedSince: boolean;
+  /** The recordings it serves now. `label`: the phoneme of a letter's sound; `changedSince`: as the asset's, of the recording's own review. */
+  recordings: { soundId: string | null; label: string | null; audioVersionId: string; fileUrl: string; changedSince: boolean }[];
 }
 
 export interface CreatedAssignment {

@@ -60,7 +60,7 @@ Feature: Every change through REST is an audit entry (Git Issue #118)
     And the audit log should hold no change
 
   Scenario: An operation listed as changing nothing is not recorded
-    When the contributor sends POST "/api/manifests/validation" with the entries of one game
+    When the editor sends POST "/api/ui-texts/import/preview" with one string
     Then the response status should be 200
     And the audit log should hold no change
 

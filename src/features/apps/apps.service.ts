@@ -183,6 +183,14 @@ export interface AppsService {
   ) => Promise<LanguageVersionResult>;
   /** What the public endpoint serves (contract §6.6; 404 when unknown, 409 when nothing can be served). */
   publicDocument: (contentId: string) => Promise<PublicDocument>;
+  /**
+   * Git Issue #57: the document `publicDocument` serves, with its references resolved against the library as it is now
+   * instead of the stored snapshot (URLs origin-relative). Reads only. 404 unknown; 409 `CONTENT_VERSION_MISSING`; 422
+   * `CONTENT_INVALID` when a reference no longer resolves.
+   */
+  currentDocument: (contentId: string) => Promise<PublicDocument>;
+  /** Git Issue #57: the documents of an engine's app in a language that `currentDocument` can read, by name, then id. */
+  playableContents: (engineSlug: string, langCode: string) => Promise<{ id: string; name: string }[]>;
 }
 
 /**
@@ -1487,6 +1495,27 @@ export function createAppsService({
             `Content ${contentId} has references that were never resolved; an editor must re-resolve it`,
           );
       }
+    },
+
+    currentDocument: async (contentId) => {
+      const row = await repository.findContent(contentId);
+      const app = row && (await repository.findApp(row.appId));
+      if (!row || !app) throw contentNotFound(contentId);
+      const schema = app.activeSchemaId === null ? undefined : await repository.findSchemaVersionById(app.activeSchemaId);
+      const served = schema && (await repository.liveContentVersion(contentId, schema.id));
+      if (!served) {
+        throw new CodedConflictError('CONTENT_VERSION_MISSING', `Content ${contentId} has no version for the active schema version ${app.schemaVersion}`);
+      }
+      const { resolved } = await resolve(schema, served.data, row.langCode, '');
+      return { document: resolved ?? served.data, schemaVersion: served.schemaVersion };
+    },
+
+    playableContents: async (engineSlug, langCode) => {
+      const app = await repository.findAppByEngine(engineSlug);
+      if (!app) return [];
+      const rows = await repository.listContents(app.id, langCode);
+      const live = await repository.liveContentVersions(rows.map(({ id }) => id));
+      return rows.filter(({ id }) => servedVersionOf(live.get(id) ?? [], app.activeSchemaId) !== undefined).map(({ id, name }) => ({ id, name }));
     },
   };
 }

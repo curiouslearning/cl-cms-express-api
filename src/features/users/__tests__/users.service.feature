@@ -10,6 +10,13 @@ Feature: Users service
     When "admin@curiouslearning.org" adds "new@example.org" as a "user"
     Then the user should have the id "c3000000-0000-4000-8000-000000000001"
 
+  Scenario: A new user's old auto-add column is empty, and a removed user's is left as it was (Git Issue #45)
+    Given "contributor@curiouslearning.org" is stored with the old auto-add manifest "m-1"
+    And "contributor@curiouslearning.org" has been removed
+    When "admin@curiouslearning.org" adds "new@example.org" as a "user"
+    And "admin@curiouslearning.org" adds "contributor@curiouslearning.org" as a "contributor"
+    Then the old auto-add column should be empty for "new@example.org" and "m-1" for "contributor@curiouslearning.org"
+
   Scenario: Removing a user deactivates them with when and by whom, then removes their tokens and sessions (CLT-185)
     Given the clock reads "2026-12-02T10:00:00.000Z"
     When the admin removes "editor@curiouslearning.org"

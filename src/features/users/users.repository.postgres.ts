@@ -110,12 +110,6 @@ export function createPostgresUsersRepository(
       }),
 
     removeReviewLanguage: (code) => db.transaction((tx) => removeReviewLanguage(tx, code)),
-
-    reassignAutoAddManifest: (fromId, toId) =>
-      db.transaction(async (tx) => {
-        await lockAllowlist(tx);
-        await tx.update(usersTable).set({ autoAddManifest: toId }).where(eq(usersTable.autoAddManifest, fromId));
-      }),
   };
 }
 

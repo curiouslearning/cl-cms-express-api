@@ -61,7 +61,6 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     createUsersService({
       repository,
       reviewersEnabled,
-      manifestExists: () => Promise.resolve(true),
       languageExists: (code) => {
         const exists = languages.has(code);
         if (code === deletedAfterCheck) languages.delete(code);
@@ -103,13 +102,25 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     clock = new Date(iso);
   });
 
+  given(/^"(.*)" is stored with the old auto-add manifest "(.*)"$/, async (email: string, manifest: string) => {
+    const rows = (await stored.findAll()).map((row) => (row.email === email ? { ...row, autoAddManifest: manifest } : row));
+    stored = createMockUsersRepository(rows);
+    repository = stored;
+    service = build(true);
+  });
+
+  then(/^the old auto-add column should be empty for "(.*)" and "(.*)" for "(.*)"$/, async (added: string, manifest: string, readded: string) => {
+    expect((await repository.findByEmail(added))?.autoAddManifest).toBeNull();
+    expect((await repository.findByEmail(readded))?.autoAddManifest).toBe(manifest);
+  });
+
   given(/^"(.*)" has been removed$/, async (email: string) => {
     await service.remove(email, ADMIN);
   });
 
   when(/^"(.*)" adds "(.*)" as a "(.*)"$/, async (by: string, email: string, role: string) => {
     error = await captureError(async () => {
-      created = (await service.create({ email, role: asRole(role), note: null, autoAddManifest: null }, { ...ADMIN, email: by })).user;
+      created = (await service.create({ email, role: asRole(role), note: null }, { ...ADMIN, email: by })).user;
     });
   });
 
@@ -275,7 +286,7 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
   });
 
   when(/^two admins add "(.*)" as a "(.*)" at the same time$/, async (email: string, role: string) => {
-    const input = { email, role: asRole(role), note: null, autoAddManifest: null };
+    const input = { email, role: asRole(role), note: null };
     outcomes = await Promise.allSettled([service.create(input, ADMIN), service.create(input, ADMIN)]);
   });
 

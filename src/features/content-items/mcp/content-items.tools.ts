@@ -1,5 +1,6 @@
 import { defineTool, withNextStep, type ToolModule } from '@/features/mcp';
 import { NotFoundError } from '@/shared/http/errors';
+import type { ContentItemProvenanceService } from '../content-items.provenance';
 import { createContentItemsService, type ContentItemsServiceDeps } from '../content-items.service';
 import type { ContentItem } from '../content-items.types';
 import {
@@ -7,6 +8,8 @@ import {
   contentItemOutputSchema,
   contentItemsOutput,
   listContentItemsInput,
+  provenanceInput,
+  provenanceOutput,
   updateNotesInput,
 } from './content-items.tool-schemas';
 
@@ -16,7 +19,16 @@ export interface ContentItemsToolsDeps extends ContentItemsServiceDeps {
    * `pickLiveVersion`, passed in by `buildCms`. These tools never choose a version themselves.
    */
   pickLiveVersion: (versions: readonly ContentItem[]) => ContentItem | undefined;
+  /** The service behind GET /api/content-items/:id/provenance (Git Issue #58). */
+  provenance: ContentItemProvenanceService;
 }
+
+/** The first `max` entries of a list, with its size (results are size-limited, PRD R-38). */
+const capped = <T>(list: readonly T[], max: number): { items: T[]; total: number; truncated: boolean } => ({
+  items: list.slice(0, max),
+  total: list.length,
+  truncated: list.length > max,
+});
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
 
@@ -40,10 +52,9 @@ const steered = async <T>(call: Promise<T>): Promise<T> => {
 
 /**
  * The inventory tools (CLT-159): the version list and one version for any token, version notes for an `edit` token
- * of an editor. Built from the same deps as the REST routes (`buildCms`), so a notes edit schedules the same manifest
- * check and rebuild.
+ * of an editor. Built from the same deps as the REST routes (`buildCms`).
  */
-export function contentItemsTools({ pickLiveVersion, ...deps }: ContentItemsToolsDeps): ToolModule {
+export function contentItemsTools({ pickLiveVersion, provenance, ...deps }: ContentItemsToolsDeps): ToolModule {
   const service = createContentItemsService(deps);
 
   /**
@@ -90,6 +101,43 @@ export function contentItemsTools({ pickLiveVersion, ...deps }: ContentItemsTool
         annotations: READ,
         requires: 'read',
         handler: async (_ctx, { id }) => withSlot(await steered(service.get(id))),
+      }),
+      defineTool({
+        name: 'content_items_get_provenance',
+        title: 'Get where a version came from',
+        description:
+          'Where one uploaded version came from and what the Publish that shipped it was made from. origin: who uploaded the ZIP (user id and role), when, and its SHA-256; an uploaded ZIP is not built from a library snapshot. published: per language, the library snapshot, how many of the assets its games used were in each review state, and each asset with its audio fingerprint, its review state and that of its recordings, all as they were at that Publish, whatever changed since. Null parts were not recorded and are not known. An unknown id is NOT_FOUND.',
+        inputSchema: provenanceInput,
+        outputSchema: provenanceOutput,
+        annotations: READ,
+        requires: 'read',
+        handler: async (_ctx, { id, revision, language, maxItems }) => {
+          const found = await steered(provenance.get(id, { revision, langCode: language }));
+          if (found.published === null) return { ...found, published: null };
+          const languages = capped(found.published.languages, maxItems);
+          return {
+            ...found,
+            published: {
+              ...found.published,
+              languages: languages.items.map(({ langCode, apps, record }) => {
+                const games = capped(apps, maxItems);
+                return {
+                  langCode,
+                  apps: games.items,
+                  appsTotal: games.total,
+                  appsTruncated: games.truncated,
+                  record: record && {
+                    ...record,
+                    assets: record.assets && record.assets.slice(0, maxItems),
+                    assetsTruncated: record.assets !== null && record.assetsTotal > maxItems,
+                  },
+                };
+              }),
+              languagesTotal: languages.total,
+              languagesTruncated: languages.truncated,
+            },
+          };
+        },
       }),
       defineTool({
         name: 'content_items_update_notes',

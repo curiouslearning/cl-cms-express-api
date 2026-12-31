@@ -1,5 +1,7 @@
 // Public types of the revisions feature (spec 032, CLT-209): what the routes send back and what a revision stores.
 import type { AppProblem } from '@/features/language-apps';
+import type { AppAssetUse } from '@/features/language-assets';
+import type { LibraryProvenance } from '@/features/library';
 import type { PackKind } from '@/features/v2-format';
 
 /** A publish attempt's state. Only `running → published | failed` happens, by conditional updates (research R2). */
@@ -19,16 +21,28 @@ export interface RevisionManifestRef {
   version: number;
 }
 
+/**
+ * What one written language file was made from (Git Issue #58, R-66): the library snapshot, the assets each of its games
+ * uses, and the review states of that moment. The audio fingerprints are in the snapshot, which never changes.
+ */
+export interface RevisionProvenance extends LibraryProvenance {
+  langCode: string;
+  apps: AppAssetUse[];
+}
+
 export interface RevisionSummary {
   languageCount: number;
   appCount: number;
 }
 
 export interface RevisionWarning {
-  /** `RESTORED_INACTIVE_LANGUAGE`: a rollback put back a language that is not active in the CMS now (spec 036 I10). */
-  code: 'CDN_PURGE_FAILED' | 'RESTORED_INACTIVE_LANGUAGE';
+  /**
+   * `RESTORED_INACTIVE_LANGUAGE`: a rollback put back a language that is not active in the CMS now (spec 036 I10).
+   * `PROVENANCE_NOT_RECORDED`: published, but what the language, or one of its games, was made from is not known (#58).
+   */
+  code: 'CDN_PURGE_FAILED' | 'RESTORED_INACTIVE_LANGUAGE' | 'PROVENANCE_NOT_RECORDED';
   message: string;
-  /** The restored language, for `RESTORED_INACTIVE_LANGUAGE`. */
+  /** The language it is about; not for `CDN_PURGE_FAILED`. */
   langCode?: string;
 }
 

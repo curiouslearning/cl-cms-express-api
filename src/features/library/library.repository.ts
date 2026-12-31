@@ -24,6 +24,14 @@ export interface SnapshotCreated {
   unchanged: boolean;
 }
 
+/** The live registry rows of a language at one moment, for a snapshot kept later (Git Issue #58). */
+export interface SnapshotDraft {
+  languageCode: string;
+  rows: LibraryAssetRecord[];
+  at: Date;
+  createdBy: string;
+}
+
 /**
  * Snapshots (spec 019, research R8): immutable, no update or delete method. `create` is one transaction over the
  * language's live registry rows (serialised per language by an advisory lock on Postgres, the keyed lock on the mock).
@@ -35,7 +43,14 @@ export interface SnapshotRepository {
    * day is never earlier than the day of the language's latest snapshot.
    */
   create: (languageCode: string, now: () => Date, createdBy: string) => Promise<SnapshotCreated | NoLanguage>;
-  /** The newest snapshot of a language (highest day, then number). */
+  /** Reads what a snapshot would hold and stores nothing. */
+  capture: (languageCode: string, now: () => Date, createdBy: string) => Promise<SnapshotDraft>;
+  /**
+   * Stores a captured draft as `create` does, inside the caller's unit (`UnitOfWork.run`): it is there only once the unit
+   * commits. A failure here undoes this snapshot alone, so the caller may go on with its unit.
+   */
+  keep: (draft: SnapshotDraft, unit: UnitHandle) => Promise<SnapshotCreated | NoLanguage>;
+  /** The snapshot of a language's newest library (`newestFirst`). */
   latest: (languageCode: string) => Promise<SnapshotRecord | undefined>;
   /** Newest first. */
   list: (languageCode: string, limit: number, offset: number) => Promise<{ items: SnapshotRecord[]; total: number }>;
@@ -68,6 +83,8 @@ export interface TextAssetRepository<R extends { id: string; languageCode: strin
   /** A language's rows, by text (locale-aware, then id). */
   list: (languageCode: string) => Promise<R[]>;
   find: (id: string) => Promise<R | undefined>;
+  /** Which of the ids have a row, in any language; read a thousand at a time, never one by one (Git Issue #57). */
+  findExisting: (ids: readonly string[]) => Promise<Set<string>>;
   /** Locks the language, inserts, registers; `taken` leaves nothing behind. */
   insert: (row: R) => Promise<R | Taken | NoLanguage>;
   /** An empty patch returns the row unchanged; any other patch touches the registry row. */
@@ -147,5 +164,11 @@ export const byPositionThenKey = (a: UiTextRecord, b: UiTextRecord): number =>
 export const byTypeThenKey = (a: { assetType: string; key: string }, b: { assetType: string; key: string }): number =>
   byCodeUnits(a.assetType, b.assetType) || byCodeUnits(a.key, b.key);
 
-/** Newest first: highest day, then highest number. */
-export const newestFirst = (a: { day: string; n: number }, b: { day: string; n: number }): number => byCodeUnits(b.day, a.day) || b.n - a.n;
+/** Highest number first: the order snapshots were stored in. */
+export const highestFirst = (a: SnapshotRecord, b: SnapshotRecord): number => byCodeUnits(b.day, a.day) || b.n - a.n;
+
+/**
+ * Newest library first: when it was read, then the highest number. A Publish stores what it read earlier (`keep`), so its
+ * snapshot may have a higher number than one of a newer library (Git Issue #58).
+ */
+export const newestFirst = (a: SnapshotRecord, b: SnapshotRecord): number => b.createdAt.getTime() - a.createdAt.getTime() || highestFirst(a, b);

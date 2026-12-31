@@ -12,6 +12,8 @@ Feature: Audio version repository (Git Issue #39)
     Then the versions of "g1" should be "s1 2 b, s1 1 a, s2 1 c"
     And the versions of "w1" should be "- 1 d"
     And "w2" should have no version
+    And the versions of the language "en" should be "a, b, c, d"
+    And the versions of the language "fr" should be ""
 
   Scenario: A recording the slot already has is not recorded twice
     Given the recording "a" of the word "w1" is recorded

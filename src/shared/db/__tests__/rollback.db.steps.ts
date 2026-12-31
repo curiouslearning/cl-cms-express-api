@@ -386,6 +386,14 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     await db().execute(sql`insert into group_manifests (group_id, lang_code, manifest_id, given_at, given_by) values ('g-1', 'sw', 'm-1', now(), 'system')`);
   });
 
+  // Git Issue #58: what a Publish was made from, and where an upload came from.
+  and('a Publish with its provenance and an upload with its checksum and role are stored', async () => {
+    await db().execute(
+      sql`insert into revisions (number, state, started_by, bucket, started_at, warnings, provenance) values (1, 'published', 'editor@curiouslearning.org', 'memory', now(), '[]', '[]')`,
+    );
+    await db().execute(sql`update content_items set sha256 = repeat('a', 64), uploaded_role = 'user' where kind = 'engine'`);
+  });
+
   // Git Issue #62: a review assignment with its check.
   and(/^a review assignment in "(.*)" with one check is stored$/, async (languageCode: string) => {
     await db().execute(
@@ -778,6 +786,71 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
 
   and('the migrate pool should hold no connection', () => {
     expect(poolSize).toBe(0);
+  });
+
+  // Git Issue #200: a table lock held by a long query, on a folder of its own.
+  let lockFolder = '';
+  let ownLockTimeout = '';
+
+  given('a migrations folder whose second migration alters a table', () => {
+    lockFolder = tmp();
+    mkdirSync(path.join(lockFolder, 'meta'));
+    const entries = ['0000_held', '0001_alter'].map((tag, idx) => ({ idx, version: '7', when: idx + 1, tag, breakpoints: true }));
+    writeFileSync(path.join(lockFolder, 'meta', '_journal.json'), JSON.stringify({ version: '7', dialect: 'postgresql', entries: entries.slice(0, 1) }));
+    writeFileSync(path.join(lockFolder, '0000_held.sql'), 'CREATE TABLE "held" ("id" text);');
+    writeFileSync(path.join(lockFolder, '0001_alter.sql'), 'CREATE TABLE "added" ("id" text);\n--> statement-breakpoint\nALTER TABLE "held" ADD COLUMN "more" text;');
+    writeFileSync(path.join(lockFolder, 'meta', 'full.json'), JSON.stringify({ version: '7', dialect: 'postgresql', entries }));
+  });
+
+  and('only its first migration is applied', async () => {
+    await runMigrations(db(), lockFolder);
+    copyFileSync(path.join(lockFolder, 'meta', 'full.json'), path.join(lockFolder, 'meta', '_journal.json'));
+  });
+
+  and('another session is reading that table', async () => {
+    const client = new pg.Client({ connectionString: scratch?.url ?? '' });
+    client.on('error', () => undefined);
+    await client.connect();
+    other = client;
+    await client.query('begin');
+    await client.query('select * from "held"');
+  });
+
+  when(/^I migrate that folder with a lock timeout of (\d+) ms$/, async (ms: string) => {
+    const pool = new pg.Pool({ connectionString: scratch?.url ?? '', max: 1 });
+    try {
+      const outcome = runMigrations(drizzle({ client: pool }), lockFolder, { lockTimeoutMs: Number(ms) }).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      let timer: NodeJS.Timeout | undefined;
+      const stillWaiting = new Promise<string>((resolve) => {
+        timer = setTimeout(() => {
+          resolve('still waiting');
+        }, 10_000);
+      });
+      failure = await Promise.race([outcome, stillWaiting]);
+      clearTimeout(timer);
+      // Lets a migrate that is still waiting finish, so the pool can close.
+      await other?.query('rollback');
+      await outcome;
+      ownLockTimeout = (await pool.query<{ lock_timeout: string }>('show lock_timeout')).rows[0]?.lock_timeout ?? '';
+    } finally {
+      await pool.end();
+    }
+  });
+
+  and('nothing of the second migration should be there', async () => {
+    const snapshot = await schemaSnapshot(db());
+    expect(snapshot).toContain('held');
+    expect(snapshot).not.toContain('added');
+    expect(snapshot).not.toContain('more');
+    const applied = await db().execute<{ n: number }>(sql`select count(*)::int as n from drizzle.__drizzle_migrations`);
+    expect(applied.rows[0]?.n).toBe(1);
+  });
+
+  and('the migrate connection should have its own lock timeout again', () => {
+    expect(ownLockTimeout).toBe('0');
   });
 
   then(/^migrating should have failed with "(.*)"$/, (text: string) => {

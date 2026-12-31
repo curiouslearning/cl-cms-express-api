@@ -29,12 +29,13 @@ Feature: Content uploads API
       | icon         | @png      |
     Then the response status should be 201
     And the response field "item.uploadedBy" should equal "<owner>"
+    And the uploaded item should record the checksum of "@zip" and the role "<role>"
 
     Examples:
-      | permission | owner                           |
-      | upload     | contributor@curiouslearning.org |
-      | upload     | editor@curiouslearning.org      |
-      | edit       | admin@curiouslearning.org       |
+      | permission | owner                           | role        |
+      | upload     | contributor@curiouslearning.org | contributor |
+      | upload     | editor@curiouslearning.org      | contributor |
+      | edit       | admin@curiouslearning.org       | user        |
 
   Scenario: Uploading a language pack creates the next development version
     Given I am signed in as an editor
@@ -55,6 +56,7 @@ Feature: Content uploads API
                   "uploadedBy": "editor@curiouslearning.org" },
         "deduped": false }
       """
+    And the response should not mention "autoAddedTo"
     When I GET the returned location
     Then the response status should be 200
     And the response field "version" should equal 3
@@ -213,47 +215,6 @@ Feature: Content uploads API
     Then the response should be a list of 0 items
     When I GET "/api/content-items"
     Then the response should be a list of 13 items
-
-  Scenario: An upload schedules no rebuild (spec 028, AC12)
-    Given I am signed in as an editor
-    When I upload to "/api/content-items" with:
-      | field      | value |
-      | kind       | lang  |
-      | engineSlug | ftm   |
-      | langCode   | fr    |
-      | file       | @zip  |
-      | icon       | @png  |
-    Then the response status should be 201
-    When I GET "/api/publishing"
-    Then the response field "rebuild.requestId" should equal 3
-
-  Scenario Outline: An upload adds the tile to no manifest (spec 028, AC12)
-    Given I am signed in as an admin
-    When I PATCH "/api/users/<uploader>" with:
-      """
-      { "autoAddManifest": "<manifest>", "expectedRole": "<stored role>" }
-      """
-    And I GET "/api/manifests/<manifest>"
-    And I remember the response field "entries" as the JSON "before"
-    And I am signed in as <role>
-    And I upload to "/api/content-items" with:
-      | field      | value       |
-      | kind       | lang        |
-      | engineSlug | <engine>    |
-      | bookSlug   | <book>      |
-      | langCode   | <lang>      |
-      | file       | @zip        |
-      | icon       | @png        |
-    Then the response status should be 201
-    And the response field "autoAddedTo" should equal null
-    When I GET "/api/manifests/<manifest>"
-    Then the response field "entries" should be exactly the remembered JSON "before"
-
-    Examples:
-      | uploader                          | role          | stored role | manifest                             | engine | book    | lang |
-      | admin@curiouslearning.org         | an admin      | admin       | a0000000-0000-4000-8000-000000000004 | ftm    |         | en   |
-      | editor@curiouslearning.org        | an editor     | user        | a0000000-0000-4000-8000-000000000001 | crwp   | the-cat | sw   |
-      | editor@curiouslearning.org        | an editor     | user        | a0000000-0000-4000-8000-000000000002 | ftm    |         | sw   |
 
   Scenario: The first engine upload initializes a reserved slug
     Given I am signed in as an editor
@@ -456,6 +417,7 @@ Feature: Content uploads API
       | icon       | @png  |
     Then the response status should be 200
     And the response field "deduped" should equal true
+    And the response should not mention "autoAddedTo"
     And the response field "item.version" should equal 3
     When I GET "/api/content-items?engineSlug=ftm&langCode=fr"
     Then the response should be a list of 3 items
@@ -677,6 +639,7 @@ Feature: Content uploads API
     And the content store should hold no ZIP
     And the uploads store should still hold the uploaded item's ZIP and icon
     And the uploaded item should record its pack and the icon "@png"
+    And the uploaded item should record the checksum of "@zip" and the role "user"
     And the response item should not show the pack statistics
 
   Scenario: An engine upload records its pack and no icon

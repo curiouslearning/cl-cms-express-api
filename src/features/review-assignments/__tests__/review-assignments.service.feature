@@ -36,6 +36,12 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
     Then the assignment should hold "w1, w5"
     And its title should be "Swahili words 1–2 (problem found)"
 
+  Scenario: The assets that changed since their review can be asked for alone, and the title says so
+    Given "w2" and "w5" are the words that changed since their review
+    When words 1 to 100 of "sw" in the state "changed" are assigned to "ann" with the checklist "text"
+    Then the assignment should hold "w2, w5"
+    And its title should be "Swahili words 1–2 (changed since review)"
+
   Scenario: A title given is kept, a blank one is made
     When words 1 to 1 of "sw" are assigned to "ann" with the title "  First words "
     Then its title should be "First words"
@@ -105,6 +111,22 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
     Then it should be refused with 409
     When an assignment that does not exist is changed
     Then it should be refused with 404
+
+  Scenario: A done assignment is not cancelled, and a request that asks for it changes nothing else
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    And the check "w1" was answered
+    When the assignment is changed with {"title":"New","cancelled":true}
+    Then it should be refused with 409
+    And the refusal should say "is done"
+    And it should be "done"
+    And its title should be "Swahili words 1–1"
+
+  Scenario: A request that cancels a done assignment and has a due date that passed is refused for the date first
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    And the check "w1" was answered
+    When the assignment is changed with {"dueOn":"2020-01-01","cancelled":true}
+    Then it should be refused with 400
+    And it should be "done"
 
   # Reading (T004)
 
@@ -189,6 +211,17 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
     When "ann" answers "w1/-" with Yes and the comment "clear"
     Then the review states should be "w1 nativeReviewed by ann@example.org, w1/- nativeReviewed (clear) by ann@example.org"
     And 1 of 2 items should be done
+
+  Scenario: An item answered in part is not done, and its open check is answered another day
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text-audio"
+    When "ann" answers "w1" with Yes
+    Then it should be "open"
+    When it is "2027-01-16T09:00:00Z"
+    Then it should be "overdue"
+    And 0 of 1 items should be done
+    When "ann" answers "w1/-" with Skip and the comment "noisy"
+    Then it should be "done"
+    And the review states should be "w1 nativeReviewed by ann@example.org"
 
   Scenario: Problem needs a comment, and marks the asset or its recording
     Given words 1 to 2 of "sw" are assigned to "ann" with the checklist "text-audio"
@@ -276,6 +309,13 @@ Feature: Assigning a review and answering its checklist (Git Issue #62, R-65)
     When "ann" answers "w1/-" with Problem and the comment "too quiet"
     Then the review states should be "w1/- problemFound (quiet) by ann@example.org, w1/- problemFound (too quiet) by ann@example.org"
     And the checks "w1/-" should have been answered at "2026-12-30T11:00:00.000Z"
+
+  Scenario: Two copies of one answer that arrive together add one entry to the history
+    Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"
+    When "ann" answers "w1" with Yes, twice at once
+    Then it should be stored
+    And the review states should be "w1 nativeReviewed by ann@example.org"
+    And it should be "done"
 
   Scenario Outline: The same answer given again sets the state again when <what>
     Given words 1 to 1 of "sw" are assigned to "ann" with the checklist "text"

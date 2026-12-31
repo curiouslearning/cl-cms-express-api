@@ -73,6 +73,7 @@ export function createMockTextAssets<R extends TextRow>({
   return {
     list: (languageCode) => Promise.resolve(copy([...rows.values()].filter((row) => row.languageCode === languageCode)).sort(order)),
     find: (id) => Promise.resolve(copy(rows.get(id))),
+    findExisting: (ids) => Promise.resolve(new Set(ids.filter((id) => rows.has(id)))),
     insert: (row) =>
       lockLanguage(row.languageCode, () =>
         write(async (unit): Promise<R | Taken | NoLanguage> => {

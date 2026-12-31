@@ -63,19 +63,10 @@ defineFeature(feature, (test) => {
     });
   });
 
-  test("Changing an engine's cacheable setting schedules one rebuild (spec 029)", ({ when, then, and }) => {
-    const reasons: string[] = [];
+  test("Changing an engine's cacheable setting leaves its orientation (spec 029)", ({ when, then }) => {
     let engine: Engine | undefined;
     when(/^an editor sets cacheable of "(.*)" to "(true|false)"$/, async (slug: string, value: string) => {
-      const svc = createEnginesService({
-        repository: createMockEnginesRepository(),
-        gameplaySchemaOf,
-        onChange: (reason) => {
-          reasons.push(reason);
-          return Promise.resolve();
-        },
-      });
-      engine = await svc.update(slug, { cacheable: value === 'true' });
+      engine = await service().update(slug, { cacheable: value === 'true' });
     });
     then(
       /^the engine should be returned with cacheable "(true|false)" and orientation "(.*)"$/,
@@ -83,9 +74,6 @@ defineFeature(feature, (test) => {
         expect(engine).toMatchObject({ cacheable: value === 'true', orientation });
       },
     );
-    and(/^one rebuild should be scheduled for "(.*)"$/, (reason: string) => {
-      expect(reasons).toEqual([reason]);
-    });
   });
 
   test("An unknown engine's gameplay data schema is not found, and the apps feature is not asked (spec 040)", ({ when, then, and }) => {

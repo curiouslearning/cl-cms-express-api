@@ -1,3 +1,6 @@
+import type { AssetProvenance } from '@/features/library';
+import type { Role } from '@/shared/auth/auth';
+
 export const CONTENT_KINDS = ['engine', 'core', 'lang'] as const;
 /** `engine` = shared runtime, `core` = optional mid tier (e.g. a book), `lang` = per-language pack. */
 export type ContentKind = (typeof CONTENT_KINDS)[number];
@@ -31,19 +34,6 @@ export interface ContentItem {
   pinnedBy?: PinningManifest[];
 }
 
-export interface PromotionResult {
-  item: ContentItem;
-  /** The version that was in production before, now back in development. */
-  replaced: ContentItem | null;
-}
-
-export interface DemotionResult {
-  dryRun: boolean;
-  item: ContentItem;
-  /** Dependent production items demoted with it (engine → core/lang, core → lang). */
-  cascaded: ContentItem[];
-}
-
 /**
  * POC (CLT-129): what became of an engine or book ZIP's asset-requirements.json, as the requirements feature reports it:
  * none in the ZIP; saved as a version waiting for an admin; unchanged (it equals the version named); invalid, or an
@@ -69,8 +59,6 @@ export type SchemaNotice =
 /** Answer to an upload. `deduped` = an earlier upload with the same Idempotency-Key was replayed. */
 export interface UploadResult {
   item: ContentItem;
-  /** Manifest the language tile was added to, or null. */
-  autoAddedTo: string | null;
   deduped: boolean;
   /** POC (CLT-129): an engine or book ZIP's requirements file; null for a language pack or a replay. */
   requirements: RequirementsNotice | null;
@@ -109,4 +97,42 @@ export interface DeleteVersionResult {
   publicFilesKept: boolean;
   /** True when the live revision uses it (only possible with `force`): publish again. */
   usedByLiveRevision: boolean;
+}
+
+/** One library asset a published version used, as it was then, with the audio it had (null without audio). */
+export type UsedAsset = AssetProvenance & { audioFingerprint: string | null };
+
+/** `GET /api/content-items/{id}/provenance` (Git Issue #58, R-66). People are ids and roles, never names or emails. */
+export interface ContentItemProvenance {
+  itemId: string;
+  /** Every version is an uploaded ZIP until one-step build (#56): not built from a snapshot. */
+  origin: {
+    kind: 'upload';
+    snapshotId: null;
+    uploadedAt: string;
+    /** `role` is the role the upload was made with; null = not recorded (from before #58). */
+    uploadedBy: { userId: string | null; role: Role | null } | null;
+    /** SHA-256 of the uploaded ZIP; null = not recorded (from before #58). */
+    sha256: string | null;
+  };
+  /** The Publish or rollback that shipped it last, or the one asked for; null when none did. */
+  published: {
+    revision: number;
+    publishedAt: string;
+    rollbackOf: number | null;
+    live: boolean;
+    languages: {
+      langCode: string;
+      apps: string[];
+      /** Null = not recorded: published before #58, or it could not be worked out then. */
+      record: {
+        /** Null: its games used no library asset. */
+        snapshotId: string | null;
+        assetsTotal: number;
+        reviewStates: Record<AssetProvenance['review']['state'], number>;
+        /** By key; null when the version shipped in several languages: ask for one. */
+        assets: UsedAsset[] | null;
+      } | null;
+    }[];
+  } | null;
 }

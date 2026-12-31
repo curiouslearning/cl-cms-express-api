@@ -209,6 +209,11 @@ Feature: Phonics repository contract
     Then the write should report "in-use"
     And the grapheme "c" in "en" should have the sounds "c"
 
+  Scenario: Which referenced rows exist, in any language, is one question (Git Issue #57)
+    Given the word "cat" in "en" with the sounds "c, a, t"
+    When I ask which exist of the grapheme "c", its sound "c" and the word "cat" in "en", with 1500 unknown ids of each kind
+    Then exactly those 3 should exist
+
   Scenario: Deleting a word deletes its segments
     Given the word "cat" in "en" with the sounds "c, a, t"
     When I delete the word "cat" in "en"

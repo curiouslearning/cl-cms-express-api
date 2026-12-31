@@ -20,7 +20,10 @@ export const contentItemFilterSchema = z
 
 export const updateContentItemSchema = z.object({ versionNotes: z.string().trim().max(2000) }).strict();
 
-export const demotionQuerySchema = z.object({ dryRun: queryBoolean });
+/** Git Issue #58: an older Publish, and one language (codes are stored lower-case). */
+export const provenanceQuerySchema = z
+  .object({ revision: z.coerce.number().int().min(1).max(2_147_483_647), langCode: z.string().trim().toLowerCase().min(1) })
+  .partial();
 
 /** `?force=true` deletes a version the live revision uses (spec 035, CLT-213 AC11). */
 export const deleteVersionQuerySchema = z.object({ force: queryBoolean });

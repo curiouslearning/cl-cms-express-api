@@ -1,4 +1,5 @@
 import { autoBindSteps, loadFeature } from 'jest-cucumber';
+import { createPostgresUnitOfWork } from '@/shared/data/unit-of-work';
 import { resetTestDatabase, testDatabase } from '@test/support/database';
 import { featurePath } from '@test/support/test-app';
 import { createPostgresRevisionsRepository } from '../revisions.repository.postgres';
@@ -13,7 +14,7 @@ autoBindSteps(
       await resetTestDatabase();
       const { db } = testDatabase();
       if (rows.length > 0) await db.insert(revisionsTable).values(rows);
-      return createPostgresRevisionsRepository(db);
+      return { repo: createPostgresRevisionsRepository(db), unitOfWork: createPostgresUnitOfWork(db) };
     }),
   ],
 );

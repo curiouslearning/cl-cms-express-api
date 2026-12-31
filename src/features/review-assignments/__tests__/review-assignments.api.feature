@@ -71,6 +71,22 @@ Feature: Review assignments through the API (Git Issue #62, R-65)
     And I GET "/api/review-assignments/{{found}}"
     Then the response field "items" should be a list whose "text" values are "c"
 
+  Scenario: A range of the assets that changed since their review holds what the library lists as such
+    When I send POST "/api/library/assets/10000000-0000-4000-8000-000000000003/reviews" with the body {"state":"nativeReviewed"}
+    And I send POST "/api/library/assets/10000000-0000-4000-8000-000000000002/reviews" with the body {"state":"nativeReviewed"}
+    And I send PATCH "/api/graphemes/10000000-0000-4000-8000-000000000003" with the body {"text":"ç"}
+    And I GET "/api/library/assets?language=en&type=grapheme&review=changed"
+    Then the response field "items" should be a list whose "text" values are "ç"
+    When I POST "/api/review-assignments" with:
+      """
+      { "language": "en", "selection": { "type": "grapheme", "review": "changed", "from": 1, "to": 10 }, "checklist": "text",
+        "reviewerId": "b1000000-0000-4000-8000-000000000002", "dueOn": "2099-01-15" }
+      """
+    Then the response status should be 201
+    When I remember the response field "assignment.id" as "changed"
+    And I GET "/api/review-assignments/{{changed}}"
+    Then the response field "items" should be a list whose "text" values are "ç"
+
   Scenario: Asked about its audio only, a word without a recording is left out
     When I send POST "/api/words" with the body {"languageCode":"en","text":"bat","segments":[]}
     And I remember the response field "id" as "bat"
@@ -245,6 +261,28 @@ Feature: Review assignments through the API (Git Issue #62, R-65)
     And I send PUT "/api/review-assignments/{{id}}/checks/{{text}}/answer" with the body {"verdict":"ok","contentMarker":"{{marker}}"}
     And I GET "/api/library/assets/10000000-0000-4000-8000-000000000001/reviews"
     Then the response field "total" should equal 3
+
+  Scenario: An item says what changed since its review, and an answer about the content now takes that away
+    When I GET "/api/review-assignments/{{id}}/items/10000000-0000-4000-8000-000000000001"
+    Then the response field "changedSince" should equal false
+    And the response field "recordings.0.changedSince" should equal false
+    When I remember the response field "contentMarker" as "marker"
+    And I remember the response field "recordings.0.audioVersionId" as "version"
+    And I remember the response field "checks.0.id" as "text"
+    And I remember the response field "checks.1.id" as "sound"
+    And I send PUT "/api/review-assignments/{{id}}/checks/{{text}}/answer" with the body {"verdict":"ok","contentMarker":"{{marker}}"}
+    And I send PUT "/api/review-assignments/{{id}}/checks/{{sound}}/answer" with the body {"verdict":"ok","contentMarker":"{{marker}}","audioVersionId":"{{version}}"}
+    And I send PATCH "/api/graphemes/10000000-0000-4000-8000-000000000001" with the body {"text":"á"}
+    And I GET "/api/review-assignments/{{id}}/items/10000000-0000-4000-8000-000000000001"
+    Then the response field "changedSince" should equal true
+    And the response field "recordings.0.changedSince" should equal true
+    When I remember the response field "contentMarker" as "marker"
+    And I send PUT "/api/review-assignments/{{id}}/checks/{{text}}/answer" with the body {"verdict":"ok","contentMarker":"{{marker}}"}
+    And I GET "/api/review-assignments/{{id}}/items/10000000-0000-4000-8000-000000000001"
+    Then the response field "changedSince" should equal false
+    And the response field "recordings.0.changedSince" should equal true
+    When I GET "/api/library/assets?language=en&type=grapheme&review=changed"
+    Then the response field "total" should equal 0
 
   Scenario: A Skip about a recording the letter does not serve is refused, and is on record under no such recording
     When I GET "/api/review-assignments/{{id}}"

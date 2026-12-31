@@ -1,4 +1,5 @@
 import { bigint, bigserial, index, integer, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import type { Role } from '@/shared/auth/auth';
 import { instant } from '@/shared/db/columns';
 import type { ContentKind, ContentStatus } from './content-items.types';
 
@@ -27,7 +28,7 @@ export const contentItemsTable = pgTable(
     promotedAt: instant('promoted_at'),
     demotedBy: text('demoted_by'),
     demotedAt: instant('demoted_at'),
-    /** Historical: set on every promotion and never cleared, for the publish change report. */
+    /** Historical: who promoted it under the old flow (nothing writes it since #45). */
     lastPromotedBy: text('last_promoted_by'),
     lastPromotedAt: instant('last_promoted_at'),
     createdAt: instant('created_at').notNull(),
@@ -39,6 +40,10 @@ export const contentItemsTable = pgTable(
     iconBytes: integer('icon_bytes'),
     /** SHA-256 of that icon, 64 lowercase hex. */
     iconSha256: text('icon_sha256'),
+    /** SHA-256 of the uploaded ZIP, 64 lowercase hex (Git Issue #58); null = not recorded (rows from before it). */
+    sha256: text('sha256'),
+    /** The role the upload was made with (an `upload` token acts as a contributor); null = not recorded. */
+    uploadedRole: text('uploaded_role').$type<Role>(),
     /** Insertion order: items created at the same moment keep the mock's order. */
     seq: bigserial('seq', { mode: 'number' }).notNull(),
   },

@@ -155,7 +155,7 @@ filled in from a changelog, a commit message or an AI agent's request could send
   optionally `bookSlug`); `versionNotes` is optional for every kind. A language pack needs its PNG `icon` (at most
   2 MB); an engine or a book has none. Reserve a new engine's or book's slug first (`engine_slugs_create`,
   `core_slugs_create`).
-- **The answer.** `201` with `{ item, autoAddedTo, deduped: false, requirements }`: `item` is the new version (it shows
+- **The answer.** `201` with `{ item, deduped: false, requirements }`: `item` is the new version (it shows
   in `content_items_list` as `newest`), and `requirements` says what became of an engine or book ZIP's
   `asset-requirements.json`.
 - **Retries.** Send an `Idempotency-Key` (1 to 200 visible ASCII characters), a new one for each new upload; keys are
@@ -217,10 +217,10 @@ the read tool `developer_spec_get` (below); MCP resources are not built yet (a r
 
 ## Tools
 
-There are 75 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
-34 of them (32 `read`, 2 `upload`); an `edit` token of a user adds the 31 `edit` tools (65); an admin's `edit` token
-adds the 10 `admin` tools (all 75). There are 72 tools while `REVIEWERS_ENABLED` is off, the default: the three review
-assignment tools (one `edit`, two `read`) are then neither listed nor callable, so the numbers are 32, 62 and 72. How
+There are 76 tools, in the groups below. An `upload` token, or an `edit` token whose owner is a contributor, can call
+35 of them (33 `read`, 2 `upload`); an `edit` token of a user adds the 31 `edit` tools (66); an admin's `edit` token
+adds the 10 `admin` tools (all 76). There are 73 tools while `REVIEWERS_ENABLED` is off, the default: the three review
+assignment tools (one `edit`, two `read`) are then neither listed nor callable, so the numbers are 33, 63 and 73. How
 a game reaches learners since #121: an upload stores a version; a language's **language manifest** pins one version of
 each part of each of its games; the next Publish, which a person starts in the CMS, ships what the language manifests
 pin. So an upload ships only once a pin moves to it (see "Manifests").
@@ -514,9 +514,11 @@ owner is an editor, and each logs `languageCode` on its write line.
 - **Annotations**: readOnly=true, destructive=false, idempotent=true
 
 Input `{ status? }`: a non-empty list of `draft`, `active`, `retired` (left out: every language). Returns
-`{ languages }`: the array `GET /api/languages[?status=…]` returns (code, names, games in production and in
-development, `status`, `allowedTransitions`, `script`, `direction` (`ltr` or `rtl`) and the library `counts`). The
-`code` is what every other tool takes as `language`. The description tells the model to pass
+`{ languages }`: the array `GET /api/languages[?status=…]` returns (code, names, `games` (how many games, or games and
+books, have a language pack), `status`, `allowedTransitions`, `script`, `direction` (`ltr` or `rtl`) and the library
+`counts`). `gamesInProduction` and `gamesInDevelopment` are the old model's split of `games`; they are still answered in
+this release and go in a later one, so read `games` (Git Issue #45). The `code` is what every other tool takes as
+`language`. The description tells the model to pass
 `status: ["draft", "active"]` when it chooses a language to write into. An `upload` token can call it.
 
 ### `languages_get`
@@ -577,8 +579,10 @@ this call created. A language that is not a draft is `CONFLICT` (`is not in setu
 - **Annotations**: readOnly=false, destructive=true, idempotent=false
 
 Input `{ code }`. Permanently deletes a language with no content. Returns `{ deleted: true, code }`. A language in use
-(games, graphemes, phonemes, words, library assets or app contents) is `CONFLICT` with a message ending `; retire it
-instead` (use `languages_change_status`); an unknown one is `NOT_FOUND`.
+(games, graphemes, phonemes, words, library assets, library snapshots, kept recordings or app contents) is `CONFLICT` with
+a message ending `; retire it instead` (use `languages_change_status`); an unknown one is `NOT_FOUND`. A Publish takes a
+snapshot of each language whose games use its library, so such a language can only be retired, even emptied; the message
+says when snapshots are the only reason.
 
 ### Engines and slugs
 
@@ -694,6 +698,20 @@ matched exactly, as on REST: `"FTM"` answers an empty list, not `VALIDATION`.
 
 Input `{ id }`. One version, as `GET /api/content-items/:id` returns it (with `pinnedBy`), with `newest` and `inLiveRevision` (read against
 every version of its slot). An unknown id is `NOT_FOUND`; one that is not a UUID is `VALIDATION`.
+
+### `content_items_get_provenance`
+
+- **Requires**: `read`
+- **Annotations**: readOnly=true, destructive=false, idempotent=true
+
+Input `{ id, revision?, language?, maxItems? }` (`maxItems` 1 to 200, default 50). Where a version came from and what its
+Publish was made from (Git Issue #58): what `GET /api/content-items/:id/provenance` answers, with its lists capped at
+`maxItems` and counted (`languagesTotal`, `appsTotal`, `assetsTotal`, each with a `...Truncated` flag). `origin` is the
+upload: user id, role, time and the ZIP's SHA-256. `published` is the Publish or rollback that shipped it last, or
+`revision`: per language, the library snapshot, `reviewStates` (counts over every asset) and `assets`, with fingerprints
+and review states as they were then. `assets` is null while several languages are answered: name one with `language`. A
+part that was not recorded is null. People are ids and roles, never emails. An unknown id, or a `revision` that did not
+ship the version, is `NOT_FOUND`.
 
 ### `content_items_update_notes`
 
@@ -836,8 +854,9 @@ for any other.
 - **Requires**: `edit`
 - **Annotations**: readOnly=false, destructive=false, idempotent=false
 
-Input `{ language, selection { type (grapheme|syllable|word|sentence), review? (a review state), from, to }, checklist
-(text-audio|audio|text), reviewerEmail, dueOn (YYYY-MM-DD, UTC), title? }`. As `POST /api/review-assignments`, with the
+Input `{ language, selection { type (grapheme|syllable|word|sentence), review? (a review state, or changed), from, to },
+checklist (text-audio|audio|text), reviewerEmail, dueOn (YYYY-MM-DD, UTC), title? }`. `changed` picks the assets whose content
+changed since their review, as `library_list_assets` does. As `POST /api/review-assignments`, with the
 reviewer's email in place of an id. `from` and `to` count in the library list's order (by text) after the `review`
 filter, both included, at most 500 assets; what is added later does not join. Returns `{ assignment, leftOut }`;
 `leftOut` counts assets without a recording when only audio is asked about. An email that is not an active admin or

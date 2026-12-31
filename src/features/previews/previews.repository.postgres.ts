@@ -9,6 +9,7 @@ export function createPostgresPreviewsRepository(db: Database): PreviewsReposito
   return {
     insert: async (row) => {
       const { token: _token, ...changes } = row;
+      await db.delete(previewsTable).where(lte(previewsTable.expiresAt, row.createdAt));
       const rows = await db
         .insert(previewsTable)
         .values(row)

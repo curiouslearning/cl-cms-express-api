@@ -34,8 +34,6 @@ export interface EnginesService {
 
 export interface EnginesServiceDeps {
   repository: EnginesRepository;
-  /** Called after a successful editorial change, e.g. to schedule a rebuild. */
-  onChange?: (reason: string) => Promise<void>;
   /** Supplied by the apps feature (wired in app.ts): the app linked to an engine and its active schema (spec 040). */
   gameplaySchemaOf: GameplaySchemaOf;
   now?: () => Date;
@@ -68,7 +66,6 @@ const toCoreSlug = (row: CoreSlugReservationRecord): CoreSlugReservation => ({
 
 export function createEnginesService({
   repository,
-  onChange = () => Promise.resolve(),
   gameplaySchemaOf,
   now = () => new Date(),
 }: EnginesServiceDeps): EnginesService {
@@ -110,7 +107,6 @@ export function createEnginesService({
       };
       const updated = await repository.update(slug, patch);
       if (!updated) throw new NotFoundError(`Engine "${slug}" not found`);
-      await onChange('engine settings changed');
       return toEngine(updated);
     },
 
