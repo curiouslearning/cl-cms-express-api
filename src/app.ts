@@ -21,7 +21,6 @@ import { enginesModule, enginesTools, type EnginesServiceDeps } from '@/features
 import { requirementsModule, requirementsTools, requirementsWriteTools } from '@/features/requirements';
 import { healthModule } from '@/features/health';
 import { languagesModule, languagesTools, type LanguagesServiceDeps } from '@/features/languages';
-import { manifestsModule } from '@/features/manifests';
 import { createGameManifestsService, createQaLocation, ensureLanguageManifests, gameManifestsModule, gameManifestsTools } from '@/features/game-manifests';
 import { reviewAssignmentsModule, reviewAssignmentsTools } from '@/features/review-assignments';
 import { groupsModule } from '@/features/groups';
@@ -425,12 +424,6 @@ export function buildCms({
   });
   const sessionRouters = session.routers(auth);
 
-  const manifests = manifestsModule({
-    repository: repos.manifests,
-    engines: repos.engines,
-    languages: repos.languages,
-    contentItems: repos.contentItems,
-  });
   // CLT-131: the game developer spec, read once here; a missing or broken document stops start-up.
   const developerSpec = loadDeveloperSpec();
   const previews = previewsModule({
@@ -923,7 +916,6 @@ export function buildCms({
         publicApiBase,
       }),
     },
-    { path: '/api/manifests', access: 'signed-in', router: manifests.router },
     { path: '/api/graphemes', access: 'signed-in', router: phonics.graphemes },
     { path: '/api/phonemes', access: 'signed-in', router: phonics.phonemes },
     { path: '/api/words', access: 'signed-in', router: phonics.words },
@@ -1044,10 +1036,10 @@ const guardsFor = (
 };
 
 /**
- * Start-up work that must finish before serving: the protected all-development manifest exists
- * and lists exactly the tiles with something in development (FR-025); the apps' start-up sync (spec 017: orphan
- * sweep, legacy schema import and activation, adoption of the previous release's writes; it never fails the
- * start-up); and, in the test deployment only (`seedTestAllowlist`), the M23 test admins are on the allowlist.
+ * Start-up work that must finish before serving: in the test deployment only (`seedTestAllowlist`), the M23 test
+ * admins are on the allowlist; every language has its language manifest (#121); and the apps' start-up sync (spec
+ * 017: orphan sweep, legacy schema import and activation, adoption of the previous release's writes; it never fails
+ * the start-up).
  */
 export async function startCms({
   repositories: repos,
@@ -1064,12 +1056,6 @@ export async function startCms({
       loadLanguageAppsInputs({ contentItems: repos.contentItems, engines: repos.engines, overrides: repos.languageAppOverrides }, langCodes),
     logger,
   });
-  await manifestsModule({
-    repository: repos.manifests,
-    engines: repos.engines,
-    languages: repos.languages,
-    contentItems: repos.contentItems,
-  }).reconcileAllDevelopment();
   await startUpSync({
     repository: repos.apps,
     projectReferences: referenceProjector(phonicsReferenceProjector(repos.phonics), libraryReferenceProjector(repos.library)),

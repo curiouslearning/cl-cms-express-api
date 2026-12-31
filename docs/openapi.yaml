@@ -65,7 +65,6 @@ tags:
   - name: review-assignments
     description: 'Review assignments (#62): who reviews which library assets by when, and what they answered. Off (404) while `REVIEWERS_ENABLED` is off, the default.'
   - name: content
-  - name: manifests
   - name: preview
     description: Sandboxed game previews; capability URLs, no session.
   - name: tokens
@@ -2265,119 +2264,6 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DemotionResult' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-
-  # ── Manifests ──────────────────────────────────────────────────────────────
-  /api/manifests:
-    get:
-      tags: [manifests]
-      operationId: listManifests
-      x-roles: [admin, user, contributor]
-      responses:
-        '200':
-          description: Manifest summaries with live counts.
-          content:
-            application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/ManifestSummary' } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-    post:
-      tags: [manifests]
-      operationId: createManifest
-      summary: Create a manifest (409 for a retired language or a duplicate; schedules a rebuild)
-      description: A language manifest for a retired language is `409` (`Language "<code>" is retired`).
-      x-roles: [admin, user]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/ManifestCreate' }
-      responses:
-        '201':
-          description: Created, with resolutions.
-          headers:
-            Location: { $ref: '#/components/headers/Location' }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Manifest' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { $ref: '#/components/responses/Conflict' }
-  /api/manifests/validation:
-    post:
-      tags: [manifests]
-      operationId: validateManifestEntries
-      summary: Resolve unsaved entries (dry run; stores nothing)
-      x-roles: [admin, user, contributor]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [entries]
-              properties:
-                entries:
-                  type: array
-                  maxItems: 500
-                  items: { $ref: '#/components/schemas/ManifestEntryInput' }
-      responses:
-        '200':
-          description: Resolutions, index-aligned with `entries`.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ManifestValidation' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-  /api/manifests/{id}:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    get:
-      tags: [manifests]
-      operationId: getManifest
-      x-roles: [admin, user, contributor]
-      responses:
-        '200':
-          description: The manifest with entries and resolutions.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Manifest' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-    patch:
-      tags: [manifests]
-      operationId: updateManifest
-      summary: Update a manifest (409 for the protected all-development manifest; schedules a rebuild)
-      description: Pointing a manifest at a retired language (a new or changed `langCode`) is `409` (`Language "<code>" is retired`); a manifest already on it stays editable.
-      x-roles: [admin, user]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/ManifestUpdate' }
-      responses:
-        '200':
-          description: The updated manifest.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Manifest' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-    delete:
-      tags: [manifests]
-      operationId: deleteManifest
-      summary: Delete (409 if protected; users auto-adding to it move to all-development; schedules a rebuild)
-      x-roles: [admin, user]
-      responses:
-        '204': { description: Deleted. }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -8393,7 +8279,6 @@ components:
     Channel: { type: string, enum: [development, production] }
     ContentKind: { type: string, enum: [engine, core, lang] }
     Orientation: { type: string, enum: [portrait, landscape, auto] }
-    ManifestType: { type: string, enum: [language, other] }
     TokenPermission:
       type: string
       enum: [upload, edit]
@@ -8408,11 +8293,6 @@ components:
       description: >-
         Free text (the POC stores it unconstrained; default `child`). Known values: `child`, `parent`, `both`.
         Clients should treat any other value as unknown, not as an error.
-    NullableUserType:
-      type: [string, 'null']
-      minLength: 1
-      default: null
-      description: '`UserType` or null. Known values: `child`, `parent`, `both`.'
     ContentSlug: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$', maxLength: 64 }
     LanguageCode: { type: string, pattern: '^[a-z0-9][a-z0-9-]*$', maxLength: 64 }
     AppKey: { type: string, pattern: '^[a-z0-9][a-z0-9-]*(:[a-z0-9][a-z0-9-]*)?$', maxLength: 200 }
@@ -9475,122 +9355,6 @@ components:
         scanned: { type: integer }
         freedBytes: { type: integer }
         items: { type: array, items: { $ref: '#/components/schemas/ContentItem' } }
-
-    ManifestEntryInput:
-      type: object
-      required: [engineSlug, langCode]
-      properties:
-        engineSlug: { type: string, minLength: 1 }
-        bookSlug: { type: [string, 'null'], default: null, description: '`""` or null for two-tier engines.' }
-        langCode: { type: string, minLength: 1 }
-        channel: { allOf: [{ $ref: '#/components/schemas/Channel' }], default: production }
-        pinnedVersion: { type: [integer, 'null'], minimum: 1, default: null }
-        title: { type: [string, 'null'], default: null }
-        userType: { $ref: '#/components/schemas/NullableUserType' }
-        cacheable: { type: boolean, default: true }
-    ManifestEntry:
-      type: object
-      required: [engineSlug, bookSlug, langCode, channel, pinnedVersion, title, userType, cacheable]
-      properties:
-        engineSlug: { type: string }
-        bookSlug: { type: [string, 'null'] }
-        langCode: { type: string }
-        channel: { $ref: '#/components/schemas/Channel' }
-        pinnedVersion: { type: [integer, 'null'] }
-        title: { type: [string, 'null'] }
-        userType: { $ref: '#/components/schemas/NullableUserType' }
-        cacheable: { type: boolean }
-    ResolvedPack:
-      type: object
-      required: [name, itemId, version, size, status]
-      properties:
-        name: { type: string, description: '"core", "book-<slug>" or "lang-<code>"' }
-        itemId: { type: string }
-        version: { type: integer }
-        size: { type: integer }
-        status: { $ref: '#/components/schemas/Channel' }
-    ResolvedEntry:
-      type: object
-      required: [entry, valid, development, problems, title, packs]
-      properties:
-        entry: { $ref: '#/components/schemas/ManifestEntry' }
-        valid: { type: boolean }
-        development: { type: boolean, description: Targets development or any resolved pack is in development. }
-        problems: { type: array, items: { type: string } }
-        title: { type: string }
-        packs: { type: array, items: { $ref: '#/components/schemas/ResolvedPack' } }
-    ManifestSummary:
-      type: object
-      required: [id, type, name, langCode, displayName, displayNameNative, description, enabled, devOnly, protected,
-                 entryCount, devEntryCount, brokenEntryCount, publicUrl, updatedBy, updatedAt, createdAt]
-      properties:
-        id: { type: string, format: uuid }
-        type: { $ref: '#/components/schemas/ManifestType' }
-        name: { type: string }
-        langCode: { type: [string, 'null'], description: null for `other` manifests. }
-        displayName: { type: string }
-        displayNameNative: { type: string }
-        description: { type: string }
-        enabled: { type: boolean }
-        devOnly: { type: boolean }
-        protected: { type: boolean, description: True only for the all-development manifest. }
-        entryCount: { type: integer }
-        devEntryCount: { type: integer }
-        brokenEntryCount: { type: integer }
-        publicUrl: { type: string, description: '`<publicBaseUrl>/static/manifests/<id>.json`' }
-        updatedBy: { type: [string, 'null'] }
-        updatedAt: { $ref: '#/components/schemas/DateTime' }
-        createdAt: { $ref: '#/components/schemas/DateTime' }
-    Manifest:
-      allOf:
-        - $ref: '#/components/schemas/ManifestSummary'
-        - type: object
-          required: [entries, resolved]
-          properties:
-            entries: { type: array, items: { $ref: '#/components/schemas/ManifestEntry' } }
-            resolved:
-              type: array
-              description: Index-aligned with `entries`.
-              items: { $ref: '#/components/schemas/ResolvedEntry' }
-    ManifestCreate:
-      type: object
-      required: [name]
-      description: '`type: language` requires a `langCode`, and its entries must all be in that language.'
-      properties:
-        type: { allOf: [{ $ref: '#/components/schemas/ManifestType' }], default: language }
-        name: { type: string, minLength: 1, maxLength: 200 }
-        langCode: { type: [string, 'null'], maxLength: 64 }
-        displayName: { type: string, maxLength: 200, default: '' }
-        displayNameNative: { type: string, maxLength: 200, default: '' }
-        description: { type: string, maxLength: 2000, default: '' }
-        enabled: { type: boolean, default: true }
-        entries:
-          type: array
-          maxItems: 500
-          default: []
-          items: { $ref: '#/components/schemas/ManifestEntryInput' }
-    ManifestUpdate:
-      type: object
-      additionalProperties: false
-      properties:
-        type: { $ref: '#/components/schemas/ManifestType' }
-        name: { type: string, minLength: 1, maxLength: 200 }
-        langCode: { type: [string, 'null'], maxLength: 64 }
-        displayName: { type: string, maxLength: 200 }
-        displayNameNative: { type: string, maxLength: 200 }
-        description: { type: string, maxLength: 2000 }
-        enabled: { type: boolean }
-        entries:
-          type: array
-          maxItems: 500
-          items: { $ref: '#/components/schemas/ManifestEntryInput' }
-    ManifestValidation:
-      type: object
-      required: [resolved, brokenCount, devCount]
-      properties:
-        resolved: { type: array, items: { $ref: '#/components/schemas/ResolvedEntry' } }
-        brokenCount: { type: integer }
-        devCount: { type: integer }
 
     UploadRequest:
       type: object

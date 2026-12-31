@@ -31,8 +31,6 @@ export { createMockUploadClaimsRepository } from './content-items.claims.reposit
 export { createPostgresUploadClaimsRepository } from './content-items.claims.repository.postgres';
 export { createContentItemProvenance } from './content-items.provenance';
 export type { ContentItemProvenanceService } from './content-items.provenance';
-export { pinKey } from './content-items.service';
-export { CHANNELS } from './content-items.types';
 export type { Channel, ContentItem, ContentKind, ContentStatus, PackReferences, PinningManifest } from './content-items.types';
 
 export type { Tile } from './content-items.uploads';

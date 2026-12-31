@@ -67,9 +67,6 @@ export interface ContentItemsServiceDeps {
 /** How many of the newest versions of a slot the clean-up always keeps (spec 035, CLT-213 AC13). */
 export const KEEP_NEWEST = 2;
 
-export const pinKey = (engineSlug: string, bookSlug: string, langCode: string, version: number): string =>
-  `${engineSlug}|${bookSlug}|${langCode}|${String(version)}`;
-
 export function createContentItemsService({
   repository,
   engines,

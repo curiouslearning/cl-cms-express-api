@@ -13,7 +13,7 @@ mode, in order.
   rebuild it scheduled (FR-003).
 - [X] T006 [US1] `/api/publishing` goes, with its service, repository, fixtures and seed; its table definition stays
   (FR-001, FR-002).
-- [ ] T007 [US1] `/api/manifests` goes, with its service, repository, fixtures, seed and start-up step; its table
+- [X] T007 [US1] `/api/manifests` goes, with its service, repository, fixtures, seed and start-up step; its table
   definition stays (FR-001, FR-002). With a Postgres scenario, seen failing before T005: language, engine and content
   item writes and a restart leave both old tables as they were (it was T009, a task of its own; FR-002, FR-008).
 - [ ] T008 [US1] Promote and demote go from `content-items` (FR-001).

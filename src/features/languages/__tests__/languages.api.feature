@@ -451,20 +451,12 @@ Feature: Languages API
       """
       { "status": "active" }
       """
-    And I POST "/api/manifests" with:
-      """
-      { "type": "language", "name": "Portuguese", "langCode": "pt", "entries": [] }
-      """
-    Then the response status should be 201
+    Then the response status should be 200
     When I POST "/api/languages/pt/status" with:
       """
       { "status": "retired" }
       """
-    And I POST "/api/manifests" with:
-      """
-      { "type": "language", "name": "Portuguese again", "langCode": "pt", "entries": [] }
-      """
-    Then the response status should be 409
+    Then the response status should be 200
     When I GET "/api/languages?status=draft,active"
     Then the response should be a list of 5 items
     When I GET "/api/languages?status=retired"

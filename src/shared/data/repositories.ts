@@ -66,11 +66,6 @@ import {
   type ReviewsRepository,
 } from '@/features/library';
 import {
-  createMockManifestsRepository,
-  createPostgresManifestsRepository,
-  type ManifestsRepository,
-} from '@/features/manifests';
-import {
   createMockMcpTokensRepository,
   createPostgresMcpTokensRepository,
   type McpTokensRepository,
@@ -137,7 +132,6 @@ export interface Repositories {
   pendingPackDeletions: PendingPackDeletionsRepository;
   /** Each schema app's proposal: the schema its engine's newest upload carried (Git Issue #119). */
   schemaProposals: SchemaProposalsRepository;
-  manifests: ManifestsRepository;
   users: UsersRepository;
   mcpTokens: McpTokensRepository;
   /** The Claude connector's OAuth clients, codes and grants (spec 025). */
@@ -263,7 +257,6 @@ export const createMockRepositories = (): Repositories => {
     uploadClaims: createMockUploadClaimsRepository(),
     pendingPackDeletions: createMockPendingPackDeletionsRepository(),
     schemaProposals: createMockSchemaProposalsRepository(),
-    manifests: createMockManifestsRepository(),
     users,
     mcpTokens: createMockMcpTokensRepository(),
     mcpOAuth: createMockMcpOAuthRepository(),
@@ -319,7 +312,6 @@ export const createPostgresRepositories = (db: Database): Repositories => ({
   uploadClaims: createPostgresUploadClaimsRepository(db),
   pendingPackDeletions: createPostgresPendingPackDeletionsRepository(db),
   schemaProposals: createPostgresSchemaProposalsRepository(db),
-  manifests: createPostgresManifestsRepository(db),
   // A reviewer's languages are locked as they are given, so none is deleted in between (Git Issue #61).
   users: createPostgresUsersRepository(db, { lockLanguage: lockLanguageForShare }),
   mcpTokens: createPostgresMcpTokensRepository(db),

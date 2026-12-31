@@ -115,11 +115,11 @@ const steps: StepDefinitions = ({ given, when, then, and }) => {
     response = await send(method, url);
   });
 
-  when(/^the contributor sends POST "(.*)" with the entries of one game$/, async (url: string) => {
+  when(/^the editor sends POST "(.*)" with one string$/, async (url: string) => {
     response = await request(ctx.server)
       .post(url)
-      .set(MOCK_USER_HEADER, MOCK_USERS.contributor)
-      .send({ entries: [{ engineSlug: 'ftm', langCode: 'es' }] });
+      .set(MOCK_USER_HEADER, MOCK_USERS.editor)
+      .send({ strings: { 'common.cancel': 'Cancel' } });
   });
 
   then(/^the response status should be (\d+)$/, (status: string) => {
