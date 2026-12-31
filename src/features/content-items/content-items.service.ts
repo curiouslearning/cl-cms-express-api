@@ -2,7 +2,7 @@ import type { EnginesRepository } from '@/features/engines';
 import type { LanguagesRepository } from '@/features/languages';
 import type { Logger } from '@/shared/http/logging';
 import type { ObjectStore, StoredObject } from '@/shared/storage/object-store';
-import { CodedConflictError, ConflictError, NotFoundError } from '@/shared/http/errors';
+import { CodedConflictError, NotFoundError } from '@/shared/http/errors';
 import type { PendingPackDeletionsRepository } from './content-items.pending.repository';
 import { deletePublicFiles } from './content-items.public-files';
 import {
@@ -14,10 +14,8 @@ import {
 import type {
   ContentItem,
   DeleteVersionResult,
-  DemotionResult,
   PackReferences,
   PinningManifest,
-  PromotionResult,
   SupersededReport,
 } from './content-items.types';
 import type { UpdateContentItemInput } from './content-items.validation';
@@ -26,8 +24,6 @@ export interface ContentItemsService {
   list: (filter?: ContentItemFilter) => Promise<ContentItem[]>;
   get: (id: string) => Promise<ContentItem>;
   update: (id: string, input: UpdateContentItemInput) => Promise<ContentItem>;
-  promote: (id: string, by: string) => Promise<PromotionResult>;
-  demote: (id: string, options: { dryRun: boolean; by: string }) => Promise<DemotionResult>;
   findSuperseded: () => Promise<SupersededReport>;
   /** Removes the superseded versions and deletes kept public files nobody uses any more (spec 035); `by` is recorded. */
   removeSuperseded: (by: string) => Promise<SupersededReport>;
@@ -125,18 +121,9 @@ export function createContentItemsService({
     return row;
   };
 
-  /** Production items that depend on `item`: engine → its core + lang items, core → its lang items. */
-  const productionDependents = async (item: ContentItemRecord): Promise<ContentItemRecord[]> => {
-    if (item.kind === 'lang') return [];
-    const rows = await repository.findAll({ engineSlug: item.engineSlug, status: 'production' });
-    return item.kind === 'engine'
-      ? rows.filter((row) => row.kind !== 'engine')
-      : rows.filter((row) => row.kind === 'lang' && row.bookSlug === item.bookSlug);
-  };
-
   /**
-   * Spec 035 (CLT-213 AC13): a version is superseded when it is development (production stays until CLT-223 retires the
-   * old flow), not among the newest 2 versions of its slot, unused by the last 10 revisions and, since #121, pinned by
+   * Spec 035 (CLT-213 AC13): a version is superseded when it is development (what the old flow left
+   * in production stays until #45 removes the status), not among the newest 2 versions of its slot, unused by the last 10 revisions and, since #121, pinned by
    * no manifest.
    */
   const superseded = async (): Promise<{ scanned: number; rows: ContentItemRecord[]; all: ContentItemRecord[] }> => {
@@ -210,48 +197,6 @@ export function createContentItemsService({
       await requireItem(id);
       const row = await updated(id, { versionNotes: input.versionNotes });
       return withPinsOf((await presenter())(row));
-    },
-
-    promote: async (id, by) => {
-      const item = await requireItem(id);
-      const present = await presenter();
-      if (item.status === 'production') return { item: present(item), replaced: null };
-
-      const at = now();
-      const current = (await repository.findAll({ kind: item.kind, engineSlug: item.engineSlug, status: 'production' }))
-        .find((row) => logicalKey(row) === logicalKey(item));
-      const replaced = current
-        ? await updated(current.id, {
-            status: 'development',
-            promotedBy: null,
-            promotedAt: null,
-            demotedBy: by,
-            demotedAt: at,
-          })
-        : null;
-      const promoted = await updated(id, {
-        status: 'production',
-        promotedBy: by,
-        promotedAt: at,
-        lastPromotedBy: by,
-        lastPromotedAt: at,
-        demotedBy: null,
-        demotedAt: null,
-      });
-      return { item: present(promoted), replaced: replaced ? present(replaced) : null };
-    },
-
-    demote: async (id, { dryRun, by }) => {
-      const item = await requireItem(id);
-      if (item.status !== 'production') throw new ConflictError('Content item is not in production');
-      const dependents = await productionDependents(item);
-      const present = await presenter();
-      if (dryRun) return { dryRun, item: present(item), cascaded: dependents.map(present) };
-
-      const patch = { status: 'development' as const, promotedBy: null, promotedAt: null, demotedBy: by, demotedAt: now() };
-      const demoted = await updated(item.id, patch);
-      const cascaded = await Promise.all(dependents.map((row) => updated(row.id, patch)));
-      return { dryRun, item: present(demoted), cascaded: cascaded.map(present) };
     },
 
     findSuperseded: async () => {

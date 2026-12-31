@@ -16,7 +16,7 @@ mode, in order.
 - [X] T007 [US1] `/api/manifests` goes, with its service, repository, fixtures, seed and start-up step; its table
   definition stays (FR-001, FR-002). With a Postgres scenario, seen failing before T005: language, engine and content
   item writes and a restart leave both old tables as they were (it was T009, a task of its own; FR-002, FR-008).
-- [ ] T008 [US1] Promote and demote go from `content-items` (FR-001).
+- [X] T008 [US1] Promote and demote go from `content-items` (FR-001).
 - [ ] T010 README, `docs/prod-cutover-runbook.md` and the comments that still name the old flow.
 - [ ] T011 PRD: R-05, R-35, R-36, R-37. Fragment `45-prd.md`.
 - [ ] T012 DEVSPEC: sections 1, 3.3, 5.1, 6.2, 6.3, 6.3.1, 8.2, 10, 12, 15, 16, 26, 27, 35, 36. Fragment

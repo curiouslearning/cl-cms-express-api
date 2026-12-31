@@ -28,7 +28,7 @@ export const contentItemsTable = pgTable(
     promotedAt: instant('promoted_at'),
     demotedBy: text('demoted_by'),
     demotedAt: instant('demoted_at'),
-    /** Historical: set on every promotion and never cleared, for the publish change report. */
+    /** Historical: who promoted it under the old flow (nothing writes it since #45). */
     lastPromotedBy: text('last_promoted_by'),
     lastPromotedAt: instant('last_promoted_at'),
     createdAt: instant('created_at').notNull(),

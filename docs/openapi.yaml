@@ -2219,56 +2219,6 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /api/content-items/{id}/promotion:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    post:
-      tags: [content]
-      operationId: promoteContentItem
-      summary: Promote to production (the previous production version returns to development)
-      description: >-
-        Promoting an item already in production changes nothing and answers 200 with `replaced:null`.
-        Session only (spec 024, CLT-182): a bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session").
-      security:
-        - cookieAuth: []
-      x-roles: [admin, user]
-      responses:
-        '200':
-          description: Promoted.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PromotionResult' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-  /api/content-items/{id}/demotion:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    post:
-      tags: [content]
-      operationId: demoteContentItem
-      summary: Demote to development, cascading engine → core/lang and core → lang
-      description: Session only, `dryRun` included (spec 024, CLT-182). A bearer token gets 403 `FORBIDDEN` ("This action requires a signed-in session").
-      security:
-        - cookieAuth: []
-      x-roles: [admin, user]
-      parameters:
-        - name: dryRun
-          in: query
-          description: '`true`/`1` previews the cascade without changing anything.'
-          schema: { type: string, enum: ['true', 'false', '1', '0'] }
-      responses:
-        '200':
-          description: Demoted (or the preview).
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/DemotionResult' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
 
   /api/audit-log:
     get:
@@ -9332,22 +9282,6 @@ components:
       properties:
         state: { $ref: '#/components/schemas/ReviewState' }
         changedSince: { type: boolean, description: The asset had changed since that review. }
-    PromotionResult:
-      type: object
-      required: [item, replaced]
-      properties:
-        item: { $ref: '#/components/schemas/ContentItem' }
-        replaced:
-          oneOf:
-            - type: 'null'
-            - $ref: '#/components/schemas/ContentItem'
-    DemotionResult:
-      type: object
-      required: [dryRun, item, cascaded]
-      properties:
-        dryRun: { type: boolean }
-        item: { $ref: '#/components/schemas/ContentItem' }
-        cascaded: { type: array, items: { $ref: '#/components/schemas/ContentItem' } }
     SupersededReport:
       type: object
       required: [scanned, freedBytes, items]

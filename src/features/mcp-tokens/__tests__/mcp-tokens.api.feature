@@ -91,7 +91,10 @@ Feature: MCP tokens API
     Given I use a bearer "upload" token owned by "admin@curiouslearning.org"
     When I GET "/api/content-items"
     Then the response status should be 200
-    When I POST "/api/content-items/c0000000-0000-4000-8000-000000000005/promotion"
+    When I PATCH "/api/content-items/c0000000-0000-4000-8000-000000000005" with:
+      """
+      { "versionNotes": "x" }
+      """
     Then the response status should be 403
 
   Scenario: A token never exceeds its owner's current role

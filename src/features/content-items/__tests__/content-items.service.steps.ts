@@ -18,62 +18,10 @@ import { createContentItemsService } from '../content-items.service';
 import { createSemaphore } from '../content-items.packs';
 import { createUploadService, type UploadClaim, type UploadService } from '../content-items.uploads';
 import type { ContentItemRecord } from '../content-items.repository';
-import type { DemotionResult, PromotionResult } from '../content-items.types';
 
 const feature = loadFeature(featurePath(__dirname, 'content-items.service.feature'));
 
 defineFeature(feature, (test) => {
-  let repository: ContentItemsRepository;
-  let clock: Date;
-  let promotion: PromotionResult;
-  let demotion: DemotionResult;
-
-  const service = () =>
-    createContentItemsService({
-      repository,
-      engines: createMockEnginesRepository(),
-      languages: createMockLanguagesRepository(),
-      packReferences: () => Promise.resolve({ liveRevision: null, live: new Set<string>(), recent: new Set<string>(), publishRunning: false }),
-      pendingDeletions: createMockPendingPackDeletionsRepository(),
-      now: () => clock,
-    });
-
-  beforeEach(() => {
-    repository = createMockContentItemsRepository();
-    clock = new Date();
-  });
-
-  test('Promotion stamps who promoted and when, and demotes the previous production version', ({ given, when, then, and }) => {
-    given(/^the clock reads "(.*)"$/, (iso: string) => {
-      clock = new Date(iso);
-    });
-    when(/^"(.*)" promotes the item "(.*)"$/, async (by: string, id: string) => {
-      promotion = await service().promote(id, by);
-    });
-    then(
-      /^the promoted item should be in production, promoted by "(.*)" at "(.*)"$/,
-      (by: string, iso: string) => {
-        expect(promotion.item).toMatchObject({ status: 'production', promotedBy: by, promotedAt: iso });
-      },
-    );
-    and(/^the item "(.*)" should be stored as "(.*)" demoted at "(.*)"$/, async (id: string, status: string, iso: string) => {
-      const row = await repository.findById(id);
-      expect(row?.status).toBe(status);
-      expect(row?.demotedAt?.toISOString()).toBe(iso);
-      expect(row?.promotedAt).toBeNull();
-    });
-  });
-
-  test('Demoting a language pack cascades to nothing', ({ when, then }) => {
-    when(/^"(.*)" demotes the item "(.*)"$/, async (by: string, id: string) => {
-      demotion = await service().demote(id, { dryRun: false, by });
-    });
-    then('no dependent items should have been demoted', () => {
-      expect(demotion.item.status).toBe('development');
-      expect(demotion.cascaded).toEqual([]);
-    });
-  });
-
   test('Every seeded item has a ZIP and every seeded language pack an icon', ({ when, then, and }) => {
     let blobs: ObjectSeed = {};
     when('I build the seed blobs', () => {
